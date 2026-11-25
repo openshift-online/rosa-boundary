@@ -15,7 +15,12 @@ Verify the HCP workspace settings and runs before relying on either.
 `us-east-1` is the declared workspace's `aws_region`, not an independent Lambda source-region variable: changing it also requires
 coordinated app-interface ECR registration and Konflux release-destination and
 credential changes. The repository uses AES256 encryption, immutable tags,
-scan-on-push and a 25-tagged-image retention policy; `force_delete` is disabled.
+and scan-on-push; `force_delete` is disabled. The source and replica each
+expire tagged artifacts more than 90 days after push, including separately
+tagged `.sbom` and `.att` manifests. The policy does not protect deployed or
+rollback digests. Before applying the change, preview the policy in both Regions
+and stop if it selects a deployed or rollback digest or its required metadata.
+A clean preview is a point-in-time check; an image still in use can age out later.
 Same-account publication relies on IAM permissions of the generated ECR
 credential's role; no cross-account repository policy is configured.
 

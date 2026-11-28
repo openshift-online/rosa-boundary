@@ -65,7 +65,7 @@ COPY build/sre_tools.py build/verify_sre_tools.py /usr/local/share/sre-tools/
 COPY build/keys/ /usr/local/share/sre-tools/keys/
 
 # renovate: datasource=github-releases depName=openshift-online/ocm-cli
-ARG OCM_VERSION="v1.0.17"
+ARG OCM_VERSION="v1.0.18"
 RUN --mount=type=secret,id=GITHUB_TOKEN \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_ID \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_PEM \

@@ -277,8 +277,8 @@ github.com/openshift-online/ocm-common v0.0.50 h1:V+oRL2l8UOaqjwuXeUQjrMsPhJ5Jik
 github.com/openshift-online/ocm-common v0.0.50/go.mod h1:sdSNMARRH+h6ba104lvHebXZRliIjUvXJzfvsIOkbTE=
 github.com/openshift-online/ocm-sdk-go v0.1.522 h1:rda7rhip/wNfV+Yd2rdNgifnTxWrCAaRmsoFNym9+hY=
 github.com/openshift-online/ocm-sdk-go v0.1.522/go.mod h1:t0oPzgJua6wKNIplc68+9L29KvIKp+USutZpJMWkaYo=
-github.com/openshift/backplane-api v0.0.0-20261019192131-62bd35e29175 h1:dvmZ2+kuud3/7ZfGT11sDUuzKulCsFEHNOHhEb9gjJI=
-github.com/openshift/backplane-api v0.0.0-20261019192131-62bd35e29175/go.mod h1:0+HQ/Ujo/hRKpBFePq2Zitrk6sc5viJNrDtbBTx1uh0=
+github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3 h1:FWIJuM0zMq2nbQiMhFkAlLHglxpGYBpO2qpLlYOX2aI=
+github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3/go.mod h1:vaZiDBgd3AS1/VynlGB044ZtizV7dGSRA19zOARId9o=
 github.com/openshift/backplane-cli v1.1.0 h1:u4QQx9kplbZHzpiTmsBfq+zsSag7iFz6DEA/k/yVk+I=
 github.com/openshift/backplane-cli v1.1.0/go.mod h1:WZD1eIAv+iTA9bQuWKpSPOP7bmUg4otpaDKfdaQKBX0=
 github.com/pelletier/go-toml/v2 v2.2.4 h1:mye9XuhQ6gvn5h28+VilKrrPoQVanw5PMw/TB0t5Ec4=

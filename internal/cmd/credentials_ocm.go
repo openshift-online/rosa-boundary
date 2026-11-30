@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/openshift-online/rosa-boundary/internal/auth"
 	awsclient "github.com/openshift-online/rosa-boundary/internal/aws"
 	"github.com/openshift-online/rosa-boundary/internal/config"
 	ocmcredentials "github.com/openshift-online/rosa-boundary/internal/credentials/ocm"
@@ -164,10 +165,51 @@ func runCredentialsConfigureOCM(cmd *cobra.Command, args []string) error {
 		}
 	}
 	ecsClient := newCredentialECSClient(authResult)
+	if flagBool(cmd, "refresh") {
+		if err := maintainOCMForSession(cmd.Context(), ecsClient, authResult, args[0], ocmSetup{environment: environment, flow: flow}); err != nil {
+			return err
+		}
+		return credentialActionResult(cmd, "configured", args[0], environment.Name)
+	}
 	if err := configureOCMForSession(cmd.Context(), ecsClient, authResult.Config.AWSRegion, authResult.Credentials, args[0], environment, flow); err != nil {
 		return err
 	}
 	return credentialActionResult(cmd, "configured", args[0], environment.Name)
+}
+
+// maintainOCMForSession configures OCM once, then keeps renewing it in the
+// foreground until the context is canceled. It reuses the attached-shell
+// renewal worker but needs no shell, so credentials (and the Backplane contexts
+// the helper refreshes with them) stay valid while no shell is attached. The
+// refresh grant stays on this workstation.
+func maintainOCMForSession(ctx context.Context, ecs *awsclient.ECSClient, authResult *AuthResult, sessionID string, setup ocmSetup) error {
+	if err := prepareCredentialSession(ctx, ecs, sessionID); err != nil {
+		return err
+	}
+	cfg := authResult.Config
+	a := newAttachmentOCMAuth()
+	token, grant, err := acquireOCM(ctx, setup.environment, setup.flow, a)
+	if err != nil {
+		return err
+	}
+	// Approval can outlast task readiness. Check the target again before upload.
+	if err := prepareCredentialSession(ctx, ecs, sessionID); err != nil {
+		grant.Release()
+		return err
+	}
+	authorization := newRenewalAWS(cfg, authResult.Credentials, cfg.SRERoleARN, "rosa-boundary-session", authResult.IDToken, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
+	renewal, err := installAttachmentOCM(ctx, ecs, cfg.AWSRegion, authResult.Credentials, cfg.ClusterName, sessionID, setup, token, grant, a, authorization)
+	if err != nil {
+		return err
+	}
+	if renewal == nil {
+		return errors.New("OCM access was configured once, but renewal could not be scheduled")
+	}
+	output.Status("Keeping OCM credentials refreshed for session %s; press Ctrl+C to stop renewal", sessionID)
+	if err := renewal.runUntilStopped(ctx, time.Now, waitRenewal); err != nil && !errors.Is(err, context.Canceled) {
+		return fmt.Errorf("OCM renewal stopped: %w; to configure fresh credentials once, run: %s", err, renewal.fallback)
+	}
+	return nil
 }
 
 func runCredentialsClearOCM(cmd *cobra.Command, args []string) error {

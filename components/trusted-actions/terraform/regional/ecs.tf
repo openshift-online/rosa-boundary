@@ -156,10 +156,16 @@ resource "aws_ecs_task_definition" "app" {
 }
 
 resource "aws_ecs_service" "app" {
-  name                 = var.app_name
-  cluster              = aws_ecs_cluster.main.id
-  task_definition      = aws_ecs_task_definition.app.arn
-  desired_count        = 2
+  name            = var.app_name
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.app.arn
+  # Database bootstrap gate: while db_bootstrap_enabled = true the count is
+  # db_bootstrap_desired_count (0 on a greenfield deployment holds the
+  # service at zero tasks); the depends_on below orders startup after a
+  # successful bootstrap invocation, so the service never starts against an
+  # unbootstrapped — or rebuilt, unbootstrapped — database. Disabling the
+  # gate (the steady state) uses service_desired_count.
+  desired_count        = var.db_bootstrap_enabled ? var.db_bootstrap_desired_count : var.service_desired_count
   launch_type          = "FARGATE"
   force_new_deployment = true
 
@@ -182,5 +188,12 @@ resource "aws_ecs_service" "app" {
 
   depends_on = [
     aws_lb_listener.http,
+    # Order service startup after a successful bootstrap invocation. This is
+    # what ties the gate to reality: with db_bootstrap_enabled = true the
+    # service (and its task placement) is only created/updated after
+    # aws_lambda_invocation.db_bootstrap succeeded in this apply. A rebuilt
+    # database changes the cluster resource ID, re-triggering the invocation
+    # before the service can start against it.
+    aws_lambda_invocation.db_bootstrap,
   ]
 }

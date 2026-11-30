@@ -196,23 +196,83 @@ model.
 `db_engine_version`, `db_instance_class`, and `db_bootstrap_enabled`). There
 is deliberately **no `db_password` variable**.
 
-### `db_bootstrap_enabled`
+### `db_bootstrap_enabled` and the bootstrap gate
 
-The bootstrap task (`terraform/regional/bootstrap.tf`) runs the image's
-`bootstrap` subcommand with the master secret: it creates `trusted_actions_app`,
-grants it `rds_iam` and `CREATEDB`, and transfers database/schema ownership.
-The SQL is idempotent — re-running is a no-op.
+The bootstrap (`terraform/regional/bootstrap.tf`) runs the image's
+`bootstrap` subcommand as an ECS task with the master secret: it creates
+`trusted_actions_app`, grants it `rds_iam` and `CREATEDB`, and transfers
+database/schema ownership. The SQL is idempotent — re-running is a no-op.
 
-Gated off by default (`db_bootstrap_enabled = false`). On a greenfield
-apply:
+The driver is the **db-bootstrap-orchestrator Lambda**
+(`cmd/db-bootstrap-orchestrator`), invoked from Terraform through
+`aws_lambda_invocation`. It runs the task with the AWS SDK, polls it to
+completion, and fails the apply when the task fails to launch, times out,
+or stops with a non-zero or missing exit code. The former
+`null_resource`/`local-exec` needed the AWS CLI on the apply machine, which
+cannot run from HCP Terraform; the Lambda runs in-account with a
+least-privilege role. The master secret never passes through Terraform or
+the Lambda: ECS injects it into the bootstrap task's environment from the
+RDS-managed secret, and only the bootstrap execution role can read it.
 
-1. Apply with `db_bootstrap_enabled = true` once. The `null_resource`
-   run-task executes and the apply fails loudly if the bootstrap task fails.
-2. Set it back to `false`. The resource's triggers (cluster resource ID,
-   username, db name, image) deliberately exclude the master-secret ARN so
-   RDS's 7-day rotation never re-triggers a bootstrap run. A post-rotation
-   bootstrap run succeeds anyway — the subcommand reads the current secret
-   value and every statement is idempotent.
+The gate is off by default (`db_bootstrap_enabled = false`). Two applies
+are the normal workflow:
+
+1. **Bootstrap apply.** Set `db_bootstrap_enabled = true` (and
+   `db_bootstrap_lambda_image` to the pipeline-published orchestrator
+   digest). The apply invokes the Lambda, runs the bootstrap task, and
+   fails loudly if it does not exit 0. While the gate is on, the ECS
+   service's desired count is `db_bootstrap_desired_count` and the service
+   depends on the successful invocation — a fresh deployment can hold at
+   zero tasks until the bootstrap is verified by setting that variable to
+   0.
+2. **Steady state.** Set `db_bootstrap_enabled = false`. The service
+   returns to `service_desired_count` and no invocation resource exists.
+
+The invocation's triggers (cluster resource ID, username, db name, image)
+deliberately exclude the master-secret ARN so RDS's 7-day rotation never
+re-triggers a bootstrap run. A post-rotation bootstrap run succeeds anyway
+— the subcommand reads the current secret value and every statement is
+idempotent. A **rebuilt database** produces a new cluster resource ID,
+which changes the trigger and re-runs the bootstrap before the service can
+start against the rebuilt cluster.
+
+**Migration for an existing deployment:** the defaults preserve a running
+service. `db_bootstrap_desired_count` defaults to the steady-state count,
+so flipping `db_bootstrap_enabled` to `true` does not stop the service; the
+bootstrap simply runs during the apply. Only set
+`db_bootstrap_desired_count = 0` when you want a fresh deployment held at
+zero until the bootstrap is verified.
+
+**Concurrency and recovery.** The Lambda holds a single-run lock (a
+conditional DynamoDB `PutItem` in `APP_NAME-db-bootstrap-locks-REGION`,
+TTL 1 hour) so retried or interrupted applies cannot launch overlapping
+bootstrap tasks. Clean outcomes release the lock automatically. An
+uncertain outcome — the invocation timed out while the task was still
+RUNNING, or the Lambda itself died mid-run — leaves the lock held so the
+next apply fails loudly instead of running concurrently. Resolve it with
+the operator runbook in
+`cmd/db-bootstrap-orchestrator/README.md`: confirm the old task stopped,
+check its exit code, delete the lock item, re-apply.
+
+**Rollback.** To roll back the gate itself, set `db_bootstrap_enabled =
+false` and apply: the invocation resource is destroyed (the lock table and
+Lambda remain — they are inert without an invocation) and the service
+returns to `service_desired_count`. The database keeps whatever the last
+successful bootstrap applied; there is nothing to undo, the SQL is
+idempotent. Rolling back the orchestrator code means setting
+`db_bootstrap_lambda_image` back to the previous digest reference.
+
+**HCP Terraform.** The Git-managed workspace definition
+(`hcp-terraform/rosa-trusted-actions/main.tf`) supplies
+`db_bootstrap_enabled`, `db_bootstrap_lambda_image`, and
+`db_bootstrap_desired_count` as stage workspace variables — change them
+through a PR, never the HCP UI. When the apply runs from HCP, the
+workspace's dynamic-credential role needs `lambda:InvokeFunction` on the
+orchestrator; set `hcp_apply_role_arn` (regional variable) to that role's
+ARN and Terraform grants exactly that permission via a resource-based
+Lambda policy. Review the effective `auto_apply` settings before rolling
+out: with auto-apply on, flipping `db_bootstrap_enabled` in a PR runs the
+bootstrap unattended on merge.
 
 ### Break-glass runbook
 

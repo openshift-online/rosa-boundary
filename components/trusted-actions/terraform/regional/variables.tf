@@ -321,7 +321,36 @@ variable "db_kms_key_id" {
 }
 
 variable "db_bootstrap_enabled" {
-  description = "Run the database bootstrap task on apply (aws ecs run-task executing the image's `bootstrap` subcommand with the RDS-managed master secret). Default false; re-enabling is safe — the bootstrap SQL is idempotent."
+  description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which runs the image's `bootstrap` subcommand as an ECS task with the RDS-managed master secret and fails the apply unless it exits 0. Default false; re-enabling is safe — the bootstrap SQL is idempotent. While true, the ECS service's desired count is held at db_bootstrap_service_desired_count."
   type        = bool
   default     = false
+}
+
+variable "db_bootstrap_lambda_image" {
+  description = "Image URI (with digest) of the db-bootstrap-orchestrator Lambda, published by the Konflux pipeline from cmd/db-bootstrap-orchestrator/Containerfile. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.db_bootstrap_enabled || can(regex("@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
+    error_message = "db_bootstrap_lambda_image must be set to a digest reference (…@sha256:…) when db_bootstrap_enabled is true."
+  }
+}
+
+variable "service_desired_count" {
+  description = "Steady-state desired task count for the ECS service (used whenever db_bootstrap_enabled = false, i.e. after the bootstrap gate is lifted)."
+  type        = number
+  default     = 2
+}
+
+variable "db_bootstrap_desired_count" {
+  description = "Desired task count used while db_bootstrap_enabled = true — the gate that can hold a fresh deployment at zero tasks until the bootstrap has succeeded. Defaults to the steady-state count so enabling the bootstrap never stops an already-running service; set 0 on a greenfield deployment that must stay down until the bootstrap is verified, then disable the gate (or raise the count) in a follow-up apply."
+  type        = number
+  default     = 2
+}
+
+variable "hcp_apply_role_arn" {
+  description = "ARN of the HCP Terraform dynamic-credential role for this workspace's applies. When set, it is granted exactly lambda:InvokeFunction on the db-bootstrap-orchestrator function (resource-based permission) so aws_lambda_invocation can run from HCP. Empty for local Terraform CLI usage, where the caller's own credentials already need the invoke."
+  type        = string
+  default     = ""
 }

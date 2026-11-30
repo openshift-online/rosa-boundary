@@ -255,7 +255,19 @@ module "rosa_trusted_actions" {
           key         = "db_bootstrap_enabled"
           value       = "false"
           category    = "terraform"
-          description = "Run the database bootstrap task on apply. Flip to true once to bootstrap a fresh cluster (or after a cluster rebuild); the bootstrap SQL is idempotent so re-runs are safe. Leave false otherwise — rotation of the RDS-managed master secret must not trigger bootstrap runs."
+          description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which runs the image's `bootstrap` subcommand as an ECS task and fails the apply unless it exits 0. Flip to true once to bootstrap a fresh cluster (or after a cluster rebuild); the SQL is idempotent so re-runs are safe. Leave false otherwise — rotation of the RDS-managed master secret must not trigger bootstrap runs. While true, the ECS service desired count is db_bootstrap_desired_count."
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-db-bootstrap-orchestrator@sha256:REPLACE_WITH_PIPELINE_DIGEST"
+          category    = "terraform"
+          description = "Digest reference of the db-bootstrap-orchestrator Lambda image, published by .tekton/rosa-trusted-actions-lambda-push.yaml from cmd/db-bootstrap-orchestrator/Containerfile. Must be a @sha256:… reference; update it whenever the orchestrator changes. Required when db_bootstrap_enabled = true."
+        },
+        {
+          key         = "db_bootstrap_desired_count"
+          value       = "2"
+          category    = "terraform"
+          description = "ECS service desired count while db_bootstrap_enabled = true. Defaults to the steady-state count so enabling the bootstrap never stops a running service; set 0 only for a greenfield deployment that must hold at zero tasks until the bootstrap is verified."
         }
       ]
     }

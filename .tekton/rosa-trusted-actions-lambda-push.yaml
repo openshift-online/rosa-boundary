@@ -24,7 +24,7 @@ spec:
   - name: revision
     value: '{{revision}}'
   - name: output-image
-    value: quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda:{{revision}}
+    value: quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-db-bootstrap-orchestrator:{{revision}}
   - name: build-platforms
     value:
     - linux/x86_64
@@ -558,7 +558,7 @@ spec:
     - name: netrc
       optional: true
   taskRunTemplate:
-    serviceAccountName: build-pipeline-rosa-trusted-actions-lambda
+    serviceAccountName: build-pipeline-rosa-trusted-actions
   workspaces:
   - name: git-auth
     secret:

@@ -541,3 +541,130 @@ STUB
     wait "${pid}" || true
     [ ! -e "${KUBE_DIR}/config" ]
 }
+
+jwt() {
+    local payload
+    payload=$(jq --compact-output --null-input --arg iss "$1" --arg sub "$2" '{iss: $iss, sub: $sub}' |
+        base64 --wrap=0 | tr '+/' '-_' | tr --delete '=')
+    printf 'header.%s.%s' "${payload}" "${3:-sig}"
+}
+
+write_backplane_kubeconfig() {
+    local iss=https://sso.example/realms/test
+    cat >"${KUBE_DIR}/config" <<YAML
+apiVersion: v1
+kind: Config
+current-context: ctx-stage
+clusters:
+- name: bp-prod
+  cluster: {server: "https://api.backplane.openshift.com/cluster/aaa"}
+- name: bp-stage
+  cluster: {server: "https://api.stage.backplane.openshift.com/cluster/bbb"}
+- name: plain
+  cluster: {server: "https://api.example.com:6443"}
+users:
+- name: u-prod
+  user: {token: "$(jwt "${iss}" me old-prod)"}
+- name: u-stage
+  user: {token: "$(jwt "${iss}" me old-stage)"}
+- name: u-other-subject
+  user: {token: "$(jwt "${iss}" someone-else old-other)"}
+- name: u-opaque
+  user: {token: "opaque-static-token"}
+- name: u-plain
+  user: {token: "$(jwt "${iss}" me old-plain)"}
+contexts:
+- {name: ctx-prod, context: {cluster: bp-prod, user: u-prod}}
+- {name: ctx-stage, context: {cluster: bp-stage, user: u-stage}}
+- {name: ctx-other, context: {cluster: bp-prod, user: u-other-subject}}
+- {name: ctx-opaque, context: {cluster: bp-stage, user: u-opaque}}
+- {name: ctx-plain, context: {cluster: plain, user: u-plain}}
+YAML
+    chmod 0600 "${KUBE_DIR}/config"
+}
+
+kube_token() {
+    U="$1" yq '.users[] | select(.name == strenv(U)) | .user.token' "${KUBE_DIR}/config"
+}
+
+renew_with() {
+    first=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    next=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    run_configure "$(generation_request "$(jwt "${INITIAL_ISS:-https://sso.example/realms/test}" me initial)" "${first}")"
+    [ "${status}" -eq 0 ]
+    new_token="$1"
+    run credential_op "$(generation_request "${new_token}" "${next}" "${first}")" renew
+}
+
+@test "renew refreshes the token in the user's Backplane contexts only" {
+    command -v yq >/dev/null || skip "yq is not installed"
+    write_backplane_kubeconfig
+    before=$(yq '.' "${KUBE_DIR}/config")
+    renew_with "$(jwt https://sso.example/realms/test me fresh)"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"__ROSA_BOUNDARY_CREDENTIAL_OCM_SUCCESS__"* ]]
+    [[ "${output}" != *fresh* ]]
+    [ "$(kube_token u-prod)" = "$(jwt https://sso.example/realms/test me fresh)" ]
+    [ "$(kube_token u-stage)" = "$(jwt https://sso.example/realms/test me fresh)" ]
+    [ "$(kube_token u-other-subject)" = "$(jwt https://sso.example/realms/test someone-else old-other)" ]
+    [ "$(kube_token u-opaque)" = opaque-static-token ]
+    [ "$(kube_token u-plain)" = "$(jwt https://sso.example/realms/test me old-plain)" ]
+    # Only tokens differ: contexts, clusters and current-context are untouched.
+    after=$(yq '.' "${KUBE_DIR}/config")
+    [ "$(yq '.current-context' "${KUBE_DIR}/config")" = ctx-stage ]
+    [ "$(yq '.contexts | length' "${KUBE_DIR}/config")" -eq 5 ]
+    diff <(yq 'del(.users)' <<<"${before}") <(yq 'del(.users)' <<<"${after}")
+    [ "$(stat -c %a "${KUBE_DIR}/config")" = 600 ]
+    [ -z "$(find "${KUBE_DIR}" -name '.config.refresh.*' -print -quit)" ]
+}
+
+@test "renew leaves the kubeconfig alone when the new token is for another issuer or user" {
+    command -v yq >/dev/null || skip "yq is not installed"
+    write_backplane_kubeconfig
+    before=$(cat "${KUBE_DIR}/config")
+    export INITIAL_ISS=https://sso.example/realms/neutral
+    renew_with "$(jwt https://sso.example/realms/other me fresh)"
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${KUBE_DIR}/config")" = "${before}" ]
+    renew_with "not-a-jwt"
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${KUBE_DIR}/config")" = "${before}" ]
+}
+
+@test "renew succeeds without a kubeconfig and does not create one" {
+    command -v yq >/dev/null || skip "yq is not installed"
+    renew_with "$(jwt https://sso.example/realms/test me fresh)"
+    [ "${status}" -eq 0 ]
+    [ ! -e "${KUBE_DIR}/config" ]
+}
+
+@test "renew succeeds and keeps an unreadable kubeconfig unchanged" {
+    command -v yq >/dev/null || skip "yq is not installed"
+    printf 'clusters: [unterminated\n' >"${KUBE_DIR}/config"
+    before=$(cat "${KUBE_DIR}/config")
+    renew_with "$(jwt https://sso.example/realms/test me fresh)"
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${KUBE_DIR}/config")" = "${before}" ]
+}
+
+@test "a cleared kubeconfig is not recreated by a later renewal" {
+    command -v yq >/dev/null || skip "yq is not installed"
+    write_backplane_kubeconfig
+    run_clear
+    [ "${status}" -eq 0 ]
+    [ ! -e "${KUBE_DIR}/config" ]
+    renew_with "$(jwt https://sso.example/realms/test me fresh)"
+    [ "${status}" -eq 0 ]
+    [ ! -e "${KUBE_DIR}/config" ]
+}
+
+@test "a symlinked kubeconfig is never rewritten" {
+    command -v yq >/dev/null || skip "yq is not installed"
+    write_backplane_kubeconfig
+    mv "${KUBE_DIR}/config" "${TEST_ROOT}/real-config"
+    ln -s "${TEST_ROOT}/real-config" "${KUBE_DIR}/config"
+    before=$(cat "${TEST_ROOT}/real-config")
+    renew_with "$(jwt https://sso.example/realms/test me fresh)"
+    [ "${status}" -eq 0 ]
+    [ "$(cat "${TEST_ROOT}/real-config")" = "${before}" ]
+}

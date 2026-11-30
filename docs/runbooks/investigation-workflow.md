@@ -353,11 +353,13 @@ profile-qualified manual configure command on stderr. Disconnect cancels the
 local worker without clearing credentials or stopping the task. Manual clear
 or configure prevents the old worker from replacing those credentials again.
 
-Backplane's kubeconfig carries the OCM access token itself, which expires after
-about 15 minutes. Whenever the helper installs a renewed (or newly configured)
-token, it also replaces the stale token in the Backplane contexts of
-`~/.kube/config` whose current token belongs to the same issuer and subject, so
-those logins stay valid without logging in again. It changes no contexts,
+Backplane's kubeconfig carries the OCM access token itself, whose own lifetime
+is about 15 minutes. Backplane may keep accepting an expired token for a while,
+but that tolerance is neither documented nor guaranteed, so do not rely on it.
+Whenever the helper installs a renewed (or newly configured) token, it also
+replaces the stale token in the Backplane contexts of `~/.kube/config` whose
+current token belongs to the same issuer and subject, so those logins hold a
+current token without logging in again. It changes no contexts,
 clusters or current context, leaves other users', service-account and
 non-Backplane tokens alone, never recreates a kubeconfig that was cleared, and
 never fails the renewal if the refresh does not apply. Renewal still runs only
@@ -365,9 +367,9 @@ while a shell is attached. `session credentials configure ocm <session-id>
 --refresh` does the same renewal in the foreground with no shell, so credentials
 and Backplane tokens stay valid while you are detached; it needs this process to
 keep running on your workstation, and stopping it clears nothing. When the
-current Backplane context's token has expired, which means renewal is not
-running, the task's shell prompt prints a one-time warning with these recovery
-commands.
+current Backplane context's token has expired, which suggests renewal is not
+running, the task's shell prompt prints a one-time warning that it may be
+rejected, with these recovery commands.
 
 ```bash
 # Uses a fresh OCM token; auth-code is the default unless device mode is selected

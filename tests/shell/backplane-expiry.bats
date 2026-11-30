@@ -56,7 +56,8 @@ check_at() {
     check_at 2000
     [ "${status}" -eq 0 ]
     [[ "${output}" == *'context "ctx-bp" expired at'* ]]
-    [[ "${output}" == *"401"* ]]
+    [[ "${output}" == *"may be rejected"* ]]
+    [[ "${output}" != *"401"* ]]
     [[ "${output}" == *"session credentials configure ocm <session-id> --refresh"* ]]
     [[ "${output}" == *"session join <session-id> --renew-ocm"* ]]
 }

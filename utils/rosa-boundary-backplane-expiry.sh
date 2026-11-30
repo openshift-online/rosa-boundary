@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Warn at the prompt when the current Backplane kubeconfig context has an
 # expired token. Renewal replaces these tokens before they expire, so an expired
-# one means renewal is not running (the workstation process that renews them was
+# one suggests renewal is not running (the workstation process that renews them was
 # stopped or lost its connection). Installed as /etc/profile.d/ so it also
 # reaches homes that predate it. Silent unless a Backplane token has expired.
 
@@ -71,7 +71,7 @@ __rb_bp_check_inner() {
     __rb_bp_last_warned="${context} ${exp}"
     session=$(__rb_bp_session_id)
     session=${session:-<session-id>}
-    printf 'rosa-boundary: the Backplane token for kubeconfig context "%s" expired at %s UTC, so oc/kubectl will return 401.\n' \
+    printf 'rosa-boundary: the Backplane token for kubeconfig context "%s" expired at %s UTC and may be rejected by oc/kubectl.\n' \
         "${context}" "$(date -u -d "@${exp}" +%H:%M:%S 2>/dev/null)" >&2
     printf 'Renewal does not appear to be running. From your workstation, run: rosa-boundary session credentials configure ocm %s --refresh\n' "${session}" >&2
     printf '(or reconnect with: rosa-boundary session join %s --renew-ocm). Either refreshes this context without a new Backplane login.\n' "${session}" >&2

@@ -209,13 +209,10 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 		if ocmErr == nil {
 			renewal, ocmErr = configureOCMWithPendingToken(cmd.Context(), ecsClient, cfg.AWSRegion, creds, ecsCluster, sessionID, ocmOptions, pendingOCM, renewalAuth)
 		}
-		if ocmErr != nil {
-			credentialWarning = warnStartCredentialFailure(investigationID, sessionID, ecsCluster, cfg.AWSRegion, ocmOptions, ocmErr)
-			configureOCM = false
-		} else if loginErr := backplaneLoginForStart(cmd.Context(), ecsClient, cfg.AWSRegion, creds, sessionID, clusterID); loginErr != nil {
-			credentialWarning = warnBackplaneLoginFailure(sessionID, clusterID, ecsCluster, cfg.AWSRegion, loginErr)
-		} else {
-			backplaneLoggedIn = true
+		var warning string
+		configureOCM, backplaneLoggedIn, warning = afterStartOCM(cmd.Context(), ecsClient, cfg.AWSRegion, creds, investigationID, sessionID, clusterID, ecsCluster, ocmOptions, ocmErr)
+		if warning != "" {
+			credentialWarning = warning
 		}
 	}
 
@@ -469,6 +466,22 @@ func sanitizeSessionName(name string) string {
 }
 
 var backplaneLoginForStart = initializeBackplaneLogin
+
+// afterStartOCM decides what follows the OCM configuration attempt at session
+// create. The Backplane login runs only when OCM credentials were configured;
+// a failed OCM step skips it. It reports whether OCM stays configured, whether
+// the Backplane login succeeded, and the warning to surface (never claiming
+// success on failure).
+func afterStartOCM(ctx context.Context, ecsClient *awsclient.ECSClient, region string, creds *awsclient.TemporaryCredentials,
+	investigationID, sessionID, clusterID, ecsCluster string, setup ocmSetup, ocmErr error) (configured, backplaneLoggedIn bool, warning string) {
+	if ocmErr != nil {
+		return false, false, warnStartCredentialFailure(investigationID, sessionID, ecsCluster, region, setup, ocmErr)
+	}
+	if err := backplaneLoginForStart(ctx, ecsClient, region, creds, sessionID, clusterID); err != nil {
+		return true, false, warnBackplaneLoginFailure(sessionID, clusterID, ecsCluster, region, err)
+	}
+	return true, true, ""
+}
 
 func backplaneLoginFailure(sessionID, clusterID, ecsCluster, region string, cause error) error {
 	return fmt.Errorf(

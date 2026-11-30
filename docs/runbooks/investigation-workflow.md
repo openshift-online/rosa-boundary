@@ -144,7 +144,12 @@ inside the session, and a cleanup command; JSON reports
 `backplane_login: false` and the same warning. Backplane's text can contain
 cluster or account details; it appears in the CLI output and the ECS Exec
 session log. It is skipped with
-`--with-credentials none`, `--no-wait`, or an OCM failure.
+`--with-credentials none`, `--no-wait`, or an OCM failure. Only `session create`
+runs the login. When OCM is configured later (after `--no-wait` or an OCM
+failure, with `session credentials configure ocm`, or with
+`session join --renew-ocm`), OCM is installed but no Backplane login is run:
+the `--no-wait` and OCM-failure warnings include, and those commands print, the
+`ocm backplane login -- '<cluster-id>'` command to run inside the session.
 A RUNNING wait failure still returns nonzero; the session may already be
 STOPPED. Inspect `session list --status all` before retrying. `--no-wait`
 reports launch only. By default, the CLI separately requests a fresh OCM access

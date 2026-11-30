@@ -75,6 +75,9 @@ func TestAfterStartOCMSkipsBackplaneWhenOCMFailed(t *testing.T) {
 	if !strings.Contains(warning, "task-123") || !strings.Contains(warning, "session credentials configure ocm") {
 		t.Errorf("OCM failure warning lacks session ID or retry guidance:\n%s", warning)
 	}
+	if !strings.Contains(warning, "ocm backplane login -- '2abc'") {
+		t.Errorf("OCM failure warning does not tell the user how to log in to Backplane afterwards:\n%s", warning)
+	}
 	if len(*calls) != 0 {
 		t.Errorf("Backplane login calls = %v, want none", *calls)
 	}
@@ -142,3 +145,37 @@ func TestFinishStartSessionJSONReportsBackplaneLogin(t *testing.T) {
 }
 
 func boolPtr(value bool) *bool { return &value }
+
+func TestBackplaneLoginFollowUp(t *testing.T) {
+	const prefix = "; once OCM is configured, log in to Backplane inside the session with: ocm backplane login -- "
+	for id, want := range map[string]string{
+		"2abc":                   prefix + "'2abc'",
+		"a b":                    prefix + "'a b'",
+		"foo;bar":                prefix + "'foo;bar'",
+		"it's":                   prefix + `'it'\''s'`,
+		"-x":                     prefix + "'-x'",
+		"":                       "",
+		"a\nb":                   "",
+		"a\x1bb":                 "",
+		strings.Repeat("a", 513): "",
+	} {
+		if got := backplaneLoginFollowUp(id); got != want {
+			t.Errorf("backplaneLoginFollowUp(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestNoWaitWarningPointsToBothOCMAndBackplaneLogin(t *testing.T) {
+	warning := noWaitCredentialWarning("task-123", "2abc", "boundary", "us-east-1")
+	for _, want := range []string{`"task-123"`, "session credentials configure ocm 'task-123'", "ocm backplane login -- '2abc'"} {
+		if !strings.Contains(warning, want) {
+			t.Errorf("--no-wait warning is missing %q:\n%s", want, warning)
+		}
+	}
+	if strings.Index(warning, "configure ocm") > strings.Index(warning, "ocm backplane login") {
+		t.Errorf("Backplane login must be presented after configuring OCM:\n%s", warning)
+	}
+	if got := noWaitCredentialWarning("task-123", "", "boundary", "us-east-1"); strings.Contains(got, "backplane login") {
+		t.Errorf("an unusable cluster ID must not produce a login command: %s", got)
+	}
+}

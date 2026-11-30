@@ -62,6 +62,9 @@ func joinSession(cmd *cobra.Command, args []string,
 			if err == nil {
 				authorization := newRenewalAWS(cfg, authRes.Credentials, cfg.SRERoleARN, "rosa-boundary-session", authRes.IDToken, options)
 				renewal, err = prepareJoinOCM(ctx, ecsClient, authRes, sessionID, setup, authorization, attachment.admit)
+				if err == nil {
+					remindBackplaneLogin(ctx, ecsClient, sessionID)
+				}
 			}
 			if err != nil && ctx.Err() == nil {
 				output.Warning("OCM setup was not confirmed: %v. To retry without renewal, run: %s", err, setup.configureCommand(cfg.AWSRegion, cfg.ClusterName, sessionID))

@@ -174,6 +174,7 @@ func runCredentialsConfigureOCM(cmd *cobra.Command, args []string) error {
 	if err := configureOCMForSession(cmd.Context(), ecsClient, authResult.Config.AWSRegion, authResult.Credentials, args[0], environment, flow); err != nil {
 		return err
 	}
+	remindBackplaneLogin(cmd.Context(), ecsClient, args[0])
 	return credentialActionResult(cmd, "configured", args[0], environment.Name)
 }
 
@@ -205,6 +206,7 @@ func maintainOCMForSession(ctx context.Context, ecs *awsclient.ECSClient, authRe
 	if renewal == nil {
 		return errors.New("OCM access was configured once, but renewal could not be scheduled")
 	}
+	remindBackplaneLogin(ctx, ecs, sessionID)
 	output.Status("Keeping OCM credentials refreshed for session %s; press Ctrl+C to stop renewal", sessionID)
 	if err := renewal.runUntilStopped(ctx, time.Now, waitRenewal); err != nil && !errors.Is(err, context.Canceled) {
 		return fmt.Errorf("OCM renewal stopped: %w; to configure fresh credentials once, run: %s", err, renewal.fallback)
@@ -462,6 +464,30 @@ func defaultOCMFlow(device bool) ocmcredentials.Flow {
 		return ocmcredentials.FlowDevice
 	}
 	return ocmcredentials.FlowAuthCode
+}
+
+// backplaneLoginFollowUp is the sentence appended to guidance for flows that
+// install OCM credentials without logging in to Backplane: the login only runs
+// during `session create` once OCM is configured. It is empty when the cluster
+// ID could not be used on a command line.
+func backplaneLoginFollowUp(clusterID string) string {
+	if _, err := ocmcredentials.BackplaneLoginCommand(clusterID); err != nil {
+		return ""
+	}
+	return "; once OCM is configured, log in to Backplane inside the session with: ocm backplane login -- " + shellArgument(clusterID)
+}
+
+// remindBackplaneLogin tells the user how to log in after a command that
+// installs OCM credentials but, unlike session create, does not log in. It uses
+// the task's cluster_id tag and stays silent when the tag is not available.
+func remindBackplaneLogin(ctx context.Context, ecsClient *awsclient.ECSClient, sessionID string) {
+	task, err := ecsClient.DescribeTask(ctx, sessionID)
+	if err != nil {
+		return
+	}
+	if hint := backplaneLoginFollowUp(task.Tags["cluster_id"]); hint != "" {
+		output.Status("This does not log in to Backplane%s", strings.TrimPrefix(hint, "; once OCM is configured,"))
+	}
 }
 
 // initializeBackplaneLogin runs the fixed helper login inside the task. The

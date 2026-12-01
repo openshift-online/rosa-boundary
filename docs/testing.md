@@ -61,11 +61,25 @@ instead. Report checks not run separately from skips reported by a suite.
 | --- | --- |
 | `make test-cli` | Root Go tests; CLI tests are alongside the code in [`internal/`](../internal/). |
 | `make test-lambda` | All three Lambda unit suites; use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one Lambda. Handlers and tests are co-located under [`lambda/`](../lambda/), with AWS clients mocked. |
-| `make test-shell` | Bats runtime and LocalStack startup regressions; no running containers, license, AWS credentials, or AWS region needed. |
+| `make test-shell` | [Bats runtime tests](../tests/shell/) and LocalStack [Compose](../tests/localstack/compose.bats) and [CI startup](../tests/localstack/ci-run.bats) regressions; no running containers, license, AWS credentials, or AWS region needed. |
 | `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |
 | `make test` | Go coverage plus the Lambda, build-helper and Bats suites. |
 | `make check` | `make test`, lint (including strict ShellCheck), Staticcheck, and pre-commit. Stops on failure. |
-| `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. TA's secret scan and Go build are component-scoped, and its lint is separate. |
+| `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. TA's secret scan and Go build are component-scoped; see [TA's testing guide](../components/trusted-actions/TESTING.md) for its separate lint and tests. |
+
+When writing Go tests, use the standard `testing` package. See
+[config tests](../internal/config/config_test.go) for table-driven subtests and
+[Lambda client tests](../internal/lambda/client_test.go) for mocking the
+`lambdaInvoker` interface instead of calling the AWS SDK.
+
+For Python, see [create-investigation tests](../lambda/create-investigation/test_handler.py)
+for pytest cases grouped by feature, patching AWS client construction before
+importing the handler, and stubbing OIDC validation. The
+[task reaper tests](../lambda/reap-tasks/test_handler.py) and
+[investigation reaper tests](../lambda/reap-investigations/test_handler.py)
+show `unittest` with mocked AWS clients. See the
+[close finalization tests](../lambda/reap-investigations/test_close_finalization.py)
+for workspace cleanup and audit evidence.
 
 The shell suite needs Bats, `jq`, GNU coreutils/sed, and `flock` (from util-linux
 on Fedora). On macOS, `brew install bats-core jq coreutils gnu-sed flock` is an
@@ -87,9 +101,10 @@ make test-localstack-fast
 For the full integration selection **instead**, `make test-localstack` starts
 LocalStack and normally tears it down, removing Compose-managed volumes. To
 keep an existing stack running, use the [direct pytest example](../tests/localstack/README.md#python-environment-for-running-tests).
-That guide also owns [setup](../tests/localstack/README.md#prerequisites),
-[test markers](../tests/localstack/README.md#test-markers), and
-[troubleshooting](../tests/localstack/README.md#troubleshooting). Use
+That guide also covers [prerequisites](../tests/localstack/README.md#prerequisites),
+[starting and stopping a local stack](../tests/localstack/README.md#quick-start),
+[test organization and markers](../tests/localstack/README.md#test-organization),
+and [troubleshooting](../tests/localstack/README.md#troubleshooting). Use
 `make localstack-ready` to diagnose service readiness. Make integration entry
 points and the broad runner check before launching pytest; direct pytest
 fixtures fail dependent tests if readiness is lost.
@@ -124,7 +139,9 @@ Check actual PR contexts; local targets do not imply hosted scanners or
 coverage/SARIF uploads ran. `make test-localstack-ci` is for the
 [prepared Prow environment](../tests/localstack/README.md#prow-ci), not the local
 Compose workflow. It needs an exported `LOCALSTACK_AUTH_TOKEN` and an existing
-writable `ARTIFACT_DIR`; it does not load `tests/localstack/.env`.
+writable `ARTIFACT_DIR`; it does not load `tests/localstack/.env`. For the
+[reviewed Prow Lambda job](ci-cd.md#prow), use `make test-lambda-create-investigation`
+locally to cover the create-investigation tests without running the reaper suites.
 
 The remaining sections are acceptance checks for specific image changes. Skip
 them unless working on those changes.

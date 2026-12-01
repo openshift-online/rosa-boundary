@@ -1,9 +1,11 @@
 # db-bootstrap-orchestrator
 
 An AWS Lambda function that applies the Trusted Actions database bootstrap on
-behalf of Terraform. It replaces the former `null_resource` / `local-exec`
-driver in `terraform/regional/bootstrap.tf`, which required the AWS CLI on
-whatever machine ran the apply — impossible for HCP Terraform.
+behalf of Terraform. Terraform's only synchronous, error-propagating call into
+the account is `aws_lambda_invocation` — so the bootstrap SQL runs inside a
+Lambda the apply invokes, in-account, with a least-privilege role. (Terraform
+has no native "run this one-off job and fail the apply if it fails" resource,
+and an apply machine cannot be assumed to have the AWS CLI.)
 
 ## What it does
 

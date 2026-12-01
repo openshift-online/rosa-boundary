@@ -1,13 +1,12 @@
 // Command db-bootstrap-orchestrator is an AWS Lambda function invoked by
-// Terraform (aws_lambda_invocation) in place of the former null_resource /
-// local-exec bootstrap driver.
+// Terraform through aws_lambda_invocation to apply the database bootstrap.
 //
 // It applies the idempotent bootstrap SQL itself: fetches the cluster's
-// RDS-managed master secret with the AWS SDK (never the CLI — the CLI had
-// to be present on whatever machine ran the apply, which is exactly why
-// the local-exec could not run from HCP), composes the master DSN, and
-// connects to Aurora through the function's VPC attachment. A failing
-// bootstrap fails the invocation — and therefore the apply.
+// RDS-managed master secret with the AWS SDK (the function's own role, at
+// runtime — no credentials or CLI are needed on the apply machine),
+// composes the master DSN, and connects to Aurora through the function's
+// VPC attachment. A failing bootstrap fails the invocation — and therefore
+// the apply.
 //
 // The master secret is fetched at runtime into memory only, used for this
 // one connection, and never logged, persisted, or returned. The invocation

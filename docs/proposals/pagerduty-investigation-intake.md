@@ -35,9 +35,9 @@ flowchart TB
 ```
 
 1. **Central intake.** Configure the [PagerDuty EventBridge partner integration](https://docs.pagerduty.com/integrations/amazon-eventbridge-integration-guide)
-   in the primary Boundary region (`us-east-1`). An EventBridge rule sends
-   incident-open events from approved services to an SQS queue consumed by the
-   intake Lambda.
+   for the Boundary AWS account in `us-east-1` and associate the partner event
+   source with an EventBridge bus there. A rule sends incident-open events from
+   approved services to an SQS queue consumed by the intake Lambda.
 2. **Incident enrichment.** The intake Lambda uses the incident ID to fetch
    [the incident's alerts](https://docs.pagerduty.com/developer/api/reference/rest/incidents/list-incident-alerts)
    directly from PagerDuty with read-only access. It resolves the target cluster
@@ -48,6 +48,22 @@ flowchart TB
    workspace-creation Lambda. The intake invokes the selected region's function
    directly and waits for the result. The function creates the workspace in that
    region using an investigation ID derived from the PagerDuty incident ID.
+
+## Evidence: PagerDuty can publish to EventBridge
+
+[AWS lists PagerDuty as a supported EventBridge SaaS partner](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-saas.html).
+[PagerDuty's integration guide](https://docs.pagerduty.com/integrations/amazon-eventbridge-integration-guide#how-it-works)
+confirms the direction: PagerDuty sends incident events to a partner event source
+in the configured AWS account and region. An [AWS walkthrough](https://repost.aws/articles/ARgrtmRYnHRcexfLYWIkypmA/integrating-pagerduty-with-incident-detection-and-response-to-improve-critical-workload-monitoring)
+also shows a Lambda receiving the payload from that partner bus.
+
+PagerDuty's [published `incident.trigger` payload](https://docs.pagerduty.com/integrations/amazon-eventbridge-integration-guide#faq)
+has `source: aws.partner/pagerduty.com/example-pdwpsandbox`,
+`detail-type: PagerDuty Webhook`, and `detail.event: incident.trigger`. It
+includes `detail.incident.id` and `detail.incident.service.id`, enough to filter
+by service and look up the incident's alerts. The sample itself has no cluster ID
+or cluster region. This is published evidence of the integration, not a live
+delivery from our PagerDuty service.
 
 ## Failure handling
 

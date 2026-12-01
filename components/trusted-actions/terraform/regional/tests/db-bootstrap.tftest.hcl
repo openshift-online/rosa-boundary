@@ -174,16 +174,28 @@ run "enabled_with_default_counts_keeps_service_running" {
 }
 
 
-# ── Lambda artifact must be a digest reference when enabled ─────────────────
+# ── Lambda artifact must be a digest reference in every apply ────────────────
 
-run "enabled_without_digest_image_is_rejected" {
+run "non_digest_image_is_rejected" {
   command = plan
 
   variables {
-    db_bootstrap_enabled      = true
     db_bootstrap_lambda_image = "quay.io/example/lambda:latest"
   }
 
+  expect_failures = [var.db_bootstrap_lambda_image]
+}
+
+run "disabled_without_image_is_rejected" {
+  command = plan
+
+  variables {
+    db_bootstrap_enabled      = false
+    db_bootstrap_lambda_image = ""
+  }
+
+  # The function is managed even with the gate off; an empty image would
+  # make UpdateFunctionCode fail with a ValidationException mid-apply.
   expect_failures = [var.db_bootstrap_lambda_image]
 }
 

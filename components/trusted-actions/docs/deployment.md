@@ -264,7 +264,10 @@ idempotent. Rolling back the orchestrator code means setting
 (`hcp-terraform/rosa-trusted-actions/main.tf`) supplies
 `db_bootstrap_enabled`, `db_bootstrap_lambda_image`, and
 `db_bootstrap_desired_count` as stage workspace variables — change them
-through a PR, never the HCP UI. When the apply runs from HCP, the
+through a PR, never the HCP UI. `db_bootstrap_lambda_image` is required in
+**every** apply, not just the bootstrap one: Terraform manages the
+orchestrator function even with the gate off, and an unset image fails the
+apply. When the apply runs from HCP, the
 workspace's dynamic-credential role needs `lambda:InvokeFunction` on the
 orchestrator; set `hcp_apply_role_arn` (regional variable) to that role's
 ARN and Terraform grants exactly that permission via a resource-based

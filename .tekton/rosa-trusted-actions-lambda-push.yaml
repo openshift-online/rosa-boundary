@@ -24,7 +24,7 @@ spec:
   - name: revision
     value: '{{revision}}'
   - name: output-image
-    value: quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-db-bootstrap-orchestrator:{{revision}}
+    value: quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda:{{revision}}
   - name: build-platforms
     value:
     - linux/x86_64

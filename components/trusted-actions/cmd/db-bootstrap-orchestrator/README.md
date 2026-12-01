@@ -1,27 +1,32 @@
 # db-bootstrap-orchestrator
 
-An AWS Lambda function that runs the Trusted Actions database bootstrap task
-on behalf of Terraform. It replaces the former `null_resource` / `local-exec`
+An AWS Lambda function that applies the Trusted Actions database bootstrap on
+behalf of Terraform. It replaces the former `null_resource` / `local-exec`
 driver in `terraform/regional/bootstrap.tf`, which required the AWS CLI on
 whatever machine ran the apply — impossible for HCP Terraform.
 
 ## What it does
 
 1. Acquires a single-run lock (conditional DynamoDB `PutItem`).
-2. `RunTask` the `APP_NAME-db-bootstrap` task definition on the regional ECS
-   cluster (Fargate, private subnets, no public IP, no ECS Exec).
-3. Polls `DescribeTasks` until the task is `STOPPED` (bounded by a 15-minute
-   invocation timeout).
-4. Verifies the essential container exited `0` and returns the task ARN.
+2. Fetches the cluster's RDS-managed master secret with the AWS SDK
+   (`secretsmanager:GetSecretValue`, scoped by IAM to exactly that ARN).
+3. Composes the master DSN in Go (`internal/masterdsn` — pgx keyword
+   arguments, so RDS-generated passwords with quotes, backslashes, or spaces
+   survive) and connects to Aurora through the function's VPC attachment
+   (`sslmode=verify-full` against the bundled RDS CA).
+4. Applies the idempotent bootstrap SQL (`internal/store.BootstrapDatabase`):
+   create the `trusted_actions_app` role, grant it `rds_iam` and `CREATEDB`,
+   transfer database and schema ownership, and assert the post-conditions.
 
-Any failure — launch error, launch failure, timeout, non-zero or missing exit
-code — returns an invocation error, which fails the `aws_lambda_invocation`
+Any failure — secret fetch error, DSN error, connection failure, SQL failure,
+timeout — returns an invocation error, which fails the `aws_lambda_invocation`
 and therefore the Terraform apply.
 
-The master secret never passes through this function. ECS injects it into the
-bootstrap task's environment from the RDS-managed secret; the invocation
-payload carries only cluster name, task-definition ARN, subnets, security
-groups, and the lock table name.
+The master secret exists only in the function's runtime memory: fetched per
+invocation by the function's own role, used for one connection, never logged,
+never persisted, never returned. The invocation payload carries only
+identifiers and coordinates — cluster name, master-secret ARN, connection
+coordinates, CA path, lock table name.
 
 ## Concurrency and recovery
 
@@ -30,37 +35,31 @@ The lock is one DynamoDB item keyed by cluster name in
 second invocation while the item exists fails with "another bootstrap run
 holds the lock".
 
-- **Clean outcomes** (task exited 0, or ECS confirmed it STOPPED with a bad
-  exit code, or it never launched): the lock is released automatically.
-- **Uncertain outcome** (invocation timed out while the task was still
-  RUNNING, or the Lambda itself died mid-run): the lock stays held
-  deliberately, so the next apply fails loudly instead of launching a
-  concurrent bootstrap.
+- **Confirmed outcomes** (the SQL succeeded, or failed with a definite
+  error): the lock is released automatically.
+- **Uncertain outcome** (the invocation timed out mid-run, or the Lambda
+  itself died): the lock stays held deliberately, so the next apply fails
+  loudly instead of running a concurrent bootstrap. The SQL is idempotent,
+  so the re-run is safe once resolved.
 
 ### Operator runbook: resolving a held lock
 
-1. Confirm no bootstrap task is still running:
+1. Check the function's own logs for the last invocation's outcome:
    ```bash
-   aws ecs list-tasks --cluster APP_NAME \
-     --family APP_NAME-db-bootstrap --desired-status RUNNING
+   aws logs get-log-events \
+     --log-group-name /aws/lambda/APP_NAME-db-bootstrap-orchestrator-REGION \
+     --log-stream-name <newest stream>
    ```
-   If a task is still running, wait for it to stop (its logs land in the
-   application CloudWatch log group under the `ecs-db-bootstrap` prefix) or
-   stop it explicitly with `aws ecs stop-task`.
-2. Confirm its exit code (0 means the database is bootstrapped):
-   ```bash
-   aws ecs describe-tasks --cluster APP_NAME --tasks <task-arn> \
-     --query 'tasks[0].containers[0].exitCode'
-   ```
-3. Delete the lock item — re-running the bootstrap is safe either way, the
+   "database bootstrap ... complete" means the database is bootstrapped.
+2. Delete the lock item — re-running the bootstrap is safe either way, the
    SQL is idempotent:
    ```bash
    aws dynamodb delete-item \
      --table-name APP_NAME-db-bootstrap-locks-REGION \
      --key '{"cluster_name": {"S": "APP_NAME"}}'
    ```
-4. Re-apply. If step 2 showed a non-zero exit code, find the failure in the
-   task's CloudWatch logs before re-applying.
+3. Re-apply. If the logs showed a failure, find its cause there before
+   re-applying.
 
 ## Build and deploy
 
@@ -76,5 +75,5 @@ provenance-verified artifact.
 
 ```bash
 cd components/trusted-actions
-go test ./cmd/db-bootstrap-orchestrator/
+go test ./cmd/db-bootstrap-orchestrator/ ./internal/masterdsn/
 ```

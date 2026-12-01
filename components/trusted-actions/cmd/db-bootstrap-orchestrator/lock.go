@@ -16,7 +16,7 @@ import (
 // progress". acquire uses a conditional put, so two concurrent invocations
 // (a retried apply, an interrupted apply's successor) cannot both win; the
 // loser fails the invocation and therefore the apply, instead of silently
-// launching overlapping bootstrap tasks.
+// running overlapping bootstraps.
 //
 // The lock is keyed by cluster, so per-region deployments never contend with
 // each other. The item's attributes identify the holder for the operator

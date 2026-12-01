@@ -2,21 +2,21 @@
 // Terraform (aws_lambda_invocation) in place of the former null_resource /
 // local-exec bootstrap driver.
 //
-// It runs the image's `bootstrap` subcommand as a Fargate task using the AWS
-// SDK (never the CLI — the CLI had to be present on whatever machine ran the
-// apply, which is exactly why the local-exec could not run from HCP), polls
-// the task to completion, and fails the invocation — and therefore the apply
-// — when the task fails to launch, times out, stops with a non-zero exit
-// code, or stops without one.
+// It applies the idempotent bootstrap SQL itself: fetches the cluster's
+// RDS-managed master secret with the AWS SDK (never the CLI — the CLI had
+// to be present on whatever machine ran the apply, which is exactly why
+// the local-exec could not run from HCP), composes the master DSN, and
+// connects to Aurora through the function's VPC attachment. A failing
+// bootstrap fails the invocation — and therefore the apply.
 //
-// The master secret never passes through this function: ECS injects it into
-// the bootstrap task's environment from the RDS-managed secret; this
-// function only ever passes ARNs and connection coordinates forward.
+// The master secret is fetched at runtime into memory only, used for this
+// one connection, and never logged, persisted, or returned. The invocation
+// input and result carry identifiers and coordinates only.
 //
 // Concurrency: a single-run lock (conditional DynamoDB put + delete) makes
-// retried or interrupted applies fail loudly instead of launching
-// overlapping bootstrap tasks. See lock.go and README.md in this directory
-// for the operator recovery path.
+// retried or interrupted applies fail loudly instead of running overlapping
+// bootstraps. See lock.go and README.md in this directory for the operator
+// recovery path.
 package main
 
 import (
@@ -28,52 +28,66 @@ import (
 	"time"
 
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
+	"github.com/sirupsen/logrus"
+
+	"github.com/openshift-online/rosa-trusted-actions/internal/masterdsn"
+	"github.com/openshift-online/rosa-trusted-actions/internal/store"
 )
 
-// invocationTimeout bounds one invocation end to end: launch, polling, and
-// exit-code verification. Lambda's own timeout must be set at or above this
-// (Terraform sets 900s, the maximum). The bootstrap task is a handful of SQL
-// statements; anything longer is treated as stuck.
+// invocationTimeout bounds one invocation end to end: secret fetch and SQL
+// application. Lambda's own timeout must be set at or above this (Terraform
+// sets 900s, the maximum). The bootstrap is a handful of SQL statements;
+// anything longer is treated as stuck.
 const invocationTimeout = 15 * time.Minute
 
-// pollInterval is the interval between DescribeTasks calls while the
-// bootstrap task runs.
-const pollInterval = 10 * time.Second
-
 // request is the invocation payload. It carries only identifiers and
-// coordinates — never the master secret or any credential value.
+// coordinates — never the master secret or any credential value. The
+// secret's ARN is an identifier; its value is fetched by the function's own
+// role at runtime.
 type request struct {
-	ClusterName       string   `json:"cluster_name"`
-	TaskDefinitionArn string   `json:"task_definition_arn"`
-	SubnetIDs         []string `json:"subnet_ids"`
-	SecurityGroupIDs  []string `json:"security_group_ids"`
-	LockTableName     string   `json:"lock_table_name"`
+	ClusterName       string `json:"cluster_name"`
+	MasterSecretArn   string `json:"master_secret_arn"`
+	LockTableName     string `json:"lock_table_name"`
+	DBHost            string `json:"db_host"`
+	DBPort            string `json:"db_port"`
+	DBName            string `json:"db_name"`
+	SSLRootCertPath   string `json:"ssl_rootcert_path"`
 }
 
 func (r *request) validate() error {
 	if r.ClusterName == "" {
 		return errors.New("cluster_name is required")
 	}
-	if r.TaskDefinitionArn == "" {
-		return errors.New("task_definition_arn is required")
-	}
-	if len(r.SubnetIDs) == 0 {
-		return errors.New("subnet_ids is required")
-	}
-	if len(r.SecurityGroupIDs) == 0 {
-		return errors.New("security_group_ids is required")
+	if r.MasterSecretArn == "" {
+		return errors.New("master_secret_arn is required")
 	}
 	if r.LockTableName == "" {
 		return errors.New("lock_table_name is required")
 	}
+	if r.DBHost == "" {
+		return errors.New("db_host is required")
+	}
+	if r.DBPort == "" {
+		return errors.New("db_port is required")
+	}
+	if r.DBName == "" {
+		return errors.New("db_name is required")
+	}
 	return nil
 }
 
-// response is the invocation result persisted by Terraform. The task ARN is
-// an identifier, not secret material; the master secret stays inside the
-// bootstrap task's environment.
+// response is the invocation result persisted by Terraform. Identifiers
+// only — never the secret or DSN.
 type response struct {
-	TaskArn string `json:"task_arn"`
+	ClusterName string `json:"cluster_name"`
+	DBName      string `json:"db_name"`
+}
+
+// secretFetcher is the SDK dependency of the handler; an interface so tests
+// can supply a fake instead of AWS.
+type secretFetcher interface {
+	GetSecretValue(ctx context.Context, in *secretsmanager.GetSecretValueInput, opts ...func(*secretsmanager.Options)) (*secretsmanager.GetSecretValueOutput, error)
 }
 
 func handler(ctx context.Context, req request) (response, error) {
@@ -89,44 +103,68 @@ func handler(ctx context.Context, req request) (response, error) {
 		return response{}, err
 	}
 
-	runner := newTaskRunner()
-	taskArn, runErr := runBootstrapTask(ctx, runner, req)
-	if runErr != nil {
-		// The task never started — no uncertain outcome, release the lock.
+	if err := runBootstrap(ctx, req); err != nil {
+		// A failed bootstrap is a confirmed outcome (the SQL errored or the
+		// connection was refused), not an uncertain one: the SQL is
+		// idempotent, so a re-run from a clean slate is safe. Release the
+		// lock and fail the apply.
 		lock.release(context.WithoutCancel(ctx))
-		return response{}, runErr
+		return response{}, err
 	}
-	waitErr := waitForTask(ctx, runner, req, taskArn)
-	if waitErr == nil {
-		lock.release(context.WithoutCancel(ctx))
-		log.Printf("database bootstrap task %s completed with exit code 0", taskArn)
-		return response{TaskArn: taskArn}, nil
-	}
-	// Hold the lock when the outcome is uncertain (task still RUNNING at
-	// timeout) so the next apply fails loudly; release it when ECS confirmed
-	// the task stopped and only the exit code was wrong — a re-run from a
-	// clean slate is then safe because the SQL is idempotent.
-	var timeout *uncertainTimeoutError
-	if errors.As(waitErr, &timeout) {
-		return response{TaskArn: taskArn}, waitErr
-	}
+
 	lock.release(context.WithoutCancel(ctx))
-	return response{TaskArn: taskArn}, waitErr
+	log.Printf("database bootstrap of %s/%s complete (idempotent — safe to re-run)", req.ClusterName, req.DBName)
+	return response{ClusterName: req.ClusterName, DBName: req.DBName}, nil
+}
+
+// buildAndApply is the fetch+DSN+connect path, separated from runBootstrap's
+// constructor wiring so tests can drive it with a fake fetcher. The DSN is
+// returned to the caller only in-memory (tests assert on it); the handler
+// never logs or returns it.
+func buildAndApply(ctx context.Context, fetcher secretFetcher, req request) (string, error) {
+	out, err := fetcher.GetSecretValue(ctx, &secretsmanager.GetSecretValueInput{SecretId: &req.MasterSecretArn})
+	if err != nil {
+		return "", fmt.Errorf("fetching the master secret %s: %w", req.MasterSecretArn, err)
+	}
+	dsn, err := masterdsn.FromMasterSecret(deref(out.SecretString), masterdsn.Coordinates{
+		Host:    req.DBHost,
+		Port:    req.DBPort,
+		DBName:  req.DBName,
+		SSLMode: "verify-full",
+		SSLRoot: req.SSLRootCertPath,
+	})
+	if err != nil {
+		return "", err
+	}
+	if err := store.BootstrapDatabase(ctx, dsn, bootstrapLogger()); err != nil {
+		return dsn, err
+	}
+	return dsn, nil
+}
+
+// bootstrapLogger is a seam: production builds a logrus logger; tests can
+// swap it for a silent one.
+var bootstrapLogger = func() *logrus.Logger {
+	logger := logrus.New()
+	logger.SetFormatter(&logrus.TextFormatter{FullTimestamp: true, TimestampFormat: "2006-01-02T15:04:05Z07:00"})
+	return logger
+}
+
+func runBootstrap(ctx context.Context, req request) error {
+	_, err := buildAndApply(ctx, newSecretFetcher(), req)
+	return err
+}
+
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func main() {
 	lambda.Start(handler)
-}
-
-// uncertainTimeoutError marks an invocation that ended while the bootstrap
-// task was still RUNNING. The lock stays held; see handler.
-type uncertainTimeoutError struct {
-	TaskArn    string
-	LastStatus string
-}
-
-func (e *uncertainTimeoutError) Error() string {
-	return fmt.Sprintf("timed out waiting for bootstrap task %s (last status %s) — the lock is held; resolve per the operator runbook before re-applying", e.TaskArn, e.LastStatus)
 }
 
 var _ = json.Marshal // used by tests asserting on the invocation payload shape

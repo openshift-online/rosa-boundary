@@ -24,4 +24,6 @@ procedures and [OpenWiki](openwiki/quickstart.md) for an implementation guide
 that links back to current source and tests.
 
 [Trusted Actions](components/trusted-actions/README.md) lives in this repository
-but has its own Go module, server image, and Terraform deployment.
+but has its own Go module, container image, and Terraform deployment. See the
+[current monorepo layout](openwiki/architecture/monorepo-and-trusted-actions.md)
+and [migration record](docs/trusted-actions-monorepo-migration.md).

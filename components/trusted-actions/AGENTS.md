@@ -20,7 +20,7 @@ automatically describe this API server.
 - `terraform/global/` and `terraform/regional/` are independent roots and
   states; they are not part of Boundary's `deploy/` Terraform states. The
   HCP definitions at the repository root now point the existing workspaces
-  at Boundary; see [migration and current layout](../../docs/trusted-actions-monorepo-migration.md).
+  at Boundary; see the [current monorepo layout](../../openwiki/architecture/monorepo-and-trusted-actions.md) and [migration record](../../docs/trusted-actions-monorepo-migration.md).
 
 ## Working in this component
 

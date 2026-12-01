@@ -5,7 +5,7 @@ description: Explains Trusted Actions' two-tier Terraform deployment (global acc
 tags: [trusted-actions, terraform, aws, ecs, alb, hcp-terraform, dns, postgres, sqlite, rds, iam-auth, localstack]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:46:37.921Z
 sources:
   - id: openwiki-source-1907132ec84c53dc704aba84
     resource: repo://components/trusted-actions/ARCHITECTURE.md
@@ -17,8 +17,6 @@ sources:
     resource: repo://components/trusted-actions/compose.localstack-db.yml
   - id: openwiki-source-5fa124f7889680ae07631610
     resource: repo://components/trusted-actions/DEVELOPMENT.md
-  - id: openwiki-source-3f647b0ca633eceee749d813
-    resource: repo://components/trusted-actions/docs/deployment.md
   - id: openwiki-source-12ba3e5863bd8587de57d784
     resource: repo://components/trusted-actions/docs/networking.md
   - id: openwiki-source-c8e29df261edf0edc34c92f3
@@ -63,7 +61,7 @@ sources:
     resource: repo://docs/trusted-actions-monorepo-migration.md
   - id: openwiki-source-37ce5ca787d481a0d0fc0453
     resource: repo://hcp-terraform/rosa-trusted-actions/main.tf
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-01T23:46:37.921Z" }
 ---
 
 ## Overview
@@ -344,72 +342,17 @@ flowchart TD
 
 ## HCP Terraform workspace topology
 
-Trusted Actions' two HCP Terraform workspaces are declared in
-[`hcp-terraform/rosa-trusted-actions/main.tf`](../../hcp-terraform/rosa-trusted-actions/main.tf),
-a single `terraform-tfe-workspaces` module call that is a fully independent
-HCP project from Boundary's own `hcp-terraform/rosa-boundary/main.tf`
-topology. For the full workspace-level detail — project/meta-project
-structure, AWS dynamic-credential role groups, variable sets, and
-deletion-protection variables — see
-[HCP Terraform workspaces](hcp-terraform-workspaces.md#rosa-trusted-actions-is-a-separate-meta-workspace-with-its-own-two-workspace-topology);
-this section summarizes only what is operationally relevant to applying
-these two Terraform roots.
+The [Trusted Actions meta-workspace](../../hcp-terraform/rosa-trusted-actions/main.tf) manages an HCP project separate from Boundary's. All three workspace definitions track `openshift-online/rosa-boundary`:
 
 | Workspace | Working directory | Role |
 |---|---|---|
-| `rosa-trusted-actions-global` | `components/trusted-actions/terraform/global` | Must apply before all regional workspaces |
-| `rosa-trusted-actions-stage` | `components/trusted-actions/terraform/regional` | Reads global outputs via `terraform_remote_state` |
+| `rosa-trusted-actions-global` | `components/trusted-actions/terraform/global` | Account-wide resources and outputs |
+| `rosa-trusted-actions-stage` | `components/trusted-actions/terraform/regional` | us-east-1 stage; consumes global outputs |
+| `rosa-trusted-actions-stage-us-west-2` | `components/trusted-actions/terraform/regional` | us-west-2 stage; consumes global outputs |
 
-Both workspace blocks currently set `github_repo_org = "openshift-online"`
-and `github_repo_name = "rosa-boundary"` and point their `working_directory`
-into this monorepo's `components/trusted-actions/terraform/` tree. These
-workspaces were **rebound in place** from the archived standalone
-`openshift-online/rosa-trusted-actions` repository as part of the Trusted
-Actions monorepo migration — they were not re-created, and their AWS state
-was not moved into Boundary's own stacks. A push that changes
-`components/trusted-actions/terraform/` in **this** repository is the
-current trigger path for both workspaces' plans and applies, not the
-archived standalone repository. See
-[Monorepo components: Boundary and Trusted Actions](../architecture/monorepo-and-trusted-actions.md#hcp-terraform-rebound-workspace-definitions)
-for the migration-record detail behind this rebind, including the caveat
-that it is a point-in-time record and the live VCS binding, working
-directory, and run history should still be confirmed directly in HCP
-Terraform before relying on it operationally.
+Global and the original stage workspace were rebound in place during migration; their AWS state did not move into the Boundary stacks. Git sets `auto_apply` and `auto_apply_run_trigger` on all three workspaces. Each regional workspace declares a trigger from global and is separately granted access to its remote state. A successful global apply can therefore queue both regional runs. Verify the effective VCS bindings, auto-apply settings, and downstream AWS plans in HCP rather than inferring deployment from Git.
 
-Both workspaces currently set `auto_apply = true` and
-`auto_apply_run_trigger = true`, so a clean VCS-triggered plan applies
-without a manual "Confirm & Apply" step. The regional workspace declares
-`source_workspaces = ["rosa-trusted-actions-global"]`, which the module
-resolves into a `tfe_workspace_run_trigger`: a successful global apply
-automatically queues a regional run, and because the trigger is also
-auto-apply, the whole chain from a global push to a regional apply requires
-no manual intervention today. The global workspace additionally lists
-`rosa-trusted-actions-stage` in `remote_state_consumer_workspaces`, granting
-it read access to global's state so its `terraform_remote_state` data source
-resolves without extra configuration. Per
-[`components/trusted-actions/docs/deployment.md`](../../components/trusted-actions/docs/deployment.md),
-both `auto_apply` settings were **temporarily disabled** during the
-migration cutover and then restored to `true` after successful workspace
-runs, and the first post-cutover meta-workspace run auto-applied
-unexpectedly — treat the committed `main.tf` values as a starting point and
-confirm the live HCP workspace settings (and review the global and stage
-AWS plans separately) before assuming a given push will or will not apply
-automatically.
-
-```mermaid
-flowchart LR
-    GPUSH["VCS push to rosa-boundary\n(components/trusted-actions/terraform/...)"] --> GLOBALWS["rosa-trusted-actions-global\nauto_apply = true"]
-    GLOBALWS -->|"tfe_workspace_run_trigger\n(auto_apply_run_trigger = true)"| STAGEWS["rosa-trusted-actions-stage\nauto_apply = true"]
-    GLOBALWS -.->|"remote_state_consumer_workspaces"| STAGEWS
-```
-
-*A successful global apply automatically triggers and auto-applies the regional run; the regional workspace also reads global's state directly. Confirm live auto-apply settings before relying on this diagram operationally.*
-
-Adding a region means adding a new regional workspace entry (new tfvars, new
-`working_directory = "components/trusted-actions/terraform/regional"` block,
-including the region's `app_config`) plus a new run trigger pointing at the
-global workspace and a new entry in `remote_state_consumer_workspaces` — the
-global workspace itself is never re-applied.
+Adding another region requires its own regional inputs, a workspace with the global run trigger, global remote-state permission, and AWS dynamic-credential authorization. See [HCP Terraform workspaces](hcp-terraform-workspaces.md#rosa-trusted-actions-is-a-separate-meta-workspace-not-part-of-this-topology) for how these settings fit together.
 
 ## Data store: IAM-token Postgres, legacy Postgres, or SQLite
 

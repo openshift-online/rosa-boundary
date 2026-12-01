@@ -5,7 +5,7 @@ description: Documents only ROSA Boundary repository-owned image pipelines, loca
 tags: [ci, cd, prow, konflux, github, pre-commit, testing]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:46:37.921Z
 sources:
   - id: openwiki-source-4d1645cb6317345817452838
     resource: repo://.pre-commit-config.yaml
@@ -37,11 +37,13 @@ sources:
     resource: repo://hcp-terraform/rosa-trusted-actions/main.tf
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
+  - id: openwiki-source-cc2828785988d51226a4241e
+    resource: repo://renovate.json
   - id: openwiki-source-cf1ae14f674a076c967465d1
     resource: repo://scripts/test_all.py
   - id: openwiki-source-38fbf433aefe6645b985c0ac
     resource: repo://tests/localstack/ci-run.sh
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-01T23:46:37.921Z" }
 ---
 
 # Repository CI/CD configuration and quality gates
@@ -83,5 +85,7 @@ The deployment variables pin images separately from these PipelineRuns: see `con
 ## What this checkout cannot prove
 
 The repository contains references to Prow and Codecov in [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), [`scripts/codecov.sh`](../../scripts/codecov.sh) and [`docs/testing.md`](../../docs/testing.md), but **the authoritative Prow job definitions are not in this checkout**. It cannot establish their current names, schedules, optional/required status, path filters, exact commands, successful results or any nightly real-infrastructure coverage. Similarly, GitHub-hosted or app-managed checks, effective Konflux release plans/admissions (including internal release-data configuration), scan policy outcomes and live HCP runs are not specified by the source files above. Human-maintained docs may describe them, but are not independent evidence of current external configuration.
+
+For checked external CI references, see the dated [CI evidence snapshot](../../docs/ci-cd.md). Renovate's Trusted Actions image-pin rule disables both Renovate and platform automerge for changes to the TA HCP workspace map. This does not disable HCP auto-apply after merge.
 
 For a PR, run the relevant local checks for **both** affected components, inspect the actual PR/CI and image-build results and review any speculative and applied HCP plans. Mocked Terraform, LocalStack and image scans are not proof of AWS IAM enforcement, EFS/ECS task behavior, OIDC access, audit evidence or production availability; those require approved live verification. Keep any external findings in a separately reviewed, appropriately scoped source rather than presenting them as OpenWiki Claims grounded in this repository.

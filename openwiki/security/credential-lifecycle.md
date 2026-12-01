@@ -4,8 +4,8 @@ title: Credential Lifecycle
 description: Explains how Boundary issues short-lived AWS credentials and identities — GitHub OIDC federation for CI/content publishing, Keycloak-federated IAM roles for SREs, and the shared-iam Terraform module that defines and scopes both — without ever storing long-lived AWS keys.
 tags: [credentials, iam, oidc, keycloak, github-actions, terraform, security]
 verified:
-  - by: openwiki/0.7.1
-    at: 2026-11-12T16:02:44.301Z
+  - by: openwiki/0.9.0
+    at: 2026-12-01T23:46:37.921Z
 sources:
   - id: openwiki-source-1d84986d55624099423b4413
     resource: repo://deploy/account/github-oidc.tf
@@ -27,17 +27,17 @@ sources:
     resource: repo://deploy/account/tests/shared-iam.tftest.hcl
   - id: openwiki-source-03f3d05fc1af60a151214ce7
     resource: repo://deploy/account/variables.tf
-generated: { by: "openwiki/0.7.1", at: "2026-11-12T16:02:44.301Z" }
+generated: { by: "pi", at: "2026-12-01T23:46:37.921Z" }
 ---
 
 # Credential Lifecycle
 
-Boundary never distributes long-lived AWS access keys. Every human and automated actor that needs AWS permissions gets them by federating an external identity token into a short-lived STS session, through one of two OIDC trust relationships that terminate in the account-global `shared-iam` Terraform module:
+Boundary's CLI and content-publishing workflows use short-lived AWS credentials instead of distributing long-lived AWS access keys. Their two OIDC trust paths use roles defined in the account-global `shared-iam` Terraform module:
 
 - **GitHub Actions OIDC** — CI workflows in three trusted source repositories assume per-repository publisher roles to push content, with no stored AWS secret in any workflow.
 - **Keycloak OIDC federation** — SREs (and a Lambda-invoking caller) assume a shared, attribute-based role using a Keycloak-issued JWT, with per-user isolation enforced through session tags rather than per-user IAM roles.
 
-This page covers only Boundary's own AWS-identity federation and role issuance. It is separate from Trusted Actions' JWT/OCM-based credential model (its own token validation and AMS checks), which is documented in [Trusted Actions authorization](../architecture/trusted-actions-authorization.md), and from the task-scoped OCM credential handoff for SRE sessions, which is a distinct mechanism from the AWS role vending described here. For how these roles fit into the broader identity architecture, see [Identity and Access](../architecture/identity-and-access.md); for the Keycloak realm/client side of the federation, see [Keycloak Deployment](../integrations/keycloak-deployment.md); for how the sessions these roles create are logged, see [Audit and Logging](../operations/audit-and-logging.md).
+This page covers only Boundary's own AWS-identity federation and role issuance. It is separate from Trusted Actions' JWT/OCM-based credential model (its own token validation and AMS checks), which is documented in [Trusted Actions authorization](../architecture/trusted-actions-authorization.md), and from the task-scoped OCM credential handoff for SRE sessions, which is a distinct mechanism from the AWS role vending described here. For CLI credential lifetimes, profile selection, and OCM handoff, see [CLI authentication](../../docs/architecture/cli-authentication.md). For how these roles fit into the broader identity architecture, see [Identity and Access](../architecture/identity-and-access.md); for the Keycloak realm/client side of the federation, see [Keycloak Deployment](../integrations/keycloak-deployment.md); for how the sessions these roles create are logged, see [Audit and Logging](../operations/audit-and-logging.md).
 
 ## Where identities are defined
 

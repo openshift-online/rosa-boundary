@@ -5,7 +5,7 @@ description: Guide to choosing among ROSA Boundary's Go unit tests, Lambda Pytho
 tags: [testing, terraform, tftest, localstack, go, bats, ci, mock-provider, lambda]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T19:00:35.491Z
+    at: 2026-12-01T23:46:37.921Z
 sources:
   - id: openwiki-source-7afccf6bb50a66b861c2b750
     resource: repo://deploy/account/Makefile
@@ -43,7 +43,7 @@ sources:
     resource: repo://deploy/regional/tests/iam-ownership.tftest.hcl
   - id: openwiki-source-13a9df7e50feb98129809599
     resource: repo://lambda/reap-investigations/test_close_finalization.py
-generated: { by: "pi", at: "2026-11-25T19:00:35.491Z" }
+generated: { by: "pi", at: "2026-12-01T23:46:37.921Z" }
 ---
 
 # Testing and verification
@@ -61,6 +61,8 @@ to CI:
 | Terraform `.tftest.hcl` suites | `terraform test` with `mock_provider "aws"` | `deploy/account` and `deploy/regional` root configuration shape: IAM ownership, S3/content storage, ECR/Lambda wiring, input-variable guards | No (mocked plan/apply only) |
 | LocalStack integration tests | pytest (`tests/localstack/integration/`) | AWS service interactions against LocalStack Pro's emulated APIs | No (emulated AWS) |
 | Shell/Bats suites | Bats (`tests/shell/`, plus `tests/localstack/ci-run.bats`/`compose.bats`) | Credential helper, entrypoint watchdog, agent-instructions/skill-sync tooling, mocked Podman socket discovery | No |
+
+Start with the [example-first testing guide](../../docs/testing.md) to select a focused check or the exhaustive local run.
 
 Choose the suite that matches what you changed: Go-only logic changes need only
 `make test-cli`/`make test-coverage`; a Lambda handler change needs its
@@ -167,7 +169,7 @@ builds. `scripts/test_all.py` runs it explicitly with `-run
 
 ## Lambda unit tests
 
-Close-finalization tests distinguish a verified empty workspace from a missing workspace, check receipt binding to the attempt, and ensure attached shells block sealing. They exercise the finalizer locally, not live Fargate or IAM.
+Close-finalization tests distinguish an empty workspace from a never-mounted one, verify that a directory appearing during verification blocks cleanup, check receipt binding to the attempt, and ensure attached shells block sealing. They exercise the finalizer locally, not live Fargate or IAM.
 
 Each Lambda (`create-investigation`, `reap-tasks`, `reap-investigations`) has a
 `test_handler.py` co-located with its `handler.py`:

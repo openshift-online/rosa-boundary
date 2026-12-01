@@ -28,10 +28,10 @@ sources:
     resource: repo://hcp-terraform/rosa-trusted-actions/OWNERS
   - id: openwiki-source-b22643f9c083ba8127bcda92
     resource: repo://OWNERS
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-01T23:46:37.921Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:46:37.921Z
 ---
 
 ## Why this page exists
@@ -278,7 +278,7 @@ this repository and the component's Terraform roots rather than replaced:
   the workspaces' AWS state was **not** moved into Boundary's own Terraform
   stacks, and no duplicate TA stack was created under Boundary's `deploy/`
   roots. The meta-workspace still reads `hcp-terraform/rosa-trusted-actions/`;
-  the stage workspace still reads the global workspace's remote state and is
+  both stage regional workspaces read the global workspace's remote state and are
   still triggered after successful global applies.
 - `auto_apply` and `auto_apply_run_trigger` for the global and stage
   workspaces were temporarily disabled during the cutover, then

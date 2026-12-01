@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d9418f1083dab882de122caea1fb29023bce27267bb4f35f5d0198db9cb688cc",
+  "pageVersion": "sha256:ebe005e583615b4f93c5c90bc9d868597c82852893cd472ca874b171e1363011",
   "claims": [
     {
       "id": "claim_01107c8c9b1145bbbffe7f73348035ba",
@@ -18,15 +18,19 @@
     },
     {
       "id": "claim_1b34e48149cf4541b54634ab5671979c",
-      "statement": "The finalizer seals, drains within the consented scope and requires two quiet observations before measuring. Unknown state or a missing workspace cannot establish a verified empty copy.",
+      "statement": "The finalizer seals, drains within consent, and requires two quiet observations before measuring. With a valid mounted filesystem, a never-mounted workspace can produce verified empty evidence only if its directory remains absent through the final recheck; unknown task state or an unavailable control mount blocks the attempt.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L380-L440",
-          "version": "repo-lines-v1:sha256:2bd358814bd1f025f75dbfcb76a2134758a5a583960cb6429bdbfe645c4d8e65:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmOGE1NGQzYzE4NjQzZDM4Njk4YTM0NWExYzQyNWYwNDI3NDk2ZWUzMGIxYjE4MWQwYzY4ZGM3MWI4N2M5MDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlNGMyZmQ2YmYxODE4ZGE3MmU5N2MwNmQ4NWQxZGRlY2QxMGJiOGE4ZTViYjQ4Mzg3NjNlM2UzNWFlMDgxYTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ3MTQzOWVlYTljMzAwNTdmZjQ3YWM2MjQwODM0NmFmZTU1ZGFjMWY3M2VjYzM4ZDc5NzA4YWRiOTY4NzQ1ZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzZWU0ZGNhZDFjMTAwNDRiNjhlZWI1ZjQzYzNjMDU3MTY1YzJmZjg0ZWRlMzYwNTMzNDQ4YmIyZTM3ZmE5YjcifQ"
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L380-L439",
+          "version": "repo-lines-v1:sha256:88db513cfffb6f918e3c5a5657a54d8dbf75cf8163574db977ce4737ec81d52a:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmOGE1NGQzYzE4NjQzZDM4Njk4YTM0NWExYzQyNWYwNDI3NDk2ZWUzMGIxYjE4MWQwYzY4ZGM3MWI4N2M5MDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ3MTQzOWVlYTljMzAwNTdmZjQ3YWM2MjQwODM0NmFmZTU1ZGFjMWY3M2VjYzM4ZDc5NzA4YWRiOTY4NzQ1ZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5MmM2ZDM4NmQwYjUxZGNmZDMzYTRjMjhjMzRkN2RjNDNjZWEwYTFjODNiMTNjYzYyMWZiNWYxYTBlNjBkNzMifQ"
         },
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L541-L614",
-          "version": "repo-lines-v1:sha256:4136c9ef330c706ba1dcce68324797eed90e83b39bdb3635e84f384769d924df:eyJzZWxlY3RlZExpbmVDb3VudCI6NzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwNjQ0MGVhNWM3YzkwY2M1NzNkZWUyNzM4ZWIxNzc3ZGNkYzJlMWZiN2Q2NTAwOWU0NjJkNDhmZTMwZmU3NTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNDMwMjU3NGI5MzQyMjRkN2ZjNjQyYjlmMjI3ODdkZDA3Yzc0NmUxYTg1NmNlZDNhOGY2YWU3OWMwNjZiZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0NjQ4ZjAxMDViOTlmODQ2YWE4NmUxZDk2Mzc1YjkyOTQ4NTljNWQ2Njc3NWFmMzBiNDcyMDVhMWU4M2E4NzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2ODk1Y2QwYmI5NDgzZGE2NTQ2ZmJmNjIzOWZlZWMwMDYwZjEzN2E2ZmIwMzM2YjQ2ODhhZmVhZDBlMjA2ZDEifQ"
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L541-L611",
+          "version": "repo-lines-v1:sha256:27e518c2f1d1cdf270f28b0176dd0f53a5d069244c29655acdf8d7ee08d63717:eyJzZWxlY3RlZExpbmVDb3VudCI6NzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwNjQ0MGVhNWM3YzkwY2M1NzNkZWUyNzM4ZWIxNzc3ZGNkYzJlMWZiN2Q2NTAwOWU0NjJkNDhmZTMwZmU3NTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2MjgxMmRlYjNiYTBlYTFlYmFjODc0ZmIwM2IwMjRiZGJhMTY5NGE0ODgxNzNmMmIzYTYyM2MyYzI3MWUwZmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0NjQ4ZjAxMDViOTlmODQ2YWE4NmUxZDk2Mzc1YjkyOTQ4NTljNWQ2Njc3NWFmMzBiNDcyMDVhMWU4M2E4NzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk0MjljMTc3NzNkMWVjZGU4NTQ0MDNiYWFkZmFhNGU3ZDczNzM0OWY2M2ZkNGNiZjIyYjBiMjAzMTg4M2ExNTEifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L640-L665",
+          "version": "repo-lines-v1:sha256:f525eaef6336c6c1debd20c9ac3c7470c8eb29683f2a0551fb5d77f2679014f3:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxYzM1ZThlNzg1OGExNmJiNjIyZmM1ODBkMTA5NGZlNjJjNTQ4YWVmOGNhOGE2ZTRmZTFmMDA2NTU5ZDgwODAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0NjUxOTJmODRhMjMzNTQ5Nzk1NmFlNTk2OTYyZDNkOTcwY2I4MGU5OGZkODgzYTliNjdhOGY5YjEwZDdhNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhNjFhZDk2N2JlMjI1ZGU1YTY2YmNlMmNlOTJjZDVlMDY3ODY2ZTQzYTM1ZDkzYmEyZTVkM2ZmZmE4NTJkOTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQwYzBkNTEyNzNmZmFkYmJiMDQxM2JjNTlhODJhNDZkMTY4NzFiZjE4YjliNGZmMTRkNTM1NTZhMTYzZGNmZDEifQ"
         }
       ]
     },
@@ -39,8 +43,8 @@
           "version": "repo-lines-v1:sha256:c070f86494f79e1f6ef90efe88c78a2281ac6a5eee606e133a7ca331db363c19:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5ZGEzZmIyOTY1MzAwMjllZTRjYTI1NjJmNTdmNWQ2ZDc2YzcyZTg2ZWNiZWZiZGJlOTJiZDc3MzI5NjYxZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMyNDUwNzhhYWU3ODY3NzZlMDI0ZWNmMzZmZTFhYWQ5ZjZhZjM3NTkwZWVmMWM3MWExNWFmN2FlNDQyMWE5NmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlOGIyMjY5OTUxNDQ4MzUwODdlYjNjMTNhZTFjN2ZmZGE4NjI1ZGY5YzE0OGY5OGNiY2E3MGJhYzMwZjNiZmYifQ"
         },
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L611-L695",
-          "version": "repo-lines-v1:sha256:29ac344ea86fe83f98c8c54dfa3372c2cfd2182930eb2ae88f463a5372afd2dd:eyJzZWxlY3RlZExpbmVDb3VudCI6ODUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjYzhkOGMzYzY3NTVlNWU2OTg0NTFmM2MxNmY0OGU1N2VmMDU5MmFmNWZhNGUxYjk3NTNiN2UyMzJhNGE2NTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjZmJkM2M2M2ViMjJiY2Q1ZWYwYWI0NDVmMTAzZWMzZGM1MmU5ZGNhZjg4YmJjZTkyZTQ5NDI0ZTAwMjgxN2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwOWJkMjM0ZjIyOTc1YTM2ZTY0MzJiYjQ3NzMxNmQ2ZWExN2I4NzgyOTIxYjhkMDE5OWI0NmI4ODI2OGI3ZjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3ZTk1NGYwMTYyYzAxNGQwMDg4M2FmZDUwNWYzZTY1OTA1OTIzZDI1NGQ3NTkxYzkxZGJjNWJjNWU2MWY0YWQifQ"
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L616-L711",
+          "version": "repo-lines-v1:sha256:6d382c64251d8471f76ead82339c89a03796d5c548decee5bdb550f92e0720a7:eyJzZWxlY3RlZExpbmVDb3VudCI6OTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjYzhkOGMzYzY3NTVlNWU2OTg0NTFmM2MxNmY0OGU1N2VmMDU5MmFmNWZhNGUxYjk3NTNiN2UyMzJhNGE2NTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkMWNlMDVhNGU1NDkwOGRmNTFmYjQzYzA4Y2RiNGU0MmIxY2VlNzM2MGI3Y2Y2ZGUzNmY5ODY4NWVmYjFmMjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiYmNmZTQ1NmVjOTA4YWQ1NjE2N2ZjZGQwZGY1OTM1NzE5MWVmZTM2MDc1ZDhmMWNiMGI1MTZmMmE0ODg4ZDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdjNzQ3NGJmMDY4MzIxZTFiOGZjYmIxNGE2ZDA1OGU2OGM0ZGU4MDI0NzUxZTExNGM5ZTY1MGYxMTdjNTNlNTIifQ"
         }
       ]
     },
@@ -49,7 +53,7 @@
       "statement": "A verified receipt records cleanup separately: normal closure retains the EFS directory, and incomplete cleanup remains retryable rather than being reported as completed.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L787-L883",
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L804-L900",
           "version": "repo-lines-v1:sha256:07bfafe49d7affe8bafe601ef651db95c8a367ec563264e258a8e3d9747510da:eyJzZWxlY3RlZExpbmVDb3VudCI6OTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMmRkNDIzOGQ0ZTg2NWM5ODJjOTQxYTIyZmNlYjUxOTJjZGIxYTEwOWVjZGE4ODM0ZjRjOGQ1ZWRjZDNkZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhNDU5YmIyODYzMjdlMGNhZDI1ZDBmNDA0OTE3ZjBhMmM1MWNkNGYxMzU4NzZhMjViMDk5M2M1YmI3MGZlMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVhZTFjZTA2N2FjZDVmYjEzZWM1OTNiMjQyNDZhNzliNTA3YzI1OWYwNTE2OGNmZDhhYzNiNDQ3YzU5ZTlhZWEifQ"
         }
       ]
@@ -57,6 +61,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T19:00:35.491Z"
+    "at": "2026-12-01T23:46:37.921Z"
   }
 }

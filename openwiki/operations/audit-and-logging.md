@@ -52,10 +52,10 @@ sources:
     resource: repo://tests/localstack/integration/test_s3_audit.py
   - id: openwiki-source-b696734e098932f3853bbb51
     resource: repo://tests/shell/entrypoint.bats
-generated: { by: "pi", at: "2026-11-25T19:00:35.491Z" }
+generated: { by: "pi", at: "2026-12-01T23:46:37.921Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T19:00:35.491Z
+    at: 2026-12-01T23:46:37.921Z
 ---
 
 # ROSA Boundary auditing and logging flows
@@ -147,7 +147,7 @@ The `rosa-boundary-prod-account` HCP Terraform workspace (`deploy/account`) sets
 
 ## Reading close evidence
 
-The three functions have separate retention-controlled log groups. Task reaper logs distinguish stops from deferrals. The investigation sweep logs discovery errors and summary counts. Logs help diagnose retries; they do not establish successful verification. The finalizer copies the workspace and verifies its contents before cleanup. A service-issued receipt identifies the verified attempt and records cleanup separately. Terraform sets INVESTIGATION_EXPIRY_HOURS from investigation_grace_period_hours; both defaults are 168 hours. Sweep eligibility distinguishes idle from expired investigations. Missing CreatedAt means expired; an invalid timestamp is logged as an error. TA emits its own structured audit records routed via CloudWatch and Firehose to its audit bucket, separate from Boundary transcripts and workspace evidence. TaskCreationRequests measures outcomes by ECS cluster. The optional ActorUUID is a log property, not a metric dimension or proof of investigation closure.
+The three functions have separate retention-controlled log groups. Task reaper logs distinguish stops from deferrals. The investigation sweep logs discovery errors and summary counts. Logs help diagnose retries; they do not establish successful verification. Before cleanup, the finalizer verifies the workspace copy or, for a never-mounted workspace, verifies an empty manifest and rechecks that the workspace directory is still absent. A service-issued receipt identifies the verified attempt and records cleanup separately. Terraform sets INVESTIGATION_EXPIRY_HOURS from investigation_grace_period_hours; both defaults are 168 hours. Sweep eligibility distinguishes idle from expired investigations. Missing CreatedAt means expired; an invalid timestamp is logged as an error. TA emits its own structured audit records routed via CloudWatch and Firehose to its audit bucket, separate from Boundary transcripts and workspace evidence. TaskCreationRequests measures outcomes by ECS cluster. The optional ActorUUID is a log property, not a metric dimension or proof of investigation closure.
 
 ## Related pages
 

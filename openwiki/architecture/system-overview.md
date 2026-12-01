@@ -49,7 +49,7 @@ sources:
 generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:46:37.921Z
 ---
 
 # ROSA Boundary system overview

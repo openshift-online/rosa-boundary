@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e2351650ea6684f7e4a3ec775be379b5a97191002717537500061b238904e0ef",
+  "pageVersion": "sha256:243711a92011cbb7f9bb365a69798ac58ef619a6b871f714bd42ed805f355093",
   "claims": [
     {
       "id": "claim_20f7ff5a69cd43e8aa9ad2bbc0f4f2ee",
@@ -172,17 +172,21 @@
     },
     {
       "id": "claim_34d9bd5cb31748e389d4f3693ad28fc1",
-      "statement": "Close-finalization tests distinguish a verified empty workspace from a missing workspace, check receipt binding to the attempt, and ensure attached shells block sealing. They exercise the finalizer locally, not live Fargate or IAM.",
+      "statement": "Local finalizer tests distinguish an empty workspace from a never-mounted workspace, reject cleanup if a directory appears during verification, check receipt binding to the attempt, and ensure attached shells block sealing. They do not exercise live Fargate or IAM.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L248-L335",
-          "version": "repo-lines-v1:sha256:b88f8f7a51307c5fa05a33a2e9cf552624b653c838697542da8ba59fe901b06f:eyJzZWxlY3RlZExpbmVDb3VudCI6ODgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NjQ0MGNkOTI2NWFiNGFmNzg0M2QzMTVlNzVlN2E1MWYxNmRjMDZmNDJlY2M4NmU4YTAyYzcxZDJlOGMyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0ZTYzMjRkMjRkNWNjYmE1ZmYwYmNjMThjOGYyODU4OTZkNDM4OTQ2MTQwMDg3NWQ4N2M2YjZjOTQ1YzRmY2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNzdhYTE2NTQwMTI4YmJhYTQwY2IzMzViOGJiNDNkYmYzZWFlY2ViM2QxZDc4ZjIyNzk5M2YxOTcwYWNkZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlZjg4ZDlmMjM2MmFjMWFiOTdlNWFjYjM4Nzg1ZjEzZjI1MmFkYmY5MzYzNzdjOTBhNjU1YWQyMmFmNzcwNTMifQ"
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L271-L324",
+          "version": "repo-lines-v1:sha256:c677aa6a6c85ae14de614f20f479a7ca8528e412c0c3abe5f8e2964cd8f13a5b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmY2ZhY2FhNjNlNTU1MWNkOGM0MmU0YTk2MzQ5NmRmZjViNDJiNTMwNTEzNDIyYTRkYWVhZTJjNjYxOGRhMTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzZmZhNjA1Mjc0MTUxMGM0MDE1ZjNhODU2NGE2YjdjYThjNWY0Zjc0Y2FhZWZjM2EwOWJkNGRjNjZiMDk0MzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMGY0OGQ2YTAyN2I3OTkwOWI2ZjNhZWM1MjZmNWU2MDI2OTAwNmI1ZTM1NjViYmE2NTkzNTUwZTM0ODBiNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYwZTBiN2U3NTM5MzI1ODBkYzE1YjcwMmE5MzQzZmEzMTdkMTVjMzEzYjBlMjk5ZTE0NjU5MmRkMmViNTkxYmYifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L341-L349",
+          "version": "repo-lines-v1:sha256:b8218e8dfd9d992972a487cc6a8adbeb545e779cf9c717afee35454090da57a4:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzk5MjY1YmNlYzRhODhiOWI2YjgwMDcxYjY4ZTEwMWUwOWIxZDc5MjBkNjQ1MTkyOTk2ZTBiZGFmYzY3OWEzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGJhZTk3ZmYwZGExNzdmNjNlMDVkYTc0ODlhZmE0YWU4ZjQwMTM0MWE3ZmNkYjg2Y2UyYzZmODg1NjEwNThmMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmVkNGEyOTQ0OGRiZDI0ZTE5ZGJiYmNmYzgzODE5ZDhiZmM2ZTYzZmE4NTBiMjE2ZThhYjQ5OTM0YjUzOWI2YSJ9"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T19:00:35.491Z"
+    "at": "2026-12-01T23:46:37.921Z"
   }
 }

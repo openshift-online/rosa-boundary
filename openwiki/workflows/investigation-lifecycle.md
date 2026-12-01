@@ -5,7 +5,7 @@ description: Traces workspace creation, task launch and handover, shell admissio
 tags: [investigations, lifecycle, ecs, efs, workflow, garbage-collection, lambda, container-build, audit-escrow]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T22:00:35.619Z
+    at: 2026-12-01T23:46:37.921Z
 sources:
   - id: openwiki-source-d26615a0354c146aa6f23c2c
     resource: repo://deploy/account/ecr-lambda.tf
@@ -49,13 +49,13 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-01T22:00:35.619Z" }
+generated: { by: "pi", at: "2026-12-01T23:46:37.921Z" }
 ---
 
 # Investigation lifecycle
 
 Use the [investigation runbook](../../docs/runbooks/investigation-workflow.md)
-for commands, audit checks, and recovery. A Boundary session is an ECS task;
+for commands, audit checks, and recovery, including [workspace-only creation](../../docs/runbooks/investigation-workflow.md#workspace-without-a-session). A Boundary session is an ECS task;
 an ECS Exec shell is a connection to that task, not the task itself.
 
 ## Create a workspace or a session

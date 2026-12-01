@@ -65,6 +65,56 @@ by service and look up the incident's alerts. The sample itself has no cluster I
 or cluster region. This is published evidence of the integration, not a live
 delivery from our PagerDuty service.
 
+## Proof of concept
+
+Review the [PoC implementation commit](https://github.com/tiwillia/rosa-boundary/commit/8a782d84ac8b31f80723a92c285ae38bd0839af9)
+for the two Lambda handlers, Terraform, unit tests, and reproduction steps.
+
+### What was deployed
+
+A separate Terraform stack in ephemeral `us-east-2` added the following to an
+existing Boundary deployment:
+
+- A rule on the **default** EventBridge bus matching a mock source,
+  `incident.trigger`, and one test service. The rule forwarded matching events
+  to a new SQS intake queue with a dead-letter queue configured for failures
+  after three receives.
+- An SQS-triggered intake Lambda with an incident-to-alert fixture and an
+  allowlist mapping one synthetic cluster to a Boundary region and function
+  ARN. Its IAM role allowed it to invoke only that workspace Lambda.
+- A private workspace Lambda with its own IAM role and no function URL or ECS
+  permissions. It reused Boundary's workspace creation and close-admission
+  checks against the existing EFS filesystem and S3 audit bucket, without
+  changing the human OIDC entrypoint. Both Lambdas had CloudWatch log groups.
+
+### What the test verified
+
+The test published a mock webhook with `PutEvents` using PagerDuty's published
+detail shape. EventBridge forwarded it through SQS to the intake Lambda, which
+looked up the incident in a fixture modeled on the
+[Configuration Anomaly Detection HTTP mock](https://github.com/openshift/configuration-anomaly-detection/blob/e6450a6f18f1e961e5cb92214aa261a994710ae9/pkg/pagerduty/pagerduty_test.go#L407-L419).
+The intake read `alerts[].body.details.cluster_id` and selected `us-east-2`
+from its configured mapping, even though the mock alert named `us-west-2`.
+It invoked the regional Lambda synchronously and checked the result.
+
+CloudWatch confirmed successful processing, and AWS showed one available EFS
+access point (`fsap-0eed698404f6b6e6f`) for investigation `pd-PMOCK887B7F2F06`
+in `us-east-2`. A second delivery returned the same access point. No ECS task
+was launched. The PoC stack and synthetic access point were removed afterward.
+
+### What the test did not cover
+
+- **Live PagerDuty:** Partner-bus delivery, REST authentication, pagination,
+  and the alert shape from the intended service. No PagerDuty credentials or
+  live API calls were used. The default bus was a test stand-in, not a change
+  to the proposed partner-bus design.
+- **Routing across regions:** The mapping was static, and both Lambdas ran in
+  the same region. This did not test cross-region invocation or a production
+  routing strategy.
+- **Failure and lifecycle paths:** The test exercised sequential replay, not
+  concurrent delivery, retry exhaustion and delivery to the DLQ, operator
+  alerting, close behavior, or a responder starting or joining a session.
+
 ## Failure handling
 
 Retry transient intake and workspace-creation failures through SQS. After a
@@ -76,5 +126,7 @@ region. Retries and duplicate deliveries must not create duplicate workspaces.
 
 Boundary needs a supported way to create an investigation that is not tied to an
 individual user. The existing create-investigation path requires a user identity
-even for workspace-only creation. The design of non-user investigation creation
-is out of scope for this proposal.
+even for workspace-only creation. The PoC exercised a separate, IAM-invoked
+workspace creator without changing that path. Production ownership and
+lifecycle for investigations created without a user remain out of scope for
+this proposal.

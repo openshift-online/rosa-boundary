@@ -217,6 +217,14 @@ func TestSessionTimeoutCap(t *testing.T) {
 	}
 }
 
+func TestConfigureOCMRefreshRequiresSessionID(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	args := []string{"--profile", "does-not-exist", "session", "credentials", "configure", "ocm", "--refresh"}
+	if _, err := runTestCLI(t, args...); err == nil || !strings.Contains(err.Error(), "--refresh requires a session ID") {
+		t.Fatalf("expected --refresh to require a session ID before authentication, got %v", err)
+	}
+}
+
 func TestSessionOldVerbsRejectedWithMigrationGuidance(t *testing.T) {
 	for _, tc := range []struct{ old, replacement string }{
 		{"start", "create"},

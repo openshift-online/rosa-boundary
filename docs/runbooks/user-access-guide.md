@@ -257,7 +257,10 @@ This will:
    shows Backplane's last output lines (at most 3 lines and 400 characters;
    the ID is passed to Backplane unchanged) and gives the session ID, `ocm backplane login <cluster-id>` to retry inside the
    session, and the close command; JSON reports `backplane_login: false`. The login
-   is skipped with `--with-credentials none`, `--no-wait`, or an OCM failure. The
+   is skipped with `--with-credentials none`, `--no-wait`, or an OCM failure, and
+   configuring OCM afterwards (`session credentials configure ocm`, or
+   `session join --renew-ocm`) does not run it either; those warnings and
+   commands print `ocm backplane login -- '<cluster-id>'` to run in the session. The
    Backplane kubeconfig lives in the task-scoped `~/.kube`, not the audit escrow.
    A failed wait still returns
    nonzero, and the session may exist. Use `session list --status all` to inspect it.

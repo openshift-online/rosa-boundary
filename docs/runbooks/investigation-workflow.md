@@ -144,7 +144,12 @@ inside the session, and a cleanup command; JSON reports
 `backplane_login: false` and the same warning. Backplane's text can contain
 cluster or account details; it appears in the CLI output and the ECS Exec
 session log. It is skipped with
-`--with-credentials none`, `--no-wait`, or an OCM failure.
+`--with-credentials none`, `--no-wait`, or an OCM failure. Only `session create`
+runs the login. When OCM is configured later (after `--no-wait` or an OCM
+failure, with `session credentials configure ocm`, or with
+`session join --renew-ocm`), OCM is installed but no Backplane login is run:
+the `--no-wait` and OCM-failure warnings include, and those commands print, the
+`ocm backplane login -- '<cluster-id>'` command to run inside the session.
 A RUNNING wait failure still returns nonzero; the session may already be
 STOPPED. Inspect `session list --status all` before retrying. `--no-wait`
 reports launch only. By default, the CLI separately requests a fresh OCM access
@@ -353,6 +358,24 @@ profile-qualified manual configure command on stderr. Disconnect cancels the
 local worker without clearing credentials or stopping the task. Manual clear
 or configure prevents the old worker from replacing those credentials again.
 
+Backplane's kubeconfig carries the OCM access token itself, whose own lifetime
+is about 15 minutes. Backplane may keep accepting an expired token for a while,
+but that tolerance is neither documented nor guaranteed, so do not rely on it.
+Whenever the helper installs a renewed (or newly configured) token, it also
+replaces the stale token in the Backplane contexts of `~/.kube/config` whose
+current token belongs to the same issuer and subject, so those logins hold a
+current token without logging in again. It changes no contexts,
+clusters or current context, leaves other users', service-account and
+non-Backplane tokens alone, never recreates a kubeconfig that was cleared, and
+never fails the renewal if the refresh does not apply. Renewal still runs only
+while a shell is attached. `session credentials configure ocm <session-id>
+--refresh` does the same renewal in the foreground with no shell, so credentials
+and Backplane tokens stay valid while you are detached; it needs this process to
+keep running on your workstation, and stopping it clears nothing. When the
+current Backplane context's token has expired, which suggests renewal is not
+running, the task's shell prompt prints a one-time warning that it may be
+rejected, with these recovery commands.
+
 ```bash
 # Uses a fresh OCM token; auth-code is the default unless device mode is selected
 ./bin/rosa-boundary --profile <profile-name> session credentials configure ocm <session-id> --ocm-url production
@@ -361,6 +384,10 @@ or configure prevents the old worker from replacing those credentials again.
 ./bin/rosa-boundary --profile <profile-name> session credentials configure ocm <session-id> \
   --ocm-url staging \
   --auth-flow device
+
+# Keep renewing in the foreground without a shell attached; Ctrl+C stops it
+./bin/rosa-boundary --profile <profile-name> session credentials configure ocm <session-id> \
+  --ocm-url staging --refresh
 
 # Immediate removal; also removes credential-derived ~/.kube/config
 ./bin/rosa-boundary --profile <profile-name> session credentials clear ocm <session-id>

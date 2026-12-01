@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:2b7791ed49f7ffde9c602cf41ea8272e34838e288f4ed354c1629125787480fd",
+  "pageVersion": "sha256:f04bd180ce5104b5fa472f909b6294c6d744f7a9f6ecc621dfb0f1d9149a72f5",
   "claims": [
     {
       "id": "claim_7aded801f04d4338a2dd5e812a077099",
@@ -66,19 +66,31 @@
     },
     {
       "id": "claim_48739654106849cd894c2057eb5450d1",
-      "statement": "Trusted Actions' contributor documentation (TESTING.md, CONTRIBUTING.md, docs/adding-a-trusted-action.md) states patch coverage must be >= 80% on all PRs, enforced by Codecov, with internal/handlers/ and internal/config/ called out as the primary coverage targets; however the actual components/trusted-actions/codecov.yml configuration currently sets coverage.status.patch.default.target to 50% (its own header comment says \"Enforces >=50% patch coverage on all PRs\"), so the mechanically enforced Codecov gate is lower than the documented 80% bar.",
+      "statement": "Trusted Actions contributor documentation states an 80% patch-coverage requirement, while the checked-in component codecov.yml sets a 50% target and 1% threshold; this is a documentation/configuration discrepancy, not proof of an active gate. The checked-in monorepo PR and push PipelineRun definitions build images and configure scans/preflight but do not invoke the module's go test, make test, or make test-coverage targets. These files do not establish whether an external Codecov integration is bound to the PRs, receives reports, or enforces a status; verify the active CI bindings and results before asserting the gate.",
       "evidence": [
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
+          "version": "repo-file-v1:sha256:99fbc9cd58ed7d8e7361cace9c979b792b52c1a8ea8dc2a98537a5a54ae1e675"
+        },
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
+          "version": "repo-file-v1:sha256:17816ea59337c9dc6dcc5c958f01d2b4ffc40b4c68f6b03977ec67816fa10026"
+        },
         {
           "resource": "repo://components/trusted-actions/CONTRIBUTING.md#L25-L25",
           "version": "repo-lines-v1:sha256:f8ee1d55ee5d0054692e17d1f8aa57bc6d55ed0ba1baf5eac072f6ce2226d53e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjhlZTFkNTVlZTVkMDA1NDY5MmUxN2QxZjhhYTU3YmM2ZDU1ZWQwYmExYmFmNWVhYzA3MmY2Y2UyMjI2ZDUzZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjhlZTFkNTVlZTVkMDA1NDY5MmUxN2QxZjhhYTU3YmM2ZDU1ZWQwYmExYmFmNWVhYzA3MmY2Y2UyMjI2ZDUzZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODhlMWZmMDg5MDQyY2M3ZjA5ZmQzZWFhYWRlMjVlZTIxMDQ2ZDM4OWM1ZmEzMGE0YjJmNDQ3OWVjODYwOWFlMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjUzNGM4NjQ3YjY0ZGRkYjIyZGY5YjExYTdiZTZjZjE4MTIzYWIwNmI0NjI5ZGY1ZGExZDQwMzYzYzIwNmM0YiJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/Makefile#L144-L157",
+          "version": "repo-lines-v1:sha256:89232ee7f82d4d5d2a6ad3ec0349d5f037a7c94fb81d2fce4ae28c4e722a8924:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkMWY4OWFhOGYwNWMzMDg2MDk0MzZiNjkwNGEwNmY1N2ZiYjViYzc5MDRiZDg2OGZjOThkYmIyODg5NWY1NzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2MWNjOTVjNTY3ZTU0ZjM1NTkxODU3Y2Q0N2RmZjQ5NGQ2NGZlNjUzOWU5MjU2NzcyN2U3MGFiZDFjYzYwZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyYWE2ZGNmNTUzMDM1ZTFhMjJkZTVkOTIyMGIwOTk2NWU1ZGY5ODE4MmU3ODJiN2Y3OGE2YzhmMTI0ZDkzNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjllZGNiYzU3MTM4NmQwMTI0OTMyMTYwZDMzNTdlZGJhZTM3MTdlNzQwMGJkZDgzODEwMWQzNDk1ZGIzMjQ3NTgifQ"
         },
         {
           "resource": "repo://components/trusted-actions/TESTING.md#L92-L97",
           "version": "repo-lines-v1:sha256:4f8b8181f906bae247a9e87f2faa2876f9542526da1390607edced80382db8a1:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWY2ZTJmZWI4NjUwYWIxOThjODc3NWY4ZmRjOGMyM2JiYzNlYTE3Y2E2NWRjMzM5ZGJmNWZiZjNiMmZiOWQ0MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjgwMjAxMDZlODZhZjgxZWQ2NDJlNzQ1MzA1NGMyOTdjNDMzOTkyNDNhZDkzMjEzODRkZTcxMDFiMTUzZjUxZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODgwOTE4YWM2NDMwNzA0MDMwMDQzMjc4YWJiMTY3MDAxYzY4MzQzZmM1YTNhZGY3ZjgyYjYxNjk1MjliODRhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDU4OTMwZTFlZjZkYWFmYWE3NGY3YjNjZWQ2ZjM4ZTE5NjJhMzlhNWQyMjYxYzI3M2FmOTVkNGI3YTIzZmVlMyJ9"
         },
         {
-          "resource": "repo://components/trusted-actions/codecov.yml",
-          "version": "repo-file-v1:sha256:aab4347cedff75a1c93ca75d69307cf580e53167042a78dff1f9c99ab6038996"
+          "resource": "repo://components/trusted-actions/codecov.yml#L1-L29",
+          "version": "repo-lines-v1:sha256:7492960edc933c09e9cac070e54f946c43440b29e2606545187664393477a77a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJhMmMyZjRjZTQyYTc5MTgzNjllYWEyYjUwY2ZkMzNkMWEwOTIyYjAzOWQ3MmI2YjA5NDU2ZDgzNjhlZDhmYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzMDQ4N2U4NzM4MTUyNmVhMjdjNDA0ZjY2NzllYmViN2FmY2Y0ODE5OTNjY2ExNThkZmRmY2QyNTQ3NDI4N2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjNjc2MjNjYjU1ODZiMGEwYWVmY2VkZGY1YWIwYmZhZjU0ZGM5ZWY5ZDA0M2NjOWQ1MjUxMDBiMjdkYmVjODkifQ"
         },
         {
           "resource": "repo://components/trusted-actions/docs/adding-a-trusted-action.md#L240-L244",
@@ -327,6 +339,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-26T16:03:02.488Z"
+    "at": "2026-12-01T23:21:35.323Z"
   }
 }

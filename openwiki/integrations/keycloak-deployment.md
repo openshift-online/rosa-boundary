@@ -5,7 +5,7 @@ description: Explains external identity-provider ownership, AWS role trust, requ
 tags: [keycloak, oidc, aws-iam, terraform, kubernetes, kustomize, abac]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T19:00:35.491Z
+    at: 2026-12-01T23:21:35.323Z
 sources:
   - id: openwiki-source-7abd92951c465f5a76e176f4
     resource: repo://deploy/account/main.tf

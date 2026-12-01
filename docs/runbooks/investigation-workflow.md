@@ -212,8 +212,8 @@ in the account may work, and AWS documents that a first invocation can
 temporarily succeed while subscription is attempted. Record the actual
 availability and invocation results rather than treating a single 403 or
 successful call as proof of model-allowlist enforcement. See the
-[model-agreement guide](../configuration/bedrock-model-agreements.md) and
-the [regional troubleshooting notes](../../deploy/regional/README.md#bedrock-access-denied).
+[Bedrock model access guide](../configuration/bedrock-model-agreements.md) and
+the [regional runtime reference](../../openwiki/infrastructure/regional-runtime.md#bedrock-access-and-approved-models).
 
 ### Configure or clear OCM on an existing task
 

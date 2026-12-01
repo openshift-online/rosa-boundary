@@ -32,10 +32,10 @@ sources:
     resource: repo://components/trusted-actions/internal/ocm/authorization.go
   - id: openwiki-source-f710c4d6aa9327fd7bfc55c4
     resource: repo://components/trusted-actions/internal/openapi/api.go
-generated: { by: "pi", at: "2026-11-25T19:00:35.491Z" }
+generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:21:35.323Z
 ---
 
 # Trusted Actions Authentication and Authorization
@@ -118,17 +118,16 @@ Each role ID is mapped to an AMS resource type through server configuration (`co
 
 Resolving a role and clearing the action-level allowlist only establishes that the caller is allowed to invoke an action *kind*; it says nothing about the specific namespace, secret, AWS region, or AWS operation a given invocation targets. That check happens later and separately, inside `Executor.Execute` (`internal/executor/executor.go`), after a worker has dequeued the execution: once the target `Scope` (`KubeScope` or `AWSScope`) derives or receives the request's `Target`, it calls `Scope.Authorize(req)`, and a denial here aborts the run (recorded as `DecisionDenied`/`OutcomeSkipped` in the audit record) without ever calling `Scope.Run`.
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: a semicolon inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart TD
-    A[HTTP layer: authn + role authz + ActionAuthz pass] --> B[Execution queued]
+    A[HTTP authorization passes] --> B[Execution queued]
     B --> C[Worker dequeues execution]
-    C --> D{req.Target set?}
-    D -- no --> E[Scope.DeriveTarget]
-    D -- yes --> F[Scope.Authorize]
+    C --> D{Target set?}
+    D -- no --> E[Scope derives target]
+    D -- yes --> F[Scope authorizes target]
     E --> F
-    F -- denied --> G[Result.Allowed=false; audit DecisionDenied/OutcomeSkipped]
-    F -- allowed --> H[Scope.Run executes the action]
+    F -- denied --> G[Audit decision denied and outcome skipped]
+    F -- allowed --> H[Scope runs the action]
 ```
 
 ### Kubernetes namespace/secret allowlist (`internal/authorization`)

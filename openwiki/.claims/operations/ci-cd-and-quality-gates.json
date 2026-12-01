@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:29c0ad108e4aac46e750a80c3e808fffa036d2bd2879c24728497374922f8164",
+  "pageVersion": "sha256:9aafee24fcc0e33db4d312c37886d54be35f018848806af41719ba7f97af525e",
   "claims": [
     {
       "id": "claim_e1c46fdd6d9345088a725c8edbc61d9c",
@@ -82,19 +82,31 @@
     },
     {
       "id": "claim_39351bdf062f45988474d941e5373d00",
-      "statement": "All six checked-in Konflux image PipelineRuns configure roxctl and additional scan tasks but do not invoke root or TA Makefile tests.",
+      "statement": "The six checked-in Boundary, create-investigation Lambda, and Trusted Actions PR/push PipelineRuns configure roxctl and other image scan/preflight tasks, but none invokes the root or Trusted Actions Makefile test suites; their YAML alone does not show that a pipeline ran or its scans passed.",
       "evidence": [
         {
           "resource": "repo://.tekton/create-investigation-lambda-pull-request.yaml",
-          "version": "repo-file-v1:sha256:e06c7f8fca1d4b631122e19c1c40cfd57a80188c7cf700ec466e609978f238ff"
+          "version": "repo-file-v1:sha256:e2672b301ea840c83eb4425d4ddb05129483ba6f1ad28590f2471d5456738e82"
+        },
+        {
+          "resource": "repo://.tekton/create-investigation-lambda-push.yaml",
+          "version": "repo-file-v1:sha256:a140436e44ce31bff1371b2d62a294d4f7a4744b0374a87daefab385391b7a33"
         },
         {
           "resource": "repo://.tekton/rosa-boundary-pull-request.yaml",
-          "version": "repo-file-v1:sha256:473b991f039a6031c24951aab8afc794069cb0b6377f8adc3d5b3ea65e893c4f"
+          "version": "repo-file-v1:sha256:c53710b109bfd3516614d2e055fe71cbd14da6e28a2111f108af60b7286fa283"
+        },
+        {
+          "resource": "repo://.tekton/rosa-boundary-push.yaml",
+          "version": "repo-file-v1:sha256:b9e5ce3f7184b2a1b53987f72416ca1839aa07c790f36d83e51c12aa9faadc72"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
-          "version": "repo-file-v1:sha256:a4ced63056d3807c14c0f1cd14fd9bb9229546bf7a936877099d9347265bc95f"
+          "version": "repo-file-v1:sha256:99fbc9cd58ed7d8e7361cace9c979b792b52c1a8ea8dc2a98537a5a54ae1e675"
+        },
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
+          "version": "repo-file-v1:sha256:17816ea59337c9dc6dcc5c958f01d2b4ffc40b4c68f6b03977ec67816fa10026"
         }
       ]
     },
@@ -114,23 +126,31 @@
     },
     {
       "id": "claim_6d0328b3d0484dacb51647e583a461b9",
-      "statement": "Boundary and TA Git-managed HCP workspace maps declare separate working directories and apply settings; image publication and merge do not alone prove a successful deployed change.",
+      "statement": "Boundary and Trusted Actions have separate Git-managed HCP workspace maps: they declare different Terraform working directories and per-workspace apply flags. The Boundary delivery guide distinguishes these declarations and image publication from effective live HCP settings, successful downstream applies, and deployed image pins; neither a Git declaration, merge, nor image build/release alone proves deployment.",
       "evidence": [
         {
-          "resource": "repo://docs/staging-deployment.md#L79-L149",
-          "version": "repo-lines-v1:sha256:3ae198e2f2a4820688bdeaea8bc26062d8b6df6318131cae0f43d04c67de2c47:eyJzZWxlY3RlZExpbmVDb3VudCI6NzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0MTg3ZjU2NTdlZTJmYjFiYzRkNTg2NzRjNzBhY2FhOGQ4NjkxZGYyNTA0MzJhMTYzNjQ1ZWVmYjk1NTUwMTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YmJkOTYwMGIxNjY2OTk1NjdiNjJhMzNhNmI3ZGEyZjM4ZGQwN2ZiZWI5ZDE0ODZjNWJhMGNlOGIzMjIwMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM5ZTllNTlhM2QyZTQ4YTNlN2M3MzQyM2YyMmM2ZGIxYmY1MzlkY2JiMmYxOTA1NmQ5Y2VkYWU2YTMzODVkNzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxZGIxM2VhYTg1MThjMDI0MTU5Y2QwOWFiYzhmMjI5YWNhMTJkMzhjZTYxNTMxMWE1MTU0MzVkNWViNDhlMjYifQ"
+          "resource": "repo://docs/staging-deployment.md#L129-L160",
+          "version": "repo-lines-v1:sha256:26e04f454ac9322245c64649b40f06ba3e57e110b73ea72d930ae22fccdfe0e2:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllOGI1ZjFhNTI2OGRmMGI4YTE3M2ZhZTM1NjJmNTQxODRkYTM4ZjcyNmJkYThiMDBhM2NkZjQxZmMzZGI5NTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YmJkOTYwMGIxNjY2OTk1NjdiNjJhMzNhNmI3ZGEyZjM4ZGQwN2ZiZWI5ZDE0ODZjNWJhMGNlOGIzMjIwMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzOWJhZDNlMTJkNzdjZWI2NWYwZjM5NjJkNjQwYjY3OThjMDI1ZjkwMmQ1NGNiYzBlMmExOWM3N2JjNzU5ZmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxZGIxM2VhYTg1MThjMDI0MTU5Y2QwOWFiYzhmMjI5YWNhMTJkMzhjZTYxNTMxMWE1MTU0MzVkNWViNDhlMjYifQ"
+        },
+        {
+          "resource": "repo://docs/staging-deployment.md#L77-L95",
+          "version": "repo-lines-v1:sha256:f83c11485e588b84053cc3b15e81ef56129228bdf9db3e4a498fb1d8ce623c64:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjZjAxZGJlNDNhODI1OWY1NTEwNThkMDI5YWNkZGQ1MDIzYjllNzE5NGY0Y2IxMTI2MDFiMWJjMmU3ZTg3ZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0NTgzZmVmNjRiZmQ3OTQ4NGMzMmQxYTA2MzA4MDA3Yzk1Yzc2YTU3ODNjNThhMTYwNjYzNWNlYmUzMzZjMTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0MWU5ZmM0ZjNjZTFmNzBmNzQ1OWZjM2FiNDYyN2JkYjM4ZDMzYjhlYjZhN2UzN2JjYzI4YjRlNWZjODcwOWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjliN2IxN2Q4MmY5Nzg5ZjhlODU0MzhiMDM4NjYzZDBlYzQ2Yjc5YThmNDZiMmIwMWI4YjgzYzI3MDA2NWVkMGQifQ"
         },
         {
           "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L58-L109",
           "version": "repo-lines-v1:sha256:aaf69bb3f22d7c085bf232fac714e88e70a2e2002fb9864624df6f868534ab1b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNjU3OGFjOTg4NjBiNjcwMTA3MmM2YTQyYmVjNGJlYTBiNTAyNTRmNzkwM2RjNDk0OTZlMDI3NDk1MjEwYWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNjczYWJkNDU3YTk3ZWVhMTdhNjAwNjJlYjBmYWVhNmJkZjA5NDg2OGNjNmI4ZjhjMGViZGEyZjYxZWQ0MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYyZjk5NTFiMzE2ZGExNzQ2NTg5ZDllYzIwOTBmYzVhYzNkN2I1NzEyOWQzMmFmMjkwMDU1MThmYmIyYWVhZGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxZWI0NjFhMDAzMmQ5YWRiZTZiMTUxNmZiOTdkMjFhZmEzOWM5NTM5MDYwN2FjODYzMmVkMGNiNDM3N2YxZDcifQ"
         },
         {
-          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L762-L793",
-          "version": "repo-lines-v1:sha256:a19584b4f8b0d784d70d7e9a812aa0ac3d214dbd1e6f05532f19c3a5732bfc54:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0MjIzOWIxYmQ4MmI4NWVkNTBjMThhYmU2YjhlOTk3ODc1NWRhYzZmZDgwNDA5MjRjOGE4ODBjNTJmMDY1ZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5M2ZjOTc4OTQxNDA2MjMwOTZjYTlkYjcxNTQ0MjJkNDA0NGNkZGJmYzk1YWQ0MGRhYTc4NWY5YjkzNDJjZmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmZjg1ZTkwMzFkYjY5MmY3MWVjYTA5MzYxODExMGJhMzQzYTc4NDlkOTkzMWMzMGVkMzAzZThlMGZmNzBjMzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5Y2U2ZTljZTViZWMyNTk1MDE2MTE4ZGUyMDg4MzU0YTJiOTMxNjRhODYyYWM1MWJjM2I4N2VmNDI4ZGNhYzEifQ"
+          "resource": "repo://hcp-terraform/rosa-trusted-actions/main.tf#L120-L130",
+          "version": "repo-lines-v1:sha256:6f493a70ab0579a3f2c314323aea693c245459d66b231f4fd188600cb8f5f1d2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkNDNkZWMxMmFjMzZmMDRlZmFmNWMyN2Q4YjVhYTRhMDRkYTc5Y2NhNmMzMGU1ZDNiYzAyYjJhZTdkOTg1OTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2NGZiMGNmN2ViNjE1ZGZjOGU2MDgxOTc5OGM1ZmNmNzFiZDJkMzMwOTM2ZGQ5YjQ1NDU4NjIyODUxNDcyM2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJhMWFjM2MyNDI1Y2QxOGRiMDUwMTA5ZTM2YzhjYTFhN2QwZGY2N2IzODIwOTdlMDY1MmEyNGY4YWU2ZTkyODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZjY2NkOGYxNzgyNzA1YmNhY2MzMTgwMjliNjU5NmMyNDZkYjkwYzMwZGRiZmEwZjM0YjZhMjEzM2M3ZDllZmIifQ"
         },
         {
-          "resource": "repo://hcp-terraform/rosa-trusted-actions/main.tf#L34-L50",
-          "version": "repo-lines-v1:sha256:a00189238518b330b69e72175101ebece060d387c78f644fd98cf497d06da8c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNjU3OGFjOTg4NjBiNjcwMTA3MmM2YTQyYmVjNGJlYTBiNTAyNTRmNzkwM2RjNDk0OTZlMDI3NDk1MjEwYWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxNzhiM2U5MzUyZGRkYWFjYTRhMTc5MDNlOGQ4ODhhZmI5ZTU0YzgwYmQ2Zjc4MTlmZjI3Mzg2YTIwZWI4NDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYyZjk5NTFiMzE2ZGExNzQ2NTg5ZDllYzIwOTBmYzVhYzNkN2I1NzEyOWQzMmFmMjkwMDU1MThmYmIyYWVhZGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3NzUzMGMxNzQyMDliNTdmZWVmN2I4ZWZmNDA0YWU5YjVlYjc2ZGE1MmZkOWIyNWI2OGE5OWRiOWJkNWZiOTEifQ"
+          "resource": "repo://hcp-terraform/rosa-trusted-actions/main.tf#L249-L257",
+          "version": "repo-lines-v1:sha256:80985954d4e30515d44533844101c5bea6a66a4cffb123938ff71979233a966a:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWRkNWE3ZWQwY2Y3N2RmMGVhNDkyYWQ0N2FlODY4MjY1NTUzYTMwMGQ0NjUxYzExOWY5ZDI0NDU5YzYyYjVmNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWFjZGU4MjdiMWRkNWVhYjE3NzAzMjk4MzI1MGJhMWVhYWJmODA3NzliM2QzNmI4ZjNkODc1M2U3ZWU0ODg5ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmRiYzkzMTdkZTRhY2E0ZmM3ZDc5YmVhZDJjZjQ0MTdlMTAyMTg5NjkyZDBmYjRhYjhhNGMyMDg5MjVlYzJkMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDc3NTMwYzE3NDIwOWI1N2ZlZWY3YjhlZmY0MDRhZTliNWViNzZkYTUyZmQ5YjI1YjY4YTk5ZGI5YmQ1ZmI5MSJ9"
+        },
+        {
+          "resource": "repo://hcp-terraform/rosa-trusted-actions/main.tf#L39-L50",
+          "version": "repo-lines-v1:sha256:7069675dcf7d32ae273f9076ea34f1ad5e3cedf6ef9840fd572f40d5164bbb22:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmN2E1YTMzZWY1MTE4NzAwNTEzMjQzZWZjMmMwMjE2YzcxY2Q2Yjg3NzQxNzYzZjIwYmY4ZDVlZjY1Yzk3YTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiNDk4MDcwODkzOTAxZmU1NWYwYzkxYWQ4ZmZmZjQ1ZDVlM2QxYjJhNTk3Y2I1ZTdiZmYyZDZjNjJhOWNiMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE3YmI4OWU3M2VmMjI3NGU0MWQ4OGVmMjAzNDYyZGM1OTVkNzY4NjQzMGRkNmUwOTYxNTViMjBhNjE0MDMxZDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3NzUzMGMxNzQyMDliNTdmZWVmN2I4ZWZmNDA0YWU5YjVlYjc2ZGE1MmZkOWIyNWI2OGE5OWRiOWJkNWZiOTEifQ"
         }
       ]
     },
@@ -197,6 +217,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-26T16:03:02.488Z"
+    "at": "2026-12-01T23:21:35.323Z"
   }
 }

@@ -5,7 +5,7 @@ description: Explains how the Boundary CLI authenticates SREs against Keycloak v
 tags: [identity, oidc, pkce, device-code-flow, aws-sts, authentication, cli]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:21:35.323Z
 sources:
   - id: openwiki-source-73fb9fed3b2d2567893f6d9c
     resource: repo://internal/auth/callback.go

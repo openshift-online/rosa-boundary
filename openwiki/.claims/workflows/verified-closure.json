@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d9418f1083dab882de122caea1fb29023bce27267bb4f35f5d0198db9cb688cc",
+  "pageVersion": "sha256:25ea87b6585e3744973045dd31c3ba945c0a94f2a8edefa0f895e91b798132f3",
   "claims": [
     {
       "id": "claim_01107c8c9b1145bbbffe7f73348035ba",
@@ -18,29 +18,49 @@
     },
     {
       "id": "claim_1b34e48149cf4541b54634ab5671979c",
-      "statement": "The finalizer seals, drains within the consented scope and requires two quiet observations before measuring. Unknown state or a missing workspace cannot establish a verified empty copy.",
+      "statement": "The finalizer requires a second quiet task observation before measuring and treats unknown state as inconclusive. It distinguishes an absent workspace (`workspace_present: false`) from a present but empty directory; an absent workspace may produce a verified empty manifest only if the path remains absent through the final recheck.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L380-L440",
-          "version": "repo-lines-v1:sha256:2bd358814bd1f025f75dbfcb76a2134758a5a583960cb6429bdbfe645c4d8e65:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmOGE1NGQzYzE4NjQzZDM4Njk4YTM0NWExYzQyNWYwNDI3NDk2ZWUzMGIxYjE4MWQwYzY4ZGM3MWI4N2M5MDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlNGMyZmQ2YmYxODE4ZGE3MmU5N2MwNmQ4NWQxZGRlY2QxMGJiOGE4ZTViYjQ4Mzg3NjNlM2UzNWFlMDgxYTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ3MTQzOWVlYTljMzAwNTdmZjQ3YWM2MjQwODM0NmFmZTU1ZGFjMWY3M2VjYzM4ZDc5NzA4YWRiOTY4NzQ1ZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzZWU0ZGNhZDFjMTAwNDRiNjhlZWI1ZjQzYzNjMDU3MTY1YzJmZjg0ZWRlMzYwNTMzNDQ4YmIyZTM3ZmE5YjcifQ"
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L418-L435",
+          "version": "repo-lines-v1:sha256:a356df129cdcb455b0b6f85f29cb9b1a0504dfb21d5223f0a102b143a788e16e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5NTZkNjFlNzYxNjczMTg4YTc5Mjk2NjQ3Y2Y4ZjA5MjZhMzgwMzk0YzE1ZGEzOTg5N2U5ZjRhZjk4YTI2NjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiM2EwYjVlZTc4OGY0OGJlMTQxMjQyYTdhZDgxYzdjMmQzYmQxZWIzMTY1OTk0ZjYzMjFjZDViY2QwNTIzYzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNGU5YmIzZjFhNzY2NTMxNTBhMzU5NzQ2MTBmYWZjMzkxYTQyODgzYjlhZTRhYTliZGEzYjRjMjMyYzg0NzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZjMDkzZTg4ZjVmZmNlZmU1N2Q0NzBlYjk1NWRmMzkzYzY0YzU3ZDVkYzIzZjliNGIxMWU5MWY1YWE5ZmQ0MjQifQ"
         },
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L541-L614",
-          "version": "repo-lines-v1:sha256:4136c9ef330c706ba1dcce68324797eed90e83b39bdb3635e84f384769d924df:eyJzZWxlY3RlZExpbmVDb3VudCI6NzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwNjQ0MGVhNWM3YzkwY2M1NzNkZWUyNzM4ZWIxNzc3ZGNkYzJlMWZiN2Q2NTAwOWU0NjJkNDhmZTMwZmU3NTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNDMwMjU3NGI5MzQyMjRkN2ZjNjQyYjlmMjI3ODdkZDA3Yzc0NmUxYTg1NmNlZDNhOGY2YWU3OWMwNjZiZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0NjQ4ZjAxMDViOTlmODQ2YWE4NmUxZDk2Mzc1YjkyOTQ4NTljNWQ2Njc3NWFmMzBiNDcyMDVhMWU4M2E4NzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2ODk1Y2QwYmI5NDgzZGE2NTQ2ZmJmNjIzOWZlZWMwMDYwZjEzN2E2ZmIwMzM2YjQ2ODhhZmVhZDBlMjA2ZDEifQ"
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L541-L695",
+          "version": "repo-lines-v1:sha256:4c59ead59ca81c05871f20a4c2126153d5c9dcee597e14b5a1406ecf03cbe339:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MDY0NDBlYTVjN2M5MGNjNTczZGVlMjczOGViMTc3N2RjZGMyZTFmYjdkNjUwMDllNDYyZDQ4ZmUzMGZlNzU4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0NDY0OGYwMTA1Yjk5Zjg0NmFhODZlMWQ5NjM3NWI5Mjk0ODU5YzVkNjY3NzVhZjMwYjQ3MjA1YTFlODNhODc0IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3Yzg0MTkwMTgxODJiZmIxNGJhNGZjNDdmYzU1MzVkZjNiMzc0NjE4ZDk2ZTcxZGViMmJlNjg0Y2IzZWFjZDI2In0"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L298-L327",
+          "version": "repo-lines-v1:sha256:0466ca58d6d2d6ddeb91e29adeff83dd9ed6a0fba6c783642ba51eaa34f84590:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiZWMxYWZlZGM3NmZiZDhkNjQyM2RiNTNkZGZiNWIwYWRlMmE5MTUzYWUwNmIzZDJjZmMyNjE4OWU3MGU1YzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzNTM2OWQwYTAyYWExYzdhYTllN2Y3M2Q5MjYwNDM2MTgyYTVlMDIzZDBjYzQzYWE5MWY1YWJiOTRhYWQ1NjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzZTkxMjYwNTgwZjkzNWVkOTgzOWZhZjVmYWRjODY3MzVlZjk5NjM5ZjdhMjk5OGU1MDVmYzZiMTdkYWYzODEifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L354-L359",
+          "version": "repo-lines-v1:sha256:c19aab71a3a1d7a52d59d495be1d7bfd0cdbf18509441cdd8307cc601a982cbb:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjRlNjMyNGQyNGQ1Y2NiYTVmZjBiY2MxOGM4ZjI4NTg5NmQ0Mzg5NDYxNDAwODc1ZDg3YzZiNmM5NDVjNGZjZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODk1MDdhYTcwN2NiNjkyNTE3MmE3ZjY0ZTBlN2MyYjRhMmJkOWUxMjcyY2E0Y2Q2NzdjYWQ4NDRlM2NlNmY1YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTExZjU4NzEwMDQ3NmQ2N2FkMTdkZDBhMzk1ZWJlMjQ1M2U2M2I2YTEyZmYzZDg5MmZiMTYxMDFhYzQ5MTFmYyJ9"
         }
       ]
     },
     {
       "id": "claim_235090cf4951431ca48f54dea9d28726",
-      "statement": "Each verification attempt binds its source manifest, destination copy and verification evidence to the attempt. A task's shutdown sync is not this verification.",
+      "statement": "`session close --wait` confirms the ECS task reached STOPPED, not that shutdown sync succeeded or the investigation closed. The task-side sync and report remain explicitly unverified; separately, the reaper binds each source manifest, destination comparison and verification record to an attempt, then reports cleanup and observed-quiescence assurance without excluding later writes.",
       "evidence": [
         {
-          "resource": "repo://entrypoint.sh#L21-L56",
-          "version": "repo-lines-v1:sha256:c070f86494f79e1f6ef90efe88c78a2281ac6a5eee606e133a7ca331db363c19:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5ZGEzZmIyOTY1MzAwMjllZTRjYTI1NjJmNTdmNWQ2ZDc2YzcyZTg2ZWNiZWZiZGJlOTJiZDc3MzI5NjYxZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMyNDUwNzhhYWU3ODY3NzZlMDI0ZWNmMzZmZTFhYWQ5ZjZhZjM3NTkwZWVmMWM3MWExNWFmN2FlNDQyMWE5NmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlOGIyMjY5OTUxNDQ4MzUwODdlYjNjMTNhZTFjN2ZmZGE4NjI1ZGY5YzE0OGY5OGNiY2E3MGJhYzMwZjNiZmYifQ"
+          "resource": "repo://entrypoint.sh#L30-L52",
+          "version": "repo-lines-v1:sha256:59ab32272a5ad61f8e159906db401acb920cdbfd1ecb85ee052ec4cb35ea83bc:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4YjYxOGZlNmEzOWRmZGE3ZGRiODUxNTBmNjA4NGVhY2ViNzExYzllYzhjMTBlMTIxZGRlNGMxMTUyYzU3OGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3MmYwNzAxMzM5NWUzNmUyZDM3NWZjYjQ2OTc4MTExMjc2NWY2NWFiNWIwYzE0NjhlZTJlMTYyNmRkYzlhNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwZmUxMzA2OTg1YzIxOTAxZWEwZDUzOTQwNDVmMzMzMDU1NzZiZTA3NTA3ODUxZWQwNmI5ZjJlMWU1ZGE0ZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkMWJhOWVkMTI5ZGU3Y2I0ZTQwZjQzZGU5MjFiM2ViMDk5Njc1NTA5ZWVlNjQyZDUzNWIwZDY4Y2ViMTRmODYifQ"
         },
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L611-L695",
-          "version": "repo-lines-v1:sha256:29ac344ea86fe83f98c8c54dfa3372c2cfd2182930eb2ae88f463a5372afd2dd:eyJzZWxlY3RlZExpbmVDb3VudCI6ODUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjYzhkOGMzYzY3NTVlNWU2OTg0NTFmM2MxNmY0OGU1N2VmMDU5MmFmNWZhNGUxYjk3NTNiN2UyMzJhNGE2NTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjZmJkM2M2M2ViMjJiY2Q1ZWYwYWI0NDVmMTAzZWMzZGM1MmU5ZGNhZjg4YmJjZTkyZTQ5NDI0ZTAwMjgxN2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwOWJkMjM0ZjIyOTc1YTM2ZTY0MzJiYjQ3NzMxNmQ2ZWExN2I4NzgyOTIxYjhkMDE5OWI0NmI4ODI2OGI3ZjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3ZTk1NGYwMTYyYzAxNGQwMDg4M2FmZDUwNWYzZTY1OTA1OTIzZDI1NGQ3NTkxYzkxZGJjNWJjNWU2MWY0YWQifQ"
+          "resource": "repo://internal/cmd/stop_session.go#L25-L85",
+          "version": "repo-lines-v1:sha256:8ca5f6a457ddd36e7bbc9e9241c6201292549d04a22d6b3cb61c4a964154d9f4:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0OTY1M2QyNmZiYWRlYmVjYmY3ODU5MzlmYzExZTcwOWU2ZTNmZmMzNDQ4N2JiMTczMmE3Yjg4ODYzOTkwMDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllZWJjOGMxZDY5N2Y5YjdiNThkMjE1MThlNjk2MzQyZWQ3YzFkYjdmMzJkZmY2Y2E4ZDI5OTQxMjY2NTc4NmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM0YmIzYjE1YzVmOTY2N2ViZDlmOTQ2OGNmYjQ0ZTJhY2UwZGMyMzliMmNmMjY2MTY2YmUzZWYwN2QyMzAzMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2OTg5MDMwYjFkZjY0YWM1NDVmMGQ2MmRlZTUzZjk5N2E2MTY1NGRiZGY4NWY5MGM4N2MxNDc5ODRjMGVkYzMifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L620-L695",
+          "version": "repo-lines-v1:sha256:86763e46545703beaba0f8c7381258de7a2f751589f8677c881d971dff8a64b7:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlNTE2YmJmZjllNDcwNThhMWM3NmQ2NTUxZDhlOWY5MzE2YmY1MWUzNTM5ODBhYTFjMWI3NjI1NDY0NmRmZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2ZjY1YzcxNDAxNDM4MDhhNTlmNzYyNzNjODA5MDljNzhmMDAwYTQ0MjA5N2YyZmNjZDU1YzA4NGZmZTljMGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdjODQxOTAxODE4MmJmYjE0YmE0ZmM0N2ZjNTUzNWRmM2IzNzQ2MThkOTZlNzFkZWIyYmU2ODRjYjNlYWNkMjYifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L804-L883",
+          "version": "repo-lines-v1:sha256:04645a35d4fa1022eefdf7fe98120bf6eb28bdf7cf77ba1220c2c7f4b50961eb:eyJzZWxlY3RlZExpbmVDb3VudCI6ODAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMmRkNDIzOGQ0ZTg2NWM5ODJjOTQxYTIyZmNlYjUxOTJjZGIxYTEwOWVjZGE4ODM0ZjRjOGQ1ZWRjZDNkZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4MDAwYzUwMDBkYTU1ZjhjM2JiNzhkMDVhNGE2ZTE1YjI5YzBmMzRmN2RhMjE4Yzg0YTcxODQ1MjQ4NjZmNzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhNDU5YmIyODYzMjdlMGNhZDI1ZDBmNDA0OTE3ZjBhMmM1MWNkNGYxMzU4NzZhMjViMDk5M2M1YmI3MGZlMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJmNmEzYjdlMmQ0MmM3NmE1ZmIxMTFlZjhmOTE5ZDBjOGE3OWRkNDdiZDFiZTY1MjQ5OGNjYzFhNGM4ZDNmOTYifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L249-L279",
+          "version": "repo-lines-v1:sha256:1fd709b3225e12b8e645ec5b3b0c1ba89ace1a748e82fd8320be83736ba2d5e7:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NjQ0MGNkOTI2NWFiNGFmNzg0M2QzMTVlNzVlN2E1MWYxNmRjMDZmNDJlY2M4NmU4YTAyYzcxZDJlOGMyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzY2FkMzFmMjdkNzg2YzBjNGM2MmFmYTZlNjU0YWQyYzRiZGEzZGM5NmU1ZGVlMWM5ODgzZGQ5OGUzMGZkNmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNzdhYTE2NTQwMTI4YmJhYTQwY2IzMzViOGJiNDNkYmYzZWFlY2ViM2QxZDc4ZjIyNzk5M2YxOTcwYWNkZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjllNzY2NDhmZjEwZTJjZTgwZGY5OGJlMjZiNGViZjk4MTVmYjk0YTVjMzQxZjY2ZDE2ZmQyYTU1Y2EzZGUzMWIifQ"
         }
       ]
     },
@@ -49,7 +69,7 @@
       "statement": "A verified receipt records cleanup separately: normal closure retains the EFS directory, and incomplete cleanup remains retryable rather than being reported as completed.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L787-L883",
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L804-L900",
           "version": "repo-lines-v1:sha256:07bfafe49d7affe8bafe601ef651db95c8a367ec563264e258a8e3d9747510da:eyJzZWxlY3RlZExpbmVDb3VudCI6OTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMmRkNDIzOGQ0ZTg2NWM5ODJjOTQxYTIyZmNlYjUxOTJjZGIxYTEwOWVjZGE4ODM0ZjRjOGQ1ZWRjZDNkZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhNDU5YmIyODYzMjdlMGNhZDI1ZDBmNDA0OTE3ZjBhMmM1MWNkNGYxMzU4NzZhMjViMDk5M2M1YmI3MGZlMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVhZTFjZTA2N2FjZDVmYjEzZWM1OTNiMjQyNDZhNzliNTA3YzI1OWYwNTE2OGNmZDhhYzNiNDQ3YzU5ZTlhZWEifQ"
         }
       ]
@@ -57,6 +77,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T19:00:35.491Z"
+    "at": "2026-12-01T23:21:35.323Z"
   }
 }

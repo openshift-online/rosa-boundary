@@ -177,7 +177,7 @@ Session logs are stored in:
 - SSM session log group: Configured per deployment
 - Container log group: Configured per deployment
 
-Obtain the exact log group names from the deployment's Terraform outputs or regional README.
+Obtain exact log group names from the deployment's Terraform outputs or the deployed HCP Terraform workspace; `deploy/regional/outputs.tf` defines the regional outputs.
 
 ## Retention and Security
 

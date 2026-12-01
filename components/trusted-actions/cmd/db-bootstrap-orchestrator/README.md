@@ -68,7 +68,7 @@ holds the lock".
 The function is packaged as a container image
 (`cmd/db-bootstrap-orchestrator/Containerfile`) and published by the Konflux
 pipeline (`.tekton/rosa-trusted-actions-lambda-*.yaml`) to
-`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-db-bootstrap-orchestrator`.
+`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`.
 The regional Terraform root creates the Lambda from the image digest — the
 `db_bootstrap_lambda_image` variable — so every deployment runs an immutable,
 provenance-verified artifact. The variable is required in **every** apply,

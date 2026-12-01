@@ -259,7 +259,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_lambda_image"
-          value       = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-db-bootstrap-orchestrator@sha256:REPLACE_WITH_PIPELINE_DIGEST"
+          value       = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda@sha256:REPLACE_WITH_PIPELINE_DIGEST"
           category    = "terraform"
           description = "Digest reference of the db-bootstrap-orchestrator Lambda image, published by .tekton/rosa-trusted-actions-lambda-push.yaml from cmd/db-bootstrap-orchestrator/Containerfile. Must be a @sha256:… reference in every apply (the function is managed even with db_bootstrap_enabled = false); update it whenever the orchestrator changes."
         },

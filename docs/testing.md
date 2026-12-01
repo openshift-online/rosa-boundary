@@ -1,135 +1,150 @@
 # ROSA-Boundary Testing
 
-This document describes the testing strategy, test suites, and how to run them.
-Start with [CONTRIBUTING.md](../CONTRIBUTING.md) for mise/uv setup and access.
-Package-manager examples below are alternatives when tools are not already
-provided by mise, not additional installs required on top of that setup.
+From the repository root, run the quick CLI check:
 
-## Overview
+```bash
+make test-cli
+```
 
-| Suite | Framework | Scope |
-|-------|-----------|-------|
-| Go unit tests | `go test` | CLI commands, Lambda client, config derivation |
-| Lambda unit tests | pytest / unittest | `create-investigation`, `reap-tasks`, and `reap-investigations` Lambdas |
-| LocalStack integration | pytest | AWS service interactions end-to-end |
-| Linting | shellcheck, golangci-lint, staticcheck | Code quality and static analysis |
-| Pre-commit | pre-commit hooks | Formatting, YAML, merge conflicts |
-
-## Exhaustive Local Validation
-
-With LocalStack already running, the single entry point is:
+For broader local validation, [configure and start LocalStack Pro](runbooks/contributor-local-setup.md#2-request-localstack-access) first. It must already be running:
 
 ```bash
 make test-all
 ```
 
-Unlike the smaller `make test` and `make check`, this attempts independent gates
-sequentially **even when an earlier gate fails**. It writes complete logs and
-`summary.json` into a private temporary directory whose path is printed at start
-and finish. Logs can contain test diagnostics; review/redact before sharing.
-It exits nonzero if any gate fails or a required dependency is missing.
+See [contributor setup](../CONTRIBUTING.md) for Go, mise/uv, and access. Root
+targets do not test the separate Trusted Actions module; use its
+[testing guide](../components/trusted-actions/TESTING.md).
 
-Coverage includes:
+## Exhaustive Local Validation
 
-- Go tests/coverage; all three Lambda suites and create-investigation coverage;
-  build-helper tests; every Bats suite, including socket-discovery regressions.
-- `tests/unit/` (including the test-all runner tests) and offline live-verification
-  tooling tests. These tooling tests do not run live AWS verification.
-- Go lint, Staticcheck, ShellCheck on all repository shell scripts and the
-  credential helper, Python syntax, Go formatting, existing shell formatting,
-  and Terraform formatting checks.
-- Initialization/validation of every Terraform root under `deploy/` and
-  `hcp-terraform/`, plus all account/regional Terraform tests. These use a
-  disposable source-only copy, disabled backends, and mocked AWS test providers;
-  they do not use your live Terraform state or apply infrastructure.
-- Endpoint-isolation unit tests for the explicitly `localstack`-tagged CLI build.
-  CLI integration fixtures build this binary in a temporary directory and use
-  private synthetic identity/cache data plus LocalStack STS. The STS/ECS/EFS
-  endpoint override is loopback-only and absent from normal builds; these tests
-  do not verify real OIDC signatures, trust policies, or IAM enforcement.
-- The complete LocalStack integration selection, including slow tests, with
-  health preflight and a JUnit report. The runner accepts only a loopback HTTP
-  endpoint and supplies dummy AWS credentials for these tests. Tests create
-  local emulated resources; the runner does not restart or tear down LocalStack.
-- Both-architecture workspace-image builds and the Lambda image build through
-  their Make targets (no image push).
-- Findings validation/SARIF conversion when root `adversary-findings.json` exists,
-  and all pre-commit hooks. Pre-commit may rewrite files; review the diff.
+In addition to the tools for `make check`, the broad run needs `shfmt`,
+Terraform, an active Podman engine, and network/registry access for dependency
+downloads and image builds. Follow [Terraform and build setup](runbooks/contributor-local-setup.md#3-arrange-access-for-the-full-terraformbuild-checks)
+for private HCP module access and build prerequisites. See
+[workstation setup](runbooks/contributor-local-setup.md#1-set-up-your-development-tools)
+for tool installation.
 
-**Prerequisites:** those for `make check`, plus `shfmt`, Terraform, running
-Podman/LocalStack Pro, registry/network access needed by image builds, and HCP
-Terraform private-module registry access (`terraform login app.terraform.io`).
-Terraform initialization and dependency/build setup may download packages.
+The [runner](../scripts/test_all.py) attempts independent gates even if one
+fails: unit and regression suites, lint/format and pre-commit, isolated
+Terraform validation and mocked AWS tests, full LocalStack integration, and
+both-architecture workspace-image and Lambda image builds. Findings validation
+and SARIF conversion only run if `adversary-findings.json` exists. Pre-commit
+may rewrite files; review the diff.
 
-**Test failures and incomplete coverage are different outcomes.** The console
-and `summary.json` use explicit `status` values:
-
-- `PASS`: the gate passed without a reported coverage gap.
-- `FAIL`: a test, command, or required prerequisite failed, or a JUnit report was
-  missing, invalid, or empty. This always makes the aggregate exit nonzero.
-- `INCOMPLETE`: the integration report contains skips but no test failures.
-  The count and report location remain prominent in the summary. This does not
-  make a normal local run nonzero and never means the skipped tests were verified.
-
-Current tests include unsupported-service and deployed-infrastructure skips, and
-`ECS_EXECUTOR=local` skips task-container execution tests. To require every selected
-test to execute as well as pass:
+Read `summary.json` and per-gate logs in the printed private artifact directory.
+Review and redact diagnostics before sharing. A failed command or missing
+required prerequisite is a failure, as is a missing, invalid, or empty JUnit
+report. For the Python unit and LocalStack JUnit reports, skips without test
+failures are `INCOMPLETE`, not `PASS`. Read `status` in the summary: `passed`
+alone cannot distinguish a failure from incomplete coverage. To also make
+incomplete coverage exit nonzero:
 
 ```bash
 make test-all TEST_ALL_ARGS=--require-complete
 ```
 
-This also exits nonzero for `INCOMPLETE`, without mislabeling it as a test failure.
-In JSON, `passed` is true only for `PASS`;
-use `status`, not `passed` alone, to distinguish failures from incomplete coverage.
-Changing the pytest executor variable alone does not configure the LocalStack
-server's executor. A completely unskipped run may not be possible in LocalStack.
+The runner neither starts nor stops LocalStack. An unskipped run may not be
+possible: unsupported services, deployed-infrastructure cases, and
+[executor-dependent tests](../tests/localstack/README.md#prow-ci) can skip.
+Changing `ECS_EXECUTOR` only in the test shell does not reconfigure the server.
 
-Not included: AWS deployments/investigation creation, live identity/network/audit
-assertions, image publication, coverage/SARIF uploads, and external Konflux/Prow
-security scanners. Those require their approved workflows; no local aggregate can
-prove they passed. `tests/oidc-token-debug.py` is a manual diagnostic, not an
-unattended test suite, and is not invoked.
+## Focused local checks
 
-## Local Test Suite
+Choose checks for the change; see [development standards](development-standards.md#verification-before-a-pr)
+for the pre-PR requirements. A docs or CLI-only edit generally does not need
+LocalStack, Terraform, or image builds unless it touches those contracts. When
+onboarding, follow [the full local setup](../CONTRIBUTING.md#contributor-setup)
+instead. Report checks not run separately from skips reported by a suite.
 
-From the repository root:
+| Run from the root | What it checks |
+| --- | --- |
+| `make test-cli` | Root Go tests; CLI tests are alongside the code in [`internal/`](../internal/). |
+| `make test-lambda` | All three Lambda unit suites; use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one Lambda. Handlers and tests are co-located under [`lambda/`](../lambda/), with AWS clients mocked. |
+| `make test-shell` | [Bats runtime tests](../tests/shell/) and LocalStack [Compose](../tests/localstack/compose.bats) and [CI startup](../tests/localstack/ci-run.bats) regressions; no running containers, license, AWS credentials, or AWS region needed. |
+| `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |
+| `make test` | Go coverage plus the Lambda, build-helper and Bats suites. |
+| `make check` | `make test`, lint (including strict ShellCheck), Staticcheck, and pre-commit. Stops on failure. |
+| `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. TA's secret scan and Go build are component-scoped; see [TA's testing guide](../components/trusted-actions/TESTING.md) for its separate lint and tests. |
+
+When writing Go tests, use the standard `testing` package. See
+[config tests](../internal/config/config_test.go) for table-driven subtests and
+[Lambda client tests](../internal/lambda/client_test.go) for mocking the
+`lambdaInvoker` interface instead of calling the AWS SDK.
+
+For Python, see [create-investigation tests](../lambda/create-investigation/test_handler.py)
+for pytest cases grouped by feature, patching AWS client construction before
+importing the handler, and stubbing OIDC validation. The
+[task reaper tests](../lambda/reap-tasks/test_handler.py) and
+[investigation reaper tests](../lambda/reap-investigations/test_handler.py)
+show `unittest` with mocked AWS clients. See the
+[close finalization tests](../lambda/reap-investigations/test_close_finalization.py)
+for workspace cleanup and audit evidence.
+
+The shell suite needs Bats, `jq`, GNU coreutils/sed, and `flock` (from util-linux
+on Fedora). On macOS, `brew install bats-core jq coreutils gnu-sed flock` is an
+alternative if the tools are missing; `make test-shell` adds Homebrew's GNU
+tools to PATH for that test process only.
+
+`make lint-shell` runs strict ShellCheck by itself. `make lint` falls back to
+`go vet` for Go if golangci-lint is unavailable. `make fmt` writes Go formatting
+and also formats shell files if `shfmt` is installed; review the resulting diff.
+
+## LocalStack integration tests
+
+With LocalStack already running, omit slow ECS cases while iterating:
 
 ```bash
-make test
+make test-localstack-fast
 ```
 
-This runs `make test-coverage`, `make test-lambda`, `make test-github-dl`, and
-`make test-shell` sequentially and stops on failure. It requires the Go toolchain,
-`uv`, Python 3 with venv/pip support, and Bats (`brew install bats-core` on macOS
-or `dnf install bats` on Fedora), plus `jq`, GNU coreutils/sed, and `flock`
-(from util-linux on Fedora). On macOS, install these with
-`brew install bats-core jq coreutils gnu-sed flock`; `make test-shell`
-adds Homebrew's GNU tools to PATH only for the test process. This matches the
-Linux container's GNU command behavior without changing your shell environment.
-Dependency setup may download packages.
+For the full integration selection **instead**, `make test-localstack` starts
+LocalStack and normally tears it down, removing Compose-managed volumes. To
+keep an existing stack running, use the [direct pytest example](../tests/localstack/README.md#python-environment-for-running-tests).
+That guide also covers [prerequisites](../tests/localstack/README.md#prerequisites),
+[starting and stopping a local stack](../tests/localstack/README.md#quick-start),
+[test organization and markers](../tests/localstack/README.md#test-organization),
+and [troubleshooting](../tests/localstack/README.md#troubleshooting). Use
+`make localstack-ready` to diagnose service readiness. Make integration entry
+points and the broad runner check before launching pytest; direct pytest
+fixtures fail dependent tests if readiness is lost.
 
-`make test-shell` runs `tests/shell/`, `tests/localstack/ci-run.bats`, and
-`tests/localstack/compose.bats`, including mocked socket-discovery tests. No
-LocalStack license, running containers, AWS credentials, or AWS region are needed.
-Lambda unit tests mock boto3 client construction before handler imports/reloads.
+LocalStack covers emulated APIs and source/policy contracts. Selected
+[CLI fixtures](../tests/localstack/README.md#pytest-fixtures-conftestpy) build
+the test-only `localstack` binary with loopback-only STS/ECS/EFS overrides and
+use synthetic identity, not your SSO cache. The investigation workflow cases
+emulate resource creation; they do not invoke a deployed Lambda.
 
-For the combined local quality gate:
+## Local coverage versus live verification
 
-```bash
-make check
-```
+Neither mocks nor LocalStack prove deployed OIDC/IAM enforcement, Fargate task
+execution, ECS Exec, workspace mounts, or CloudWatch/S3 audit evidence.
+Terraform gates use a disposable source snapshot, disabled backends, and mocked
+AWS tests, not live state. Image builds do not publish images. The
+[OIDC token diagnostic](../tests/oidc-token-debug.py) is manual, not part of
+`make test-all`.
 
-This runs `make test`, `make lint`, `make staticcheck`, and `make pre-commit`
-sequentially, stopping on failure. Also install `shellcheck`, `staticcheck`, and
-`golangci-lint` (the pre-commit hook pins its own golangci-lint version).
-`make lint` includes strict `make lint-shell`: missing ShellCheck or findings
-fail rather than being silently ignored. `make pre-commit` uses the root uv
-environment and may rewrite files; review your diff afterward.
+When a change affects deployed behavior, follow the
+[personal-dev bootstrap](runbooks/personal-dev-bootstrap.md) and
+[approved live verification](../.agents/skills/boundary-live-verification/SKILL.md)
+guidance. Record artifact provenance, evidence, and cleanup; don't run local
+dev deployment commands against staging or production.
 
-LocalStack integration, image builds/runtime checks, Terraform validation, and
-live AWS verification remain separate. Neither `make test` nor `make check`
-starts or tears down LocalStack.
+## CI
+
+Use the [generated CI/CD reference](../openwiki/operations/ci-cd-and-quality-gates.md)
+for repository-owned configuration and the [CI/CD evidence snapshot](ci-cd.md)
+for dated external configuration and how to [verify live results](ci-cd.md#verify-live-results).
+Check actual PR contexts; local targets do not imply hosted scanners or
+coverage/SARIF uploads ran. `make test-localstack-ci` is for the
+[prepared Prow environment](../tests/localstack/README.md#prow-ci), not the local
+Compose workflow. It needs an exported `LOCALSTACK_AUTH_TOKEN` and an existing
+writable `ARTIFACT_DIR`; it does not load `tests/localstack/.env`. For the
+[reviewed Prow Lambda job](ci-cd.md#prow), use `make test-lambda-create-investigation`
+locally to cover the create-investigation tests without running the reaper suites.
+
+The remaining sections are acceptance checks for specific image changes. Skip
+them unless working on those changes.
 
 ## SRE Tool Pin Migration Acceptance
 
@@ -145,11 +160,9 @@ for sources and integrity requirements. Exact values belong only in
 make test-github-dl
 ```
 
-Despite its historical name, this target collects all build-helper unit and
-contract tests under `build/`. It creates a temporary venv, installs requests,
-PyJWT with crypto support, and pytest, and removes the venv on exit. Python
-venv/pip and dependency-download access are required. Inspect the recipe and
-updated test assertions; an unchanged draft test pass cannot validate revised source.
+This target needs Python venv/pip and dependency-download access. Inspect the
+recipe and updated assertions; an unchanged draft test pass cannot validate
+revised source.
 
 For the implementation, check:
 
@@ -285,157 +298,3 @@ image build after source changes. A local build does not prove ARM, deployed
 Mintmaker, cluster compatibility, staging, or production behavior. Report gaps
 without turning deployment, publication, AWS/HCP changes, or investigation
 creation into prerequisites for preparing this PR; those need separate approval.
-
-## Go Unit Tests
-
-Tests for the `rosa-boundary` CLI live alongside the code in `internal/`.
-
-```bash
-make test-cli       # go test ./...
-make fmt            # writes Go/shell formatting; review the diff
-make lint           # golangci-lint (falls back to go vet)
-make staticcheck    # staticcheck ./...
-```
-
-**Patterns**:
-- Standard library `testing` — no external test frameworks.
-- Table-driven subtests for parameterized cases.
-- Mock interfaces (e.g. `lambdaInvoker`) to isolate SDK dependencies.
-
-
-## Lambda Unit Tests
-
-Each Lambda (`create-investigation`, `reap-tasks`, `reap-investigations`) has a
-`test_handler.py` co-located with its `handler.py`.
-
-```bash
-make test-lambda-create-investigation   # pytest (via uv)
-make test-lambda-reap-tasks             # unittest (via uv)
-make test-lambda-reap-investigations    # unittest (via uv)
-make test-lambda                        # all three Lambda suites
-```
-
-**Patterns**:
-- `create-investigation` uses pytest with `moto` for AWS mocking and `unittest.mock` for OIDC/JWKS stubs. Tests are grouped into classes by feature area (e.g. input validation, tagging, sidecar config).
-- `reap-tasks` and `reap-investigations` use `unittest` with mocked AWS clients;
-  the latter covers investigation garbage collection and audit cleanup.
-
-## LocalStack Integration Tests
-
-Tests in `tests/localstack/integration/` that run against [LocalStack Pro](https://localstack.cloud/) to validate AWS service interactions without a real AWS account.
-
-### Prerequisites
-
-- LocalStack Pro token in `tests/localstack/.env` as `LOCALSTACK_AUTH_TOKEN`
-- `uv` and the root project's Python version (currently 3.13). LocalStack test
-  dependencies are declared in the root `localstack` dependency group and pinned
-  by the root `uv.lock`; install with `uv sync --group localstack`.
-  The nested `tests/localstack/pyproject.toml` and `setup.py` retain the external
-  CI image's Python 3.11 directory-install contract, sourcing the same root group
-  without installing the root project. That existing CI install resolves the
-  group's constraints rather than using the root lockfile; it is not the local
-  setup command.
-- Podman with socket enabled (Linux: `systemctl --user enable --now podman.socket`)
-
-### Running
-
-```bash
-uv sync --group localstack   # Optional: test targets sync automatically
-make localstack-up            # Start LocalStack and its AWS initialization hook
-make test-localstack-fast     # Skip @slow ECS task launches
-make test-localstack          # Full selection; starts and tears down LocalStack
-make localstack-down          # Tear down
-```
-
-### CI entrypoint
-
-`make test-localstack-ci` runs `tests/localstack/ci-run.sh`, the entrypoint used by
-Prow. Unlike the Compose-based local targets above, it starts its own Podman API
-socket and LocalStack container, enables Docker-backed ECS tests, and writes JUnit
-results and diagnostic logs to `ARTIFACT_DIR`. It requires the prepared Linux
-nested-Podman CI environment with test dependencies installed, an exported
-`LOCALSTACK_AUTH_TOKEN`, and an existing writable `ARTIFACT_DIR`. It does not load
-`tests/localstack/.env`.
-
-The other direct test command in Prow, `uv run pytest test_handler.py -v` in
-`lambda/create-investigation`, is covered by `make test-lambda-create-investigation`.
-Run both Make targets from the repository root (or use `make -C /path/to/rosa-boundary`).
-
-### Local integration readiness
-
-The Make test targets use `uv run --group localstack`; virtualenv activation
-and manual `uv pip install` are not required. To run against an already-started
-LocalStack and leave it running:
-
-```bash
-uv run --group localstack pytest tests/localstack/integration/ -v --tb=short -ra
-```
-
-`make localstack-ready` asserts live HTTP health and required-service readiness.
-All Make integration entry points and `test-all` run the same check before pytest;
-direct pytest runs also check before session-client initialization and before
-each dependent test, failing fixture setup if readiness is lost. No
-tracker file is trusted, and the completion policy cannot bypass this guard.
-
-Review skip reasons: the local ECS executor intentionally skips task-container
-tests. A passing local run is not proof of live AWS/Fargate behavior.
-
-### Test markers
-
-- `@pytest.mark.integration` — all tests
-- `@pytest.mark.slow` — ECS task launches (>30s)
-- `@pytest.mark.e2e` — end-to-end investigation workflows
-
-Tests are organized by service or feature area. Some exercise emulated AWS APIs,
-others inspect source/policy/task-definition contracts, and close-investigation
-cases execute the temporary, endpoint-restricted Go CLI. The investigation
-workflow cases emulate resource creation; they do not invoke a deployed Lambda.
-None of these replaces live OIDC/IAM, Fargate, or audit verification.
-
-## Linting and Formatting
-
-```bash
-make fmt            # gofmt + shfmt (if installed)
-make lint           # Go lint (falls back to go vet) + strict ShellCheck
-make lint-shell     # strict ShellCheck only
-make staticcheck    # Go static analysis
-make pre-commit     # all pre-commit hooks via uv; may modify files
-```
-
-## Pre-commit Hooks
-
-Configured in `.pre-commit-config.yaml`:
-
-- Trailing whitespace, end-of-file fixer, YAML check
-- Large file check (>500KB), merge conflict detection
-- golangci-lint
-- Skillsaw
-- Trusted Actions: secret scan and Go build when component files are changed.
-  The copied component-local config is not run by the root Git hook (a direct
-  pre-commit command from the component directory does select it); run TA's lint
-  and tests separately from `components/trusted-actions/`. Lint is not yet a
-  root hook: the imported baseline has existing findings, and its old pinned
-  linter cannot handle the current Go toolchain.
-
-```bash
-make pre-commit
-```
-
-## CI
-
-For repository-owned CI configuration, see the [generated CI/CD reference](../openwiki/operations/ci-cd-and-quality-gates.md). The [CI/CD evidence snapshot](ci-cd.md) records dated external configuration and shows how to [verify live results](ci-cd.md#verify-live-results). This guide's Makefile commands describe local gates, not automatic CI execution.
-
-## Quick Reference
-
-```bash
-# Unit/regression suites plus quality checks before a PR
-make check
-
-# Optional formatter (writes files); review the diff and rerun make check
-make fmt
-
-# If changing infrastructure (Lambda, Terraform, ECS)
-make localstack-up
-make test-localstack-fast
-make localstack-down
-```

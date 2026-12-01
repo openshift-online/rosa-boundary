@@ -561,7 +561,7 @@ spec:
     - name: netrc
       optional: true
   taskRunTemplate:
-    serviceAccountName: build-pipeline-rosa-trusted-actions
+    serviceAccountName: build-pipeline-rosa-trusted-actions-lambda
   workspaces:
   - name: git-auth
     secret:

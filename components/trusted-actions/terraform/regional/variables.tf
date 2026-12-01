@@ -338,13 +338,12 @@ variable "db_bootstrap_enabled" {
 }
 
 variable "db_bootstrap_lambda_image" {
-  description = "Image URI (with digest) of the db-bootstrap-orchestrator Lambda, published by the Konflux pipeline from cmd/db-bootstrap-orchestrator/Containerfile. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact."
+  description = "Image URI (with digest) of the db-bootstrap-orchestrator Lambda, published by the Konflux pipeline from cmd/db-bootstrap-orchestrator/Containerfile. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
   type        = string
-  default     = ""
 
   validation {
-    condition     = !var.db_bootstrap_enabled || can(regex("@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
-    error_message = "db_bootstrap_lambda_image must be set to a digest reference (…@sha256:…) when db_bootstrap_enabled is true."
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
+    error_message = "db_bootstrap_lambda_image must be a digest reference (…@sha256:…) in every apply — the orchestrator function is managed even when the gate is off."
   }
 }
 

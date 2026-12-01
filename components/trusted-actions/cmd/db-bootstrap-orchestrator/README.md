@@ -69,7 +69,9 @@ pipeline (`.tekton/rosa-trusted-actions-lambda-*.yaml`) to
 `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-db-bootstrap-orchestrator`.
 The regional Terraform root creates the Lambda from the image digest — the
 `db_bootstrap_lambda_image` variable — so every deployment runs an immutable,
-provenance-verified artifact.
+provenance-verified artifact. The variable is required in **every** apply,
+not just the bootstrap one: Terraform manages the function even with
+`db_bootstrap_enabled = false`, and an empty image fails mid-apply.
 
 ## Tests
 

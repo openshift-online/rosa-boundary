@@ -235,7 +235,7 @@ variable "ocm_base_url" {
 }
 
 variable "jwk_cert_url" {
-  description = "JWK certificate URL for JWT validation (ROSA_TA_JWK_CERT_URL)"
+  description = "JWKS URL for JWT validation (ROSA_TA_JWK_CERT_URL). Must be a stable, unauthenticated endpoint (e.g. the IdP's openid-connect/certs URL) — never a presigned S3 URL: those embed a session token and expire within days, after which every task silently fails to load keys and all authenticated requests return 401."
   type        = string
   default     = "https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/certs"
 }

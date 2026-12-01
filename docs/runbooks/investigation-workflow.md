@@ -124,6 +124,13 @@ Shows: session ID (ECS task ID), status, cluster, investigation ID, OWNER, start
 OWNER is the task's `uuid` tag, falling back to `username`, not necessarily the
 workspace creator. Use `--status all` to include stopped tasks.
 
+### Workspace without a session
+
+Use `investigation create` to prepare a workspace without launching an ECS task.
+Use `investigation list` to find its ID, then pass the same cluster and
+investigation IDs to `session create` when a task is needed. The workspace can
+also outlive a stopped task and be reused by a later session.
+
 ## Phase 4: Connect to Container
 
 ```bash
@@ -263,6 +270,11 @@ stops the task; its entrypoint attempts to sync eligible files from `/home/sre`.
 - A failed upload or report write produces a nonzero shutdown result; a killed
   process might produce no report at all. Neither a zero status nor a nonempty
   prefix proves that all eligible bytes reached S3 — verify below.
+
+To stop all of your active tasks in the selected deployment, use
+`session close --all` instead of a session ID. Review the target list before
+confirming; other users' sessions and all investigations are left open. If the
+bulk stop partially fails, check task status and audit evidence before retrying.
 
 ## Verify Audit Evidence
 

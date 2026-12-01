@@ -1,13 +1,8 @@
-# ROSA Boundary Access Documentation
+# ROSA Boundary documentation
 
-This documentation describes the access architecture for ephemeral SRE containers on AWS ECS Fargate, using an external identity provider for OIDC authentication and AWS IAM for authorization.
-
-## System Overview
-
-The ROSA Boundary system provides secure, audited access to ephemeral SRE containers running on AWS ECS Fargate. Access is controlled through a two-tier security model:
-
-1. **Identity Layer**: An external OIDC provider (Red Hat EmployeeIDP in staging and production) authenticates users and supplies group claims
-2. **Infrastructure Layer**: AWS ECS Fargate runs ephemeral containers with Lambda-based authorization and tag-based IAM policies
+New to Boundary? Start at the [repository README](../README.md#getting-started).
+This index links to maintained procedures and design decisions. For implementation
+reference and source evidence, use [OpenWiki](../openwiki/quickstart.md).
 
 ## Architecture Documentation
 
@@ -55,6 +50,8 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Seed Personal Dev Content**](runbooks/seed-dev-content.md) - Manually publish approved synthetic S3 fixtures and verify mounted content and agent skill discovery
 - [**Troubleshooting**](runbooks/troubleshooting.md) - Common issues and solutions
 - [**Recover a deleted Lambda image**](runbooks/recover-deleted-lambda-image.md) - Approved break-glass recovery when create-investigation loses its ECR image
+- [**Staging deployment**](staging-deployment.md) - Git and HCP Terraform delivery, workspace variables, and access
+- [**Regional Terraform**](../deploy/regional/README.md) - Regional deployment requirements and configuration
 
 ## Development
 
@@ -62,27 +59,3 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Development Standards**](development-standards.md) - Contribution rules and pre-PR quality gates
 - [**Dependency Management Automation**](dependency-management-automation.md) - Mintmaker/Renovate version updates and Dependabot security alerts
 - [**Trusted Actions Migration Record**](trusted-actions-monorepo-migration.md) - Historical cutover and outcome (2026-11-11); see [OpenWiki](../openwiki/architecture/monorepo-and-trusted-actions.md) for the current layout
-
-## Quick Start
-
-### Prerequisites
-
-- Access to the deployment's OIDC issuer — Red Hat EmployeeIDP for staging and production (see the [user access guide](runbooks/user-access-guide.md)); this repository does not deploy an identity provider
-- AWS account with ECS Fargate infrastructure (see `deploy/regional/`)
-
-### For Administrators
-
-1. Confirm the identity provider's issuer, client, and claim requirements — see [OIDC Identity Requirements](../README.md#oidc-identity-requirements), and [staging deployment](staging-deployment.md) for the variables the staging workspace sets
-2. Create [AWS IAM policies](configuration/aws-iam-policies.md) for users
-3. Deploy Lambda function for investigation creation (see `deploy/regional/lambda-create-investigation.tf`)
-
-### For End Users
-
-See the [User Access Guide](runbooks/user-access-guide.md) for named-profile setup, authentication, and session access. If an old flat config exists, delete or move it and create fresh profiles; no migration is provided. Task-style command names are also replaced.
-
-## Support
-
-For issues related to specific components:
-- **Identity provider**: Check [OIDC issuer diagnostics](runbooks/troubleshooting.md#oidc-issuer-diagnostics). For login or group access, see the [user access guide](runbooks/user-access-guide.md#getting-access).
-- **AWS ECS/SSM**: Check CloudWatch Logs `/ecs/rosa-boundary-*/ssm-sessions`
-- **Lambda**: Check CloudWatch Logs `/aws/lambda/rosa-boundary-*-create-investigation`

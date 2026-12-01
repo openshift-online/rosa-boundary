@@ -270,6 +270,38 @@ Terraform!" banner. Module access is proven only by `make test-all`.
 Do not change staging workspace variables directly in HCP or run local staging
 applies. Follow the reviewed Git/PR delivery path.
 
+## Build the Boundary image
+
+From the repository root, with Podman and an authenticated GitHub CLI:
+
+```bash
+(
+  GITHUB_TOKEN="$(gh auth token)" || exit
+  export GITHUB_TOKEN
+  make REQUIRE_GITHUB_TOKEN=true build-amd64
+) &&
+make verify-image-tools TOOL_IMAGE=rosa-boundary:latest-amd64
+```
+
+Select the intended GitHub account with `gh auth token --user <username>` if
+needed. The Makefile does not source `.env` or forward `GH_TOKEN`; it passes
+`GITHUB_TOKEN` as a Podman secret. Alternatively, export approved GitHub App
+credentials (`GITHUB_APP_ID`, `GITHUB_APP_PEM`, and `GITHUB_APP_INSTALL_ID`).
+Never pass credentials as build arguments or commit them.
+
+Use `make build-arm64` for an ARM64 target or `make all` to build both and create
+a manifest, with the same credentials. Tool versions come from the
+[Containerfile](../../Containerfile), not session settings. Verify each image
+you intend to use; an AMD64 check does not validate ARM64.
+
+The build compiles the bundled `rta` client from the same checkout, not a release
+binary. Local builds stamp the source commit and its timestamp (`-dirty` on
+the commit if the checkout is modified). Konflux stamps the resolved clone
+commit; its build date is `unknown` unless supplied. See the
+[image acceptance checks](../testing.md#trusted-actions-cli-installation-acceptance)
+for verifying provenance and the [regional configuration](../../deploy/regional/README.md#trusted-actions-cli-endpoint)
+for configuring and using the client.
+
 ## Local container build problems (Linux)
 
 These affect the `container-build-both-architectures` and `lambda-container-build`

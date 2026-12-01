@@ -321,6 +321,14 @@ solves this without touching any source file: a gitignored
 `local_override.tf` placed in `terraform/regional/` replaces the remote
 backend with a local one that reads from the global state file on disk.
 
+Caveat for local testing: `jwk_cert_url` must point at a URL the task can
+fetch without credentials. A presigned S3 URL works for a one-off probe but
+embeds the signing session's token and expires within days — after that,
+every new task logs `Can't load keys from URL` and all authenticated
+requests return 401. For anything longer-lived, publish the JWKS at a
+stable unauthenticated endpoint (the default is the IdP's
+`openid-connect/certs` URL, which needs no signing at all).
+
 ### Step 1 — apply global
 
 ```bash

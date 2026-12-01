@@ -246,6 +246,13 @@
       "platformAutomerge": false
     },
     {
+      "description": "Temporarily stop automerge for TA terraform PRs to test automatic stage deployment",
+      "matchManagers": ["terraform"],
+      "matchFileNames": ["hcp-terraform/rosa-trusted-actions/main.tf"],
+      "automerge": false,
+      "platformAutomerge": false
+    },
+    {
       "description": "Group all GitHub Actions updates into a single PR",
       "matchManagers": [
         "github-actions"

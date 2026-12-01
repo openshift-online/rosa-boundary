@@ -67,6 +67,9 @@ delivery from our PagerDuty service.
 
 ## Proof of concept
 
+Review the [PoC implementation commit](https://github.com/tiwillia/rosa-boundary/commit/8a782d84ac8b31f80723a92c285ae38bd0839af9)
+for the two Lambda handlers, Terraform, unit tests, and reproduction steps.
+
 ### What was deployed
 
 A separate Terraform stack in ephemeral `us-east-2` added the following to an

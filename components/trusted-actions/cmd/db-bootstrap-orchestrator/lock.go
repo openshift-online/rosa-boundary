@@ -22,18 +22,19 @@ import (
 // each other. The item's attributes identify the holder for the operator
 // recovery path (see README.md in this directory).
 //
-// release deletes the item. Release only runs after the invocation is
-// otherwise finished:
-//   - on success (task exited 0), and
-//   - on failure where ECS confirmed the task STOPPED (verifyStopped
-//     returned), or the task never launched.
+// release deletes the item. Release runs only when the invocation's outcome
+// is confirmed inside the function:
+//   - on success, and
+//   - on a bootstrap failure the function itself observed (a SQL or
+//     connection error) — the SQL is idempotent, so a re-run is safe.
 //
-// It deliberately does NOT run when the invocation timed out while the task
-// was still RUNNING: an uncertain outcome leaves the lock held, so the next
-// apply fails loudly instead of launching a second concurrent bootstrap. The
-// operator resolves it per the README (confirm the old task finished, then
-// delete the lock item) — the bootstrap SQL is idempotent, so the re-run is
-// safe once the previous task is confirmed stopped.
+// It deliberately does NOT run when the outcome is uncertain — the
+// invocation timed out mid-run, or the function died before finishing:
+// the lock stays held, so the next apply fails loudly instead of running a
+// second concurrent bootstrap. The operator resolves it per the README
+// (check the function's logs, then delete the lock item) — the bootstrap
+// SQL is idempotent, so the re-run is safe once the logs show the previous
+// run either finished or never started applying SQL.
 
 const (
 	lockKeyAttribute = "cluster_name"

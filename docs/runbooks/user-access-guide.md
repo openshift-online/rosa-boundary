@@ -54,7 +54,11 @@ sudo dnf install -y session-manager-plugin.rpm
 session-manager-plugin --version
 ```
 
+For other platforms, see the [AWS installation instructions](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
+
 ### 2. Build the rosa-boundary CLI
+
+Install the Go version required by [the root Go module](../../go.mod).
 
 ```bash
 # From the repo root

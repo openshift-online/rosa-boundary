@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:7ec2deba38e560746e933da1cf88951548e7068ae2e8ef88eff448fd30e8ef8b",
+  "pageVersion": "sha256:08d7b84863450284bfaa5ba3a4be261547ccf7f86d3cfcd28920fdb231c662e5",
   "claims": [
     {
       "id": "claim_6e2e7f06ae7f4a33a04ae7f46be88040",
@@ -162,7 +162,7 @@
       "evidence": [
         {
           "resource": "repo://Containerfile#L354-L384",
-          "version": "repo-lines-v1:sha256:da3b2eb0689d20b13fd984f46c68161d155264cc37f15e4a38b274ad1b6c6e6b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5N2QyNmM0NjUyNzQ3ZDFmMjJjMGM3NmM0ZTY1NWRkNjAyMzg1OWUxMjE0OTBjODhlZWZhOTg1MTkwZjdiNmEifQ"
+          "version": "repo-lines-v1:sha256:3af765cd0dafb7121511a805ed07f1dfbca5f48fdd8ed3563e68ec1ff01703fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5N2QyNmM0NjUyNzQ3ZDFmMjJjMGM3NmM0ZTY1NWRkNjAyMzg1OWUxMjE0OTBjODhlZWZhOTg1MTkwZjdiNmEifQ"
         },
         {
           "resource": "repo://Containerfile#L445-L446",
@@ -170,7 +170,7 @@
         },
         {
           "resource": "repo://components/trusted-actions/Containerfile",
-          "version": "repo-file-v1:sha256:a2bfedd13fd36d5d9760c72ca66d564f85e5e68fc411d534e53d510dd24123ad"
+          "version": "repo-file-v1:sha256:b7c620c6c207ba048501d44bed06511beddd93460a925e883367563b3ab3b413"
         }
       ]
     },
@@ -194,7 +194,7 @@
       "evidence": [
         {
           "resource": "repo://components/trusted-actions/Containerfile",
-          "version": "repo-file-v1:sha256:a2bfedd13fd36d5d9760c72ca66d564f85e5e68fc411d534e53d510dd24123ad"
+          "version": "repo-file-v1:sha256:b7c620c6c207ba048501d44bed06511beddd93460a925e883367563b3ab3b413"
         }
       ]
     },
@@ -227,6 +227,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-26T16:03:02.488Z"
+    "at": "2026-12-01T23:21:35.323Z"
   }
 }

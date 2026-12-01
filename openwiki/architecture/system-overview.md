@@ -46,10 +46,10 @@ sources:
     resource: repo://lambda/reap-tasks/handler.py
   - id: openwiki-source-30a9bbeef6a7c1bda59eab80
     resource: repo://tests/localstack/integration/test_full_workflow.py
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:21:35.323Z
 ---
 
 # ROSA Boundary system overview
@@ -58,7 +58,7 @@ Boundary gives an operator a temporary Fargate session backed by an investigatio
 
 ## From CLI to task
 
-The CLI entrypoint delegates to cmd.Execute in the Boundary module, which declares Go 1.27.4. The command tree and authentication pre-run live in cli.go, dispatch and STS retry in root.go, and session launch and connection orchestration in start_session.go. The CLI assumes the invoker role for create and close-status lookup. Ordinary close starts with SRE credentials for preview and needs invoker credentials for submission. The creation handler checks the token, group and ABAC identity before dispatching resource creation. Replacement requires known different task ownership and confirmed shell absence. Matching identity directs the caller to join; partial identity or incomplete session evidence blocks replacement. Task creation binds an investigation access point to the task definition, preserves task-local credential overlays, and launches Fargate with ECS Exec and identifying tags.
+The CLI entrypoint delegates to cmd.Execute in the Boundary module, which declares Go 1.27.4. The command tree and authentication pre-run live in cli.go, dispatch and STS retry in root.go, and session launch and connection orchestration in start_session.go. The CLI assumes the invoker role for create and close-status lookup. Ordinary close starts with SRE credentials for preview and needs invoker credentials for submission. The creation handler checks the token, group and ABAC identity before dispatching resource creation. Replacement requires known different task ownership and confirmed shell absence. Matching identity directs the caller to join; partial identity or incomplete session evidence blocks replacement. Task creation reuses or provisions an investigation access point, registers a per-investigation task definition that binds that access point while preserving credential paths as task-scoped overlays, and launches Fargate with ECS Exec and identifying tags. Durable admission and close markers are rechecked around launch; if closure races the launch, the handler requests that the late task stop and leaves final verification to the reaper.
 
 The home persists between tasks. Startup checks that OCM and kubeconfig mounts are task-local rather than EFS-backed. Container exit sync stops the skill reconciler, waits for writers under a watchdog, and excludes credential overlays and symlink targets from the S3 transfer. This best-effort copy is not close verification.
 

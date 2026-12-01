@@ -74,4 +74,4 @@ Use a current ROSA Boundary checkout and **your own** AWS account with administr
 
     `exit` only disconnects ECS Exec; `session close --wait` does not prove S3 sync succeeded. Verify evidence *before* closure, do not use `--force` to skip stopping, and report any incomplete cleanup. See the [investigation workflow](investigation-workflow.md) for audit and recovery details.
 
-Check the current [account README](../../deploy/account/README.md), [network root](../../deploy/network/), and [regional Makefile](../../deploy/regional/Makefile) before deployment. Older [regional README](../../deploy/regional/README.md) examples put ECR after apply and use a specific region; follow the verified image-first order and your approved region instead.
+Check the current [account README](../../deploy/account/README.md), [network root](../../deploy/network/), and [regional Makefile](../../deploy/regional/Makefile) before deployment. This runbook is the procedure for local dev; the [regional README](../../deploy/regional/README.md) summarizes ownership and safety checks.

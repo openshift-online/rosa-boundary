@@ -238,7 +238,7 @@ Published content now uses AWS-managed S3 Files with read-only per-prefix mounts
 at `/opt/rosa-content/<prefix>`. IAM explicitly denies `s3files:ClientWrite` on
 content filesystems, and a separate S3 Files service role accesses the backing bucket
 and KMS key. The task role is not the service role. See the
-[regional content documentation](../../deploy/regional/README.md#managed-s3-files-task-content)
+[regional content documentation](../../openwiki/infrastructure/regional-runtime.md#published-content-storage)
 for the identity and prefix-path contract.
 
 The former sidecar script, shell tests, container runtime tests, and their

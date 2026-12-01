@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4edd901daf55051bbb078243a73d2a4c7d5dd2b9b1d9f107da94f47e6ddfca67",
+  "pageVersion": "sha256:fc99f1923161ec36bffea8fc0c1935b2bef326d291e28a2c967b0390c16497c4",
   "claims": [
     {
       "id": "claim_6ef5e4d7ea474a2fad1b1d89048ab5ac",
@@ -85,7 +85,7 @@
           "version": "repo-lines-v1:sha256:e8734e116b21271aa11876662af614aadab78c9c3dfc420f64f5204acc85e607:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3NjExNmY2ZjExOTBhMmZjNmIyZDM4YmE0NTZkYjQ2YWE3NDMxZjFkMzYyMTYyZWQyYzE5Y2JiYzcxMWI1ZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxM2UzNWViYzA1ZjRjMTZkOTYyODFkMzBjMmFiMDI1MzdiM2NhNzA0Y2M3MzdiYjQwZjc4Mjc2ZjMyNDkxMDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY3ZDA0YmY5YzE0MmY1ODA1NmY2MDQ5MmYzOTkwMGRkNjgyODM2MzQxNzYxN2FjNDY2ODUwY2E5Yzc3MmU3MGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkNmEyODhlZjE1YjgzY2FjNDBjNzAwZDY3ODE1ZjBlNTljOWUyMDk5NzQyODRmYjI5MGNkOTIyNmYwZGVmNDIifQ"
         },
         {
-          "resource": "repo://docs/runbooks/audit-log-access.md#L9-L19",
+          "resource": "repo://docs/runbooks/audit-log-access.md#L7-L17",
           "version": "repo-lines-v1:sha256:f2387fd725850924f0bf66734c04aa61704cdf646feee1b7bbb9820d04e43d0c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzNDc3MzAzZmIzMDY1NzVlOWI5NGQ4OGYwNzM3ODFkMTAyZTdlYjExMjhkYzcwNjlmOTIwNjkyZWQxYTkxZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMDM2ZmM0MmE4MGQzODA1OWMwY2RjOTYzOGMzOGU4OWMyMWJmMWY3ZTUyZGZjZDM1MDM2OWUwN2VmY2U5ZDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4M2RkN2VkMjM0NjE2OTAwZDljYWY0OTIyNjA0MDQ5NTZkZDU1NjFiZjljZjJmYjQ3M2YyN2ZhZjc2YTlkMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg2ODk0YWViNjJkZmU3YmQyZDBiZWMyZmRkMzcyZmRkOGUzNWQzNDY3ZGEwZjZmYTIxY2UwNWMxYmUxOWNhODYifQ"
         }
       ]
@@ -134,15 +134,31 @@
     },
     {
       "id": "claim_4ff18a7ce6dc40ef9855573c180271ba",
-      "statement": "The finalizer copies the workspace and verifies its contents before cleanup. A service-issued receipt identifies the verified attempt and records cleanup separately.",
+      "statement": "The verified-close finalizer is separate from the best-effort shutdown sync: it records an attempt-specific manifest, copies the measured workspace to an attempt-specific S3 prefix, independently verifies the copy, and rechecks task idleness and workspace contents before cleanup. It publishes a service receipt only for a verified attempt; the receipt references that attempt's manifest and verification evidence, records directory retention, access-point deletion, task-definition removal, and cleanup completion, and states an observed-quiescence assurance that does not exclude writes after the final observation.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L541-L695",
-          "version": "repo-lines-v1:sha256:a5481cf334f1ba70bdce9080867aa7a62b97cc8a14af5a9c8e75a9936e1c2bdf:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0MDY0NDBlYTVjN2M5MGNjNTczZGVlMjczOGViMTc3N2RjZGMyZTFmYjdkNjUwMDllNDYyZDQ4ZmUzMGZlNzU4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJkY2ZiZDNjNjNlYjIyYmNkNWVmMGFiNDQ1ZjEwM2VjM2RjNTJlOWRjYWY4OGJiY2U5MmU0OTQyNGUwMDI4MTdmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0NDY0OGYwMTA1Yjk5Zjg0NmFhODZlMWQ5NjM3NWI5Mjk0ODU5YzVkNjY3NzVhZjMwYjQ3MjA1YTFlODNhODc0IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIyN2U5NTRmMDE2MmMwMTRkMDA4ODNhZmQ1MDVmM2U2NTkwNTkyM2QyNTRkNzU5MWM5MWRiYzViYzVlNjFmNGFkIn0"
+          "resource": "repo://entrypoint.sh#L201-L253",
+          "version": "repo-lines-v1:sha256:fcfd4a6d964d52637943481b9e96cb2fccffff906e446bd3e11d31ca7701a6f6:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYzBmYTUwNGExMTZlNjMxZGY1ZDFhZWM1ODRiZTIxN2E1MmNiNTI3NjUxMjcxNzdhNTVmMGI3MDU1N2M0NDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjMmU1ZmQyNDMwMDQ2MWU4NTM4ODEzNTI3MTljN2ZjMjRjNzk4MzY2MjlhNTUyZGJjNTQzN2I0YzIxZDVjNTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJmN2Y5Mzg3OWUxZTdlODExZDYxZGI2OTExM2M5MmRmMDQ4YWNhYjA0ZjlmYTE5NDEwYzVlODEzMTgwZTc4MzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIzY2JhOTM2YmFjNjQxZDExMzI4Yzk3NzJmZWY0NzA3NmU1M2YwMzA2OTE1OWIxOTBlYmVkZGQ1NGVlZDhjOTYifQ"
         },
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L945-L994",
-          "version": "repo-lines-v1:sha256:fd016ecb863129725ad47721b1458437055beeb1529165c209c4efce26ef24c9:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5NzUzMjIxYmFiNGJmNDE1YjMwNTY2ODMxMzVmMmYzMTg4MDg5NDljYzMxMTUyODY1N2NhMjZkZmZjYzczMWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0YjhjMjU0MDM0NjFhNjBmMWU2ZmI4MWNjZGJhMTM4NzlkOWNjZWMzYzZhOTA5ODg2Y2I0OTc0YTM0ODhhZTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhZTI3MGU2ZjU5NzhmZDAzMTI5M2M1M2MzOWE4N2M0MWVmMDJhNTEzYjJjN2ZmMWYzMWFkMjlmMTRhNGNiN2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY3NjI5NGM3MTM0ODk2MWMxNWJjYjNjMTFlODlmYzMwMGNlOWRkMDYzYmZhNzE0ZThhYTA4OGYyMGQ1NWVhYzEifQ"
+          "resource": "repo://lambda/reap-investigations/boundary_close_records.py#L43-L43",
+          "version": "repo-lines-v1:sha256:66151d1c673249b781d4d4b04aeab6b52e3a1434cc8fb8755ad35584212b74ec:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjYxNTFkMWM2NzMyNDliNzgxZDRkNGIwNGFlYWI2YjUyZTNhMTQzNGNjOGZiODc1NWFkMzU1ODQyMTJiNzRlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjYxNTFkMWM2NzMyNDliNzgxZDRkNGIwNGFlYWI2YjUyZTNhMTQzNGNjOGZiODc1NWFkMzU1ODQyMTJiNzRlYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzQ5ZWE3YWU1YjliZGUwODE0ZTIwODJmZDljZjZkZmNmMDFhZmU3NTc2ODIyMTllNGJiZTg4OGVkN2ZmMzQyMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDU5NmQyYTI0MGNkOTA1ZjEyYjA2NjUxZWYxMjI0M2Q1NTg3MjA1ODljZmJlZDUyODJmMjJjMGE4Y2YzNDZjMSJ9"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L607-L712",
+          "version": "repo-lines-v1:sha256:5e38532c7d9744445a65dc2e2cf5db57c3aa6f32d46880be6ff895deef4c4499:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3NTFiZjExYmE2YmJjZTkwMGY3NTljNWZmMzQ2ZTZiYWZjMWQ0MWQwZTM1MDk1Yzk3OWFlOTRlMzRiMzlkMGNmIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIxOTgwODc3ZWMyMGJjNDUyN2E2OTIyY2FhMWYyM2U2YmU0NmViN2UyNmM2ZGU4NmY0NWNkN2IwMzQ1Y2U1MDQwIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIwMDEyMDBhYjAzYmQ3YmE3MDk2NGUwYmUxNTFjNzUzNzc5NzVlYzY4ZmRlNTIyZjM5MzBkZmZkNWExODMyYWRlIn0"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L804-L838",
+          "version": "repo-lines-v1:sha256:4c4d5e26ab932830d2d59ea5e4e9d5a7f43fc1904f5ce6ff7d0ce1df90fee4b2:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMmRkNDIzOGQ0ZTg2NWM5ODJjOTQxYTIyZmNlYjUxOTJjZGIxYTEwOWVjZGE4ODM0ZjRjOGQ1ZWRjZDNkZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2NjUwNmY2NjEwZDE2OGI3Yzk1ZWM1MjQxNzljOTBkNTcxZTE5NWRlMjgwZWU2MmQyZTE2ZjZhMmQ1NmM4YTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhNDU5YmIyODYzMjdlMGNhZDI1ZDBmNDA0OTE3ZjBhMmM1MWNkNGYxMzU4NzZhMjViMDk5M2M1YmI3MGZlMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwZmIwZmU0M2U0ZmU2OWYzNGJmYThkZTU1NDNhNzYwZDhkMTFkMWJiYmYxYzUzMmE5MDA5MWMxYmRiNjliNDEifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L962-L999",
+          "version": "repo-lines-v1:sha256:12a0a0ba0b799b72cc6189348a0ab10404fe2fb8d432540d7bf576d730fc3da5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5NzUzMjIxYmFiNGJmNDE1YjMwNTY2ODMxMzVmMmYzMTg4MDg5NDljYzMxMTUyODY1N2NhMjZkZmZjYzczMWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2OTllNDBiMmM3NmUxOWVlYTU2YWZkZmI2ZGVmNjY4NzI5ZDdhMGYxZjM2N2NjNWY5YzNlNjQzMDg2M2YzMjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhZTI3MGU2ZjU5NzhmZDAzMTI5M2M1M2MzOWE4N2M0MWVmMDJhNTEzYjJjN2ZmMWYzMWFkMjlmMTRhNGNiN2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk3OWExNThiYWRmYzg2ZGUxMmE1NzBjMjRhZWUyYTlmMzMxMGVlZjM2OGQ0ZDEyYTQyZDhhNTdmOGY2OTY1YzQifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L271-L280",
+          "version": "repo-lines-v1:sha256:49d5229401ccecaf263fc3ec98270d07fc1c47add69b979e0e6784a456161932:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmY2ZhY2FhNjNlNTU1MWNkOGM0MmU0YTk2MzQ5NmRmZjViNDJiNTMwNTEzNDIyYTRkYWVhZTJjNjYxOGRhMTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwNDIzMjY5ODU3N2MzZmExOTBiNmE3MGJiMjVjM2Y3Njk0Njg5OGNkYjA2YjFhYzQzN2QzM2U3MzI1MmM0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMGY0OGQ2YTAyN2I3OTkwOWI2ZjNhZWM1MjZmNWU2MDI2OTAwNmI1ZTM1NjViYmE2NTkzNTUwZTM0ODBiNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NjNkMjRkZjRhYzcyZTc3MzU3Mjc5MGU2NTA2ZWVjYmExMWMyMzA5ZTM1NGZjNDczZTU1NGJjMzdkODIwOGYifQ"
         }
       ]
     },
@@ -202,23 +218,23 @@
     },
     {
       "id": "claim_24f4e1bd896241c787c0b15224d883c0",
-      "statement": "The audit-access runbook directs users to request a separately managed rosa-boundary-audit-reader S3 role through app-interface and authenticate through SAML without --assume-uid; it explicitly requires separate CloudWatch Logs read permissions. The account-baseline guide states that this Terraform baseline does not add an audit-reader role.",
+      "statement": "The audit-access runbook directs users to request a separately managed `rosa-boundary-audit-reader` S3 role through app-interface and authenticate through SAML without `--assume-uid`; it explicitly requires separate CloudWatch Logs read permissions. The account-baseline guide states that this Terraform baseline does not add an audit-reader role.",
       "evidence": [
         {
           "resource": "repo://deploy/account/README.md#L1-L6",
-          "version": "repo-lines-v1:sha256:1c7fee8042a988ee0f1258e17c018f42b4a9186525b7898a46175f731346377c:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTBlZWQ0NjZhOTBkYmZmZGQyMGJmZjVhYzg3MGE0ZWM5MGRhMjg4MDI0MGFiNzY2ZWNmYWVhOGU3ZmU4NjM2YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzhiNDJiNGEyMzcxZWQwYWE2YjM3ZjA3N2RhZTg5ZDM5MTBiZDdjNzE0NTQzY2E2YWUwNDdlZjI1OTU0ZDY1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzlkNTRjZTFmMThkZGM5ZDc4NTVhMTNkYTMyMTZkZGJkMWJkNTE0ZThiNjhmOWQzMGJhYWNmZTY0YTZhYTEzMyJ9"
+          "version": "repo-lines-v1:sha256:1c7fee8042a988ee0f1258e17c018f42b4a9186525b7898a46175f731346377c:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTBlZWQ0NjZhOTBkYmZmZGQyMGJmZjVhYzg3MGE0ZWM5MGRhMjg4MDI0MGFiNzY2ZWNmYWVhOGU3ZmU4NjM2YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzhiNDJiNGEyMzcxZWQwYWE2YjM3ZjA3N2RhZTg5ZDM5MTBiZDdjNzE0NTQzY2E2YWUwNDdlZjI1OTU0ZDY1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2NkOWU5Zjc0NjAxYjhmMDZiMmNhMTg4OGExNjNlNTJiNjYyNjhhZWQ2OTNkYjc2NWVhNjUwZTlkYWRiOGQ3NSJ9"
         },
         {
-          "resource": "repo://docs/runbooks/audit-log-access.md#L169-L179",
-          "version": "repo-lines-v1:sha256:8a1d4c36ddd873c1b35063d1cf6d75cb589025d34d4d383dd07935a2084e03ac:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5Y2Y1OTBjYzI3N2VjZTRmZjI1MGY1YWFlY2FiODA4YzkyYmRlOWM1NjQ0OTU5Yjc4ZmUwZTlkMjEzZjY0MmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJiYmIxZDliNDEwMDhhZmVlNTI3Y2ZlMmI5Y2E4ODE3Zjk2OTcxNGY5YjkxZDI3NzFlOTUxNGUzZDBkZTZlYTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlN2Q2MGM5MDllM2JjNzE3NjIxZGE4ODIzMDYzMDZlZWUxZmExYTc3YWIwNzJmNDI4ODZlMWEzOWZiMzNjOTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlZTI2ODQ4OWVkZmRhNzUwNmM2NmE2ZTk3ZTQ1ZGMzMWMzZDU4ZGY3OGNhNTkxOWUwNTYzNWVkYjBkZjIwMTAifQ"
+          "resource": "repo://docs/runbooks/audit-log-access.md#L170-L175",
+          "version": "repo-lines-v1:sha256:66c2aec3e927ffdca8b73a6784089b1f1ff2409d8479a823fe99b086281a36c3:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjljZjU5MGNjMjc3ZWNlNGZmMjUwZjVhYWVjYWI4MDhjOTJiZGU5YzU2NDQ5NTliNzhmZTBlOWQyMTNmNjQyZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2U3ZDYwYzkwOWUzYmM3MTc2MjFkYTg4MjMwNjMwNmVlZTFmYTFhNzdhYjA3MmY0Mjg4NmUxYTM5ZmIzM2M5NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTU1ZjkwZDdmMGEzNjQ2NTFlNGJiMTE5NzhmYjQ5NTRiYTQzN2QxMTg3NTc5OGNiNGViYTI5ZGYzY2NhZjgwZiJ9"
         },
         {
-          "resource": "repo://docs/runbooks/audit-log-access.md#L44-L95",
-          "version": "repo-lines-v1:sha256:9c2596819098fd464f45bcc2651f3d69aac898804b4aa4c652c58d6de463c4cb:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwZGFmMjFjOWFiNzI1NDU3NDA3OGQxYTY5OWM1NjhjY2JkN2JkZTM1ZDdkYTIyM2E1ODI0YjcyNzI1YWE1YjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5MmUxOTkwMTY1N2Y5YjQzNmJmNWJmMzY3MTI0NmU0MTZhYmQ1NmQ3Y2Q2NTliMTM2NzM0NjEwMzRiYzA1MTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxZTViNmNjZWViODg1Njc1ODhkMjU2OGI5NDUwNDc5MTRhMGZmYmIwMzVjYmVjMWY5ZjAwMDIzNzI2YWRlYzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUxNDg3NDljNDRmZGZjZDI0MzlhYmU4YzA4NGRlZTNiZGQ1OWIwMzkzOTZhZmYzZDhkNWM5MDc1YWUyNGFjMTAifQ"
+          "resource": "repo://docs/runbooks/audit-log-access.md#L27-L75",
+          "version": "repo-lines-v1:sha256:c09f6f47aa5bbf2d882458fc2a06153d64554b80017d9c3351543f80667049b4:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0MmJjMDgyYjFjOTdmM2Q5ZmFiOGQzOTVkNDgzNTYwNDlhZGEyZjMyYTQ2ZjA1ZTIzNTQwOGEwMjNmMjViMzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkZWU4MTRhMWU2MjQ5Njg0YzYzNTlmNTMwZDY0ZmZkNjhiZjhjZWU5MjJjYzdiYjhhZmEyMTMxYjEyMTcyYjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0ZGZjOGVlOWZlODA1NDZmMzZiNzFkOGRjYjJkYjk0ZDk1M2Q4ZTFmYjQyNWQ4ZWJiMDZlNDE5NWM0OTJiYzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIwMGNlZmZmNmQ2ODI1YjQ3NTFmMTA0Mzk4OTc0ZGQ5ODgzOWM3MmY3MzJjMGY2YWVmZjdhZWFmYTQzMzI1NWEifQ"
         },
         {
-          "resource": "repo://docs/runbooks/audit-log-access.md#L9-L29",
-          "version": "repo-lines-v1:sha256:96402142517190687dc7128f6a7ba848a87f4a4df9a6a6e4f9fbcdd080c7d6bb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzNDc3MzAzZmIzMDY1NzVlOWI5NGQ4OGYwNzM3ODFkMTAyZTdlYjExMjhkYzcwNjlmOTIwNjkyZWQxYTkxZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0MmJjMDgyYjFjOTdmM2Q5ZmFiOGQzOTVkNDgzNTYwNDlhZGEyZjMyYTQ2ZjA1ZTIzNTQwOGEwMjNmMjViMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4M2RkN2VkMjM0NjE2OTAwZDljYWY0OTIyNjA0MDQ5NTZkZDU1NjFiZjljZjJmYjQ3M2YyN2ZhZjc2YTlkMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxZWNjM2RmMmIwZDdjNDIxYTc1MmEwNzAzMWQ1Y2YwNzJiYjUwOGM2MGI5M2ViOGJiOWU0OGIwZGZiNTE5MTQifQ"
+          "resource": "repo://docs/runbooks/audit-log-access.md#L82-L92",
+          "version": "repo-lines-v1:sha256:ca6da2cc9d092d59df966f135fe799796357e447fcc999b6bef11ea36e1cb329:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkZTJmNTMyOGVlNmU4MDUwZThhYWZkOGRjODY5YTA2OWNkOTU4NGVkYWFmNTRmZTU4OWQ3M2MzYjdkY2Q3OTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5NzkwNDYyMDg5NjdkMjQ4ZWUzYTAyYjNiYWNlN2ZhZGQxNTBkNjA0YzYzN2U5ODdkNWRkODhlOTY1ODRiZjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3MWY2N2M3NmEwOWM5YTkwNTJlNWMzMDM0MGU3ODNkNjE2ZDBhNTc5YjRjNTk5NTNlNmFhYWI0MWM4NmYwZDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlMTgyNWM0MWQwMDQ1ZDBjZTlhY2ZjZjdjY2EzM2MzMWNhZmRiNjg4ZDIxYWRmOTMwYTE5MDljNjc3MzAyY2IifQ"
         }
       ]
     },
@@ -353,6 +369,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T19:00:35.491Z"
+    "at": "2026-12-01T23:21:35.323Z"
   }
 }

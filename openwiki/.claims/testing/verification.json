@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e2351650ea6684f7e4a3ec775be379b5a97191002717537500061b238904e0ef",
+  "pageVersion": "sha256:d6c6093eb35f4fc89422ecd0f6a2f5b90e3c3a38f60fb8d9d2d37f3d8843113f",
   "claims": [
     {
       "id": "claim_20f7ff5a69cd43e8aa9ad2bbc0f4f2ee",
@@ -172,17 +172,33 @@
     },
     {
       "id": "claim_34d9bd5cb31748e389d4f3693ad28fc1",
-      "statement": "Close-finalization tests distinguish a verified empty workspace from a missing workspace, check receipt binding to the attempt, and ensure attached shells block sealing. They exercise the finalizer locally, not live Fargate or IAM.",
+      "statement": "Close-finalization unit tests cover an existing empty workspace (an empty evidence manifest) and a never-mounted workspace (explicitly workspace_present=false with no entries). The receipt test checks observed-quiescence, the request token, attempt-specific manifest and verification references, and a limitation noting that later writes are not excluded. A separate attached-session test expects WAITING_FOR_TASKS and verifies no seal or task stop occurs. The suite uses a temporary workspace, fake S3, and mocked ECS/EFS/SSM clients; it does not prove live Fargate/IAM behavior or exclude later workspace writes.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L248-L335",
-          "version": "repo-lines-v1:sha256:b88f8f7a51307c5fa05a33a2e9cf552624b653c838697542da8ba59fe901b06f:eyJzZWxlY3RlZExpbmVDb3VudCI6ODgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NjQ0MGNkOTI2NWFiNGFmNzg0M2QzMTVlNzVlN2E1MWYxNmRjMDZmNDJlY2M4NmU4YTAyYzcxZDJlOGMyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0ZTYzMjRkMjRkNWNjYmE1ZmYwYmNjMThjOGYyODU4OTZkNDM4OTQ2MTQwMDg3NWQ4N2M2YjZjOTQ1YzRmY2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNzdhYTE2NTQwMTI4YmJhYTQwY2IzMzViOGJiNDNkYmYzZWFlY2ViM2QxZDc4ZjIyNzk5M2YxOTcwYWNkZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlZjg4ZDlmMjM2MmFjMWFiOTdlNWFjYjM4Nzg1ZjEzZjI1MmFkYmY5MzYzNzdjOTBhNjU1YWQyMmFmNzcwNTMifQ"
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L1-L20",
+          "version": "repo-lines-v1:sha256:f1858b42fe5255514721e2bccbbbe7df5beeaa1dc50cb1c22aafd42d35bd81c0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5NzM5OTZiMjU1N2NiNDZjYmRhNmRmN2RiNzE2MDY5NmU2NTA5ZjllYzJlZWZkOWU1N2ZmNTM2NzVhNmJmYjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0MjU2MWE5NTQ3N2M0YTgwMGQzYWIyOTJmMmUxMjFmN2UzMWFjMWJlY2ZmNGQwZjU2MWQwZTRlYzQ0YzE4YzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjliMGNkNmMzOGFjYjEwZWUyNTg2MjEwZTZmZTIyNTE2MjlkZjk5ODZiNmJmYjMyMzdmOWQ2M2I4N2ZmZjMzNTcifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L1-L24",
+          "version": "repo-lines-v1:sha256:fae4d8f167b9bdbf7877e228f2540323a30c05a163d93712d1abe24904194208:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1MGVlNzBjMmRlNzQ1YjhkZWZhNTM5YzgzZTQ3Y2YxYTc2NjkyZTdmM2JkNzI2MmI4ODQwNTFjN2UzYTdjMjIifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L249-L280",
+          "version": "repo-lines-v1:sha256:c982f48685ca7d2842b16ebb10f890f376df888a7f085c221b4b4401b234d91e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NjQ0MGNkOTI2NWFiNGFmNzg0M2QzMTVlNzVlN2E1MWYxNmRjMDZmNDJlY2M4NmU4YTAyYzcxZDJlOGMyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwNDIzMjY5ODU3N2MzZmExOTBiNmE3MGJiMjVjM2Y3Njk0Njg5OGNkYjA2YjFhYzQzN2QzM2U3MzI1MmM0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNzdhYTE2NTQwMTI4YmJhYTQwY2IzMzViOGJiNDNkYmYzZWFlY2ViM2QxZDc4ZjIyNzk5M2YxOTcwYWNkZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NjNkMjRkZjRhYzcyZTc3MzU3Mjc5MGU2NTA2ZWVjYmExMWMyMzA5ZTM1NGZjNDczZTU1NGJjMzdkODIwOGYifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L288-L308",
+          "version": "repo-lines-v1:sha256:4ea67811b1d031480d7fc980986edcba1d3d3d1ef39ffaf28c8195229a99a689:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhZTYzMDc1ZTc5ZmNmNWRiZDAwOTUwNzc2ZDBhOGY0MzZlYmM2ZWEyZDhmZWZkNjY1NmZhOTBlZmJjZTY2MzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjYjU3NTMzYWVhMmZmMDIzN2U3YjI5ZjIwYWIxNzJjM2E0NjczOWYyY2QyNTJmM2ExMDdlNjc0NTM1YzA5MDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4YjgyZmFkNzcyNmMyNTRiYzFkMjE5ODkyYjVkMTAzY2FiNGQwYWU4ZmYxODE2OWVkY2I3MWY1MGY3NWMxZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5ZjhlYjM1YTkxZTY1YjkxYTRkYmZlNGNkNjQ1ZGFkMjcxMDlhMjYxNDA4NWY2Mjk1NmU4Mzg5ZWU4MmE2ZTEifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L341-L348",
+          "version": "repo-lines-v1:sha256:9f7056dd1fa26e4bf2802a1ff5d4148c8d951b0d711ecd7421927bb9951f0991:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzk5MjY1YmNlYzRhODhiOWI2YjgwMDcxYjY4ZTEwMWUwOWIxZDc5MjBkNjQ1MTkyOTk2ZTBiZGFmYzY3OWEzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmNlMTUyNTA2NTdhZWRiNGFiN2ZlYzY1MWI1ODJkZjM1YWJkNzIzZThkMmViYTMwNGU0MTI4ZjliNGJkMWYwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGJhZTk3ZmYwZGExNzdmNjNlMDVkYTc0ODlhZmE0YWU4ZjQwMTM0MWE3ZmNkYjg2Y2UyYzZmODg1NjEwNThmMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzJmMTcxYmJkNjZiOTI0MTdiNmY5NDZlZGNhNDk4ZGYwNTViOTY0OTY2YWVmYTQ0MTM2ZDY0YTAzYTg4ZTk0ZSJ9"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T19:00:35.491Z"
+    "at": "2026-12-01T23:21:35.323Z"
   }
 }

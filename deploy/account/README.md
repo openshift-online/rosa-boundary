@@ -9,9 +9,10 @@ This baseline adds no audit-reader role and does not manage organization access.
 
 `enable_lambda_ecr_source` (off by default) manages the ordinary, private
 `rosa-boundary/create-investigation-lambda` ECR repository in the account
-provider Region. The staging account workspace enables it in `us-east-1` and
-requires manual approval before applying plans. `us-east-1` is the Git-managed workspace's
-`aws_region`, not an independent Lambda source-region variable: changing it also requires
+provider Region. The Git-managed staging account declaration enables it in
+`us-east-1`; this does not establish the live workspace value or apply gate.
+Verify the HCP workspace settings and runs before relying on either.
+`us-east-1` is the declared workspace's `aws_region`, not an independent Lambda source-region variable: changing it also requires
 coordinated app-interface ECR registration and Konflux release-destination and
 credential changes. The repository uses AES256 encryption, immutable tags,
 scan-on-push and a 25-tagged-image retention policy; `force_delete` is disabled.
@@ -21,25 +22,30 @@ credential's role; no cross-account repository policy is configured.
 `replication` (null by default) configures a single
 registry-wide, prefix-filtered ECR replication rule from the source repository
 to the listed Regions in the same account. Stage the `us-west-2` destination
-repository first; only after that workspace applies, set the account workspace
-`replication.destinations` to include `us-west-2` in a separate PR. Staging workspaces require manual
-applies; approve them in dependency order rather than assuming ordering within
-a single meta-workspace change.
+repository first; only after the destination repository is applied, set the
+account workspace `replication.destinations` to include `us-west-2` in a
+separate PR. Verify the destination's live HCP run and apply settings before
+enabling the source rule; workspace ordering is not guaranteed within a single
+meta-workspace change. See [Staging Deployment](../../docs/staging-deployment.md)
+for the distinction between Git declarations and effective HCP settings.
 The filter is a **prefix**, not an exact repository-name match. ECR replication
 configuration is a whole-registry singleton: before merging an enabling change,
 confirm its plan does not replace unrelated rules. If other rules already exist,
 import the existing configuration into this account state and model all rules
 together instead of overwriting them. This configuration does not manage the
-regional Lambda image URI or destination ECR repositories. The existing Quay
-pull-through-cache rule and Lambda image URI remain in the regional root.
+regional Lambda image URI or destination ECR repositories. The account root
+owns the ordinary Lambda source repository; regional states can own destination
+repositories in additional Regions. The Lambda URI uses the ordinary regional
+ECR repository and immutable pin, not a Quay pull-through cache.
 For a new account or repository, check for an existing repository in the
 account/Region (import instead of creating a duplicate), verify account and
 Region, and confirm the credential role's push scope **before enabling** this
-resource. Review and explicitly approve the account's AWS resource plan before
-applying; keep automatic applies disabled (see
-[`docs/staging-deployment.md`](../../docs/staging-deployment.md)); the meta-workspace
-speculative plan only shows the variable change. A Terraform plan does not
-prove an image push.
+resource. Review the account's AWS resource plan before applying. The
+meta-workspace speculative plan only shows the workspace-variable change, not
+the downstream AWS resource plan. If a human apply gate is required, follow the
+[staging gate procedure](../../docs/staging-deployment.md#how-a-code-change-becomes-live)
+and verify the effective HCP settings before merging; do not assume the Git
+declaration is already live. A Terraform plan does not prove an image push.
 
 [`../regional`](../regional/README.md) owns ECS, EFS, S3, KMS, CloudWatch Logs,
 Lambda functions, resource policies, and the **regional inline permission grants**
@@ -325,10 +331,12 @@ rotation liability rather than a control. That is a property of this
 configuration only: it does **not** predict that referencing or importing a
 provider in a particular account produces an empty plan. **Before applying,
 inventory that account's existing OIDC providers, choose the mode, and review
-the resulting plan.** The Git-managed Boundary workspaces require manual
-applies (`auto_apply = false` and `auto_apply_run_trigger = false` in
-`hcp-terraform/rosa-boundary/main.tf`). Explicitly approve each account plan
-before applying; a merge alone does not create these identities.
+the resulting plan.** The Git-managed HCP definitions declare different apply
+settings for different workspaces; they do not prove the effective live
+settings. Check the target workspace and queued runs, and use the
+[staging gate procedure](../../docs/staging-deployment.md#how-a-code-change-becomes-live)
+if a manual approval gate is required. A merge alone does not create these
+identities.
 
 Enable in this order, matching the content design's apply order: account
 identities, then regional content buckets and scoped grants, then source
@@ -390,10 +398,12 @@ account role deletion must be coordinated with every consuming region. Removing
 one region's grants must not remove another region's policies or common
 attachments. Review a destroy plan with the same care as deployment.
 
-The staging account workspace now owns the imported shared identities and
-account-wide resources and requires manual approval of applies. The handoff procedure
-above is historical for staging; do not run it again against the current state.
-For a new deployment with existing resources still in regional state, keep both
+The account root is the Git-managed owner for the staging shared identities
+and account-wide resources. The staging handoff procedure above is historical;
+do not run it again against the current state. The workspace declarations do
+not prove the live state or current apply gate: verify the target HCP workspace,
+its run history, and the current state before any further transfer. For a new
+deployment with existing resources still in regional state, keep both
 workspaces gated until the reviewed release/import is complete. Workspace
 registration does not transfer ownership; mocked tests do not prove live
 state-transfer safety.

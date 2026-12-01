@@ -5,7 +5,7 @@ description: Describes the Trusted Actions component's unit, integration, and mo
 tags: [trusted-actions, testing, ci, codecov, coverage, integration-tests, backplane, postgres, iam-auth, tekton, go]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:21:35.323Z
 sources:
   - id: openwiki-source-eebdf2baefd63a03b1cb3b5e
     resource: repo://.tekton/rosa-trusted-actions-pull-request.yaml
@@ -55,7 +55,7 @@ sources:
     resource: repo://components/trusted-actions/tests/mock-backplane/README.md
   - id: openwiki-source-9ba09077ca542d7f7f8c02fd
     resource: repo://components/trusted-actions/tests/proxy-backplane/README.md
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 ---
 
 ## Scope and where these tests live
@@ -106,8 +106,11 @@ components/trusted-actions` from the repository root.
 | `make test-actions-proxy` | Runs the subset of `tests/actions` tests matched by `-run Proxy` against the proxy Backplane server (`make proxy-backplane`), which requires a real `KUBECONFIG`. |
 | `make itest-up` / `make itest-run` / `make itest-down` | Wrap the `integration/` podman-compose end-to-end harness (see below). |
 
-`make test` is the baseline unit-test gate; `make test-coverage` is the local
-equivalent of the CI coverage step described below.
+`make test` is the baseline local unit-test target; `make test-coverage`
+generates a local report. The checked-in monorepo Konflux pipelines below do
+not run either target, so these Make recipes do not establish a CI test or
+coverage job. Verify any external CI/Codecov integration and actual results
+before treating one as an active gate.
 
 ### Postgres test tooling: two separate Compose files
 
@@ -186,7 +189,7 @@ shape, validity window, DSN assembly, and loud failure on a partial
 `internal/store/postgres_iam_test.go`, covered below, which runs under plain
 `make test` with no LocalStack or network dependency at all.
 
-## Coverage: Codecov patch-coverage gate
+## Coverage: documented expectation and Codecov configuration
 
 Per `TESTING.md`, `CONTRIBUTING.md`, and
 [`docs/adding-a-trusted-action.md`](../../components/trusted-actions/docs/adding-a-trusted-action.md),
@@ -210,17 +213,17 @@ sets an auto/informational project and patch target for the Boundary side of
 the repository and does not define a Trusted-Actions-specific handlers/config
 gate.
 
-**Documentation and config currently disagree on the actual number.**
-`components/trusted-actions/codecov.yml` itself sets
-`coverage.status.patch.default.target` to `50%` (its own header comment reads
-"Enforces >=50% patch coverage on all PRs"), not 80% — so the patch-coverage
-threshold Codecov mechanically enforces is lower than the 80% bar stated in
-`TESTING.md`, `CONTRIBUTING.md`, and `docs/adding-a-trusted-action.md`.
-Contributors should still target 80% as the project's documented expectation,
-but should not assume Codecov will fail a PR whose patch coverage falls
-between 50% and 80%; check the current `codecov.yml` value directly rather
-than relying on either number as the ground truth for what CI will actually
-gate on.
+**The contributor docs and Codecov configuration disagree.** The component
+`codecov.yml` sets `coverage.status.patch.default.target` to `50%` (and a
+`1%` threshold; its header comment says "Enforces >=50% patch coverage on all
+PRs"), while `TESTING.md`, `CONTRIBUTING.md`, and
+`docs/adding-a-trusted-action.md` state an 80% requirement. The YAML describes
+a configured target; it does not prove Codecov is wired to this monorepo's PRs,
+that a coverage report is uploaded, or that the status is an active gate. The
+checked-in Konflux pipelines below do not run the Go test or coverage targets.
+Contributors should still aim for the documented 80%, and verify current CI
+bindings and results before claiming which coverage gate is actually
+applied.
 
 Generate a local coverage report with:
 

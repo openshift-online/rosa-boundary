@@ -28,10 +28,10 @@ sources:
     resource: repo://hcp-terraform/rosa-trusted-actions/OWNERS
   - id: openwiki-source-b22643f9c083ba8127bcda92
     resource: repo://OWNERS
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-01T23:21:35.323Z
 ---
 
 ## Why this page exists
@@ -99,12 +99,12 @@ flowchart LR
         TAcopy["components/trusted-actions/\n(files-only import, no history)"]
         Boundary["Boundary source\n(root go.mod, Makefile, Containerfile, lambda/, deploy/)"]
         Tekton[".tekton/\nrosa-trusted-actions-*.yaml"]
-        HCPcopy["hcp-terraform/rosa-trusted-actions/\n(rebound workspace definitions)"]
+        HCPcopy["hcp-terraform/rosa-trusted-actions/\n(Git workspace declarations)"]
         Wiki["openwiki/\n(one combined wiki)"]
     end
     TAhist -- "final reconciled revision copied\n(no git history)" --> TAcopy
     Tekton -- "per migration record: builds TA image\nfrom rosa-boundary" --> Konflux["Konflux build of rosa-trusted-actions image"]
-    HCPcopy -- "per migration record: rebound in place" --> TAliveWS["rosa-trusted-actions-global / -stage\nHCP workspaces"]
+    HCPcopy -- "declares global + stage regionals;\nverify effective settings in HCP" --> TAliveWS["rosa-trusted-actions-global / -stage / -stage-us-west-2\nHCP workspaces"]
 ```
 
 ## Two components, two toolchains
@@ -260,44 +260,34 @@ and Prow job configuration lives in
 [`openshift/release`](https://github.com/openshift/release); neither is
 controlled by files in `rosa-boundary`.
 
-## HCP Terraform: rebound workspace definitions
+## HCP Terraform: workspace declarations and live state
 
 [`hcp-terraform/rosa-trusted-actions/`](../../hcp-terraform/rosa-trusted-actions/main.tf)
-holds TA's HCP meta-workspace definition (`main.tf`, `variables.tf`,
-`terraform.auto.tfvars`). Per the migration record and the current
-`main.tf`, the **existing** `rosa-trusted-actions-global` and
-`rosa-trusted-actions-stage` HCP workspaces were **rebound in place** to
-this repository and the component's Terraform roots rather than replaced:
+contains the Git-managed HCP workspace declarations. The current `main.tf`
+configures `rosa-trusted-actions-global`, `rosa-trusted-actions-stage` (us-east-1),
+and `rosa-trusted-actions-stage-us-west-2`. All point at this repository;
+the global workspace uses `components/trusted-actions/terraform/global`, and
+both regional definitions use `components/trusted-actions/terraform/regional`.
+The global workspace declares both regional workspaces as remote-state
+consumers; each regional workspace declares the global workspace as its source.
 
-- `main.tf`'s `rosa-trusted-actions-global` workspace sets
-  `github_repo_org = "openshift-online"`, `github_repo_name = "rosa-boundary"`,
-  and `working_directory = "components/trusted-actions/terraform/global"` —
-  the workspace definition now names this repository and the component path,
-  not the original standalone TA repository.
-- The migration record states this rebind preserved workspace identity:
-  the workspaces' AWS state was **not** moved into Boundary's own Terraform
-  stacks, and no duplicate TA stack was created under Boundary's `deploy/`
-  roots. The meta-workspace still reads `hcp-terraform/rosa-trusted-actions/`;
-  the stage workspace still reads the global workspace's remote state and is
-  still triggered after successful global applies.
-- `auto_apply` and `auto_apply_run_trigger` for the global and stage
-  workspaces were temporarily disabled during the cutover, then
-  [restored](https://github.com/openshift-online/rosa-boundary/pull/517) to
-  `true` on 2026-11-11 after successful workspace runs — matching the
-  `auto_apply = true` / `auto_apply_run_trigger = true` values currently
-  set on the `rosa-trusted-actions-global` workspace block in `main.tf`. The
-  migration record notes the first meta run after the rebind auto-applied
-  unexpectedly, so for later runs check the live HCP workspace settings and
-  review the global and stage AWS plans separately — a meta-workspace plan
-  does not surface downstream resource changes.
+The 2026-11-11 migration record says the existing meta, global, and stage
+workspaces were rebound in place and that their AWS state was not moved into
+Boundary's `deploy/` Terraform roots. This is migration history, not evidence
+of today's live workspace bindings or state. The repository now declares a
+second regional stage workspace, but the committed HCL alone cannot establish
+whether that workspace or any other declaration has been applied in HCP.
+Likewise, the `auto_apply = true` and `auto_apply_run_trigger = true` values in
+the workspace blocks describe Git configuration, not effective live settings.
 
-As with CI, treat this as the recorded outcome of a specific, completed
-cutover rather than an assurance about today's live HCP state: **inspect
-the live workspace VCS binding, auto-apply settings, and queued runs in HCP
-Terraform directly** before relying on this page for operational decisions.
-See [HCP Terraform workspaces](../infrastructure/hcp-terraform-workspaces.md)
+Before any operational decision, inspect the effective live HCP VCS bindings,
+variable sets, run triggers, auto-apply settings, queued and last-applied runs,
+and state permissions. Review the global and each regional AWS plan
+separately: a meta-workspace plan does not show downstream resource changes.
+Do not edit Git-managed workspace variables directly in HCP; make those changes
+through a reviewed repository PR. See [HCP Terraform workspaces](../infrastructure/hcp-terraform-workspaces.md)
 and [Trusted Actions deployment](../infrastructure/trusted-actions-deployment.md)
-for workspace topology and operational detail.
+for the component's workspace topology and delivery process.
 
 ## One OpenWiki, not two
 
@@ -314,7 +304,7 @@ wiki's generated output was **not** imported:
 ## What this page does not establish
 
 [`docs/trusted-actions-monorepo-migration.md`](../../docs/trusted-actions-monorepo-migration.md)
-is an ~88-line point-in-time record dated 2026-11-11, documenting the
+is a brief point-in-time record dated 2026-11-11, documenting the
 monorepo "immediately after the successful Trusted Actions migration." It is
 explicitly not maintained as a living status page. Do not treat anything on
 this page as proof of *current* live system state:

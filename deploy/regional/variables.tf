@@ -163,7 +163,7 @@ variable "container_image" {
 }
 
 variable "lambda_package_type" {
-  description = "Packaging type for the create-investigation Lambda. Use 'Zip' for traditional deployment (default), 'Image' for container image deployment (required for HCP Terraform remote execution). See docs/runbooks/lambda-zip-to-image-migration.md for migration steps."
+  description = "Packaging type for the create-investigation Lambda. Use 'Zip' for local deployment (default), 'Image' for HCP Terraform remote execution. See lambda/create-investigation/Makefile for supported ZIP packaging and docs/staging-deployment.md for Git-managed image delivery."
   type        = string
   default     = "Zip"
 

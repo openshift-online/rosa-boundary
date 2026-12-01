@@ -46,6 +46,8 @@ sources:
     resource: repo://deploy/regional/main.tf
   - id: openwiki-source-662794d8125035472cb54f09
     resource: repo://deploy/regional/s3-content.tf
+  - id: openwiki-source-83f474d2fdb988b8ea52f644
+    resource: repo://deploy/regional/s3-files.tf
   - id: openwiki-source-dcec1f4680246d4606ff71f8
     resource: repo://deploy/regional/s3.tf
   - id: openwiki-source-92cccd8107e9e4386a317d7a
@@ -64,15 +66,21 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-11-25T19:00:35.491Z" }
+generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T19:00:35.491Z
+    at: 2026-12-01T23:21:35.323Z
 ---
 
 # Boundary Regional Runtime Infrastructure
 
-`deploy/regional/` defines the AWS resources that host investigations. Terraform takes the account, region, VPC, subnet, container-image, and identity inputs; the provider restricts deployment to the configured 12-digit account ID. Configuration includes checks for at least two task subnets and usable default routes, because Fargate needs outbound access to ECR. The directory Makefile sources the repository `.env` for **local dev**, exposes Terraform targets, and builds create-investigation Lambda dependencies before local apply; HCP staging uses Git-managed variables and remote execution instead.
+`deploy/regional/` defines the AWS resources that host investigations. Terraform takes the account, region, VPC, subnet, container-image, and identity inputs; the provider restricts deployment to the configured 12-digit account ID. Configuration includes checks for at least two task subnets and usable default routes, because Fargate needs outbound access to ECR. The directory Makefile sources the repository `.env` for **local dev**, exposes Terraform targets, and builds create-investigation Lambda dependencies before local apply. HCP workspace definitions instead declare Git-managed variables and remote execution; verify effective workspace settings and runs before relying on them. Use the [regional README](../../deploy/regional/README.md#choose-the-deployment-workflow) as the operations and safety entry point, with step-by-step procedures in the [personal-dev guide](../../docs/runbooks/personal-dev-bootstrap.md) and [staging deployment guide](../../docs/staging-deployment.md).
+
+## Image-first delivery and per-region artifacts
+
+The local Terraform default keeps `lambda_package_type = "Zip"`; the regional Makefile builds Lambda dependencies for local apply. The HCP L2 map declares `lambda_package_type = "Image"` and a separate `lambda_image_tag` for each regional Boundary workspace. Terraform forms the Lambda image URI from the target AWS account, Region, and ordinary ECR repository; the ECS task image is a distinct `container_image` input pointing to Quay. Changing one pin does not update the other artifact.
+
+Build and verify the intended image before changing its regional pin. Confirm its provenance, architecture, immutable tag or digest, and availability in each target account and Region. ECR replication, where configured, is asynchronous and does not backfill older images. A Git declaration, successful build, replication event, or merged pin PR does not prove that HCP applied the pin or that the deployed Lambda runs that image; check the live run and resolved image. Follow [staging image delivery](../../docs/staging-deployment.md#container-image-updates) rather than duplicating its procedure, and use the [deleted-image recovery runbook](../../docs/runbooks/recover-deleted-lambda-image.md) for recovery.
 
 ## ECS, EFS, and task roles
 
@@ -94,13 +102,15 @@ Every regional root must use the same `account_role_name_prefix` and the same si
 
 Regional policy ownership does **not** make IAM roles regional: the shared identity receives the union of grants from all consuming regions. Keep each inline policy and each `(role, managed-policy ARN)` attachment under exactly one state owner; exclusive policy reconciliation would remove another region's grants. `deploy/regional/account-handoff.tf` is a one-way migration record: each `removed` block (with `lifecycle { destroy = false }`) names an object that used to live in regional state and now belongs to account state — every shared IAM role (`execution`, `task`, `sre_shared`, `lambda_invoker`, the Lambda roles, `bedrock_invocation_logging`), every Keycloak OIDC provider, the S3 replication role, and the Bedrock-specific singletons `aws_budgets_budget.bedrock` and `aws_bedrock_foundation_model_agreement.approved`. Inline policies are deliberately never listed here and remain in regional state. This file is a historical handoff manifest, not evidence that a particular live state transfer or apply succeeded. Coordinate teardown across all consumers before deleting account roles; see [HCP workspace integration](hcp-terraform-workspaces.md) for the six-workspace staging topology and apply gates.
 
-Trusted Actions runs its own separate AWS footprint under `components/trusted-actions/terraform/{global,regional}`, outside this Boundary account/regional split; see [Trusted Actions deployment](trusted-actions-deployment.md) for that infrastructure.
+Trusted Actions' configuration declares a separate AWS footprint under `components/trusted-actions/terraform/{global,regional}`, outside this Boundary account/regional split; see [Trusted Actions deployment](trusted-actions-deployment.md) for that infrastructure.
 
 ## Published content storage
 
 Alongside the audit bucket, every regional deployment unconditionally creates a second bucket, `<account>-<project>-<stage>-<region>-content`, for SRE content that Boundary tasks read at runtime (SOPs, Claude plugins, managed notifications). It is deliberately a separate bucket from the write-once audit bucket in `s3.tf`: published content is mutable and replaceable, so it has versioning (for recoverability, not immutability), no Object Lock, and a lifecycle rule that expires only noncurrent versions and abandoned multipart uploads — current objects are never expired. Public access is fully blocked and a bucket policy denies non-TLS requests, uploads that request any encryption other than `aws:kms`, uploads naming any KMS key other than the resolved regional key, and any SSE-C (customer-key) upload, since none of the task role, a publisher role, or the replication role could read an SSE-C object back.
 
 The bucket uses SSE-KMS with the Region's AWS-managed `alias/aws/s3` key rather than a customer-managed key: `deploy/regional` creates no KMS key and edits no key policy. Because that key's ARN cannot be known statically, `aws_s3_object.key_bootstrap` writes a single reserved, never-read object at `_bootstrap/key-init` with an explicit `aws:kms` request to guarantee the key exists, and `data.aws_kms_alias.content_s3` then reads its real ARN for every grant and bucket-policy statement that follows. The bootstrap key sits outside every published prefix so a publisher's `aws s3 sync --delete` can never remove it, and `content_prefixes` validation independently rejects any published prefix that is an ancestor of `_bootstrap/`. S3 Bucket Keys are deliberately not enabled, because enabling them would move the KMS encryption context from the object ARN to the bucket ARN and require `kms:Decrypt` in the AWS-managed replica key's policy — a policy this design cannot edit.
+
+The regional Terraform declares one S3 Files filesystem per `content_prefixes` entry, rooted at that S3 prefix. ECS mounts each filesystem read-only under `/opt/rosa-content/<key>`; the file-system policy allows only the task role to mount and denies write/root access, and the mount-target security group accepts NFS only from the Fargate task security group. These S3 Files mounts are separate from the EFS-backed home and audit bucket; they expose mutable published content, not an atomic content snapshot. See [`s3-files.tf`](../../deploy/regional/s3-files.tf), [`ecs.tf`](../../deploy/regional/ecs.tf), and the [regional operations guide](../../deploy/regional/README.md#investigation-and-regional-service-references) for the implementation and usage boundary.
 
 `content_prefixes` (default: `ops-sop/`, `rosa-claude-plugins/`, `managed-notifications/`) is the single source of truth for both the publisher grants and the runtime subdirectory layout; its values must be distinct, non-overlapping, directory-style (`/`-terminated) paths so one publisher's prefix can never list, read, write, or delete another's content. `deploy/regional/iam-content.tf` grants three kinds of access on top of this bucket, all owned by regional state even though the underlying roles are account-owned identities resolved by name (the same ownership split used elsewhere — see below):
 

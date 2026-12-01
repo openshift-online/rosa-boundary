@@ -5,7 +5,7 @@ description: Guide to choosing among ROSA Boundary's Go unit tests, Lambda Pytho
 tags: [testing, terraform, tftest, localstack, go, bats, ci, mock-provider, lambda]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T19:00:35.491Z
+    at: 2026-12-01T23:21:35.323Z
 sources:
   - id: openwiki-source-7afccf6bb50a66b861c2b750
     resource: repo://deploy/account/Makefile
@@ -41,9 +41,11 @@ sources:
     resource: repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl
   - id: openwiki-source-1599d372a558b44029d5589b
     resource: repo://deploy/regional/tests/iam-ownership.tftest.hcl
+  - id: openwiki-source-53ded000b5419d48efde6aba
+    resource: repo://lambda/reap-investigations/close_finalization.py
   - id: openwiki-source-13a9df7e50feb98129809599
     resource: repo://lambda/reap-investigations/test_close_finalization.py
-generated: { by: "pi", at: "2026-11-25T19:00:35.491Z" }
+generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 ---
 
 # Testing and verification
@@ -167,7 +169,7 @@ builds. `scripts/test_all.py` runs it explicitly with `-run
 
 ## Lambda unit tests
 
-Close-finalization tests distinguish a verified empty workspace from a missing workspace, check receipt binding to the attempt, and ensure attached shells block sealing. They exercise the finalizer locally, not live Fargate or IAM.
+Close-finalization unit tests cover an existing empty workspace (an empty evidence manifest) and a never-mounted workspace (explicitly `workspace_present=false` with no entries). The receipt test checks `observed-quiescence`, the request token, attempt-specific manifest and verification references, and a limitation noting that later writes are not excluded. A separate attached-session test expects `WAITING_FOR_TASKS` and verifies no seal or task stop occurs. These tests use a temporary workspace, a fake S3 store, and mocked ECS/EFS/SSM clients; they do not prove live Fargate/IAM behavior or exclude later workspace writes.
 
 Each Lambda (`create-investigation`, `reap-tasks`, `reap-investigations`) has a
 `test_handler.py` co-located with its `handler.py`:

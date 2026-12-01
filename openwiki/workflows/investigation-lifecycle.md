@@ -5,7 +5,7 @@ description: Traces workspace creation, task launch and handover, shell admissio
 tags: [investigations, lifecycle, ecs, efs, workflow, garbage-collection, lambda, container-build, audit-escrow]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T22:00:35.619Z
+    at: 2026-12-01T23:21:35.323Z
 sources:
   - id: openwiki-source-d26615a0354c146aa6f23c2c
     resource: repo://deploy/account/ecr-lambda.tf
@@ -49,7 +49,7 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-01T22:00:35.619Z" }
+generated: { by: "pi", at: "2026-12-01T23:21:35.323Z" }
 ---
 
 # Investigation lifecycle
@@ -112,8 +112,8 @@ shell is attached; older tasks can carry their own deadline tags.
 the caller's own task directly; for another user's task it asks the close
 service to verify idle eligibility and stop it. Bulk close targets only the
 caller's active sessions in the selected deployment. `session close --wait`
-confirms the ECS task reached `STOPPED`, not that the entrypoint's S3 audit
-transfer succeeded. Use the runbook's
+confirms the ECS task reached `STOPPED`, not successful task-side audit sync
+or investigation closure. Use the runbook's
 [audit-verification procedure](../../docs/runbooks/investigation-workflow.md#verify-audit-evidence)
 to check CloudWatch session logs and S3 evidence separately.
 
@@ -144,21 +144,12 @@ and reports cleanup.
 
 ## How the Lambda itself reaches ECS: packaging and container build
 
-The CLI uses the AWS SDK to invoke `create-investigation` with invoker-role
-credentials and a separately validated OIDC token. Its deployment artifact is
-independent of the [Fargate task image](../runtime/container-image.md) it
-launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf)
-selects ZIP or image packaging using `lambda_package_type`:
+The CLI invokes `create-investigation` with invoker-role credentials and a separately validated OIDC token. The Lambda's own deployment artifact is independent of the [Fargate task image](../runtime/container-image.md) it launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf) selects ZIP or image packaging through `lambda_package_type`:
 
-- **ZIP (default):** `aws_lambda_function.create_investigation_zip` uses the
-  managed Python 3.11 runtime. Terraform archives the runtime files, not the
-  Containerfile, lockfiles, or tests.
-- **Image:** `aws_lambda_function.create_investigation_image` uses the ordinary
-  ECR repository in the Lambda's account and Region. It requires an immutable,
-  lowercase 40-character commit SHA tag. Account Terraform owns the source
-  repository; regional Terraform can create a cross-Region destination. Build,
-  release, replication, and applying a Terraform pin are separate steps. See
-  [staging delivery](../../docs/staging-deployment.md#container-image-updates).
+- **ZIP (default):** `aws_lambda_function.create_investigation_zip` uses the managed Python 3.11 runtime. Terraform archives runtime files, not the Containerfile, lockfiles, or tests.
+- **Image:** `aws_lambda_function.create_investigation_image` uses an ordinary ECR URI in the Lambda's own account and Region and requires a lowercase 40-character commit-SHA tag. The account root owns the source ECR repository; the regional root can declare a destination in another Region. Build, release, replication, and Terraform pinning are separate steps. Checked-in HCP declarations select Image mode and SHA pins, but do not prove effective live settings, image availability, or deployment.
+
+For supported local ZIP packaging and image/rollback safeguards, see the [regional packaging guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety) and the [Lambda Makefile](../../lambda/create-investigation/Makefile). For current HCP image delivery, use [Staging Deployment](../../docs/staging-deployment.md#container-image-updates); for a missing deployed artifact, use the [deleted-image recovery runbook](../../docs/runbooks/recover-deleted-lambda-image.md). The former [ZIP-to-image migration page](../../docs/runbooks/lambda-zip-to-image-migration.md) is dated history, not an operator procedure.
 
 The [Lambda Containerfile](../../lambda/create-investigation/Containerfile) uses
 Konflux-compatible, digest-pinned UBI9 Minimal in both stages to keep the glibc ABI

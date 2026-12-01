@@ -321,7 +321,7 @@ variable "db_kms_key_id" {
 }
 
 variable "db_bootstrap_enabled" {
-  description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which runs the image's `bootstrap` subcommand as an ECS task with the RDS-managed master secret and fails the apply unless it exits 0. Default false; re-enabling is safe — the bootstrap SQL is idempotent. While true, the ECS service's desired count is held at db_bootstrap_service_desired_count."
+  description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which fetches the RDS-managed master secret itself, applies the idempotent bootstrap SQL against Aurora, and fails the apply unless it succeeds. Default false; re-enabling is safe — the bootstrap SQL is idempotent. While true, the ECS service's desired count is held at db_bootstrap_desired_count."
   type        = bool
   default     = false
 }

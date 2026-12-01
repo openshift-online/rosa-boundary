@@ -32,7 +32,7 @@ flowchart LR
         direction TB
         NET1["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB1["ALB + listeners + target group"]
-        ECS1["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster + bootstrap task"]
+        ECS1["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
         S31["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-us-east-1"]
         AUDIT1["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS1["Private Hosted Zone +<br/>regional ACM certificate"]
@@ -43,7 +43,7 @@ flowchart LR
         direction TB
         NET2["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB2["ALB + listeners + target group"]
-        ECS2["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster + bootstrap task"]
+        ECS2["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
         S32["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-eu-central-1"]
         AUDIT2["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS2["Private Hosted Zone +<br/>regional ACM certificate"]
@@ -162,13 +162,14 @@ the RDS CA bundle baked into the image at `/etc/ssl/certs/rds-global-bundle.pem`
 | Principal | What it holds |
 |---|---|
 | `APP_NAME-task-REGION` (regional task role) | Runtime grants (S3, CloudWatch, ECS Exec) plus an inline `rds-db:connect` policy scoped to `dbuser:<this cluster's resource ID>/trusted_actions_app` only — structural cross-region isolation |
-| `APP_NAME-bootstrap-execution-REGION` | The sole reader of this cluster's exact master-secret ARN; nothing else |
+| `APP_NAME-db-bootstrap-orchestrator-REGION` (Lambda role) | Runtime grants (logs, VPC networking) plus the sole read of this cluster's exact master-secret ARN and the bootstrap lock table; nothing else |
 | `trusted_actions` (Aurora master user) | Password fully RDS-managed (`manage_master_user_password = true`): RDS creates the secret, rotates it every 7 days, and deletes it with the cluster. Reserved for bootstrap and break-glass |
 | `trusted_actions_app` (application user) | Created by the bootstrap; owns the database and schema, holds `rds_iam` and `CREATEDB` |
 
-The master password never enters Terraform state, the task definition, or any
-log: the only consumer is the bootstrap task, where ECS injects the secret as
-an environment variable at task start.
+The master password never enters Terraform state, any task definition, or any
+log: its only runtime consumer is the db-bootstrap-orchestrator Lambda, which
+fetches it per invocation into memory, uses it for one connection, and never
+logs or returns it.
 
 **Never create `aws_secretsmanager_secret_rotation` with `rotation_enabled =
 false`** for the master secret. The documented disable path is a parking
@@ -198,29 +199,27 @@ is deliberately **no `db_password` variable**.
 
 ### `db_bootstrap_enabled` and the bootstrap gate
 
-The bootstrap (`terraform/regional/bootstrap.tf`) runs the image's
-`bootstrap` subcommand as an ECS task with the master secret: it creates
-`trusted_actions_app`, grants it `rds_iam` and `CREATEDB`, and transfers
-database/schema ownership. The SQL is idempotent — re-running is a no-op.
-
-The driver is the **db-bootstrap-orchestrator Lambda**
+The bootstrap (`terraform/regional/bootstrap.tf`) applies the idempotent
+bootstrap SQL directly from the **db-bootstrap-orchestrator Lambda**
 (`cmd/db-bootstrap-orchestrator`), invoked from Terraform through
-`aws_lambda_invocation`. It runs the task with the AWS SDK, polls it to
-completion, and fails the apply when the task fails to launch, times out,
-or stops with a non-zero or missing exit code. The former
+`aws_lambda_invocation`: it creates `trusted_actions_app`, grants it
+`rds_iam` and `CREATEDB`, and transfers database/schema ownership. The SQL
+is idempotent — re-running is a no-op. The former
 `null_resource`/`local-exec` needed the AWS CLI on the apply machine, which
 cannot run from HCP Terraform; the Lambda runs in-account with a
-least-privilege role. The master secret never passes through Terraform or
-the Lambda: ECS injects it into the bootstrap task's environment from the
-RDS-managed secret, and only the bootstrap execution role can read it.
+least-privilege role. It fetches the RDS-managed master secret itself (the
+sole reader of that exact ARN), composes the master DSN in Go, and connects
+to Aurora through its VPC attachment with `sslmode=verify-full`. The secret
+never passes through Terraform, the invocation payload, or any log: it
+exists only in the function's memory for one connection.
 
 The gate is off by default (`db_bootstrap_enabled = false`). Two applies
 are the normal workflow:
 
 1. **Bootstrap apply.** Set `db_bootstrap_enabled = true` (and
    `db_bootstrap_lambda_image` to the pipeline-published orchestrator
-   digest). The apply invokes the Lambda, runs the bootstrap task, and
-   fails loudly if it does not exit 0. While the gate is on, the ECS
+   digest). The apply invokes the Lambda, which applies the bootstrap SQL
+   and fails loudly on any error. While the gate is on, the ECS
    service's desired count is `db_bootstrap_desired_count` and the service
    depends on the successful invocation — a fresh deployment can hold at
    zero tasks until the bootstrap is verified by setting that variable to
@@ -231,7 +230,7 @@ are the normal workflow:
 The invocation's triggers (cluster resource ID, username, db name, image)
 deliberately exclude the master-secret ARN so RDS's 7-day rotation never
 re-triggers a bootstrap run. A post-rotation bootstrap run succeeds anyway
-— the subcommand reads the current secret value and every statement is
+— the function reads the current secret value and every statement is
 idempotent. A **rebuilt database** produces a new cluster resource ID,
 which changes the trigger and re-runs the bootstrap before the service can
 start against the rebuilt cluster.
@@ -245,14 +244,13 @@ zero until the bootstrap is verified.
 
 **Concurrency and recovery.** The Lambda holds a single-run lock (a
 conditional DynamoDB `PutItem` in `APP_NAME-db-bootstrap-locks-REGION`,
-TTL 1 hour) so retried or interrupted applies cannot launch overlapping
-bootstrap tasks. Clean outcomes release the lock automatically. An
-uncertain outcome — the invocation timed out while the task was still
-RUNNING, or the Lambda itself died mid-run — leaves the lock held so the
-next apply fails loudly instead of running concurrently. Resolve it with
-the operator runbook in
-`cmd/db-bootstrap-orchestrator/README.md`: confirm the old task stopped,
-check its exit code, delete the lock item, re-apply.
+TTL 1 hour) so retried or interrupted applies cannot run overlapping
+bootstraps. Confirmed outcomes release the lock automatically. An
+uncertain outcome — the invocation timed out mid-run, or the Lambda
+itself died — leaves the lock held so the next apply fails loudly instead
+of running concurrently. Resolve it with the operator runbook in
+`cmd/db-bootstrap-orchestrator/README.md`: check the function's logs,
+delete the lock item, re-apply.
 
 **Rollback.** To roll back the gate itself, set `db_bootstrap_enabled =
 false` and apply: the invocation resource is destroyed (the lock table and
@@ -277,14 +275,13 @@ bootstrap unattended on merge.
 ### Break-glass runbook
 
 When the application user path is broken and master-level database access is
-needed, run the bootstrap task definition with a `psql` entrypoint. The
-master secret is fetched at task start by the bootstrap execution role; the
-password exists only in that task's environment.
+needed, fetch the master secret and connect with `psql`. The secret is
+readable only by the db-bootstrap-orchestrator Lambda role's policy — an
+admin with `secretsmanager:GetSecretValue` on the ARN, or an assume-role
+into it:
 
 ```bash
-# 1. Fetch the master secret (readable only by the bootstrap execution role's
-#    policy — an admin with secretsmanager:GetSecretValue on the ARN, or an
-#    assume-role into it). Get the exact ARN from the cluster:
+# 1. Fetch the master secret. Get the exact ARN from the cluster:
 SECRET_ARN="$(aws rds describe-db-clusters --db-cluster-identifier rosa-trusted-actions \
   --query 'DBClusters[0].MasterUserSecret[0].SecretArn' --output text)"
 SECRET="$(aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" \

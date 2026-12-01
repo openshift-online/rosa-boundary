@@ -3,14 +3,16 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/openshift-online/rosa-trusted-actions/internal/masterdsn"
 )
 
-var testCoords = dsnCoordinates{
-	host:    "db.example.com",
-	port:    "5432",
-	dbname:  "trusted_actions",
-	sslmode: "verify-full",
-	sslroot: "/etc/ssl/certs/rds-global-bundle.pem",
+var testCoords = masterdsn.Coordinates{
+	Host:    "db.example.com",
+	Port:    "5432",
+	DBName:  "trusted_actions",
+	SSLMode: "verify-full",
+	SSLRoot: "/etc/ssl/certs/rds-global-bundle.pem",
 }
 
 // The --dsn flag wins over the environment; neither set is a loud error.
@@ -36,7 +38,7 @@ func TestResolveBootstrapDSN(t *testing.T) {
 			got, err := resolveBootstrapDSN(tc.flag, tc.env, tc.secret, testCoords)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("error = %v, want containing %q", err, tc.wantErr)
+					t.Fatalf("error = %v, want containing %q", tc.wantErr, tc.wantErr)
 				}
 				return
 			}
@@ -53,50 +55,18 @@ func TestResolveBootstrapDSN(t *testing.T) {
 // The RDS-managed secret's value is a JSON object; its username and password
 // fields land in pgx keyword arguments. Passwords containing single quotes,
 // backslashes, or spaces must survive — shell-quoted DSN composition cannot
-// carry them, which is why this lives in Go.
-func TestBuildDSNFromMasterSecret(t *testing.T) {
-	for _, tc := range []struct {
-		name       string
-		secretJSON string
-		want       string
-		wantErr    string
-	}{
-		{
-			name:       "plain values",
-			secretJSON: `{"username":"trusted_actions","password":"plain"}`,
-			want:       "host='db.example.com' port='5432' dbname='trusted_actions' user='trusted_actions' password='plain'",
-		},
-		{
-			name:       "password with special characters",
-			secretJSON: `{"username":"trusted_actions","password":"qu'ote \\ back\"slash space"}`,
-			want:       "host='db.example.com' port='5432' dbname='trusted_actions' user='trusted_actions' password='qu'ote \\\\ back\"slash space'",
-		},
-		{
-			name:       "not json",
-			secretJSON: "bare-password",
-			wantErr:    "parsing ROSA_TA_DB_MASTER_SECRET as JSON",
-		},
-		{
-			name:       "missing password field",
-			secretJSON: `{"username":"trusted_actions"}`,
-			wantErr:    "missing username or password",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			coords := dsnCoordinates{host: "db.example.com", port: "5432", dbname: "trusted_actions"}
-			got, err := buildDSNFromMasterSecret(tc.secretJSON, coords)
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("error = %v, want containing %q", err, tc.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("DSN = %q, want %q", got, tc.want)
-			}
-		})
+// carry them, which is why this lives in Go. The DSN composition itself is
+// covered by internal/masterdsn's own tests; this keeps the subcommand's
+// precedence contract pinned.
+func TestResolveBootstrapDSNSecretFallbackUsesSharedBuilder(t *testing.T) {
+	secretJSON := `{"username":"u","password":"qu'ote \\ space"}`
+	got, err := resolveBootstrapDSN("", "", secretJSON, masterdsn.Coordinates{
+		Host: "h", Port: "1", DBName: "d",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(got, `user='u'`) || !strings.Contains(got, `dbname='d'`) {
+		t.Errorf("shared builder output unexpected: %s", got)
 	}
 }

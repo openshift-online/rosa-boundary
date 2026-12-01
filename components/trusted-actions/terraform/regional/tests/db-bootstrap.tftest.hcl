@@ -128,16 +128,19 @@ run "enabled_invokes_and_gates_service" {
   # The service's depends_on on the invocation is enforced by ecs.tf source.
 
   # The invocation input carries only identifiers and coordinates — never
-  # the master secret or any credential value.
+  # the master secret value. The secret ARN is an identifier the function
+  # resolves at runtime with its own role.
   assert {
     condition = jsondecode(aws_lambda_invocation.db_bootstrap[0].input) == {
-      cluster_name        = "rosa-trusted-actions"
-      task_definition_arn = aws_ecs_task_definition.db_bootstrap.arn
-      subnet_ids          = ["subnet-00000000000000000", "subnet-11111111111111111"]
-      security_group_ids  = [aws_security_group.ecs_task.id]
-      lock_table_name     = "rosa-trusted-actions-db-bootstrap-locks-us-east-1"
+      cluster_name      = "rosa-trusted-actions"
+      master_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-RRRRRRRRRRRRRRRRRRRRRRRRRRR-AAAAAA"
+      lock_table_name   = "rosa-trusted-actions-db-bootstrap-locks-us-east-1"
+      db_host           = "rosa-trusted-actions.cluster.us-east-1.rds.amazonaws.com"
+      db_port           = "5432"
+      db_name           = "trusted_actions"
+      ssl_rootcert_path = "/etc/ssl/certs/rds-global-bundle.pem"
     }
-    error_message = "The invocation input must carry exactly cluster, task definition, subnets, security groups, and lock table."
+    error_message = "The invocation input must carry exactly cluster, secret ARN, coordinates, CA path, and lock table."
   }
 
   # Reinvocation triggers: cluster resource ID, username, db name, image —
@@ -146,12 +149,13 @@ run "enabled_invokes_and_gates_service" {
     condition = alltrue([
       aws_lambda_invocation.db_bootstrap[0].triggers.master_username == "trusted_actions",
       aws_lambda_invocation.db_bootstrap[0].triggers.db_name == "trusted_actions",
-      aws_lambda_invocation.db_bootstrap[0].triggers.bootstrap_image == "quay.io/example/rosa-trusted-actions@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      aws_lambda_invocation.db_bootstrap[0].triggers.bootstrap_image == "quay.io/example/lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222",
       !contains(keys(aws_lambda_invocation.db_bootstrap[0].triggers), "master_secret_arn"),
     ])
     error_message = "Triggers must cover username, db name, image — and exclude the secret ARN."
   }
 }
+
 
 # ── Migration safety: enabling the gate with default counts never stops a
 # running service; only an explicit db_bootstrap_desired_count = 0 does ────
@@ -195,21 +199,19 @@ run "orchestrator_role_is_least_privilege" {
 
   assert {
     condition = (
-      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run_task.policy).Statement[0].Resource[0] == aws_ecs_task_definition.db_bootstrap.arn &&
-      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run_task.policy).Statement[0].Action == ["ecs:RunTask"]
+      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run.policy).Statement[0].Resource[0] == "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-RRRRRRRRRRRRRRRRRRRRRRRRRRR-AAAAAA" &&
+      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run.policy).Statement[0].Action == ["secretsmanager:GetSecretValue"]
     )
-    error_message = "RunTask must be scoped to the bootstrap task definition only."
+    error_message = "The master-secret read must be scoped to exactly this cluster's secret ARN."
   }
 
+  # No ECS permissions remain: the function no longer launches tasks.
   assert {
-    condition = contains(
-      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run_task.policy).Statement[2].Resource,
-      aws_iam_role.task.arn,
-      ) && contains(
-      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run_task.policy).Statement[2].Resource,
-      aws_iam_role.bootstrap_execution.arn,
-    )
-    error_message = "PassRole must cover exactly the bootstrap task's two roles."
+    condition = !anytrue([
+      for stmt in jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run.policy).Statement :
+      contains(stmt.Action, "ecs:RunTask") || contains(stmt.Action, "ecs:DescribeTasks") || contains(stmt.Action, "iam:PassRole")
+    ])
+    error_message = "The orchestrator must hold no ECS task-launch or PassRole permissions."
   }
 
   assert {

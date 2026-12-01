@@ -80,32 +80,3 @@ resource "aws_iam_role_policy" "task_db_connect" {
   })
 }
 
-# ── Bootstrap execution role ──────────────────────────────────────────────────
-#
-# The sole reader of this cluster's exact master-secret ARN. It pulls the
-# image and the master secret when the bootstrap task runs; it grants nothing
-# else. The master password exists only in that task's runtime environment.
-
-resource "aws_iam_role" "bootstrap_execution" {
-  name               = "${var.app_name}-bootstrap-execution-${var.aws_region}"
-  assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
-}
-
-resource "aws_iam_role_policy_attachment" "bootstrap_execution_core" {
-  role       = aws_iam_role.bootstrap_execution.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
-}
-
-resource "aws_iam_role_policy" "bootstrap_execution_read_master_secret" {
-  name = "${var.app_name}-bootstrap-read-master-secret"
-  role = aws_iam_role.bootstrap_execution.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["secretsmanager:GetSecretValue"]
-      Resource = [local.db_master_secret_arn]
-    }]
-  })
-}

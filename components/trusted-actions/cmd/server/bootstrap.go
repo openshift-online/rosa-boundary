@@ -2,16 +2,15 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
+	"github.com/openshift-online/rosa-trusted-actions/internal/masterdsn"
 	"github.com/openshift-online/rosa-trusted-actions/internal/store"
 )
 
@@ -55,55 +54,11 @@ func newBootstrapCmd() *cobra.Command {
 	return cmd
 }
 
-// dsnCoordinates are the non-secret connection coordinates of the master
-// DSN, supplied by the caller (the ECS task definition carries them as
-// plain environment values; only the secret is secret).
-type dsnCoordinates struct {
-	host    string
-	port    string
-	dbname  string
-	sslmode string
-	sslroot string
-}
-
-// buildDSNFromMasterSecret parses an RDS-managed master secret's JSON
-// ({"username":...,"password":...}) and composes a keyword/value DSN. Done
-// here in Go rather than in the task-definition shell: single quotes,
-// backslashes, or spaces in the RDS-generated password break any
-// shell-quoted DSN, and only pgx's single-quoted keyword arguments with
-// backslash escaping can carry such values safely.
-func buildDSNFromMasterSecret(secretJSON string, coords dsnCoordinates) (string, error) {
-	var secret struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if err := json.Unmarshal([]byte(secretJSON), &secret); err != nil {
-		return "", fmt.Errorf("parsing ROSA_TA_DB_MASTER_SECRET as JSON (is it the raw RDS master secret?): %w", err)
-	}
-	if secret.Username == "" || secret.Password == "" {
-		return "", fmt.Errorf("ROSA_TA_DB_MASTER_SECRET is missing username or password")
-	}
-
-	q := func(v string) string {
-		return "'" + strings.ReplaceAll(v, "\\", "\\\\") + "'"
-	}
-
-	dsn := fmt.Sprintf("host=%s port=%s dbname=%s user=%s password=%s",
-		q(coords.host), q(coords.port), q(coords.dbname), q(secret.Username), q(secret.Password))
-	if coords.sslmode != "" {
-		dsn += " sslmode=" + q(coords.sslmode)
-	}
-	if coords.sslroot != "" {
-		dsn += " sslrootcert=" + q(coords.sslroot)
-	}
-	return dsn, nil
-}
-
 // resolveBootstrapDSN picks the master-credentials DSN, in precedence order:
 // the --dsn flag, the ROSA_TA_DB_MASTER_DSN environment variable, or
 // connection coordinates plus the raw JSON of an RDS-managed master secret
 // in ROSA_TA_DB_MASTER_SECRET. None set is an error.
-func resolveBootstrapDSN(dsnFlag, dsnEnv, secretEnv string, coords dsnCoordinates) (string, error) {
+func resolveBootstrapDSN(dsnFlag, dsnEnv, secretEnv string, coords masterdsn.Coordinates) (string, error) {
 	if dsnFlag != "" {
 		return dsnFlag, nil
 	}
@@ -111,18 +66,18 @@ func resolveBootstrapDSN(dsnFlag, dsnEnv, secretEnv string, coords dsnCoordinate
 		return dsnEnv, nil
 	}
 	if secretEnv != "" {
-		return buildDSNFromMasterSecret(secretEnv, coords)
+		return masterdsn.FromMasterSecret(secretEnv, coords)
 	}
 	return "", fmt.Errorf("bootstrap needs master credentials: pass --dsn, set ROSA_TA_DB_MASTER_DSN, or set ROSA_TA_DB_MASTER_SECRET with the master-secret JSON")
 }
 
 func runBootstrap(ctx context.Context, dsnFlag string) error {
-	dsn, err := resolveBootstrapDSN(dsnFlag, os.Getenv("ROSA_TA_DB_MASTER_DSN"), os.Getenv("ROSA_TA_DB_MASTER_SECRET"), dsnCoordinates{
-		host:    os.Getenv("ROSA_TA_DB_HOST"),
-		port:    os.Getenv("ROSA_TA_DB_PORT"),
-		dbname:  os.Getenv("ROSA_TA_DB_NAME"),
-		sslmode: os.Getenv("ROSA_TA_DB_SSLMODE"),
-		sslroot: os.Getenv("ROSA_TA_DB_SSLROOTCERT"),
+	dsn, err := resolveBootstrapDSN(dsnFlag, os.Getenv("ROSA_TA_DB_MASTER_DSN"), os.Getenv("ROSA_TA_DB_MASTER_SECRET"), masterdsn.Coordinates{
+		Host:    os.Getenv("ROSA_TA_DB_HOST"),
+		Port:    os.Getenv("ROSA_TA_DB_PORT"),
+		DBName:  os.Getenv("ROSA_TA_DB_NAME"),
+		SSLMode: os.Getenv("ROSA_TA_DB_SSLMODE"),
+		SSLRoot: os.Getenv("ROSA_TA_DB_SSLROOTCERT"),
 	})
 	if err != nil {
 		return err

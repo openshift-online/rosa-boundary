@@ -2,193 +2,75 @@
 
 ## Overview
 
-This runbook describes the complete investigation lifecycle using the `rosa-boundary` CLI with
-Lambda-based OIDC authentication, from creation through access to closure. The CLI handles
-OIDC authentication, role assumption, and ECS Exec session hand-off; audit retrieval is a
-separate operator/audit-reader workflow. Use an approved target and confirm the intended
-account and region before creating a task.
-Replace all `<...>` placeholders with approved values before running commands;
-angle brackets in a shell command are redirection operators, not literal syntax.
+This runbook is the end-to-end `rosa-boundary` CLI procedure: authenticate, start
+and join a task, stop the task, verify audit evidence, then close the
+investigation. Audit retrieval is a separate operator/audit-reader workflow.
 
-## Workflow Diagram
-
-```mermaid
-stateDiagram-v2
-    [*] --> LoggedIn: rosa-boundary login
-    LoggedIn --> TaskRunning: rosa-boundary session create
-    TaskRunning --> UserConnected: rosa-boundary session join
-    UserConnected --> Investigation: Work in container
-    Investigation --> UserDisconnected: exit
-    UserDisconnected --> TaskStopped: rosa-boundary session close --wait
-    TaskStopped --> CloseRequested: rosa-boundary investigation close
-    CloseRequested --> InvestigationClosed: reaper verifies backup and completes cleanup
-    InvestigationClosed --> [*]
-
-    note right of LoggedIn
-        - Browser PKCE by default; optional human-approved device flow
-        - Boundary ID token cached under XDG cache directory
-    end note
-
-    note right of TaskRunning
-        - CLI assumes invoker role via STS
-        - Lambda validates OIDC token + group
-        - EFS access point created
-        - Task definition registered (per-investigation)
-        - ECS task launched with identity/investigation tags
-        - Lambda returns shared SRE role ARN
-    end note
-
-    note right of UserConnected
-        - CLI assumes shared SRE ABAC role
-        - ABAC compares the configured task and principal tag
-        - ECS Exec session handed off to session-manager-plugin
-    end note
-
-    note right of TaskStopped
-        - SIGTERM attempts entrypoint S3 sync
-        - Verify CloudWatch and S3 evidence separately
-    end note
-
-    note right of InvestigationClosed
-        - Any authorized Boundary SRE may request close after all shells detach
-        - --force permits stopping tasks, not bypassing shell checks or audit verification
-        - Task definitions deregistered
-        - EFS access point deleted
-    end note
-```
-
-## Prerequisites
-
-```bash
-# Build the CLI
-make build-cli
-
-# Verify session-manager-plugin is installed (required for session join)
-session-manager-plugin --version
-```
-
-No existing AWS credentials or AWS CLI are required for normal Boundary CLI use.
-An AWS CLI with separate CloudWatch Logs and S3 read permissions is needed for
-the audit verification examples below.
-
-## Configure for the intended deployment
-
-Follow the [user access guide](user-access-guide.md#3-configure-cli) to create
-a **named profile** using the operator-supplied account, region, project and
-environment. If an old flat config exists, delete or move it and run `config init`
-to create profiles from scratch; no migration is provided. Check the discovered Lambda, role ARNs,
-cluster, and EFS filesystem before proceeding. Select the intended deployment
-with `--profile <name>` on each invocation or `config use-profile <name>` to make it
-active; `login` alone does not configure the roles needed by other commands.
-On a headless server, pass `--use-device-code` explicitly to `config init` to
-use device approval during auto-discovery and save `oidc_use_device_code: true`.
-Without an explicit true flag, init uses a browser and writes `false` even if
-the environment says true. Manual `config init --auto-discover=false` saves
-the selected boolean without logging in.
-Ordinary commands use explicit `--use-device-code=true|false` (bare means true)
-> `ROSA_BOUNDARY_OIDC_USE_DEVICE_CODE` > saved boolean > default `false`.
-Explicit false overrides true for both providers; invalid booleans are errors.
+Use an approved target and confirm the intended account and region before
+creating a task. Replace all `<...>` placeholders with approved values before
+running commands; angle brackets in a shell command are redirection operators,
+not literal syntax.
 
 ## Phase 1: Authenticate
 
+Follow the [user access guide](user-access-guide.md) to install the CLI and
+Session Manager plugin, select a deployment profile, and sign in with `login`. Have a
+separately authorized audit reader available to check CloudWatch and S3 before
+close. From the repository root, set:
+
 ```bash
-./bin/rosa-boundary --profile <profile-name> login
+PROFILE="<saved-profile-name>"
+CLUSTER_ID="<approved-cluster-id>"
+INV_ID="<unique-investigation-id>"
 ```
-
-What it does:
-- Opens a browser for Keycloak PKCE authentication by default when a fresh
-  Boundary ID token is needed; with device mode, displays a URL and code on
-  stderr to approve on another device while the CLI waits, without a local
-  browser or callback port
-- Caches the ID token under `${XDG_CACHE_HOME:-$HOME/.cache}/rosa-boundary/token-cache`
-- Reuses a valid token until shortly before its actual `exp`, regardless of flow;
-  `login --force` requests a fresh approval. An
-  expired cache or STS rejection during a later command can also request
-  fresh approval in the selected mode, with no automatic browser fallback.
-
-Device approval is **per-user and human-in-the-loop**: it does not provide an
-unattended service credential. Scripts must handle a challenge during **any**
-auth-bearing command, not just a preceding `login`. See the
-[user access guide's concurrent stderr-draining example](user-access-guide.md#script-driven-human-approved-login).
 
 ## Phase 2: Create Session
 
 ```bash
-./bin/rosa-boundary --profile <profile-name> session create <cluster-id> \
-  --investigation-id <investigation-id>
+./bin/rosa-boundary --profile "$PROFILE" session create "$CLUSTER_ID" \
+  --investigation-id "$INV_ID" --no-connect
 ```
 
-Optional flags:
+By default, create opens a shell. Here `--no-connect` waits for the task but
+leaves attachment for Phase 4. Use `--with-credentials none` if the work does
+not need OCM. Save the returned Boundary session ID (the ECS task, **not** an
+SSM session) for join and stop:
+
+```bash
+SESSION_ID="<session ID from output>"
 ```
-  --session-timeout 1h    # shell-less task age threshold; must meet the deployment's policy
-  --with-credentials none # opt out of default fresh OCM token injection
-  --ocm-url production    # production, staging, integration, or canonical URL
-  --ocm-auth-flow device  # explicit OCM-only override; otherwise follows global device preference
-```
 
-`session create` injects OCM credentials by default. `--with-credentials none`
-opts out. `--no-wait` skips injection and warns with a follow-up
-`session credentials configure ocm <session-id>` command to run once the task
-is RUNNING; explicitly combining `--no-wait` and `--with-credentials ocm` is
-rejected. If OCM authorization or injection fails after task creation, the
-session remains usable, and the CLI warns with the session ID, a retry command,
-and a profile-qualified cleanup command; OCM credentials are **not confirmed**.
+### Expected results and warnings
 
-After OCM is configured, `session create` runs `ocm backplane login <cluster-id>`
-in the task before connecting. The cluster ID goes to Backplane unchanged
-(quoted, not pattern-checked); Backplane decides whether it is valid. A failed
-login (invalid ID, missing access, Backplane unreachable from the task, or a
-timeout) warns with the session ID, Backplane's last output lines (at most 3
-lines and 400 characters, control characters removed), a retry command to run
-inside the session, and a cleanup command; JSON reports
-`backplane_login: false` and the same warning. Backplane's text can contain
-cluster or account details; it appears in the CLI output and the ECS Exec
-session log. It is skipped with
-`--with-credentials none`, `--no-wait`, or an OCM failure.
-A RUNNING wait failure still returns nonzero; the session may already be
-STOPPED. Inspect `session list --status all` before retrying. `--no-wait`
-reports launch only. By default, the CLI separately requests a fresh OCM access
-token from the OCM issuer/client, not the cached Boundary ID token. The OCM
-approval prompt appears while the task is still starting, so approve it without
-waiting for RUNNING; the token is uploaded once the task is ready. The saved
-device preference (or explicit global flag/env override) applies to both
-providers by default, so a fresh Boundary token **and** OCM credentials may
-require **two distinct human approvals** in one `session create`. A cached Boundary
-token may eliminate only the Boundary challenge. An explicitly specified
-`--ocm-auth-flow auth-code|device` overrides OCM only; `auth-code` still
-requires a browser callback even if Boundary uses device mode. Any device
-flow remains browser-free. OCM credential transfer uses task-scoped,
-audit-excluded storage, not the Boundary token cache or EFS home.
+`session create` injects OCM credentials by default and then runs
+`ocm backplane login <cluster-id>` in the task before connecting. Both steps can
+fail **after** the task exists, and both report a warning rather than failing the
+command:
 
-Creation opens a shell by default; use `--no-connect` to join separately.
-For scripted operation, use `session create ... --no-connect -o json`: stdout contains the
-single session-result JSON document; stderr carries human-readable
-authentication challenges and other diagnostics (not auth-event protocol lines).
-Read stderr **as the CLI runs** and show each URL/code privately to the SRE,
-not in shared CI logs. Check the **process exit status** before trusting the
-result. If OCM approval or transfer fails after task creation, the command succeeds
-with a warning on stderr (and `warnings` in JSON); JSON does not include
-`credentials` unless configuration succeeded. Note the session ID and explicitly
-retry credential configuration or stop the task and verify cleanup. A nonzero
-exit from another failure still does not prove that the task was not created.
+- The warning names the session ID, a retry command, and a profile-qualified
+  cleanup command. In JSON these appear in `warnings`; `credentials` is omitted
+  unless configuration succeeded, and `backplane_login: false` records a failed
+  Backplane login.
+- Backplane's last output lines (at most 3 lines, 400 characters, control
+  characters removed) are echoed into CLI output and the ECS Exec session log and
+  can contain cluster or account details.
+- If OCM setup failed, run the suggested configure command once the task is
+  RUNNING. If only Backplane login failed, retry the printed Backplane command
+  **inside the task**. Stop the task if it is not needed.
 
-What it does:
-1. **CLI assumes the invoker role** via STS using the OIDC ID token (no existing AWS credentials)
-2. **Invokes the create-investigation Lambda** with the cached OIDC token
-3. **Lambda validates** the token against Keycloak JWKS and checks the deployment's required group and ABAC claim
-4. **Lambda creates an EFS access point**: `/<cluster-id>/<investigation-id>/`
-5. **Lambda registers a per-investigation task definition** with the image-shipped oc and pre-set env vars
-6. **Lambda launches the ECS task** with the deployment's ABAC tag and investigation/deadline tags
-7. **Lambda returns the shared SRE role ARN** and task ARN
-8. CLI prints connection command
+`--no-wait` reports launch only: it skips attachment, injection and Backplane
+login. Explicit `--with-credentials ocm` is incompatible with it. A failed
+RUNNING wait returns nonzero but the task may already exist; inspect
+`session list --status all` before retrying.
 
-Output includes the Boundary session ID (underlying ECS task ID or ARN), **not**
-the short-lived SSM session ID created by ECS Exec. Save it for join and stop.
-An investigation workspace can outlive multiple sessions.
+Approve any OCM prompt while the task starts; it is separate from Boundary
+sign-in. For scripted creates, use `--no-connect -o json`, check exit status
+and warnings, and follow the [user access guide](user-access-guide.md#script-driven-human-approved-login)
+to handle approval prompts while the command runs.
 
 ### Measure session startup
 
-For an approved dev baseline, run `rosa-boundary --verbose session create <cluster-id> --with-credentials none --no-connect -o json` without `--no-wait`. Save `task_arn` and `startup_timings`, then close the session and investigation as usual. In verbose mode, the CLI reports:
+For an approved dev baseline, run `./bin/rosa-boundary --profile "$PROFILE" --verbose session create "$CLUSTER_ID" --with-credentials none --no-connect -o json` without `--no-wait`. Save `task_arn` and `startup_timings`, then close the session and investigation as usual. In verbose mode, the CLI reports:
 
 - `lambda_round_trip_ms`: client-observed time for the create Lambda call, including network and SDK overhead. This is not the Lambda runtime duration.
 - `invoke_to_running_ms`: from the start of that call until the CLI observes ECS `RUNNING`. It includes role assumption and polling delay, but not initial Boundary login, OCM injection, or ECS Exec readiness. It overlaps the ECS intervals; do not add them together.
@@ -203,40 +85,38 @@ Before deciding between SOCI and image slimming, repeat on fresh tasks and recor
 ### Timeouts and handover
 
 The CLI defaults `--session-timeout` to **1h** and sends it explicitly; Terraform's
-**8h** default applies only when the Lambda request omits the value. CLI accepts
-`0s`, but the deployed default minimum of 30 seconds rejects it. Global
-`--timeout` is a separate local command deadline, and explicit `--timeout 0s`
-is invalid. Read the [timeout matrix](../architecture/session-lifecycle.md#timeout-matrix)
-before selecting a value. The CLI maximum is 8h. At the requested age, a task
-without a shell is eligible for reaping; at 8h even an attached shell can be
-stopped. Neither threshold promises an exact stop time.
+**8h** default applies only when the Lambda request omits the value. Read the
+[timeout matrix](../architecture/session-lifecycle.md#timeout-matrix) before
+selecting a value. At the requested age, a task without a shell is eligible for
+reaping; at 8h even an attached shell can be stopped. Neither threshold promises
+an exact stop time.
 
 To hand over a workspace, coordinate with its current SRE and have them disconnect
 Exec. The successor uses their own profile/identity to request a replacement:
 
 ```bash
-./bin/rosa-boundary --profile <successor-profile> session create <cluster-id> \
-  --investigation-id <existing-investigation-id>
+./bin/rosa-boundary --profile "<successor-profile>" session create "$CLUSTER_ID" \
+  --investigation-id "$INV_ID"
 ```
 
 Lambda stops and replaces existing tasks only when every candidate has a known
 different owner and no attached shells. An attached shell returns HTTP 409;
-unknown ownership or session state blocks replacement. Lambda waits for tasks to
-stop before launching the replacement. Verify predecessor audit evidence
-independently. The new task belongs to the caller, but the access point keeps its
-original creator tags and creation time.
+unknown ownership or session state blocks replacement. Verify predecessor audit
+evidence independently. The new task belongs to the caller, but the access point
+keeps its original creator tags and creation time.
 
 If you already have a task, repeat create returns HTTP 409 and leaves it unchanged.
 When both the task's creator subject and its ABAC tag match your identity, the CLI prints a copy-pasteable
-[`session join`](#phase-4-connect-to-container) command with the existing session ID
-and the current profile, region, and ECS cluster. If no command is shown, use
-[`session list`](#phase-3-list-tasks) to find the task; joining still requires both matches. Credential mounts do not persist across replacement: configure fresh
-OCM credentials on the new task. See [actual task/AP tags](../architecture/session-lifecycle.md#actual-resource-tags-creator-versus-actor).
+[`session join`](#phase-4-connect-to-container) command. If no command is shown, use
+[`session list`](#phase-3-list-tasks) to find the task; joining still requires both matches.
+Credential mounts do not persist across replacement: configure fresh OCM
+credentials on the new task. See
+[actual task/AP tags](../architecture/session-lifecycle.md#actual-resource-tags-creator-versus-actor).
 
 ## Phase 3: List Tasks
 
 ```bash
-./bin/rosa-boundary --profile <profile-name> session list \
+./bin/rosa-boundary --profile "$PROFILE" session list \
   --status RUNNING
 ```
 
@@ -247,23 +127,17 @@ workspace creator. Use `--status all` to include stopped tasks.
 ## Phase 4: Connect to Container
 
 ```bash
-./bin/rosa-boundary --profile <profile-name> session join <session-id>
+./bin/rosa-boundary --profile "$PROFILE" session join "$SESSION_ID"
 ```
 
-What it does:
-1. Assumes the shared SRE ABAC role (using the deployment's configured tag key)
-2. Calls `ecs:ExecuteCommand` — IAM compares the task's ABAC tag with the caller's OIDC-derived session tag
-3. Waits for the container exec agent to open its data channel
-4. Hands the interactive session to `session-manager-plugin` for a seamless terminal
+Only the session creator can join. An interactive attachment needs a
+controlling terminal. With `-o json`, shell I/O uses `/dev/tty`; stdout is the
+command result, not the transcript. An Exec failure returns nonzero. See
+[JSON output rules](../architecture/cli-authentication.md#human-approved-authentication-and-json-output).
 
-`session join -o json` and `session create -o json` show human authentication
-guidance on stderr and keep shell I/O on `/dev/tty`. On successful shell exit,
-stdout contains one JSON result with `status: disconnected`, `task_closed: false`,
-and `investigation_closed: false`; the created session ID remains in the create
-result. Exec failure returns nonzero with a failure JSON object (`error.code: command_failed`), **not** a success JSON object; after
-create, stderr includes the session ID and cleanup guidance. Use a controlling
-terminal for both commands. `session create --no-wait -o json` reports
-`status: launched` rather than claiming readiness.
+An ECS Exec agent can report `RUNNING` before Session Manager can connect; the
+CLI retries `TargetNotConnectedException` for up to 15 seconds. It does not retry
+authorization errors or requests whose outcome is unknown.
 
 Inside the container (as `sre` user):
 ```bash
@@ -284,6 +158,17 @@ and the [actual VPC endpoint inventory](../architecture/session-lifecycle.md#net
 this repository does not provision an SSM interface endpoint or guarantee no
 internet egress requirement.
 
+Ordinary files in `/home/sre` persist to EFS across task restarts for the same
+investigation. OCM state under `.config/ocm` and kubeconfig state under `.kube`
+are task-scoped, excluded from S3 sync, and destroyed when the task stops.
+
+To exercise workspace persistence and audit without customer data, create a
+harmless file such as `printf 'boundary smoke test\n' > ~/boundary-smoke-test.txt`
+inside the task. Before disconnecting, coordinate a write cut-off and prepare the
+independent manifest described in [Verify Audit Evidence](#verify-audit-evidence).
+Then `exit` and decline the investigation-close prompt. This disconnects ECS Exec;
+it neither stops the task nor confirms an upload.
+
 ### Verify Bedrock access from a fresh task
 
 After a regional Terraform change to the base ECS task definition, create a
@@ -298,8 +183,8 @@ printf 'Region: %s\nModel: %s\n' "$AWS_REGION" "$ANTHROPIC_MODEL"
 claude "Reply with the word ready."
 ```
 
-For the current staging configuration, the model should be
-`us.anthropic.claude-sonnet-5` without manually setting `ANTHROPIC_MODEL`.
+Check that `ANTHROPIC_MODEL` matches the intended region's `claude_default_model`
+without setting it manually.
 `claude --version` alone does not exercise inference. If invocation fails,
 compare the profile with `claude_default_model` and the explicit profile-to-
 foundation-model mapping in `deploy/regional/main.tf`. From **outside the
@@ -308,7 +193,7 @@ check the *foundation* model ID in the same account and Region:
 
 ```bash
 aws bedrock get-foundation-model-availability \
-  --region us-east-1 --model-id anthropic.claude-sonnet-5 \
+  --region '<region>' --model-id '<foundation-model-id>' \
   --query '{agreement:agreementAvailability.status,authorization:authorizationStatus,entitlement:entitlementAvailability,region:regionAvailability}'
 ```
 
@@ -323,94 +208,61 @@ successful call as proof of model-allowlist enforcement. See the
 [model-agreement guide](../configuration/bedrock-model-agreements.md) and
 the [regional troubleshooting notes](../../deploy/regional/README.md#bedrock-access-denied).
 
-Ordinary files in `/home/sre` persist to EFS across task restarts for the same
-investigation. OCM state under `.config/ocm` and kubeconfig state under `.kube`
-are task-scoped, excluded from S3 sync, and destroyed when the task stops.
-
 ### Configure or clear OCM on an existing task
 
-An ECS Exec agent can report `RUNNING` before Session Manager can connect. The
-CLI retries AWS `TargetNotConnectedException` for up to 15 seconds before
-reporting the failure. It does not retry authorization errors or requests whose
-outcome is unknown.
-
 Plain join leaves existing credentials alone. To explicitly authorize and replace
-them, then renew during the attachment to the default shell:
+them, then renew during the attachment:
 
 ```bash
-./bin/rosa-boundary --profile <profile-name> session join <session-id> \
+# Replace and renew OCM credentials while attached
+./bin/rosa-boundary --profile "$PROFILE" session join "$SESSION_ID" \
   --renew-ocm --ocm-url staging --ocm-auth-flow device
-```
 
-Renewal requires a renewal-capable task image, a known expiry, and an online
-refresh grant from OCM. Older task images with the original OCM helper
-automatically get one-shot configuration. Use `session create --no-ocm-renewal`
-to explicitly configure once. See the
-[CLI authentication guide](../architecture/cli-authentication.md) for option
-precedence. Scheduling and successful renewals are silent unless you pass
-`--verbose`. If renewal stops, the shell remains open and the CLI prints a
-profile-qualified manual configure command on stderr. Disconnect cancels the
-local worker without clearing credentials or stopping the task. Manual clear
-or configure prevents the old worker from replacing those credentials again.
-
-```bash
-# Uses a fresh OCM token; auth-code is the default unless device mode is selected
-./bin/rosa-boundary --profile <profile-name> session credentials configure ocm <session-id> --ocm-url production
-
-# Explicit OCM-only headless override (also works with browser-mode Boundary)
-./bin/rosa-boundary --profile <profile-name> session credentials configure ocm <session-id> \
-  --ocm-url staging \
-  --auth-flow device
+# Configure once on a RUNNING task (fresh OCM token)
+./bin/rosa-boundary --profile "$PROFILE" session credentials configure ocm "$SESSION_ID" --ocm-url production
 
 # Immediate removal; also removes credential-derived ~/.kube/config
-./bin/rosa-boundary --profile <profile-name> session credentials clear ocm <session-id>
+./bin/rosa-boundary --profile "$PROFILE" session credentials clear ocm "$SESSION_ID"
 ```
 
-If `--ocm-url` is omitted, only the non-secret `url` field is read from the
-workstation's `${XDG_CONFIG_HOME:-$HOME/.config}/ocm/ocm.json`. No local token
-is reused or copied. Re-running configure atomically replaces an expired token.
-Stopping the task remains authoritative cleanup even if clear is not run.
-An explicitly supplied `--auth-flow auth-code|device` overrides only the OCM
-flow, not Boundary's; otherwise the saved/global device preference selects
-the OCM flow. Each OCM credential injection gets a new OCM access token and
-can request human approval even if Boundary is cached. In JSON mode,
-`session credentials configure ocm <session-id> -o json` still shows OCM (and,
-if needed, Boundary) human approval guidance on stderr; on success it returns
-one JSON object with `action: configured`, `session_id`, and `environment`.
-`session credentials clear ocm ... -o json` returns `action: cleared` and
-`session_id` on success. Without an ID, either operation returns a
-`selection_required` result containing `eligible_count` and
-`credentials_changed: false`, with a suggestion only for exactly one owned
-RUNNING session. Check exit status before assuming credentials changed.
+Operational notes:
 
-To exercise workspace persistence and audit without customer data, create a
-harmless file such as `printf 'boundary smoke test\n' > ~/boundary-smoke-test.txt`
-inside the task. Then `exit` the interactive shell. This **disconnects ECS Exec**;
-the task stays running until stopped or reaped and no S3 sync is implied.
+- **Stopping the task remains authoritative cleanup** even if `clear` is never
+  run. Re-running `configure` atomically replaces an expired token.
+- If renewal stops, the shell stays open and the CLI prints a profile-qualified
+  manual configure command on stderr. Disconnect cancels the local worker without
+  clearing credentials or stopping the task.
+- A manual `clear` or `configure` prevents the old renewal worker from replacing
+  those credentials again.
+- Omitting a session ID returns a `selection_required` result with
+  `credentials_changed: false`; it never changes credentials. Check exit status
+  before assuming credentials changed.
+- Renewal requires a renewal-capable task image, a known expiry and an online
+  refresh grant. Use `session create --no-ocm-renewal` to configure once.
+- To select device approval for a one-shot configure, append `--auth-flow device`
+  to the configure command (join uses `--ocm-auth-flow device`). See the
+  [user access guide](user-access-guide.md) for authentication setup.
 
 ## Phase 5: Close Session (Stops Task; Triggers S3 Sync)
 
 ```bash
-./bin/rosa-boundary --profile <profile-name> session close <session-id> --wait
+./bin/rosa-boundary --profile "$PROFILE" session close "$SESSION_ID" --wait
 ```
 
-What it does:
-1. Sends SIGTERM to the ECS task
-2. Container entrypoint attempts to sync non-credential `/home/sre/` content to S3
-3. S3 path is auto-generated: `s3://<bucket>/<cluster-id>/<investigation-id>/<YYYYMMDD>/<task-id>/`
+Confirm the profile, account, region and session ID in the stop preview. ECS
+stops the task; its entrypoint attempts to sync eligible files from `/home/sre`.
 
-Only the session creator can Join. Any Boundary-authorized user may close an
-IDLE session (no attached shell and the configured timeout reached). Do not
-confuse this with requesting investigation close: a shell-less investigation
-may be idle even while its session is younger than its timeout.
-
-`--wait` confirms the task reached STOPPED, **not** that S3 sync succeeded.
-Closing the session does not close its investigation or delete the reusable workspace.
-Without a terminal, `session close` requires `--yes`; `-o json` returns a
-single status document on stdout and human-readable authentication guidance on stderr.
-A failed upload or report write produces a nonzero shutdown result. A killed
-process might produce no report at all. Neither status zero nor a nonempty
-prefix is proof that all eligible bytes reached S3.
+- Any Boundary-authorized user may close an **IDLE** session (no attached shell
+  and the configured timeout reached). A shell-less investigation may be idle
+  even while its session is younger than its timeout; this is not the same as
+  requesting investigation close.
+- `--wait` confirms the task reached STOPPED, **not** that S3 sync succeeded.
+- Closing the session does **not** close its investigation or delete the reusable
+  workspace.
+- Without a terminal, `session close` requires `--yes`.
+- A failed upload or report write produces a nonzero shutdown result; a killed
+  process might produce no report at all. Neither a zero status nor a nonempty
+  prefix proves that all eligible bytes reached S3 — verify below.
 
 ## Verify Audit Evidence
 
@@ -418,9 +270,7 @@ Use an **operator/audit-reader AWS identity** with CloudWatch Logs and S3 read
 permissions in the correct account and region. The Boundary SRE role and the task
 role do not provide general audit-read access.
 
-**For detailed audit log retrieval instructions**, including how to add yourself to
-the audit reader role and retrieve S3 artifacts, see the
-[**Audit Log Access**](audit-log-access.md) runbook.
+For role setup and retrieval commands, see [Audit log access](audit-log-access.md).
 
 If you already have audit reader access, obtain the deployed log group names and
 audit bucket from the operator (or regional Terraform outputs); do not guess them
@@ -443,10 +293,11 @@ aws s3 ls 's3://<audit-bucket>/<cluster-id>/<investigation-id>/<YYYYMMDD>/<task-
   --recursive --region '<region>'
 ```
 
-Use the container stream for the **specified task**, not just the latest stream.
+Confirm the Exec transcript is for the attachment under review, then read the
+container stream for the **specified task**, not just the latest stream.
 Find its `audit_sync` start and terminal events and record the investigation,
 task, attempt UUID and exact destination (an explicit escrow base can differ
-from the generated base above). Under `attempts/<uuid>/`, `workspace/` holds
+from the default task prefix). Under `attempts/<uuid>/`, `workspace/` holds
 data and `report.json` records the transfer. A matching `transfer_rc: 0` means
 the CLI reported success, **not** that a concurrent writer was quiescent. A
 failed or missing report leaves that task attempt unverified, even if every
@@ -478,7 +329,7 @@ comparison pins object versions in manifest order. Keep both evidence and
 manifest; this command does not authorize deletion or verify a shared reaper
 backup prefix.
 
-**If verification fails: retention only.** Keep the AP and EFS data. Before the
+**If verification fails: retention only.** Keep the EFS access point (AP) and its data. Before the
 configured reaper grace expires, have the operator [place a retention hold](#retention-hold). Use an authorized recovery
 session on the retained investigation, or have the operator make a separate
 read-only recovery copy under a new destination while writers are quiescent.
@@ -491,117 +342,76 @@ is no longer written and cannot show which attempt produced it.)
 If necessary bytes are gone or recovery cannot be verified, do not authorize
 close: assign an incident owner and an escalation deadline.
 
-### Authorize close (automated)
-
-Close is requested by an authenticated SRE and performed by the investigation
-reaper. There is no separate privileged operator step and no manual receipt
-handoff: the request handler cannot write evidence, and the reaper will not
-accept an SRE's word for a backup it did not verify itself.
-
-Who may ask:
-
-| Observed state | Who may request close |
-| --- | --- |
-| Any shell attached | Nobody, including the attached SRE. Disconnect all shells and retry. |
-| Shell observed after acceptance | The accepted explicit request waits. A handover to another active SRE supersedes session-bound callbacks and intents. |
-| No active sessions | any authenticated SRE authorized to use Boundary |
-| Unclear or unavailable | No new request is recorded; retry when the service can confirm no shells are attached. The reaper defers an already accepted request. |
-
-Expiry (default seven days from creation) or a recorded close request blocks both
-new sessions and new shells immediately, not just after the finalization seal.
-An already attached shell is not disconnected by expiry. An open investigation
-can also become eligible after eight idle hours: see the [launch-plus-timeout
-approximation](../architecture/session-lifecycle.md#how-investigation-idle-time-is-estimated).
-Do not use a new Join as a status probe: use `investigation close ... --status`.
-
-After rechecking that no shell is attached, the reaper will apply a managed close marker, stop only
-the tasks the request consented to stop, observe the workspace quiet twice with
-a configured interval between, measure every eligible file itself, copy into an
-attempt prefix of its own, compare that copy against its own measurements
-including S3 object versions, re-check the source and the task list, and only
-then deregister task definitions, delete the access point and publish a
-receipt. Any late task, read error, changed byte or ambiguous answer retains
-the data; the status says whether the reaper will start a fresh attempt by
-itself or whether the outcome needs a person.
-
-For multipart workspace backups, the reaper checks its work budget between
-parts and again before completion. If the copy fails or that budget runs out,
-the reaper attempts to abort the upload and retries in a fresh attempt; an
-incomplete backup never authorizes source deletion. An in-flight S3 request
-cannot be interrupted by the budget check. If Lambda is terminated, the
-upload ID is lost, or the abort fails, the audit bucket's existing lifecycle
-rule makes incomplete uploads eligible for cleanup seven days after
-initiation. It does not remove completed backup objects.
-
-Read a `schema_version: 2` receipt as what it says it is:
-
-```json
-{"schema_version":2,"assurance":"observed-quiescence","status":"verified","seal":"<uuid>","request_token":"<uuid>","attempt_id":"<uuid>","manifest_ref":"s3://<bucket>/_boundary-close/evidence/<fsap-id>/attempts/<attempt>/source-manifest.json","verification_ref":"s3://<bucket>/_boundary-close/evidence/<fsap-id>/attempts/<attempt>/verification.json","directory_retained":true}
-```
-
-It attests that the copy matched the recorded source observations. It does not
-attest that no later write is possible: sealing is best effort, and a launch
-that already passed its marker check can still appear. The legacy
-`schema_version: 1` operator receipt and its separate `AuditCloseVerified` tag
-are still accepted unchanged; the reaper deliberately does not set that tag
-alongside v2 evidence, so an older CLI refuses a v2 close instead of mistaking
-it for the stronger guarantee.
-
 ### Retention hold
 
-To hold an investigation, set a fresh `AuditCloseSeal` on the exact access
-point **without** `AuditCloseManagedBy`. The reaper treats a seal it did not
+Have the operator confirm the exact access point is unsealed before placing a
+fresh `AuditCloseSeal` on it **without** `AuditCloseManagedBy`. The reaper treats a seal it did not
 apply as a manual hold: it never replaces it, never deletes behind it, and
-reports the workspace as retained for review. IAM enforces the same thing —
-the reaper's grants refuse to overwrite an existing seal of any kind and
-refuse to delete an access point carrying an unmanaged seal.
+reports the workspace as retained for review. IAM enforces the same rule.
 
-To release a hold, remove the seal. For every hold, assign an owner and record
+To release a manual hold, have the operator confirm the access point and remove
+only that unmanaged seal. For every hold, assign an owner and record
 a review deadline. A hold prevents routine cleanup, not writes through an
 existing mount.
 
-If a close is in flight and must be stopped, removing nothing is usually
-correct: the reaper retains data on any ambiguity, and `--status` shows the
-current disposition.
+If a close is already in flight, inspect `investigation close ... --status` and
+escalate to the operator immediately. Do not overwrite a managed seal or assume
+that ending a CLI wait cancels cleanup.
 
 ## Phase 6: Close Investigation
 
 ```bash
-./bin/rosa-boundary --profile <profile-name> investigation close \
-  <cluster-id> <investigation-id> --dry-run
+./bin/rosa-boundary --profile "$PROFILE" investigation close \
+  "$CLUSTER_ID" "$INV_ID" --dry-run
 # After checking the complete plan and audit evidence, confirm in a terminal:
-./bin/rosa-boundary --profile <profile-name> investigation close \
-  <cluster-id> <investigation-id> --wait
+./bin/rosa-boundary --profile "$PROFILE" investigation close \
+  "$CLUSTER_ID" "$INV_ID" --wait
 ```
 
-What it does:
+Close is a **request**, performed later by the investigation reaper. There is no
+separate privileged operator step and no manual receipt handoff. Before running
+it:
 
-1. Resolves and previews the complete plan (account, region, cluster,
+1. **Disconnect every shell.** While any ECS Exec shell is attached — including
+   yours — the service refuses the request with 409. A running task alone does
+   not block acceptance. Expiry (default seven days from creation) or an already
+   recorded close request blocks new sessions and new shells immediately, not
+   just after the finalization seal, and an already attached shell is not
+   disconnected by expiry. An open investigation can also become eligible after
+   eight idle hours: see the
+   [launch-plus-timeout approximation](../architecture/session-lifecycle.md#how-investigation-idle-time-is-estimated).
+2. **Verify audit evidence first** (above). If verification failed, place a
+   retention hold instead of requesting close.
+3. `--dry-run` is read-only and previews the full plan (account, region, cluster,
    filesystem, access point, visible session IDs, matching task definitions and
-   any close seal) **before** anything is requested. `--dry-run` is read-only.
-   A noninteractive close needs `--yes`.
-2. Submits an authenticated close request and prints its token. The close
-   service decides eligibility: the CLI cannot observe attached sessions and
-   does not pretend to. The access point's creator tag is provenance, not
-   permission.
-3. If any ECS Exec shell is attached (including yours), the service refuses the request with 409. Disconnect all shells and retry. A running task alone does not block acceptance. If a shell appears after acceptance, the reaper waits for detachment without a new request. Without `--force` it also waits for tasks to stop; `--force` consents to stopping tasks, not bypassing the shell check or backup verification.
-4. With `--wait`, polls until the service reports an outcome it will not leave
-   by itself, credentials are expiring, or 30 minutes elapse. The CLI does not
-   prompt for another sign-in while polling. Stopping the wait does not cancel
-   the request. A `retained` or `cleanup_incomplete` result is reported as a
-   failure, the data is kept, and the message says whether the reaper will
-   retry it.
+   any close seal). A noninteractive close needs `--yes`.
+4. Any authorized Boundary SRE may request close. Without `--force`, the reaper
+   waits for running tasks to stop. With it, you consent to stopping them;
+   neither the shell check nor backup verification is bypassed.
 
-Status values are deliberately distinguishable — `accepted`,
-`waiting_for_tasks`, `verifying`, `retained`, `cleanup_incomplete`,
-`completed`. **Accepted is not closed.** Status stays answerable after the
-access point is deleted: use `investigation close <cluster-id> <investigation-id> --status` (optionally `-o json`) to check once, or use `--status --wait` to resume polling.
-Neither status mode submits a request, and each new command obtains credentials
-before checking status.
+Expected results:
 
-The EFS directory is retained on a normal close. Only the stale sweep may
-reclaim a directory, behind the same verified gate. Do not recreate a closed
-investigation over a retained directory; choose a distinct investigation ID.
+- **Accepted is not closed.** Status values are deliberately distinguishable:
+  `accepted`, `waiting_for_tasks`, `verifying`, `retained`, `cleanup_incomplete`,
+  `completed`. A `retained` or `cleanup_incomplete` result is reported as a
+  failure, the data is kept, and the message says whether the reaper will retry.
+- `--wait` polls until the service reports an outcome it will not leave by
+  itself, credentials approach expiry, or 30 minutes elapse. Stopping the wait does not
+  cancel the request.
+- Status stays answerable after the access point is deleted: use
+  `investigation close <cluster-id> <investigation-id> --status` (optionally
+  `-o json`) to check once, or `--status --wait` to resume polling. Neither
+  status mode submits a request. Do not use a new join as a status probe.
+- **The EFS directory is retained on a normal close.** Only the stale sweep may
+  reclaim it, behind the same verified gate. Do not recreate a closed
+  investigation over a retained directory; choose a distinct investigation ID.
+
+If submission fails with an unknown outcome, check `--status` before retrying.
+An interrupted multipart backup cannot authorize deletion. The reaper attempts
+to abort it; orphaned parts become eligible for bucket cleanup after seven days,
+not evidence of a completed backup.
+For seal and receipt semantics, cleanup and recovery, see
+[Automated investigation close](../architecture/investigation-close.md).
 
 ### Close when the session ends
 
@@ -616,108 +426,28 @@ prompt for JSON output, a failed attachment, a timeout or a lost connection.
 # Decide up front: request close on a normal disconnect, no prompt
 ./bin/rosa-boundary --profile "$PROFILE" session join "$SESSION_ID" --auto-close
 
-# Also consent to stopping the investigation's other tasks
+# Alternatively, consent at creation to stopping this investigation's other tasks
 ./bin/rosa-boundary --profile "$PROFILE" session create "$CLUSTER_ID" \
-  --auto-close --auto-close-stop-all
+  --investigation-id "$INV_ID" --auto-close --auto-close-stop-all
 ```
 
-`--auto-close` records its intent before attaching, so a crashed CLI still
-leaves it recorded; if the intent cannot be recorded, the command fails instead
-of attaching without it, and if the session then fails to attach the intent is
-withdrawn. There is no heartbeat: a laptop that disappears while
+`--auto-close` records its intent before attaching, so a crashed CLI still leaves
+it recorded; if the intent cannot be recorded the command fails rather than
+attaching without it. A failed attachment triggers an attempt to withdraw the
+intent. Intent alone does not block joins; handover supersedes it. There is **no heartbeat**: a laptop that disappears while
 its task keeps running is not detected immediately. The reaper activates the
-intent only after that task stops and no shell is attached. Unless `--auto-close-stop-all` was set, other tasks must also stop. Intent alone does not block joins. A handover to another active SRE
-supersedes it rather than closing the new holder's session.
-
-Both positional IDs are required for `investigation close`. Ensure the selected
-profile has the correct `efs_filesystem_id`, ECS cluster, `invoker_role_arn`
-and `lambda_function_name`. See
-[Automated investigation close](../architecture/investigation-close.md) for the
-full contract, including what the receipt does not prove.
-
-## Complete Example
-
-```bash
-# After configuring the intended deployment, choose an approved target and profile.
-PROFILE="<saved-profile-name>"
-CLUSTER_ID="<approved-cluster-id>"
-INV_ID="<unique-investigation-id>"
-
-# 1. Authenticate
-./bin/rosa-boundary --profile "$PROFILE" login
-
-# 2. Start an investigation session (save SESSION_ID from output)
-./bin/rosa-boundary --profile "$PROFILE" session create "$CLUSTER_ID" \
-  --investigation-id "$INV_ID" --no-connect
-
-SESSION_ID="<session ID from output>"
-
-# 3. Connect
-./bin/rosa-boundary --profile "$PROFILE" session join "$SESSION_ID"
-
-# Inside the task: printf 'boundary smoke test\n' > ~/boundary-smoke-test.txt
-# Then exit the interactive shell (task remains running).
-
-# 4. Stop task
-./bin/rosa-boundary --profile "$PROFILE" session close "$SESSION_ID" --wait
-
-# 5. Verify CloudWatch and S3 audit evidence using an audit-reader identity
-# (see "Verify Audit Evidence" above).
-
-# 6. Review the read-only close plan, then request closure in a terminal.
-# --wait follows the close service until its status is terminal; the EFS
-# directory is retained either way.
-./bin/rosa-boundary --profile "$PROFILE" investigation close "$CLUSTER_ID" "$INV_ID" --dry-run
-./bin/rosa-boundary --profile "$PROFILE" investigation close "$CLUSTER_ID" "$INV_ID" --wait
-```
-
-## Authorization Model
-
-The deployment's shared SRE role is scoped at runtime by ABAC:
-
-- Lambda tags tasks with the configured ABAC tag key and identity value
-- STS derives principal session tags from the OIDC token's `https://aws.amazon.com/tags` claim; the IAM role trust permits `sts:TagSession`
-- The role policy compares `ecs:ResourceTag/<configured-key>` with `aws:PrincipalTag/<configured-key>` for ECS Exec
-- Cross-user task access is prevented at IAM policy level without per-user roles
-
-Investigation close has its own authorization, enforced service-side rather
-than by ABAC: any authorized Boundary SRE may explicitly request close,
-but only after all shells detach. A task left running after its SRE detached does not keep the investigation
-held — but stopping that task still needs the explicit consent of whoever
-requests the close. Creating an investigation confers no standing authority
-over it. See
-[Automated investigation close](../architecture/investigation-close.md).
-
-For log retrieval use [Verify Audit Evidence](#verify-audit-evidence), not the task's AWS identity.
+intent only after that task stops and no shell is attached, and — without
+`--auto-close-stop-all` — after the investigation's other tasks stop too.
 
 ## Troubleshooting
 
-### Token cache stale
-```bash
-./bin/rosa-boundary login --force
-```
-
-On a headless host, confirm `oidc_use_device_code: true` is a YAML boolean
-or pass `--use-device-code` to the command. `--use-device-code=false` selects
-browser flow for both providers even if saved true; an explicit OCM
-`--ocm-auth-flow auth-code` / `--auth-flow auth-code` selects a browser callback
-for OCM only. If a device request expires, is denied, or is canceled, verify
-the SRE approved the **correct provider's** URL and code and start a new,
-bounded attempt; do not expect a browser fallback. Human-readable approval
-guidance and other diagnostics appear on stderr even in JSON mode; stdout
-result JSON is separate. Completing authentication is not evidence of STS
-success, task creation, credential transfer, or audit sync; check exit status
-and the steps below.
-
-### AccessDeniedException on session join
-- Possible cause: task and OIDC-derived principal tags do not match for the deployment's ABAC key. Ask an operator with ECS read access to inspect the task tags and check the identity provider mapping and IAM policy.
-
-### Lambda returns 403 Forbidden
-- Possible cause: missing configured group or ABAC claim. An STS role-trust denial occurs *before* Lambda and needs different troubleshooting. Confirm the failing stage and ask the operator about the deployment's trust and group settings.
+For sign-in, Lambda 403, or ECS Exec authorization failures, use the
+[user access guide's troubleshooting steps](user-access-guide.md#troubleshooting).
+For a failed create or attach, inspect `session list --status all` in the same
+profile before launching another task.
 
 ### session-manager-plugin: connection drops immediately
-- Cause: Container exec agent hasn't opened its WebSocket yet
-- The CLI waits for the agent; if it still fails, check whether ECS Exec is enabled on the task
+- Check the session is still RUNNING and ECS Exec is enabled. If the agent just started, see the [join readiness check](#phase-4-connect-to-container).
 
 ## Related
 

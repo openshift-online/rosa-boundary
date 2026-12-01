@@ -166,7 +166,8 @@ the RDS CA bundle baked into the image at `/etc/ssl/certs/rds-global-bundle.pem`
 | `trusted_actions` (Aurora master user) | Password fully RDS-managed (`manage_master_user_password = true`): RDS creates the secret, rotates it every 7 days, and deletes it with the cluster. Reserved for bootstrap and break-glass |
 | `trusted_actions_app` (application user) | Created by the bootstrap; owns the database and schema, holds `rds_iam` and `CREATEDB` |
 
-The master password never enters Terraform state, any task definition, or any
+The master password never enters Terraform state, any task definition or
+function configuration, or any
 log: its only runtime consumer is the db-bootstrap-orchestrator Lambda, which
 fetches it per invocation into memory, uses it for one connection, and never
 logs or returns it.

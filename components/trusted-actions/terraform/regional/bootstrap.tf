@@ -52,9 +52,8 @@ resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_logs" {
 }
 
 # Fetch the master secret and apply the SQL. The secret read is scoped to
-# exactly this cluster's master-secret ARN — the least privilege that can
-# bootstrap the database, now that the function (not a bootstrap ECS task)
-# executes the SQL.
+# exactly this cluster's master-secret ARN — the least privilege that lets
+# this function bootstrap the database and nothing else.
 resource "aws_iam_role_policy" "db_bootstrap_orchestrator_run" {
   name = "${var.app_name}-db-bootstrap-orchestrator-run"
   role = aws_iam_role.db_bootstrap_orchestrator.id

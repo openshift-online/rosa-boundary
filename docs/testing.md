@@ -423,7 +423,7 @@ make pre-commit
 
 ## CI
 
-For the dated, source-linked Prow, Konflux, GitHub and HCP Terraform delivery map—including path-filtered jobs, release configuration and what each gate **does not** test—see [CI/CD and verification](ci-cd.md). The authoritative Prow job definitions live in `openshift/release`, not this repository; do not assume every PR runs every job. Check actual PR contexts and run artifacts before claiming CI coverage. This guide's Makefile commands describe local gates, not automatic CI execution.
+For repository-owned CI configuration, see the [generated CI/CD reference](../openwiki/operations/ci-cd-and-quality-gates.md). The [CI/CD evidence snapshot](ci-cd.md) records dated external configuration and shows how to [verify live results](ci-cd.md#verify-live-results). This guide's Makefile commands describe local gates, not automatic CI execution.
 
 ## Quick Reference
 

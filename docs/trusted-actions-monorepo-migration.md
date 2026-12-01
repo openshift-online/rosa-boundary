@@ -3,8 +3,9 @@
 > **Point-in-time record (2026-11-11):** This document captures the monorepo
 > immediately after the successful Trusted Actions migration. It is not a
 > living status page and is not intended to be updated as the repository or
-> deployments evolve. For current behavior, check source, HCP settings and
-> the relevant delivery systems directly.
+> deployments evolve. For today's layout, start with the [OpenWiki monorepo
+> reference](../openwiki/architecture/monorepo-and-trusted-actions.md) and verify against current
+> source, HCP settings and the relevant delivery systems.
 
 Trusted Actions was copied into `openshift-online/rosa-boundary`. The
 [original repository](https://github.com/openshift-online/rosa-trusted-actions)

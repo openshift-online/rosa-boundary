@@ -43,7 +43,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 ## Testing
 
 - [**Testing**](testing.md) - Test suites, how to run them, and CI integration
-- [**CI/CD Configuration Snapshot**](ci-cd.md) - Dated, evidence-linked view of Prow, Konflux, GitHub, HCP Terraform, pre-commit, and verification gaps
+- [**CI/CD External Evidence**](ci-cd.md) - Dated Prow, Konflux release, and GitHub evidence, plus steps to verify live results; see [OpenWiki](../openwiki/operations/ci-cd-and-quality-gates.md) for repository-owned CI and quality gates
 
 ## Runbooks
 
@@ -61,7 +61,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Contributing**](../CONTRIBUTING.md) - Local tool setup, LocalStack access, and validation workflows (no live AWS account required)
 - [**Development Standards**](development-standards.md) - Contribution rules and pre-PR quality gates
 - [**Dependency Management Automation**](dependency-management-automation.md) - Mintmaker/Renovate version updates and Dependabot security alerts
-- [**Trusted Actions Migration Snapshot**](trusted-actions-monorepo-migration.md) - Point-in-time artifact locations, deployment boundaries, and migration outcome (2026-11-11)
+- [**Trusted Actions Migration Record**](trusted-actions-monorepo-migration.md) - Historical cutover and outcome (2026-11-11); see [OpenWiki](../openwiki/architecture/monorepo-and-trusted-actions.md) for the current layout
 
 ## Quick Start
 

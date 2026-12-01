@@ -4,7 +4,7 @@ Multi-architecture container and CLI for managing ephemeral SRE investigations o
 
 Trusted Actions source is also available in [components/trusted-actions/](components/trusted-actions/README.md).
 It remains a separate Go module, container image, and Terraform deployment;
-see [migration and current layout](docs/trusted-actions-monorepo-migration.md).
+see the [current monorepo layout](openwiki/architecture/monorepo-and-trusted-actions.md) and [migration record](docs/trusted-actions-monorepo-migration.md).
 Boundary's Lambda applications still live in [`lambda/`](lambda/) for now; they
 likely belong under `components/boundary/` in a separately validated layout refactor.
 
@@ -154,7 +154,7 @@ rosa-boundary session create my-cluster --investigation-id incident-42 --auto-cl
 Boundary still builds from the repository root. Trusted Actions is a separate
 Go module and image under `components/`; its Terraform roots remain separate
 from Boundary's. Its existing HCP workspaces now use this repository as their
-deployment source (see [migration and current layout](docs/trusted-actions-monorepo-migration.md)).
+deployment source (see the [current monorepo layout](openwiki/architecture/monorepo-and-trusted-actions.md)).
 
 ```
 rosa-boundary/

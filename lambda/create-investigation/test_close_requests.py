@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+from workspace_test_support import mock_ready_create
 from botocore.exceptions import ClientError
 
 import close_requests
@@ -831,12 +832,11 @@ def test_close_racing_creation_retains_the_ap_named_by_the_request(accepted_afte
 
     with patch('boto3.client') as s3, patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs') as ecs, patch.object(handler, 'sts'), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          side_effect=mutation('definition', 'def-1')) as register:
         s3.return_value.list_objects_v2.side_effect = listing
-        efs.create_access_point.side_effect = mutation('ap', {'AccessPointId': ACCESS_POINT})
+        mock_ready_create(efs, ACCESS_POINT, mutation('ap', None))
         ecs.run_task.side_effect = mutation('launch', {'tasks': [{'taskArn': 'arn:task/late'}]})
         ecs.tag_resource.side_effect = mutation('tag', {})
         with pytest.raises(handler.HandoverFailedError) as failure:
@@ -1016,11 +1016,10 @@ def test_a_close_action_never_emits_a_task_creation_metric(authenticated_lambda,
     assert 'TaskCreationRequests' not in capsys.readouterr().out
 
 
-def test_a_marker_observed_before_launch_discards_an_access_point_it_created():
-    """A second access point on the path would make every later close refuse
-    the workspace as ambiguous."""
+def test_a_marker_observed_before_launch_preserves_the_shared_access_point():
+    """A close may already reference the AP returned to this creator."""
+
     with patch.object(handler, 'close_marker', return_value='closing'), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          return_value='task-def-arn'), \
@@ -1028,20 +1027,21 @@ def test_a_marker_observed_before_launch_discards_an_access_point_it_created():
             patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs'):
         sts.get_caller_identity.return_value = {'Account': '1'}
-        efs.create_access_point.return_value = {'AccessPointId': ACCESS_POINT}
-        with pytest.raises(handler.HandoverFailedError):
+        mock_ready_create(efs, ACCESS_POINT)
+        with pytest.raises(handler.HandoverFailedError, match='closing') as exc:
             handler.create_investigation_task(
                 cluster='test-cluster', task_def='boundary', oidc_sub=HOLDER,
                 username='alice', abac_tag_key='username', abac_tag_value='alice',
                 investigation_id=INVESTIGATION, cluster_id=CLUSTER, subnets=['subnet'],
                 security_group='sg', efs_filesystem_id='fs-1')
-        efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
+        assert exc.value.status_code == 409
+        efs.create_access_point.assert_called_once()
+        efs.delete_access_point.assert_not_called()
 
 
-def test_a_marker_observed_after_launch_discards_an_access_point_it_created():
+def test_a_marker_observed_after_launch_preserves_the_shared_access_point():
     markers = [None, 'closing']
     with patch.object(handler, 'close_marker', side_effect=lambda *a: markers.pop(0)), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          return_value='task-def-arn'), \
@@ -1049,7 +1049,7 @@ def test_a_marker_observed_after_launch_discards_an_access_point_it_created():
             patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs') as ecs:
         sts.get_caller_identity.return_value = {'Account': '1'}
-        efs.create_access_point.return_value = {'AccessPointId': ACCESS_POINT}
+        mock_ready_create(efs, ACCESS_POINT)
         ecs.run_task.return_value = {'tasks': [{'taskArn': 'arn:task/late'}], 'failures': []}
         with pytest.raises(handler.HandoverFailedError):
             handler.create_investigation_task(
@@ -1058,13 +1058,12 @@ def test_a_marker_observed_after_launch_discards_an_access_point_it_created():
                 investigation_id=INVESTIGATION, cluster_id=CLUSTER, subnets=['subnet'],
                 security_group='sg', efs_filesystem_id='fs-1')
         ecs.stop_task.assert_called_once()
-        efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
+        efs.delete_access_point.assert_not_called()
 
 
 def test_an_unreadable_marker_before_launch_fails_closed_and_cleans_up():
     with patch.object(handler, 'close_marker', side_effect=ClientError(
             {'Error': {'Code': 'Throttling'}}, 'DescribeAccessPoints')), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          return_value='task-def-arn'), \
@@ -1072,7 +1071,7 @@ def test_an_unreadable_marker_before_launch_fails_closed_and_cleans_up():
             patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs') as ecs:
         sts.get_caller_identity.return_value = {'Account': '1'}
-        efs.create_access_point.return_value = {'AccessPointId': ACCESS_POINT}
+        mock_ready_create(efs, ACCESS_POINT)
         with pytest.raises(ClientError):
             handler.create_investigation_task(
                 cluster='test-cluster', task_def='boundary', oidc_sub=HOLDER,
@@ -1081,4 +1080,4 @@ def test_an_unreadable_marker_before_launch_fails_closed_and_cleans_up():
                 security_group='sg', efs_filesystem_id='fs-1')
         ecs.run_task.assert_not_called()
         ecs.deregister_task_definition.assert_called_once_with(taskDefinition='task-def-arn')
-        efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
+        efs.delete_access_point.assert_not_called()

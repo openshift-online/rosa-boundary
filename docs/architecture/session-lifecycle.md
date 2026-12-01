@@ -152,9 +152,12 @@ applies before any stop:
 
 The task's configured ABAC tag and `oidc_sub` identify the previous caller;
 the EFS access point's creator tags do not. The preflight checks every
-candidate before any stop. Stop/wait failure aborts replacement without
-rolling back stops already issued. This is not an atomic lock against concurrent
-starts or new Exec connections; distributed race work is tracked separately
+candidate before any stop. If workspace provisioning intervenes, the handler
+rechecks those candidates before stopping them. Stop/wait failure aborts
+replacement without rolling back stops already issued. Immediately before launch,
+a newly listed task blocks the launch; it is not added to the handover. Two
+creates can still both see an empty listing, and a shell can attach after a
+check. These checks are not an atomic lock; distributed race work is tracked separately
 in [ROSAENG-67463](https://redhat.atlassian.net/browse/ROSAENG-67463).
 
 Coordinate with the preceding SRE, disconnect their Exec shell, and verify their

@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -294,16 +295,34 @@ class TestHappyPath(FinalizerCase):
             ACCESS_POINT, status['attempt_id'], 'source-manifest.json'))
         self.assertEqual(manifest['entries'], [])
 
-    def test_a_missing_workspace_is_not_a_verified_empty_backup(self):
-        import shutil
+    def test_a_never_mounted_workspace_is_recorded_as_absent(self):
         shutil.rmtree(self.workspace)
-        for mode in ('request', 'stale'):
-            with self.subTest(mode=mode):
-                status = self.finalize(mode=mode)
-                self.assertEqual(status['status'], records.STATUS_RETAINED)
-                self.assertIn('directory is missing', status['reason'])
-                self.efs.delete_access_point.assert_not_called()
-                self.assertFalse(self.s3.keys_under(f'_boundary-close/{ACCESS_POINT}/'))
+        status = self.finalize()
+
+        self.assertEqual(status['status'], records.STATUS_COMPLETED)
+        self.assertFalse(status['directory_retained'])
+        self.assertTrue(status['access_point_deleted'])
+        self.efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
+        manifest = self.s3.json_at(records.attempt_evidence_key(
+            ACCESS_POINT, status['attempt_id'], 'source-manifest.json'))
+        self.assertIs(manifest['workspace_present'], False)
+        self.assertEqual(manifest['entries'], [])
+
+    def test_a_workspace_that_appears_during_verification_blocks_cleanup(self):
+        shutil.rmtree(self.workspace)
+        verify = self.finalizer.verify_copy
+
+        def verify_then_mount(*args):
+            result = verify(*args)
+            self.workspace.mkdir()
+            return result
+
+        with patch.object(self.finalizer, 'verify_copy', side_effect=verify_then_mount):
+            status = self.finalize()
+
+        self.assertEqual(status['status'], records.STATUS_RETAINED)
+        self.assertIn('workspace appeared', status['reason'])
+        self.efs.delete_access_point.assert_not_called()
 
 
 class TestAuthorization(FinalizerCase):
@@ -985,6 +1004,15 @@ class TestRecovery(FinalizerCase):
 
     def test_crash_after_ap_deletion(self):
         self.check_recovery('ap', 'request')
+
+    def test_crash_after_never_mounted_access_point_deletion(self):
+        shutil.rmtree(self.workspace)
+        ap = self.interrupted('ap', 'request')
+
+        self.assertTrue(self.retry(ap, 'request'))
+        self.assertFalse(self.receipt()['directory_retained'])
+        self.assertTrue(self.receipt()['cleanup_complete'])
+        self.efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
 
     def test_crash_after_receipt_publication(self):
         self.check_recovery('receipt', 'stale')

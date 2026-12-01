@@ -600,16 +600,20 @@ class Finalizer:
             raise Retained(records.STATUS_RETAINED,
                            'workspace path does not resolve inside the filesystem', 'measure')
         try:
-            if not stat.S_ISDIR(os.lstat(directory_path).st_mode):
+            directory_stat = os.lstat(directory_path)
+        except FileNotFoundError:
+            # EFS creates the access point's root on first mount, not AP creation.
+            workspace_present = False
+            manifest, skipped = [], []
+        else:
+            if not stat.S_ISDIR(directory_stat.st_mode):
                 raise Retained(records.STATUS_RETAINED,
                                'workspace is not a directory; cleanup refused', 'measure')
-        except FileNotFoundError:
-            raise Retained(records.STATUS_RETAINED,
-                           'workspace directory is missing; cannot verify its contents', 'measure', retryable=True)
+            workspace_present = True
+            manifest, skipped = build_source_manifest(directory_path, context)
 
         attempt_id = str(uuid.uuid4())
         self._attempt_id = attempt_id
-        manifest, skipped = build_source_manifest(directory_path, context)
 
         manifest_bytes = json.dumps(manifest, sort_keys=True,
                                             separators=(',', ':')).encode('utf-8')
@@ -622,7 +626,7 @@ class Finalizer:
             'investigation_id': investigation_id,
             'seal': seal,
             'request_token': request_token,
-            'workspace_present': True,
+            'workspace_present': workspace_present,
             'file_count': len(manifest),
             'skipped': skipped,
             'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
@@ -649,9 +653,19 @@ class Finalizer:
             raise AttemptInvalid(f'final recheck inconclusive: {final_observation["reason"]}')
         if final_observation['state'] != records.STATE_IDLE or sessions.nonterminal_task_ids(final_observation):
             raise AttemptInvalid('a task was observed after the workspace was copied')
-        recheck, _ = build_source_manifest(directory_path, context)
-        if recheck != manifest:
-            raise AttemptInvalid('the workspace changed while it was being copied')
+        if workspace_present:
+            recheck, _ = build_source_manifest(directory_path, context)
+            if recheck != manifest:
+                raise AttemptInvalid('the workspace changed while it was being copied')
+        else:
+            if not os.path.ismount(self.mount_path) or os.path.realpath(directory_path) != real_path:
+                raise AttemptInvalid('the workspace mount or path changed during verification')
+            try:
+                os.lstat(directory_path)
+            except FileNotFoundError:
+                pass
+            else:
+                raise AttemptInvalid('the workspace appeared during verification')
 
         verification_document = {
             'schema_version': records.RECEIPT_SCHEMA_VERSION,
@@ -693,7 +707,8 @@ class Finalizer:
         #    receipt describing exactly what happened.
         self._verification_digest = digest
         return self.finish_verified(cluster_id, investigation_id, access_point, request_token,
-                                    directory_path, mode, verification_document, evidence)
+                                    directory_path, mode, verification_document, evidence,
+                                    directory_removed=not workspace_present)
 
     def resume_verified(self, cluster_id, investigation_id, ap, request, mode, context, status):
         """Replay only the recorded attempt. Any uncertainty leaves its pointer intact."""
@@ -717,7 +732,9 @@ class Finalizer:
                                evidence=True)
         proof = self.get_json(prefix + 'verification.json', 'close_verification', evidence=True)
         require(matches(source, dict(identity, cluster_id=cluster_id,
-                                     investigation_id=investigation_id, workspace_present=True)))
+                                     investigation_id=investigation_id)))
+        workspace_present = source['workspace_present']
+        require(type(workspace_present) is bool)
         require(proof and hashlib.sha256(records.encode_evidence(proof)).hexdigest()
                 == status.get('verification_sha256'))
         require(hashlib.sha256(records.encode_evidence(source)).hexdigest()
@@ -734,7 +751,8 @@ class Finalizer:
             require(matches(proof[key], dict(state=records.STATE_IDLE, nonterminal_tasks=0,
                                              active_sessions=0)))
         manifest = source['entries']
-        require(isinstance(manifest, list) and len(manifest) == source['file_count'])
+        require(isinstance(manifest, list) and len(manifest) == source['file_count']
+                and (workspace_present or not manifest))
         body = json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()
         uri = f's3://{self.audit_bucket}/{records.attempt_workspace_prefix(ap_id, attempt)}'
         evidence = self.verify_copy(uri, body)
@@ -748,7 +766,7 @@ class Finalizer:
             require(matches(prepared, dict(identity, seal=seal,
                                            verification_sha256=status['verification_sha256']))
                     and prepared['complete'] is True
-                    and prepared['directory_retained'] is (not reclaim)
+                    and prepared['directory_retained'] is (workspace_present and not reclaim)
                     and prepared['access_point_deleted'] is False
                     and type(prepared['task_definitions_removed']) is int)
         absent = ap is None
@@ -768,9 +786,8 @@ class Finalizer:
             removed = False
         except FileNotFoundError:
             removed = True
-        require(not removed or reclaim)
-        if prepared is not None:
-            require(removed == reclaim)
+        if not workspace_present or not reclaim or prepared is not None:
+            require(removed == (not workspace_present or reclaim))
         # An absent AP doesn't evict an existing mount. Don't declare a
         # retained workspace complete if a late writer changed it on recovery.
         observed = self.observe(cluster_id, investigation_id)

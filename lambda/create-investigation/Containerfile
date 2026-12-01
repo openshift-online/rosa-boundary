@@ -32,7 +32,7 @@
 # =============================================================================
 
 # Base image pinned by digest for reproducibility. Renovate updates this.
-ARG BASE_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:2b68f424ef1766718f30b35a6b12e12b258a12b003eb6798f931bec8620a70eb
+ARG BASE_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:7e3ff25c566563bcbd6a135614427c6a000e9d3d123e21557572c3eddfb231b2
 
 # ---------------------------------------------------------------------------
 # Stage 1: dependency builder

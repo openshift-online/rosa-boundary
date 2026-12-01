@@ -18,9 +18,9 @@
 # (the SQL is idempotent), which is what makes re-applies safe.
 #
 # The driver is a Lambda invoked through aws_lambda_invocation — the one
-# synchronous, error-propagating call Terraform can make from HCP (the
-# former null_resource/local-exec needed the AWS CLI on the apply machine,
-# and HCP runners have none).
+# synchronous, error-propagating call Terraform can make from HCP. Terraform
+# has no native "run a one-off job and fail the apply if it fails" resource,
+# and HCP runners have no AWS CLI, so the job runs in the Lambda.
 
 # ── Bootstrap orchestrator Lambda ─────────────────────────────────────────────
 #
@@ -149,8 +149,8 @@ resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_vpc" {
 # ── Terraform → Lambda invocation ─────────────────────────────────────────────
 #
 # aws_lambda_invocation is a resource, so the apply invokes the Lambda and
-# fails on the invocation's error — the local-exec "tail to completion or
-# fail the apply" contract, but runnable from HCP. The triggers deliberately
+# fails on the invocation's error: the apply blocks until the bootstrap
+# finishes and propagates any failure. The triggers deliberately
 # do NOT include the master-secret ARN or password: rotation (RDS-managed,
 # every 7 days) must not re-run the bootstrap — the SQL is idempotent but a
 # re-run would needlessly consume a master connection and surface rotation

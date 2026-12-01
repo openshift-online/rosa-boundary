@@ -204,11 +204,13 @@ bootstrap SQL directly from the **db-bootstrap-orchestrator Lambda**
 (`cmd/db-bootstrap-orchestrator`), invoked from Terraform through
 `aws_lambda_invocation`: it creates `trusted_actions_app`, grants it
 `rds_iam` and `CREATEDB`, and transfers database/schema ownership. The SQL
-is idempotent — re-running is a no-op. The former
-`null_resource`/`local-exec` needed the AWS CLI on the apply machine, which
-cannot run from HCP Terraform; the Lambda runs in-account with a
-least-privilege role. It fetches the RDS-managed master secret itself (the
-sole reader of that exact ARN), composes the master DSN in Go, and connects
+is idempotent — re-running is a no-op. The SQL runs inside the Lambda
+because Terraform's only synchronous, error-propagating call into the
+account is `aws_lambda_invocation` (there is no native one-off-job
+resource, and an apply machine cannot be assumed to have the AWS CLI);
+the function runs in-account with a least-privilege role. It fetches the
+RDS-managed master secret itself (the sole reader of that exact ARN),
+composes the master DSN in Go, and connects
 to Aurora through its VPC attachment with `sslmode=verify-full`. The secret
 never passes through Terraform, the invocation payload, or any log: it
 exists only in the function's memory for one connection.

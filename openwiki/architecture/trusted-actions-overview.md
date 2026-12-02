@@ -48,10 +48,10 @@ sources:
     resource: repo://Containerfile
   - id: openwiki-source-f1bd1e0a9201f149b775a09c
     resource: repo://deploy/regional/ecs.tf
-generated: { by: "pi", at: "2026-12-02T17:32:27.088Z" }
+generated: { by: "pi", at: "2026-12-02T17:48:28.535Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:32:27.088Z
+    at: 2026-12-02T17:48:28.535Z
 ---
 
 Trusted Actions is an OpenAPI-based HTTP API that executes a fixed catalog of
@@ -67,10 +67,9 @@ for how that co-location works.
 ## Context: who calls Trusted Actions, and what it can reach
 
 Trusted Actions runs on ECS behind an ALB, co-located in the rosa-boundary AWS
-account. Its intended callers are operators using `rta` inside an
-SRE's investigation container, plus two external consumers: Configuration
-Anomaly Detection (CAD) and the ROSA AI agent. All three reach Trusted Actions
-over HTTP. Trusted Actions never trusts a caller's identity directly: every
+account. Operators using `rta` inside a Boundary investigation container and the
+ROSA AI agent call Trusted Actions over HTTP. See the [reviewed component boundary](../../components/trusted-actions/ARCHITECTURE.md#component-boundary).
+Trusted Actions never trusts a caller's identity directly: every
 request is validated against OCM/AMS (JWT signature verification plus an
 `AccessReview` call), and the service reaches a managed cluster only through a
 short-lived, RBAC-scoped Backplane session created per execution — it never
@@ -86,7 +85,6 @@ flowchart LR
         TA --> DB[("Aurora")]
     end
 
-    CAD["CAD"] --> TA
     AGENT["ROSA AI agent"] --> TA
     TA -->|"JWT validation plus AccessReview"| OCM["OCM / AMS"]
     TA -->|"RBAC-scoped session"| BP["Backplane"]

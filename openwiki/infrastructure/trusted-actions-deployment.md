@@ -5,7 +5,7 @@ description: Explains Trusted Actions' two-tier Terraform deployment (global acc
 tags: [trusted-actions, terraform, aws, ecs, alb, hcp-terraform, dns, postgres, sqlite, rds, iam-auth, localstack]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:32:27.088Z
+    at: 2026-12-02T17:48:28.535Z
 sources:
   - id: openwiki-source-1907132ec84c53dc704aba84
     resource: repo://components/trusted-actions/ARCHITECTURE.md

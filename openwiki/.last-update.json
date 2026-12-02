@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-02T17:33:11.167Z",
+  "updatedAt": "2026-12-02T17:48:49.850Z",
   "command": "update",
-  "gitHead": "f4dd63aad9648cbcdc9d9de908da05156f91aa07",
+  "gitHead": "cf8da62396f82b5ca3c0fd5ee56c4b2a65f238e3",
   "model": "host-agent/pi",
   "status": "complete",
   "language": "en"

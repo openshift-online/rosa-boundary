@@ -131,6 +131,14 @@ On TERM, INT, HUP, or workload exit the entrypoint attempts a bounded transfer t
 | `reap-tasks` | Runs on EventBridge schedule; stops shell-less tasks at their configured timeout or any managed task at eight hours of age | `lambda-reap-tasks.tf` |
 | EventBridge Rule | Triggers reap-tasks Lambda on a configurable schedule (default: 15 min) | `lambda-reap-tasks.tf` |
 
+The create-investigation handler returns an API Gateway-style response and
+includes `Access-Control-Allow-Origin: *`,
+`Access-Control-Allow-Headers: Content-Type,Authorization`, and
+`Access-Control-Allow-Methods: POST,OPTIONS` response headers. It does not
+implement an `OPTIONS` preflight route; those headers alone do not make a
+browser invocation work or replace AWS IAM/OIDC authorization. The supported
+CLI path is direct Lambda SDK invocation, not a browser-facing API.
+
 ### ECS / VPC
 
 | Component | Role | Terraform |

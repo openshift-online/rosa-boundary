@@ -708,8 +708,8 @@ class TestAutoCloseIntents(unittest.TestCase):
             self.assertEqual(handler.activate_auto_close_intents(self.finalizer, self.context), 0)
         output.assert_called_once()
         event = json.loads(output.call_args.args[0])
-        self.assertEqual(event['CloseIntentCancellations'], 1)
-        self.assertNotIn('CloseFailedRequests', event)
+        self.assertEqual(event['InvestigationCloseIntentCancellations'], 1)
+        self.assertNotIn('InvestigationCloseFailedRequests', event)
         cancelled = self.finalizer.put_json.call_args.args[1]
         self.assertTrue(cancelled['cancelled'])
         self.assertIn('superseded', cancelled['cancelled_reason'])

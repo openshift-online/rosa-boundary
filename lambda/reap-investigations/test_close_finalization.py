@@ -841,10 +841,10 @@ class TestCloseTelemetry(FinalizerCase):
         self.finalizer.find_access_point.return_value = None
         complete, events = self.run_pass()
         self.assertFalse(complete)
-        first, = self.samples(events, 'CloseFailedRequests')
+        first, = self.samples(events, 'InvestigationCloseFailedRequests')
         self.assertEqual((first['Outcome'], first['Phase'], first['ReasonClass'], first['Retryable']),
                          ('retained', 'resolve', 'access_point_missing', 'true'))
-        self.assertEqual(first['CloseRetryAgeSeconds'], 0)
+        self.assertEqual(first['InvestigationCloseRetryAgeSeconds'], 0)
         self.assertEqual(first['_aws']['CloudWatchMetrics'][0]['Dimensions'],
                          [['ECSCluster', 'Outcome', 'Phase', 'ReasonClass', 'Retryable']])
         self.assertNotIn('requester_sub', json.dumps(events))
@@ -854,18 +854,18 @@ class TestCloseTelemetry(FinalizerCase):
         self.s3.objects[objects[0]]['modified'] = datetime(2020, 1, 1, tzinfo=timezone.utc)
 
         _, events = self.run_pass()
-        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
-        self.assertFalse(self.samples(events, 'CloseStatusTransitions'))
-        retry, = self.samples(events, 'CloseRetryAttempts')
+        self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
+        self.assertFalse(self.samples(events, 'InvestigationCloseStatusTransitions'))
+        retry, = self.samples(events, 'InvestigationCloseRetryAttempts')
         self.assertNotEqual(retry['pass_id'], first['pass_id'])
-        age, = self.samples(events, 'CloseRetryAgeSeconds')
-        self.assertGreater(age['CloseRetryAgeSeconds'], 3600)
+        age, = self.samples(events, 'InvestigationCloseRetryAgeSeconds')
+        self.assertGreater(age['InvestigationCloseRetryAgeSeconds'], 3600)
 
         self.finalizer.find_access_point.return_value = self.ap
         complete, events = self.run_pass()
         self.assertTrue(complete)
-        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
-        success, = self.samples(events, 'CloseRetryAttempts')
+        self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
+        success, = self.samples(events, 'InvestigationCloseRetryAttempts')
         self.assertEqual(success['Outcome'], 'completed')
         self.assertTrue(success['recorded_disposition']['directory_retained'])
         self.assertEqual(self.run_pass(), (True, []))
@@ -874,25 +874,25 @@ class TestCloseTelemetry(FinalizerCase):
         self.observations = [observation(records.STATE_ACTIVE, tasks=[attached_task()])]
         _, events = self.run_pass()
         self.assertEqual(events[-1]['Outcome'], 'waiting_for_tasks')
-        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
-        self.assertFalse(self.samples(events, 'CloseRetryAttempts'))
+        self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
+        self.assertFalse(self.samples(events, 'InvestigationCloseRetryAttempts'))
 
         self.observations = [observation(records.STATE_IDLE)]
         self.ap['tags'][records.TAG_SEAL] = REQUEST_TOKEN
         _, events = self.run_pass()
-        terminal, = self.samples(events, 'CloseFailedRequests')
+        terminal, = self.samples(events, 'InvestigationCloseFailedRequests')
         self.assertEqual((terminal['ReasonClass'], terminal['Retryable']), ('manual_seal', 'false'))
 
     def test_cleanup_failure_and_repeat_checkpoint_rejections(self):
         self.efs.delete_access_point.side_effect = ClientError(
             {'Error': {'Code': 'AccessDenied'}}, 'DeleteAccessPoint')
         _, events = self.run_pass()
-        incomplete, = self.samples(events, 'CloseFailedRequests')
+        incomplete, = self.samples(events, 'InvestigationCloseFailedRequests')
         self.assertEqual(incomplete['Outcome'], 'cleanup_incomplete')
         self.assertEqual(incomplete['ReasonClass'], 'access_point_cleanup')
         self.assertEqual(incomplete['Retryable'], 'true')
         self.assertFalse(incomplete['recorded_disposition']['access_point_deleted'])
-        self.assertEqual(len(self.samples(events, 'CloseVerifiedCleanupAgeSeconds')), 1)
+        self.assertEqual(len(self.samples(events, 'InvestigationCloseVerifiedCleanupAgeSeconds')), 1)
         original = self.s3.objects[self.key].copy()
 
         # An AP with a different seal rejects the checkpoint without another write.
@@ -902,9 +902,9 @@ class TestCloseTelemetry(FinalizerCase):
             complete, events = self.run_pass()
             self.assertFalse(complete)
             self.assertEqual(self.s3.objects[self.key], original)
-            self.assertFalse(self.samples(events, 'CloseStatusTransitions'))
-            self.assertFalse(self.samples(events, 'CloseFailedRequests'))
-            rejection, = self.samples(events, 'CloseRecoveryFailures')
+            self.assertFalse(self.samples(events, 'InvestigationCloseStatusTransitions'))
+            self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
+            rejection, = self.samples(events, 'InvestigationCloseRecoveryFailures')
             self.assertEqual(rejection['attempt_id'], incomplete['attempt_id'])
             self.assertEqual(rejection['ReasonClass'], 'checkpoint_rejected')
             self.assertEqual(rejection['failed_stages'], ['checkpoint_access_point'])
@@ -924,8 +924,8 @@ class TestCloseTelemetry(FinalizerCase):
         self.assertFalse(complete)
         self.assertEqual(self.s3.json_at(self.key)['phase'], 'verified')
         self.efs.delete_access_point.assert_not_called()
-        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
-        failed, = self.samples(events, 'CloseRecoveryFailures')
+        self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
+        failed, = self.samples(events, 'InvestigationCloseRecoveryFailures')
         self.assertEqual(failed['ReasonClass'], 'prepare_delete')
         self.assertTrue(failed['checkpoint_preserved'])
         self.assertNotIn('recorded_disposition', failed)
@@ -938,17 +938,17 @@ class TestCloseTelemetry(FinalizerCase):
         self.assertFalse(complete)
         self.assertEqual(self.s3.json_at(self.key)['status'], 'retained')
         self.assertTrue(self.s3.json_at(self.key)['retryable'])
-        self.assertTrue(self.samples(events, 'CloseAccountingGap'))
-        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+        self.assertTrue(self.samples(events, 'InvestigationCloseAccountingGap'))
+        self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
         self.assertNotIn('private detail', json.dumps(events))
 
     def test_initial_completion_is_not_a_failure(self):
         complete, events = self.run_pass()
         self.assertTrue(complete)
         self.assertTrue(events[-1]['recorded_disposition']['directory_retained'])
-        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
-        self.assertFalse(self.samples(events, 'CloseRecoveryFailures'))
-        self.assertFalse(self.samples(events, 'CloseRetryAttempts'))
+        self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
+        self.assertFalse(self.samples(events, 'InvestigationCloseRecoveryFailures'))
+        self.assertFalse(self.samples(events, 'InvestigationCloseRetryAttempts'))
 
 
 class TestCleanup(FinalizerCase):

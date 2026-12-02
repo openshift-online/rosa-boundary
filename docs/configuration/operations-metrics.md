@@ -159,13 +159,13 @@ workspace contents, or raw errors.
 
 | Metric | Interpretation |
 |---|---|
-| `CloseFailedRequests` | First observed, persisted `retained` or `cleanup_incomplete` for a distinct request, classified at that first failure. Sum for observed first failures in a period. Later retries and changes in reason do not increment it. |
-| `CloseRetryAttempts` | Subsequent reaper passes for a previously observed failed request, or verified-checkpoint recovery passes. A retry may wait, fail again or succeed. This is not a count of failed requests. |
-| `CloseRetryAgeSeconds` | Age since the first observed failure for a request still reporting retryable `retained`. Uses the durable marker time, not a mutable status timestamp. |
-| `CloseRecoveryFailures` | Passes reporting incomplete verified cleanup or failing while preserving a verified checkpoint. Repeated rejections can increment this without a transition or a new failed request. |
-| `CloseVerifiedCleanupAgeSeconds` | Age of the original verified attempt on an unsuccessful cleanup pass, from authenticated verification evidence or the original verified checkpoint timestamp. Omitted when that anchor is unavailable. |
-| `CloseStatusTransitions`, `ClosePasses`, `ClosePassErrors`, `CloseIntentCancellations` | Transition, actual pass, failed stage, and unactivated-intent cancellation signals. These are not unique-request counts. |
-| `CloseAccountingGap` | An attempted telemetry accounting operation failed or was skipped near the runtime reserve. |
+| `InvestigationCloseFailedRequests` | First observed, persisted `retained` or `cleanup_incomplete` for a distinct request, classified at that first failure. Sum for observed first failures in a period. Later retries and changes in reason do not increment it. |
+| `InvestigationCloseRetryAttempts` | Subsequent reaper passes for a previously observed failed request, or verified-checkpoint recovery passes. A retry may wait, fail again or succeed. This is not a count of failed requests. |
+| `InvestigationCloseRetryAgeSeconds` | Age since the first observed failure for a request still reporting retryable `retained`. Uses the durable marker time, not a mutable status timestamp. |
+| `InvestigationCloseRecoveryFailures` | Passes reporting incomplete verified cleanup or failing while preserving a verified checkpoint. Repeated rejections can increment this without a transition or a new failed request. |
+| `InvestigationCloseVerifiedCleanupAgeSeconds` | Age of the original verified attempt on an unsuccessful cleanup pass, from authenticated verification evidence or the original verified checkpoint timestamp. Omitted when that anchor is unavailable. |
+| `InvestigationCloseStatusTransitions`, `InvestigationClosePasses`, `InvestigationClosePassErrors`, `InvestigationCloseIntentCancellations` | Transition, actual pass, failed stage, and unactivated-intent cancellation signals. These are not unique-request counts. |
+| `InvestigationCloseAccountingGap` | An attempted telemetry accounting operation failed or was skipped near the runtime reserve. |
 
 Use `Maximum` for the age metrics. These are per-pass observations, not a
 backlog inventory: no sample does not mean zero, and the reaper's configured

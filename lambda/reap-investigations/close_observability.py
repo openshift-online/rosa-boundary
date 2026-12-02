@@ -90,7 +90,7 @@ class Pass:
             return {}, False
         # Keep optional network I/O out of the lifecycle's runtime reserve.
         if records.work_seconds(context) < 8:
-            return {'CloseAccountingGap': 1} if failed else {}, False
+            return {'InvestigationCloseAccountingGap': 1} if failed else {}, False
         args = self._marker()
         metrics = {}
         prior_failure = False
@@ -105,24 +105,24 @@ class Pass:
                         raise
                     prior_failure = True
                 else:
-                    metrics['CloseFailedRequests'] = 1
+                    metrics['InvestigationCloseFailedRequests'] = 1
             if prior_failure or not failed:
                 key = args.pop('Key')
                 markers = client.list_objects_v2(**args, Prefix=key, MaxKeys=1).get('Contents', [])
                 marker = next((obj for obj in markers if obj['Key'] == key), None)
                 if marker is None:
                     if prior_failure:
-                        metrics['CloseAccountingGap'] = 1
+                        metrics['InvestigationCloseAccountingGap'] = 1
                     return metrics, prior_failure
                 prior_failure = True
                 if status.get('retryable') and status.get('status') == records.STATUS_RETAINED:
                     age = _age(marker['LastModified'].isoformat())
                     if age is not None:
-                        metrics['CloseRetryAgeSeconds'] = age
+                        metrics['InvestigationCloseRetryAgeSeconds'] = age
             elif status.get('retryable') and status.get('status') == records.STATUS_RETAINED:
-                metrics['CloseRetryAgeSeconds'] = 0
+                metrics['InvestigationCloseRetryAgeSeconds'] = 0
         except Exception:
-            metrics['CloseAccountingGap'] = 1
+            metrics['InvestigationCloseAccountingGap'] = 1
         return metrics, prior_failure
 
     def _previous_retryable_failure(self):
@@ -143,20 +143,20 @@ class Pass:
         for record, code in self.statuses:
             if _state(record) != _state(previous) or (previous_reason is not None and code != previous_reason):
                 _emit(self.cluster, 'close_status_transition', self.labels(record, code),
-                      {'CloseStatusTransitions': 1}, **self.properties(record),
+                      {'InvestigationCloseStatusTransitions': 1}, **self.properties(record),
                       previous_outcome=_label(previous.get('status'), OUTCOMES))
             previous, previous_reason = record, code
         retry = self.recovery or prior_failure or self._previous_retryable_failure()
-        metrics = {'ClosePasses': 1}
+        metrics = {'InvestigationClosePasses': 1}
         if retry:
-            metrics['CloseRetryAttempts'] = 1
+            metrics['InvestigationCloseRetryAttempts'] = 1
         if self.failed_stages:
-            metrics['ClosePassErrors'] = 1
+            metrics['InvestigationClosePassErrors'] = 1
         if self.recovery_failed or (self.statuses and status.get('status') == records.STATUS_CLEANUP_INCOMPLETE):
-            metrics['CloseRecoveryFailures'] = 1
+            metrics['InvestigationCloseRecoveryFailures'] = 1
             age = _age(self.verified_at)
             if age is not None:
-                metrics['CloseVerifiedCleanupAgeSeconds'] = age
+                metrics['InvestigationCloseVerifiedCleanupAgeSeconds'] = age
         if self.recovery_failed:
             labels['ReasonClass'] = ('checkpoint_rejected' if self.recovery and
                                      (self.stage or '').startswith('checkpoint_') else
@@ -241,6 +241,6 @@ def intent_cancelled(cluster):
     try:
         _emit(cluster, 'close_intent_cancelled', Pass.labels(
             {'status': 'cancelled', 'phase': 'intent', 'retryable': False}, 'request_superseded'),
-            {'CloseIntentCancellations': 1})
+            {'InvestigationCloseIntentCancellations': 1})
     except Exception:
         logger.warning('Close intent telemetry could not be published')

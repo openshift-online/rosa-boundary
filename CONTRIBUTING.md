@@ -53,7 +53,5 @@ for plan, review, and apply behavior.
 - [Testing guide](docs/testing.md): complete suite coverage, prerequisites, skip
   handling, synthetic identity and test-only CLI fixtures, and the boundary
   between local checks and live AWS verification.
-- [LocalStack guide](tests/localstack/README.md): integration fixtures, emulator
-  limitations, and troubleshooting.
 - [User access guide](docs/runbooks/user-access-guide.md): authentication and
   group access for a real Boundary deployment; separate from local test setup.

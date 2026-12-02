@@ -33,7 +33,7 @@ not alter the separate CI entrypoint's JUnit guard.
 | Go | `make test-cli`, `make test-coverage`, `make fmt` (review resulting diff), `make lint`, `make staticcheck` |
 | Lambda | `make test-lambda`; for AWS interactions also LocalStack integration below |
 | Shell, entrypoint, bashrc | `bats tests/shell/` and `shellcheck` on changed shell scripts; inspect [tests/shell](../tests/shell) for additional coverage |
-| Infrastructure, Lambda, ECS | `make localstack-up`, `make test-localstack-fast`, relevant full `make test-localstack` when feasible, `make localstack-down`; see [LocalStack README](../tests/localstack/README.md) |
+| Infrastructure, Lambda, ECS | [LocalStack readiness and focused/full integration tests](testing.md#localstack-integration-tests) |
 | Containerfile, entrypoint, skel | `make test-github-dl` for build-helper unit/contract tests; build through the existing Make target for the usable architecture, then `make verify-image-tools TOOL_IMAGE=<local image tag or digest>`. Retain the printed image ID and results. Test affected architectures for architecture-sensitive changes and report blocked checks; ARM enablement is not a prerequisite for the six-tool update. Add interactive/entrypoint checks when those surfaces change; see [SRE tool acceptance](testing.md#sre-tool-pin-migration-acceptance) |
 | Security findings | `make validate-findings`, `make convert-sarif`; schema and converter are in `scripts/findings-to-sarif.py` |
 

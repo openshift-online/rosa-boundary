@@ -482,4 +482,4 @@ aws logs tail /ecs/<project>-<stage>/ssm-sessions --follow
 - [Account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes)
 - [Investigation Workflow Runbook](../runbooks/investigation-workflow.md) — end-to-end walkthrough with troubleshooting
 - [User Access Guide](../runbooks/user-access-guide.md) — onboarding guide for SREs
-- [LocalStack Test README](../../tests/localstack/README.md) — integration test documentation
+- [LocalStack integration tests](../testing.md#localstack-integration-tests) — integration test documentation

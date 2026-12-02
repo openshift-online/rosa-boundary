@@ -94,7 +94,7 @@ Published-content mounts are separate from the audit bucket. They are read-only
 per-prefix mounts under `/opt/rosa-content`; mount failures can prevent task
 startup, and content updates are not an atomic snapshot. See [regional runtime
 infrastructure](../../openwiki/infrastructure/regional-runtime.md#published-content-storage),
-[`s3-content.tf`](s3-content.tf), and [LocalStack content coverage](../../tests/localstack/README.md#managed-s3-files-coverage)
+[`s3-content.tf`](s3-content.tf), and [LocalStack content coverage](../../docs/testing.md#managed-s3-files-coverage)
 for the implementation and local-test boundary. For Bedrock troubleshooting,
 use the [model access guide](../../docs/runbooks/bedrock-model-access.md)
 and the [regional runtime reference](../../openwiki/infrastructure/regional-runtime.md#bedrock-access-and-approved-models).

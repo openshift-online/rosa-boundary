@@ -15,7 +15,7 @@ root LocalStack group and install pre-commit. The nested LocalStack Python proje
 is a CI adapter, not another environment to install. Verify the resulting tools
 are visible to this coding session; ask for a restart and halt if necessary.
 
-Follow [platform engine setup](../../../../docs/runbooks/contributor-local-setup.md#2-request-localstack-access)
+Follow [platform engine setup](../../../../docs/testing.md#start-check-inspect-and-stop-localstack)
 for Podman machine initialization/start on macOS or rootless socket setup on
 Linux. If the user must install/enable anything, give the exact applicable
 instructions and halt. Do not hardcode socket paths or change XDG_RUNTIME_DIR.

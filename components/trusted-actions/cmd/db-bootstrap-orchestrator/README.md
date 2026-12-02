@@ -69,12 +69,6 @@ The function is packaged as a container image
 (`cmd/db-bootstrap-orchestrator/Containerfile`) and published by the Konflux
 pipeline (`.tekton/rosa-trusted-actions-lambda-*.yaml`) to
 `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`.
-Delivery continues through an approved Konflux release into the account's
-ECR repository (`rosa-trusted-actions/rosa-trusted-actions-lambda`, created
-by `terraform/global/ecr-lambda.tf` and replicated to other regions by the
-Boundary account root's registry-wide replication configuration); the
-deployment pin is the ECR digest, never the quay tag.
-
 The regional Terraform root creates the Lambda from the image digest — the
 `db_bootstrap_lambda_image` variable — so every deployment runs an immutable,
 provenance-verified artifact. The variable is required in **every** apply,

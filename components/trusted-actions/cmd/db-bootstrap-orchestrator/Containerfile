@@ -1,0 +1,37 @@
+# Lambda container image for the db-bootstrap-orchestrator function.
+#
+# Separate from the component's main Containerfile: this is a Lambda runtime
+# image (provided.al2023), not the application server image. Published by
+# .tekton/rosa-trusted-actions-lambda-*.yaml; referenced by digest from
+# terraform/regional/bootstrap.tf (db_bootstrap_lambda_image).
+FROM registry.access.redhat.com/hi/go:latest AS builder
+
+WORKDIR /opt/app-root/src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# Static binary for the provided.al2023 runtime (no cgo anywhere). Relative
+# output path: WORKDIR is /opt/app-root/src, and an absolute -o (e.g. /bootstrap)
+# would land in the image filesystem root, outside the directory COPY reads.
+RUN CGO_ENABLED=0 go build -o bootstrap ./cmd/db-bootstrap-orchestrator
+
+FROM public.ecr.aws/lambda/provided:al2023
+
+# The function connects to Aurora with sslmode=verify-full; it needs the RDS
+# CA bundle at the path the invocation input names
+# (ssl_rootcert_path=/etc/ssl/certs/rds-global-bundle.pem, matching the
+# application image's convention).
+ADD --chmod=0644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
+
+# The provided.al2023 runtime execs /var/task/bootstrap (see its
+# /var/runtime/bootstrap script) — anywhere else is Runtime.InvalidEntrypoint.
+COPY --from=builder --chmod=0755 /opt/app-root/src/bootstrap /var/task/bootstrap
+
+# /lambda-entrypoint.sh requires exactly one argument (the handler name) and
+# exits 142 without one. The Go runtime ignores its value; CMD exists only to
+# satisfy that contract when Lambda invokes the image.
+CMD ["db-bootstrap-orchestrator"]
+USER 1001

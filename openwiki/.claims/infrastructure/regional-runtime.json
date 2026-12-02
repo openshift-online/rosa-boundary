@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9c9f2f2c0e1abd203eec8f4362ceba27f105c6013f4a4a0ecf5b656b51bedbbd",
+  "pageVersion": "sha256:fdee502cb77e498cea13dbb2287e93cc728b703cdd2ae145fbbc4e17cf296ebd",
   "claims": [
     {
       "id": "claim_4191e613a2324557823afcf516dae80a",
@@ -396,27 +396,23 @@
     },
     {
       "id": "claim_b453d2a589764efab7f5e28a05dda114",
-      "statement": "For each content_prefixes entry, regional Terraform declares a separate S3 Files filesystem rooted at that S3 prefix and mounts it read-only in the ECS task under /opt/rosa-content/<key>. The file-system policy permits the task role to mount, denies write/root access, and the mount-target security group accepts NFS only from the Fargate task security group.",
+      "statement": "For each content_prefixes entry, regional Terraform provisions a prefix-rooted S3 Files filesystem and a mount target per availability zone. ECS names the volume content-<key> and mounts it read-only in the workload at /opt/rosa-content/<trimmed-prefix>, not at the source key. The filesystem policy allows only secure mounts by the task role, denies write/root access, and the mount target accepts NFS only from the task security group.",
       "evidence": [
         {
-          "resource": "repo://deploy/regional/ecs.tf#L176-L184",
-          "version": "repo-lines-v1:sha256:4ed68ef668e2e97589b577d0fe60044d6a46f8b7b9417b89cb1d431ba1da245d:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI3NmMxZDFmOTc4NWU1NTYwZDBiYjVmNzljMmU5Nzk5OTdiNzBjZGVkMWYzYjY4ZWViMGNkMTkxMGFlMjI3YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUwZWFlMzUxYWRkYzc4NTkxNDBlZjVmNzJiNDdjYjcwMzc5MjVmNjY0MzgzNDdjNjJlYjcxMWY4MDgxZjU0ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWY0ZmY3OGIyMzUwZjEyZTY5Y2VhZTc4ZGQyMTUyYzYyMzk0ZTQxZjU3ODc5Njg4NjJiMDM4MjM3ZTI1ZDZjZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjdlNTBkMDRjOWViOTRkZGQ5YzAyYTA3MDE0Y2Q2ZjE0MzNkYWIxNjlmZWNhNTBiZTM1OTA1OWU2YzRjMTc3YyJ9"
+          "resource": "repo://deploy/regional/ecs.tf#L177-L184",
+          "version": "repo-lines-v1:sha256:2384993af6e06ad72308aec60415c9456479f7dab1356b4e35a754e018fc5bce:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUwZWFlMzUxYWRkYzc4NTkxNDBlZjVmNzJiNDdjYjcwMzc5MjVmNjY0MzgzNDdjNjJlYjcxMWY4MDgxZjU0ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzlhMTk3MjBiMzJkMWNiOGNlMjM3OGY1MjI4Y2ViOWM5YTU2MDBiMDVlOGFhZTFkNjA2YmIzNmNjMDI5ZTA4OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjdlNTBkMDRjOWViOTRkZGQ5YzAyYTA3MDE0Y2Q2ZjE0MzNkYWIxNjlmZWNhNTBiZTM1OTA1OWU2YzRjMTc3YyJ9"
         },
         {
           "resource": "repo://deploy/regional/ecs.tf#L77-L86",
           "version": "repo-lines-v1:sha256:164379d591f0c875e0cdf0241768cd7df83e1d3da8ed4f8579f5c980727e2015:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4NzE4NzkyNjAwNjc1MjhiNDU5MjEwZjdkMzk3Zjg0M2RjMzk1NjkwNDk0NmYzZTRkODRlNGI4YjhhNjU3MDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZiZWM3OTJjM2E5NzM0YzZlOGRkMTk0OWJmY2MwM2M3NGEyZjFkMWZiNWIwZjUxZTMxNjhmYTQzM2ZhMjcyMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxZjIxMWVlZjZlMmJkMjQ1ZThhNjI0OGUxZWY0ZDUxZTdiODM2OTgxYmZiZTgwNjA4YTliMzExNWM1ZTVmOGUifQ"
         },
         {
-          "resource": "repo://deploy/regional/s3-files.tf#L1-L16",
-          "version": "repo-lines-v1:sha256:43368a4a6d4428e77b4fe10540684a77db78cca389beb97c4eb92e52037219a0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlZjIyY2UzNzI0YzViYjdlNzU1OGU1MjAxMGVmMjcxMzVmYmVjNGUxNDJjY2NlNTNlYzM3MTkxZjJmMjY1NGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5MWVkNjZhZGUxYzhiOTJjMzUzYjkwNjE0NmFiMTI0NTkyYzU5Y2VkZjdiYWE4MWJmNTYzZjQ4ODk2ZGZkZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc1YjcyNmI5M2ZmOGM2ZGUwODVjMDlhOTllN2E5MGZhYzY4NzEwNTU1NDA4MzZkZTUwMjViMGQ4NGY0MmZhNmIifQ"
+          "resource": "repo://deploy/regional/s3-files.tf#L1-L114",
+          "version": "repo-lines-v1:sha256:7b108d1e6dc2fe5466a497305f6492f19c242f5bfb597cf12720e1415282f453:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE0LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIwZWYyMmNlMzcyNGM1YmI3ZTc1NThlNTIwMTBlZjI3MTM1ZmJlYzRlMTQyY2NjZTUzZWMzNzE5MWYyZjI2NTRjIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlNmIwNDQ5MTQ2OTcyMmU4MzYzYTk0ZTQwNDQ1MzhlMDEzYTJhMjE3ZTM2YjFlNTY4YmE2MGFjYjdiNGM4ZjJlIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJiODliNzJhM2E3OWNjMjhjMTQ5ODIyZDkyZDcwNmJhMDEzMTY0YThlM2JkNDVhMzA5ZDZhYTcwNmMxYjRkOGRlIn0"
         },
         {
-          "resource": "repo://deploy/regional/s3-files.tf#L48-L114",
-          "version": "repo-lines-v1:sha256:8a40f92a922e3e03d0562d4d89bead3c36fc8bb4a38eabf9c084b11f41fea005:eyJzZWxlY3RlZExpbmVDb3VudCI6NjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3MmYzYWQzYjk0MjVlMWFkNTgxMmQ2N2VmMDFkNjNjZWYzMWUzOTE0MTVhMzZjNWZhM2JmOTRlZjRmZGE2ZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjZjk1ZjJhMmZmNDU0NDJlMTM1ZDA0ZjY2ZmIyNTRiYTcwMTBlZTMyYmU4YjNhY2EwMDI3M2UxNzdkMDlmMjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4OWI3MmEzYTc5Y2MyOGMxNDk4MjJkOTJkNzA2YmEwMTMxNjRhOGUzYmQ0NWEzMDlkNmFhNzA2YzFiNGQ4ZGUifQ"
-        },
-        {
-          "resource": "repo://deploy/regional/variables.tf#L520-L527",
-          "version": "repo-lines-v1:sha256:f0a2217244fb6de0c171bf3c7ce3dc6bd41c0141162b3d56fe05797e4378acec:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzNhNGNkMDg1MGVhM2QyNTVjOWRlNzkxY2JiZjFiOWE0ODVlMzcxOWIwNDM1OTlmOWRmNjAwYTlmOWJjZDAwNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdlNTc4OGQ1ZDlkNzNkMjRhODFkYmMwYTVhNzRiZmE4MmM5YzNiM2FmOTllNTJhZjc5NmU5MGI0NjhhOGEzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjY0ZmMwMDExYjcyMjg1MjVhNjIwYzBkOGY5NWIxNTQ3MDg2MzBjZDkyMzkyZTdiYmYxYzhlNmEyN2JkZjFjMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzhlMTQ0NGQyZTc2NzcwNjI4ODQzZmZjOWEyNmFlNDU2NTRmZTYxZDI0YzAwYWZiYWIzNzlhMWZlNDEwZWI2YiJ9"
+          "resource": "repo://deploy/regional/tests/content-storage.tftest.hcl#L831-L859",
+          "version": "repo-lines-v1:sha256:36fc463a8c98c36de37d627465de4344ca182cf740b43986ecebc430e5fda053:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzNTliYWU0NDM0ODFiY2M2ZGIwNDVlODc0MDFlZjI3NDhjN2ZkOTY0NTU5OTcyNzhmMTMxZWJhYmNjY2U5ZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwNjlmYzY0OGFlZWIwODAzMTk3YWRhMjI2NzRiNzg1MzdmZTZkNmJiZGRlZmNhMWNhMmRhYWEwNWY1M2E0MTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBjZGRhOGJjMTYyY2I2MzI0NzljNDc1ZjRiZDQzNzc1MmJmYjllYzI2YTZlM2I5Y2U0M2NiN2I0MDNjMzYxZTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEifQ"
         }
       ]
     },
@@ -465,10 +461,30 @@
           "version": "repo-lines-v1:sha256:4851e9dbf89a32a8607d72c1a7a2e21d80f749047a0429314d7fc28d8da4d660:eyJzZWxlY3RlZExpbmVDb3VudCI6NzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjZWY4NmQ1ZDI1Mjk3NDI2MTUyZDc0ZWIwMzI5MWY1YjdhMWIwZjI1OTBmNmNlMGRmNzQ1YTRjNGE1NWQ3OTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmMGQ1MTIyMjhjZWQ5MDMxMDU1NmNlYmNlMzZhM2JhZWE4ZDY3Y2M2YTJmODE5MWJkMTU5OTg3MjZiYzU2YzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxMjUzNzMyNzQ4ODZkZjlmN2QyMjM2ZDkwNjk5YzNlZWM3NGM5NjAyNzI5NzhlNWZiZGNkYTdkNWVmMmFjN2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzZTQ1MDAyNjAyOWI4YzVlMTdlNTQ3MTg2NDA1ZGZmM2U1NDgwOTdkZDU1ZDk5YjE5MGJkYjZmMTM4N2QxNWQifQ"
         }
       ]
+    },
+    {
+      "id": "claim_78637a1cbdfb45c49c11cb289c03f248",
+      "statement": "S3 Files synchronization uses bucket EventBridge notifications and a regional service role distinct from the task and publisher roles; the role has bucket listing, prefix-scoped object and KMS access, and permissions to manage service-owned EventBridge rules. The task role instead denies filesystem writes and direct content mutation through S3.",
+      "evidence": [
+        {
+          "resource": "repo://deploy/regional/iam-content-files.tf",
+          "version": "repo-file-v1:sha256:d83f46a1af10979114e28b57220bba8b86c34b6d8a7a6ea07a5de1a2bfb85a6d"
+        }
+      ]
+    },
+    {
+      "id": "claim_6bd98d0539b54dd19a4c95583975086f",
+      "statement": "When a content publisher needs replication, the reviewed handoff requires account identities first, then source and destination regional storage and scoped publisher grants in the source only, then source replication, and finally a separately approved publisher run after reviewing effective policy attachment and plan results.",
+      "evidence": [
+        {
+          "resource": "repo://deploy/account/README.md#L116-L148",
+          "version": "repo-lines-v1:sha256:2aaaf62d7a72d5b80b7b223503f796da7e3beb4d38ef27b35de3a7db842a6adf:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1ZjE5MGJiOWNlMjI1ZWU1ZTBlYzU4ZjI4ODg0MWY2OGUyYmY0NDMxOTYwYzQ3ZDQzZWFlM2YxMzA0NGM1ZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlYTU2NDNiZTY2MDQxODBkODVlNzVmZDY5NmNmYzUwZmVmODEyMjA3ZGExOWJjMzE4MTRkMDU4N2EyYmRmMGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM3YWRmYTRkMzdkZDY2NGMzMmY3MTI4NjQ1YzJkNWZiZjNkNjE3NTk5YWVmMDExNTExNWJiOTVhN2M2NTI2MTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIxNWRmODExYjBmZGRjYjcxMDgxNjU3ODMyMTMzZTVlMTU0NmIxMzMyYjZiOTUwZTk2NmMzNGQzZWQzOWU2MTQifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T00:01:48.526Z"
+    "at": "2026-12-02T07:21:12.443Z"
   }
 }

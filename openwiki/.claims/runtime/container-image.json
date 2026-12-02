@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:845515a9a63b04dce51fe2f9bc834277ba810120af2d5a976322817eafee1830",
+  "pageVersion": "sha256:d352fe2e026f9748c2ed9926166b5f5564de50fdcb11eea38d64f8909d145fdb",
   "claims": [
     {
       "id": "claim_dcc0df2d8d304d71876fefca31c6744e",
@@ -12,7 +12,7 @@
         },
         {
           "resource": "repo://Containerfile#L354-L417",
-          "version": "repo-lines-v1:sha256:24f1e9519215b498314f1b36dd7c7a0c842e9cbe252b49e33967d770b10a17bd:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3ZTkzOTYzYWU3ZjkxYTM0M2YyOTIxNzg1YWExOGU1MTNhOTdlNGFlZDc2OGJkZmNiMzRiN2RiNWYwNWUyNjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0NTExZWMyNzQwYmE5NTAwYjNjYzgzZDNjYTcxZTI1OGNjNGVhYjIzZDViMTlhYmU4MThjMDMwZDE2NjJmMGMifQ"
+          "version": "repo-lines-v1:sha256:9d75304b99c6d2004b372c4bb94c4d132ab97367c616b4112e5284297babbb53:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3ZTkzOTYzYWU3ZjkxYTM0M2YyOTIxNzg1YWExOGU1MTNhOTdlNGFlZDc2OGJkZmNiMzRiN2RiNWYwNWUyNjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0NTExZWMyNzQwYmE5NTAwYjNjYzgzZDNjYTcxZTI1OGNjNGVhYjIzZDViMTlhYmU4MThjMDMwZDE2NjJmMGMifQ"
         },
         {
           "resource": "repo://Containerfile#L440-L452",
@@ -116,7 +116,7 @@
       "evidence": [
         {
           "resource": "repo://Containerfile#L354-L383",
-          "version": "repo-lines-v1:sha256:a3e997318cf9add2209747d10e11d7c91409b1b00878934412b026ea15976f2f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyNzdkNjA3ZDdjN2UxMjdlZDc3YmY5MTE3ZTE3OTg5MGJkNjllZDlhYWYzZjU1ZjJmMzU4YTcxOWYwNWM4YTUifQ"
+          "version": "repo-lines-v1:sha256:d4eb3d6e011808cdd8b84319337a90b58fa40d0a358c121737878134f7a9df94:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyNzdkNjA3ZDdjN2UxMjdlZDc3YmY5MTE3ZTE3OTg5MGJkNjllZDlhYWYzZjU1ZjJmMzU4YTcxOWYwNWM4YTUifQ"
         },
         {
           "resource": "repo://Containerfile#L440-L452",
@@ -205,10 +205,66 @@
           "version": "repo-lines-v1:sha256:6aaf91e3bda3edca5c9064a53279b52ca505284a20cf1cf2021e490d0b870229:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhMGMyMWFlYzI4ZTY2MjBmZWMyMjQ1ODllOWEwMjQ2OTllZjNiZThlZmNhZGRhYTE2YjQzNTNiZWFiMmU1NWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1NDUxYTY3Y2UwY2Q0ZmQ3MmYzOGM5Nzc1NDAyMzJhNzczZjRkZTBiODc0YmY2OWE0YWU0MzQzMjE5YzE5MDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiNTRiYWYxODY2MDU3ZWIyZTZjZmZhMWNhNGFiMmM0Yzc1ZjFkMjViMjc4ZWFmNTA5Nzg0N2VkNDA2MGI1ZGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc5Y2NjYWIzYTY1ZDEyZDk3YjhmZDJhOGE2YjJjNDVlODMwZTU0ZDY0YjMwNWRmODIxOTkzY2Q0MTBmZDcxOTIifQ"
         }
       ]
+    },
+    {
+      "id": "claim_7b15a6f9e43d4633aab071bd4d16457d",
+      "statement": "The helper expects the default /opt/rosa-content/rosa-claude-plugins mount path; customizing an S3 prefix changes the workload mount path but not the helper's source lookup.",
+      "evidence": [
+        {
+          "resource": "repo://deploy/regional/ecs.tf#L177-L184",
+          "version": "repo-lines-v1:sha256:2384993af6e06ad72308aec60415c9456479f7dab1356b4e35a754e018fc5bce:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUwZWFlMzUxYWRkYzc4NTkxNDBlZjVmNzJiNDdjYjcwMzc5MjVmNjY0MzgzNDdjNjJlYjcxMWY4MDgxZjU0ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzlhMTk3MjBiMzJkMWNiOGNlMjM3OGY1MjI4Y2ViOWM5YTU2MDBiMDVlOGFhZTFkNjA2YmIzNmNjMDI5ZTA4OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjdlNTBkMDRjOWViOTRkZGQ5YzAyYTA3MDE0Y2Q2ZjE0MzNkYWIxNjlmZWNhNTBiZTM1OTA1OWU2YzRjMTc3YyJ9"
+        },
+        {
+          "resource": "repo://docs/runbooks/seed-dev-content.md#L119-L125",
+          "version": "repo-lines-v1:sha256:a1f499b35ac5648337160fe4df707e322ecc8d70aa29feb4fb27a22576240a70:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzJhMjNhMzRhYmJiOTNmMmI5ZDNmNDAxZDlhZDdlMjFhZDQ0ZWI1NGIxZmNhYjIwZjg5YTUwYjczOTVjZmViYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDUzYTFiMTU0YTczZjc0ZDA5MjhiZDM0ZmM0ZGE4YmE1YTkwNWMxNmNjZWRiM2UxNDhhZGMwMjY5NzNkOTc5NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGQwYWIxMGE3ZTE4MmMxYmY0Nzg2ZGJjOGFlZjliY2I5MzFiOWRhZDVhYmVlNWQ4ODI0ZWNkYTA1Y2I5OGIyZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmFhNTZmYmI2M2ZmMDkxZTYzOGYwMDdiNzhiMzk5MzFkMzgxMzRmOGRlNDhmMmI1NDE4MmU2YjYzZDkxMWE0OCJ9"
+        },
+        {
+          "resource": "repo://utils/rosa-boundary-skill-sync.sh#L64-L69",
+          "version": "repo-lines-v1:sha256:37349b7fe2d886476d03ffa9876a1b1a2d0a319d6a0d9e9fdfd51754a4020dc8:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2JmMmI2YzFhYWFhMjQ4ZTM4N2MxYmNjYWNhYzk1NTk0ZjllNTQ0MGU1YWNhN2FiZTAzZjI4ZjljNDZiMzQ1OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjMwODY2ZTFiY2M1YWI3NmUzZWY1OTAxMmQwYWQzOWE2ODdhYmUwMDIzYjQzOGFjYjExMzBhMTg4MjVlODE5MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTE2M2I1ZDQyNzFmZDI1Njk5ZjMwZmQzZmJiYjkyMDMwMWM1NWUyZjY4ZWY3Y2VjNjhiZTJmMjA1Zjc2NzgxZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMThkZTllMzY2M2IyNDgxOGIxNzE5YTg1MmQxNGE3MDI5MzNkMjZjYzAyNzA5ZDAxMmJhZWNlMTczMGFmYTJkMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_49eb474424704105b09c49897728e54b",
+      "statement": "Skill reconciliation does not follow collection, skills directory, skill directory or SKILL.md symlinks. Its whole-directory links preserve relative assets without copying to EFS, and only namespaced links whose literal and normalized targets are below the published root are managed. An inaccessible source preserves links, an empty readable source removes stale links, and failed updates skip stale cleanup for that destination without rolling back.",
+      "evidence": [
+        {
+          "resource": "repo://tests/shell/skill-sync.bats#L17-L82",
+          "version": "repo-lines-v1:sha256:08e759ecc95433aa2d0b972420d8a3ac9c97c983c0e59239f295187286892d2f:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiYjM2ZWE2ZGJkMjA2MjI0YTZhMWMwOGVlY2Q4MGVkMGRhNWFlMmU2YWQ1NWZiZGU4MjEzMzYzYTFlN2E0YWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzMWI3NDJkZTQzMzYxMmFkN2Q4NTY1YWI1NzE5ODViMGQ0Zjg1Y2M3MjM2ODkxZTdhODMxODg4MGIxY2ZlNDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVlOTVjZWZmMjA0NjFkNDZmYTNhOWUwOGJiZjc0MGEwNDI4MDRiMzA5M2EwNTNkNTk2YzMxY2Q1NmM0N2Y2YzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQzNDUyZjBhZWVlNDM1NTFiYTAyNGYzMDVkODY0ZTI5ZDFmNWMxOGMxNDcyYTIzNTBjYzNkODllNTkxN2RmMDYifQ"
+        },
+        {
+          "resource": "repo://utils/rosa-boundary-skill-sync.sh#L7-L47",
+          "version": "repo-lines-v1:sha256:af4fc3d9fbe7a1b1e9fa53d25c915db6899dff816e6ea54e61e0bd5207976ce8:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExM2QxNGFjNjk2ZGZmYzAyYzA1YTBjMDQzOTc1ODllNTQwNTkwMWZkM2IyNWFlM2VlN2ZlMjc3N2E4YTJiZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3OTNmNDM4M2Y0ODk5ZmI1NjQzMjRlZjBkZjNjYjJjZTIwYWExZjIzZGFhYmNhMTRkMmVhOTM5Y2RkMWM5MDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY5NzM2NzI2N2RhMjQ4NTJjMzI0ZWE1MTk5ZjgwNzE3NGYyNDQyOTU5Y2E0Nzc4YWRlZjUxMWU1MzI1YmQ1ZDUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ecc74f4ee8aa46aa9de617ff9d5d930d",
+      "statement": "Both skills destinations reconcile under one nonblocking lock outside the discovery directories. The helper rejects symlinked lock files and discovery paths, reconciles destinations independently, retries failed passes, and interrupts its sleep on shutdown without a per-filesystem-operation timeout.",
+      "evidence": [
+        {
+          "resource": "repo://tests/shell/skill-sync.bats#L177-L287",
+          "version": "repo-lines-v1:sha256:86749924d37edf197ccd5bfa56c1a2c749e8047bbcf082536369d04f35588ebe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTExLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI1ODU5NTFjZWFkY2Q0ZTY4N2JkZTAwMjJjZjU4M2M3Y2MzNjQ4NDEwNWQ3NzI4NWFlMjQ4Y2NlNzAyMjIxMWQ5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJjYjg5YmM4NzY2ODFmOTM5ZTI0NTU2ZjdhY2RiNDJkYjkwNGJkYjVmMjYxNzczMzVmNDQwOTI0NmVlNTY4MTkwIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        },
+        {
+          "resource": "repo://utils/rosa-boundary-skill-sync.sh#L49-L93",
+          "version": "repo-lines-v1:sha256:603f9122efce4fe0e9a94e6c975a65f5712f88e772ff4970db6e86b29e4bfc4f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYThiNzQ0NTRmZDc5ZmFiNmIyZjI3YTRhZjkzMmRhYTkyNzFlYTRjZTlhNmJmMTlkMzU5ODA2YzJhYzkwZGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NjlkMjM3Y2Q0MjBiOWQzOGI5ODFhMGE0ZjY3NzAxOTBhNGE4M2RjYTFmZTU2YzRmNWJhMWUyY2JjMGVmNzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiODliYzg3NjY4MWY5MzllMjQ1NTZmN2FjZGI0MmRiOTA0YmRiNWYyNjE3NzMzNWY0NDA5MjQ2ZWU1NjgxOTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_aba7d2a1c7a34d619dba8e28b513a604",
+      "statement": "Boundary's personal-dev runbook distinguishes mounted source visibility, managed links and actual client discovery: aliases do not prevent frontmatter name collisions, link presence does not prove hot reload, and each client must be checked independently.",
+      "evidence": [
+        {
+          "resource": "repo://docs/runbooks/seed-dev-content.md#L129-L175",
+          "version": "repo-lines-v1:sha256:12a5396cd5d04e43ef77330aa9106a9df55dc1009f0d225941460db3c9ad367f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMDZhMzc4ZTNkYzE5ZjQ5NTU0YzgzNDA5MTgyM2U1Y2Q0Mjc3OWE2ZDllODMzNTIxMDc4ZmJkY2ZlNDc2N2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4Y2FhNjQ5NjhhOTlkZmE2OTY2YjZmNzExZWZmYzhlNTA4YmEyNWFkODZkNTBlODEwY2QxYmQyMmU5YzhlOGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhYTU2ZmJiNjNmZjA5MWU2MzhmMDA3Yjc4YjM5OTMxZDM4MTM0ZjhkZTQ4ZjJiNTQxODJlNmI2M2Q5MTFhNDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdlMWFmM2VlODY5OGEwZmUwZDU5ZTE1ZDVmNzk4NjZiNWZiMTFkZWVjYTE2YmQzNTVmNWZjMzY3Nzc0NjNjZGUifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-01T23:21:35.323Z"
+    "at": "2026-12-02T07:22:46.382Z"
   }
 }

@@ -5,8 +5,6 @@ import time
 import unittest
 from unittest.mock import Mock, call, patch
 
-from botocore.exceptions import ClientError
-
 import handler
 
 
@@ -37,7 +35,7 @@ def page(offset, alerts, more=False):
     "EVENT_SOURCE": SOURCE, "SERVICE_IDS": '["PIJ90N7"]',
     "API_BASE_URL": "https://api.pagerduty.com",
     "TOKEN_PARAMETER": "/boundary/pagerduty",
-    "ROUTES": json.dumps({"example": ARN}), "BINDINGS_TABLE": "intake-bindings",
+    "ROUTES": json.dumps({"example": ARN}),
 })
 class IntakeTests(unittest.TestCase):
     def test_rechecks_envelope_and_service(self):
@@ -100,19 +98,14 @@ class IntakeTests(unittest.TestCase):
                 handler.resolve_cluster(INCIDENT, "synthetic")
 
     @patch.object(handler, "access_token", return_value="synthetic")
-    @patch.object(handler, "resolve_cluster", return_value="second")
-    def test_concurrent_delivery_uses_winner_and_rejects_removed_route(self, resolve, _token):
-        db = Mock()
-        db.get_item.side_effect = [{}, {"Item": {"cluster": {"S": "example"}, "function": {"S": ARN}}}]
-        db.put_item.side_effect = ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "PutItem")
-        second = ARN.replace("us-west-1", "us-east-2")
-        with patch.object(handler.boto3, "client", return_value=db):
-            self.assertEqual(handler.destination(INCIDENT, {"example": ARN, "second": second}), ("example", ARN))
-            self.assertEqual(db.put_item.call_args.kwargs["ConditionExpression"], "attribute_not_exists(incident_id)")
-            db.get_item.side_effect = [{"Item": {"cluster": {"S": "example"}, "function": {"S": ARN}}}]
-            with self.assertRaisesRegex(handler.IntakeError, "no longer approved"):
-                handler.destination(INCIDENT, {"example": second})
-        resolve.assert_called_once_with(INCIDENT, "synthetic")
+    @patch.object(handler, "resolve_cluster", return_value="example")
+    def test_each_delivery_uses_current_route_and_rejects_removed_route(self, resolve, _token):
+        changed = ARN.replace("us-west-1", "us-east-2")
+        self.assertEqual(handler.destination(INCIDENT, {"example": ARN}), ("example", ARN))
+        self.assertEqual(handler.destination(INCIDENT, {"example": changed}), ("example", changed))
+        with self.assertRaisesRegex(handler.IntakeError, "no approved destination"):
+            handler.destination(INCIDENT, {"second": ARN})
+        self.assertEqual(resolve.call_args_list, [call(INCIDENT, "synthetic")] * 3)
 
     @patch.object(handler, "destination", return_value=("example", ARN))
     def test_invokes_destination_region_and_reports_failed_records(self, _destination):
@@ -135,18 +128,28 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(json.loads(invoked["Payload"]), {"cluster_id": "example", "incident_id": INCIDENT})
 
     @patch.object(handler, "destination", return_value=("example", ARN))
-    def test_accepts_only_base_or_auto_workspace_id(self, _destination):
+    def test_accepts_only_canonical_investigation_id(self, _destination):
         client = Mock()
         with patch.object(handler.boto3, "client", return_value=client):
-            for suffix in ("-auto", "-other"):
+            for suffix in ("", "-auto", "-other"):
                 client.invoke.return_value = {"StatusCode": 200, "Payload": io.BytesIO(json.dumps({
                     "investigation_id": f"pd-{INCIDENT}{suffix}", "access_point_id": AP,
                 }).encode())}
-                if suffix == "-auto":
-                    handler.process(event())
-                else:
+                if suffix:
                     with self.assertRaises(handler.IntakeError):
                         handler.process(event())
+                else:
+                    handler.process(event())
+
+    @patch.object(handler, "destination", return_value=("example", ARN))
+    def test_name_collision_is_not_retried(self, _destination):
+        client = Mock()
+        client.invoke.return_value = {"StatusCode": 200, "Payload": io.BytesIO(json.dumps({
+            "investigation_id": f"pd-{INCIDENT}", "status": "name_collision",
+        }).encode())}
+        records = [{"body": json.dumps(event()), "messageId": "occupied"}]
+        with patch.object(handler.boto3, "client", return_value=client):
+            self.assertEqual(handler.lambda_handler({"Records": records}, None), {"batchItemFailures": []})
 
 
 if __name__ == "__main__":

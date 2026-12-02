@@ -45,7 +45,7 @@ variable "token_parameter_name" {
 
 variable "routes" {
   type        = map(string)
-  description = "Reviewed cluster ID to investigation creator Lambda ARN mapping. No default destination."
+  description = "Reviewed cluster ID to creator Lambda ARN mapping. Retries use the current map; no default destination."
   validation {
     condition     = length(var.routes) > 0 && alltrue([for id in keys(var.routes) : can(regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", id))])
     error_message = "Configure at least one exact, valid cluster ID."
@@ -68,7 +68,7 @@ variable "timeout_seconds" {
 }
 
 variable "paused" {
-  description = "Pause the consumer while retaining queued events and incident bindings. Queue retention still applies."
+  description = "Pause the consumer while retaining queued events. Queue retention still applies."
   type        = bool
   default     = false
 }

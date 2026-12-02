@@ -102,19 +102,6 @@ resource "aws_cloudwatch_metric_alarm" "dead_letters" {
   alarm_actions       = var.alarm_actions
 }
 
-resource "aws_dynamodb_table" "bindings" {
-  name         = "${var.name}-bindings"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "incident_id"
-  attribute {
-    name = "incident_id"
-    type = "S"
-  }
-  point_in_time_recovery {
-    enabled = true
-  }
-}
-
 resource "aws_cloudwatch_log_group" "intake" {
   name              = "/aws/lambda/${var.name}"
   retention_in_days = var.log_retention_days
@@ -154,11 +141,6 @@ resource "aws_iam_role_policy" "intake" {
       },
       {
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:PutItem"]
-        Resource = aws_dynamodb_table.bindings.arn
-      },
-      {
-        Effect   = "Allow"
         Action   = "lambda:InvokeFunction"
         Resource = distinct(values(var.routes))
       }
@@ -189,7 +171,6 @@ resource "aws_lambda_function" "intake" {
       API_BASE_URL    = var.api_base_url
       TOKEN_PARAMETER = var.token_parameter_name
       ROUTES          = jsonencode(var.routes)
-      BINDINGS_TABLE  = aws_dynamodb_table.bindings.name
     }
   }
 

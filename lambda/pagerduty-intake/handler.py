@@ -9,7 +9,6 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
@@ -124,29 +123,11 @@ def resolve_cluster(incident, token):
 
 
 def destination(incident, routes):
-    """Pin one destination before invocation, including across concurrent deliveries."""
-    db = boto3.client("dynamodb")
-    table = os.environ["BINDINGS_TABLE"]
-    key = {"incident_id": {"S": incident}}
-    binding = db.get_item(TableName=table, Key=key, ConsistentRead=True).get("Item")
-    if binding is None:
-        cluster = resolve_cluster(incident, access_token())
-        if cluster not in routes:
-            raise IntakeError("no approved destination for cluster")
-        binding = {**key, "cluster": {"S": cluster}, "function": {"S": routes[cluster]}}
-        try:
-            db.put_item(
-                TableName=table, Item=binding, ConditionExpression="attribute_not_exists(incident_id)"
-            )
-        except ClientError as error:
-            if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
-                raise
-            binding = db.get_item(TableName=table, Key=key, ConsistentRead=True)["Item"]
-    cluster, function = binding["cluster"]["S"], binding["function"]["S"]
-    # A replay cannot move regions or keep invoking a withdrawn destination.
-    if routes.get(cluster) != function:
-        raise IntakeError("pinned destination no longer approved")
-    return cluster, function
+    """Resolve each delivery using the current alerts and approved routes."""
+    cluster = resolve_cluster(incident, access_token())
+    if cluster not in routes:
+        raise IntakeError("no approved destination for cluster")
+    return cluster, routes[cluster]
 
 
 def process(event):
@@ -165,12 +146,15 @@ def process(event):
         if result["StatusCode"] != 200 or result.get("FunctionError"):
             raise IntakeError("regional investigation creator invocation failed")
         created = json.load(payload)
-    ap = created.get("access_point_id")
     investigation = created.get("investigation_id")
-    if (
-        investigation not in (f"pd-{incident}", f"pd-{incident}-auto")
-        or not isinstance(ap, str) or not re.fullmatch(r"fsap-[0-9a-f]{17}", ap)
-    ):
+    if investigation != f"pd-{incident}":
+        raise IntakeError("invalid regional investigation creator response")
+    # A confirmed collision is a no-op, not a transient failure to retry.
+    if created.get("status") == "name_collision":
+        LOG.info("Investigation name occupied: investigation=%s region=%s", investigation, region)
+        return
+    ap = created.get("access_point_id")
+    if not isinstance(ap, str) or not re.fullmatch(r"fsap-[0-9a-f]{17}", ap):
         raise IntakeError("invalid regional investigation creator response")
     LOG.info("Investigation ready: investigation=%s access_point=%s region=%s", investigation, ap, region)
 

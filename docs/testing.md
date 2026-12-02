@@ -247,10 +247,8 @@ an agent pin ever reaches them.
 For pi's `fd` and `rg` search helpers, see the [container image verification
 reference](../openwiki/runtime/container-image.md#tool-installation-and-verification)
 and [`Containerfile`](../Containerfile) for current pins. These architecture-specific
-musl builds are updated manually and are not in the six-tool inventory. The
-2026-11-17 release lookup recorded `fd` 10.5.2 and ripgrep 15.2.0; these are
-historical observations, not a source for current pins. Update the fd version
-and both GitHub-published asset hashes together. The final-image probe checks
+musl builds are updated manually and are not in the six-tool inventory. Update
+`fd` and both GitHub-published asset hashes together. The final-image probe checks
 architecture and exact search-tool versions, and checks that `ps` from UBI
 `procps-ng` can look up a process as `sre` for agent app-server tracking.
 

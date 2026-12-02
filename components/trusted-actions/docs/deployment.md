@@ -69,7 +69,18 @@ flowchart LR
   IAM wildcard ARN (`ACCOUNT-ENVIRONMENT-SUFFIX-*`) already covers any
   region's bucket by construction.
 
-See [docs/networking.md](networking.md) for the DNS and TLS architecture.
+## Private DNS and certificate ownership
+
+With `internal_fqdn` configured, each regional root associates its own Route 53 private hosted zone with its VPC. The same FQDN can resolve through the VPC resolver to a different internal ALB in each region. The zones have distinct IDs; there is no latency routing, cross-region DNS routing, or failover. Check VPC DNS support and hostnames when reusing a VPC. HTTPS terminates on the internal ALB; the private alias, not public DNS, directs callers to it.
+
+In the managed TLS path, public DNS proves domain ownership via the ACM-generated validation CNAME; it does not publish the service's A record or allow public access. Standard TLS clients can use the public ACM certificate without a private CA. Regional certificates disable Certificate Transparency logging. The [global root](../terraform/global/dns.tf) uses either an existing `public_zone_id` or a new `public_zone`, not both. Its validation-anchor certificate is never attached to an ALB: it only supplies the DNS validation record, which the global workspace alone owns.
+
+The [regional root](../terraform/regional/acm.tf) reads the zone ID from global state, checks that its `internal_fqdn` matches global, and waits for its own certificate to become `ISSUED`. ALBs need a certificate in their own region, but the same FQDN in the same AWS account can reuse the global validation CNAME across regions. If not using managed DNS validation, supply a regional `alb_certificate_arn` for HTTPS; an explicit ARN does not override the managed path when enabled.
+
+1. **Roll out global first:** verify that the public zone is delegated and the validation CNAME resolves publicly. Then apply and verify regional workspaces in any order or in parallel; they do not write the shared CNAME.
+2. **Tear down all affected regions first:** destroy global last. Keep the CNAME resolvable while any regional certificate depends on it for renewal. Monitor ACM renewal and expiry rather than assuming successful issuance proves future renewal.
+
+See [generated deployment reference](../../../openwiki/infrastructure/trusted-actions-deployment.md#private-networking-and-dns) for the implementation.
 
 ---
 
@@ -104,7 +115,7 @@ today's apply gate; the first meta cutover run auto-applied unexpectedly.
 ### Apply order
 
 ```
-1. rosa-trusted-actions-global   (creates S3, IAM, Secrets, CNAME)
+1. rosa-trusted-actions-global   (creates IAM, Secrets, optional CNAME)
          │
          └─ run trigger fires automatically
                   ↓
@@ -275,8 +286,7 @@ local_override.tf        →  data "terraform_remote_state" "global" { backend =
 
 ### Teardown
 
-Destroy regional before global (global owns IAM roles that regional's ECS
-tasks depend on at runtime).
+Destroy regional before global. In addition to the [shared certificate validation record](#private-dns-and-certificate-ownership), global owns IAM roles that regional ECS tasks depend on at runtime.
 
 ```bash
 cd terraform/regional && terraform destroy -var-file=terraform.tfvars
@@ -311,6 +321,12 @@ aws logs filter-log-events \
 ```
 
 ---
+
+### Stage API verification
+
+Run inside the associated stage VPC (for example through an approved bastion, SSM session or ECS Exec session). Get the current endpoint from the regional `internal_fqdn` output rather than hardcoding a hostname or VPC ID. Unlike mock auth, a real action requires a live OCM JWT, an entitled caller and, for a run, an approved target and Jira ticket. Prefer the [CLI quickstart](../README.md#quick-start) for a read-only action. For HTTP clients, discover parameters from the action catalog, then use the [OpenAPI contract](../openapi/openapi.yaml) and [generated API reference](../../../openwiki/integrations/trusted-actions-api.md) for the accepted run, polling and terminal output workflow. A successful submission is not proof the action completed; verify the final status and fetch the output separately.
+
+For a read-only pod list, send `resource=pods`, `namespace=openshift-monitoring`, and `version=v1`. The CLI supplies `v1` for core resources for `get`, `patch`, and `delete`; raw HTTP clients must send the version explicitly. A named API group needs its actual version. OCM can resolve the target by internal ID, external ID, or display name; prefer the internal ID to identify the intended cluster unambiguously.
 
 ## Adding a New Region
 

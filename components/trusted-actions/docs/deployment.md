@@ -215,16 +215,16 @@ digest into the account's ECR and pin that URI in
 # Konflux UI or on the quay repo; PR-run tags expire after 5 days, so
 # promote from a push run on main):
 QUAY_SRC="docker://quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda@sha256:<digest>"
-ECR_DST="docker://<account>.dkr.ecr.<region>.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator"
+ECR_DST="docker://<account>.dkr.ecr.<region>.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda"
 
-aws ecr create-repository --repository-name rosa-trusted-actions/db-bootstrap-orchestrator \
+aws ecr create-repository --repository-name rosa-trusted-actions/rosa-trusted-actions-lambda \
   --region <region> --image-tag-mutability IMMUTABLE || true
 AUTHFILE=$(mktemp) && aws ecr get-login-password --region <region> \
   | skopeo login --authfile "$AUTHFILE" --username AWS --password-stdin <account>.dkr.ecr.<region>.amazonaws.com
 skopeo copy --preserve-digests --authfile "$AUTHFILE" "$QUAY_SRC" "$ECR_DST"
 
 # Then pin the digest in the HCP workspace variables (through a PR):
-#   db_bootstrap_lambda_image = "<account>.dkr.ecr.<region>.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator@sha256:<digest>"
+#   db_bootstrap_lambda_image = "<account>.dkr.ecr.<region>.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:<digest>"
 ```
 
 `--preserve-digests` keeps the quay digest identical in ECR, so the pinned

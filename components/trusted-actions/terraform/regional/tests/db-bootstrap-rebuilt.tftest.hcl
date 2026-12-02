@@ -84,7 +84,7 @@ variables {
   container_image    = "quay.io/example/rosa-trusted-actions@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
   db_bootstrap_enabled       = true
-  db_bootstrap_lambda_image  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  db_bootstrap_lambda_image  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
   db_bootstrap_desired_count = 0
 }
 

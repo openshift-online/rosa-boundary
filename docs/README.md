@@ -27,8 +27,6 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 
 - [**Keycloak Realm Setup for Development**](configuration/keycloak-realm-setup.md) - Configure a realm and OIDC client on an existing development instance
 - [**Published content IAM policies**](configuration/aws-iam-policies.md) - Publisher, runtime read, and replication grants
-- [**Bedrock Model Agreements**](configuration/bedrock-model-agreements.md) - Account-level subscription manifest and lifecycle
-- [**Coding Agents on Bedrock**](configuration/coding-agent-bedrock.md) - Task-role defaults for Claude Code, pi, OpenCode and Codex
 - [**Code Coverage**](configuration/code-coverage.md) - Codecov integration, Prow CI jobs, and coverage reporting
 - [**Account trust and UUID allowlist changes**](../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) - Account-owned role trust, approval, and workspace changes
 - [**Operations Metrics**](configuration/operations-metrics.md) - Task-creation metric contract, exporter semantics, and validation gaps
@@ -40,6 +38,8 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**CI/CD External Evidence**](ci-cd.md) - Dated Prow, Konflux release, and GitHub evidence, plus steps to verify live results; see [OpenWiki](../openwiki/operations/ci-cd-and-quality-gates.md) for repository-owned CI and quality gates
 
 ## Runbooks
+
+- [**Bedrock Access and Validation**](runbooks/bedrock-model-access.md) - Account agreements, regional model selection and coding-agent inference checks
 
 - [**User Access Guide**](runbooks/user-access-guide.md) - Request access, configure a profile, and sign in
 - [**Investigation Workflow**](runbooks/investigation-workflow.md) - Start and join a task, verify its audit evidence, and close or retain the investigation

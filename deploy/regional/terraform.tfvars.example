@@ -20,7 +20,7 @@ container_image = "YOUR_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com/rosa-bounda
 
 # Read-only approved model manifest: copy the account root's approved offer IDs.
 # Agreements are created/imported only in deploy/account. For no agreements,
-# use {}. See docs/configuration/bedrock-model-agreements.md for
+# use {}. See docs/runbooks/bedrock-model-access.md for
 # how to find model IDs, offer IDs, and review the offer terms.
 bedrock_model_agreements = {
   "anthropic.claude-sonnet-5"                = "offer-REPLACE_WITH_APPROVED_ID"

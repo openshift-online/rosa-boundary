@@ -219,6 +219,67 @@ For concurrent investigations, use separate tmux windows (Ctrl-b then c to
 create a window; Ctrl-b then n or p to switch). Use `investigation list` and `session list` with the
 intended profile; join the appropriate session in each window.
 
+## Identity and Terraform ownership
+
+Boundary uses **EmployeeIDP OIDC federation and per-person temporary STS
+sessions**, not IAM users, IAM groups, per-user roles, or shared access keys.
+The shared SRE and Lambda-invoker roles are shared identities that issue
+separate temporary credentials; they are not shared credential material.
+Ordinary CLI operations do not require workstation AWS credentials and do not
+export the assumed credentials into your shell.
+
+The [account root](../../deploy/account/main.tf) owns OIDC providers and role
+trusts through its shared IAM module. The [regional grants](../../deploy/regional/iam.tf)
+attach permissions to those identities. Do not create parallel IAM groups,
+attach ad hoc policies, or copy these resources into a second Terraform state.
+For Git-managed deployments, review the owning
+[HCP workspace definitions](../../hcp-terraform/rosa-boundary/main.tf) through a PR;
+verify effective live settings separately.
+
+Creation uses the invoker role's regional `lambda:InvokeFunction` grant. The
+[create-investigation handler](../../lambda/create-investigation/handler.py)
+separately validates the ID token, checks at least one of `REQUIRED_GROUPS`
+(using a nonempty `groups` list, otherwise `realm_access.roles`), and extracts
+the configured ABAC claim. The [regional default](../../deploy/regional/variables.tf)
+is `uuid`: a missing UUID fails, while legacy `username` mode permits a username
+fallback. Keep Lambda's ABAC key aligned with IAM principal and task tags. See
+[account trust and UUID changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes)
+and [external policy and verification](audit-log-access.md#external-policy-reader-permissions-and-verification).
+
+## Investigation management versus task ownership
+
+Required-group membership is the investigation-management trust boundary.
+Within that trusted population, investigation resources are not generally
+isolated by creator UUID in the SRE permission policy. Task exec and stop are
+person-scoped. These are different boundaries:
+
+| Operation | Current authorization in regional IAM / application |
+| --- | --- |
+| Create investigation or session | Invoker-role trust and Lambda invocation permission, then Lambda token, group and ABAC validation |
+| Execute command | Cluster grant plus task grant requiring `ecs:ResourceTag/<abac_tag_key>` equal to `aws:PrincipalTag/<abac_tag_key>` |
+| Stop task | Same ABAC equality, scoped to this deployment's cluster task ARN pattern |
+| List/describe ECS resources and deregister task definitions | SRE policy grants these actions on `*`; no creator condition |
+| Describe access points | SRE grant scoped to the deployment filesystem |
+| Delete access point | SRE grant on regional/account access-point ARNs with `ManagedBy = rosa-boundary-lambda` and a matching, present audit-close seal; no creator condition |
+
+In [regional IAM](../../deploy/regional/iam.tf), the exec task statement uses `Resource = "*"` with ABAC; do not describe
+it as an explicit cluster-task ARN restriction like the stop statement.
+The SRE role also grants `ssm:StartSession` on ECS task and
+`AWS-StartInteractiveCommand` document patterns, `ssmmessages:OpenDataChannel`,
+and `kms:Decrypt` / `kms:GenerateDataKey` on `*`. SSM cannot inspect ECS task
+tags; the ECS ExecuteCommand policy enforces the ECS ABAC comparison. This
+inventory describes existing grants, not a recommendation to broaden them.
+There is no IAM-user `${aws:username}` session model to configure.
+
+**Investigation close is authorized by the close service.** Any authorized Boundary SRE may submit a request once all ECS Exec shells detach. The creator tag is not an owner check. If a shell is observed after acceptance, the reaper waits. `--force` grants task-stop consent, not an exception to the shell check. These are service controls, not IAM restrictions on direct AWS clients. See [automated investigation close](../architecture/investigation-close.md).
+
+Access-point creator tags remain creation provenance when another SRE reuses
+the workspace; task tags identify the creator of each new task. They do not
+track every subsequent actor. Correlate the AWS assumed-role session and audit
+records for the current actor, rather than rewriting creator tags. See the
+[investigation workflow](../runbooks/investigation-workflow.md) for tag and
+handover details.
+
 ## Troubleshooting
 
 - **OIDC login fails:** Check the profile's issuer and client, then run

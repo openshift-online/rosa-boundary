@@ -465,4 +465,4 @@ profile before launching another task.
 
 - [Troubleshooting](troubleshooting.md)
 - [User Access Guide](user-access-guide.md)
-- [AWS IAM Policies](../configuration/aws-iam-policies.md)
+- [Investigation management versus task ownership](user-access-guide.md#investigation-management-versus-task-ownership)

@@ -26,12 +26,12 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 ## Configuration Guides
 
 - [**Keycloak Realm Setup for Development**](configuration/keycloak-realm-setup.md) - Configure a realm and OIDC client on an existing development instance
-- [**AWS IAM Policies**](configuration/aws-iam-policies.md) - IAM roles and policies for ECS Exec access
+- [**Published content IAM policies**](configuration/aws-iam-policies.md) - Publisher, runtime read, and replication grants
 - [**Bedrock Model Agreements**](configuration/bedrock-model-agreements.md) - Account-level subscription manifest and lifecycle
 - [**Coding Agents on Bedrock**](configuration/coding-agent-bedrock.md) - Task-role defaults for Claude Code, pi, OpenCode and Codex
 - [**Claude Code Skills**](configuration/claude-skills.md) - User-global skill reconciliation, configuration, and live verification
 - [**Code Coverage**](configuration/code-coverage.md) - Codecov integration, Prow CI jobs, and coverage reporting
-- [**UUID Allowlist**](configuration/uuid-allowlist.md) - Interim access control restricting role assumption by user UUID
+- [**Account trust and UUID allowlist changes**](../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) - Account-owned role trust, approval, and workspace changes
 - [**Operations Metrics**](configuration/operations-metrics.md) - Task-creation metric contract, exporter semantics, and validation gaps
 - [**Operations Dashboard**](configuration/operations-dashboard.md) - Shared Grafana dashboard, App-SRE delivery, and ownership
 

@@ -198,6 +198,54 @@ the Makefile does not interpolate flags into shell commands. State/backend
 configuration and HCP workspace wiring are outside this baseline. Never reuse
 the regional backend/state.
 
+### OIDC trust and UUID allowlist changes
+
+The [account root](main.tf) passes `enable_uuid_allowlist` (default `false`)
+and `allowed_uuids` (default empty) to [shared IAM](modules/shared-iam/variables.tf).
+These are account inputs, not regional trust settings. The legacy declarations
+in the regional root do not control either trust policy.
+
+The [SRE](modules/shared-iam/oidc.tf) and
+[Lambda-invoker](modules/shared-iam/lambda-invoker.tf) roles allow
+`sts:AssumeRoleWithWebIdentity` and `sts:TagSession` for each configured
+provider ARN and its own audience. On **every** emitted statement (primary
+and optional stage/production), `enable_oidc_group_enforcement` requires
+`aws:RequestTag/roles` to equal `required_oidc_role`, and
+`enable_uuid_allowlist` requires `aws:RequestTag/uuid` to match an entry in
+`allowed_uuids`. Each switch removes only its own condition when disabled.
+These checks use ID-token `https://aws.amazon.com/tags` → `principal_tags`.
+EmployeeIDP's `uuid` tag is the person's `rhatUUID`, not their username or OIDC
+`sub`. The UUID condition is `StringEquals` with a list of accepted values,
+not `ForAnyValue:StringEquals`: the [request-tag key is single-valued](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-single-vs-multi-valued-context-keys.html). STS
+denies a missing or unlisted UUID, including from a personal Keycloak issuer
+that does not emit the tag. The allowlist is an interim control; group-derived
+session tags support managing access via identity-provider membership instead.
+The Lambda's own token checks remain separate.
+
+1. Confirm the requested access or removal and target account with the
+   deployment operator. Verify the directory identity before approving an entry.
+   From the corporate network, look up `rhatUUID` via anonymous LDAP (no bind credentials):
+
+   ```bash
+   ldapsearch -x -H ldaps://ldap.corp.redhat.com \
+     -b "ou=users,dc=redhat,dc=com" "(uid=<kerberos_uid>)" rhatUUID
+   ```
+
+2. For Git-managed deployments, submit a reviewed PR to the owning **account**
+   workspace in [the HCP definitions](../../hcp-terraform/rosa-boundary/main.tf)
+   (for staging, `rosa-boundary-stage-account`, not the regional workspace).
+   Let the meta-workspace reconcile it; do not edit settings via the HCP UI,
+   API or MCP. For local deployments, set the inputs in the account root's
+   tfvars. Entries must be lowercase hyphenated UUIDs and the plan rejects an
+   enabled empty list. Treat employee UUIDs as personal identifiers: avoid
+   adding or copying them into public Git, examples, or review evidence;
+   agree on an approved non-public input path with the workspace owner.
+3. Review both rendered role trusts for the intended provider, audience and
+   tag conditions, confirm the account apply, then follow
+   [access enforcement verification](../../docs/runbooks/audit-log-access.md#verification-and-limits).
+   Use the [user access guide](../../docs/runbooks/user-access-guide.md#getting-access)
+   for group and login requirements.
+
 ### Optional metrics-read role: sequencing and trust
 
 Both halves are off by default and must be enabled in two separate, reviewed
@@ -236,6 +284,41 @@ recreating a trusted caller role breaks trust until the policy is re-applied.
 Supply the caller ARNs through a workspace **variable set**, not by inlining
 them in the Git-managed meta-workspace definition, when the caller's account and
 role name should not be published in this repository.
+
+**Permissions** ([regional grant](../regional/iam.tf)). Exactly four read actions, and nothing else:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:ListMetrics",
+        "cloudwatch:GetMetricData",
+        "cloudwatch:GetMetricStatistics",
+        "tag:GetResources"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+CloudWatch metric reads cannot be scoped by resource ARN, which is why
+`Resource` is `*`. The AWS managed `CloudWatchReadOnlyAccess` policy is
+deliberately **not** used: it also grants logs and autoscaling reads this role
+has no reason to hold.
+
+`tag:GetResources` is the Resource Groups Tagging API, which collectors use for
+tag-based metric discovery. Unlike the three `cloudwatch:` actions it is
+cross-service by nature: it returns the ARNs and tag keys/values of tagged
+resources across services, though it exposes no service configuration or data.
+Grant it only while a discovery job needs it.
+
+No `Describe`/`List` permission for any other AWS service is granted, so a
+collector that needs metrics from another service still requires a reviewed
+change to this grant, not a configuration change on the caller's side.
 
 ### Content publishing identities: provider modes, subjects and sequencing
 

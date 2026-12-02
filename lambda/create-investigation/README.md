@@ -31,7 +31,7 @@ handler/client contract tests for the exact fields and behavior.
 ## Related documentation
 
 - [System overview](../../docs/architecture/overview.md) and [session lifecycle](../../docs/architecture/session-lifecycle.md): identity, workspace/task behavior, Lambda configuration, and runtime contracts.
-- [AWS IAM policy guide](../../docs/configuration/aws-iam-policies.md): shared SRE/invoker roles, trust, and authorization boundaries.
+- [Account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes): shared SRE/invoker trust and session tags.
 - [Operations metrics](../../docs/configuration/operations-metrics.md): native Lambda signals and the `TaskCreationRequests` metric. For log access and troubleshooting, see the [audit-log access runbook](../../docs/runbooks/audit-log-access.md) and [troubleshooting guide](../../docs/runbooks/troubleshooting.md).
 - [Testing guide](../../docs/testing.md): LocalStack boundaries and the distinction between local tests and approved live verification.
 

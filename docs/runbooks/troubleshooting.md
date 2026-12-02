@@ -627,6 +627,6 @@ echo "Diagnostic bundle: $BUNDLE_DIR.tar.gz"
 ## Additional Resources
 
 - [Architecture Overview](../architecture/overview.md) - OIDC issuer, claims, and provider configuration
-- [AWS IAM Policies](../configuration/aws-iam-policies.md) - IAM role policies
+- [External policy, reader permissions, and verification](audit-log-access.md#external-policy-reader-permissions-and-verification)
 - [User Access Guide](user-access-guide.md) - End-user workflow
 - [Investigation Workflow](investigation-workflow.md) - Admin workflow

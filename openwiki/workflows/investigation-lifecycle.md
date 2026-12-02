@@ -5,7 +5,7 @@ description: Traces workspace creation, task launch and handover, shell admissio
 tags: [investigations, lifecycle, ecs, efs, workflow, garbage-collection, lambda, container-build, audit-escrow]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T00:01:48.526Z
 sources:
   - id: openwiki-source-d26615a0354c146aa6f23c2c
     resource: repo://deploy/account/ecr-lambda.tf
@@ -33,6 +33,10 @@ sources:
     resource: repo://internal/cmd/start_session.go
   - id: openwiki-source-6bf774b758d1eaaf7cc21e94
     resource: repo://internal/cmd/stop_session.go
+  - id: openwiki-source-ded3d190842e36f33354f2a1
+    resource: repo://internal/lambda/client_test.go
+  - id: openwiki-source-a6037a5955153e01dc60d90b
+    resource: repo://internal/lambda/client.go
   - id: openwiki-source-ded7ace1e37f1ab771ccaf0b
     resource: repo://lambda/create-investigation/Containerfile
   - id: openwiki-source-253b57ec87256e726a724093
@@ -49,7 +53,7 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-01T23:21:35.323Z" }
+generated: { by: "pi", at: "2026-12-02T00:01:48.526Z" }
 ---
 
 # Investigation lifecycle
@@ -144,7 +148,7 @@ and reports cleanup.
 
 ## How the Lambda itself reaches ECS: packaging and container build
 
-The CLI invokes `create-investigation` with invoker-role credentials and a separately validated OIDC token. The Lambda's own deployment artifact is independent of the [Fargate task image](../runtime/container-image.md) it launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf) selects ZIP or image packaging through `lambda_package_type`:
+For create and session operations, the CLI invokes `create-investigation` directly through the Lambda SDK with invoker-role SigV4 credentials and an OIDC token that the handler validates independently. It does not use the separately retained Function URL, which regional Terraform protects with AWS IAM authorization. The read-only `get_config` action is an intentional exception: it requires IAM invocation permission but no application token, and returns allowlisted deployment settings including the shared SRE role ARN. The handler and Go client contract tests cover these boundaries; see [identity and access](../architecture/identity-and-access.md#two-stage-assumption-for-session-create), [config discovery](../../docs/architecture/config-discovery.md), and the [Lambda contributor entry point](../../lambda/create-investigation/README.md). The Lambda's own deployment artifact is independent of the [Fargate task image](../runtime/container-image.md) it launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf) selects ZIP or image packaging through `lambda_package_type`:
 
 - **ZIP (default):** `aws_lambda_function.create_investigation_zip` uses the managed Python 3.11 runtime. Terraform archives runtime files, not the Containerfile, lockfiles, or tests.
 - **Image:** `aws_lambda_function.create_investigation_image` uses an ordinary ECR URI in the Lambda's own account and Region and requires a lowercase 40-character commit-SHA tag. The account root owns the source ECR repository; the regional root can declare a destination in another Region. Build, release, replication, and Terraform pinning are separate steps. Checked-in HCP declarations select Image mode and SHA pins, but do not prove effective live settings, image availability, or deployment.

@@ -327,12 +327,12 @@ variable "db_bootstrap_enabled" {
 }
 
 variable "db_bootstrap_lambda_image" {
-  description = "Image URI (with digest) of the db-bootstrap-orchestrator Lambda, published by the Konflux pipeline from cmd/db-bootstrap-orchestrator/Containerfile. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
+  description = "ECR image URI (with digest) of the db-bootstrap-orchestrator Lambda. Lambda pulls container images from ECR in this account and region only, so the Konflux-published quay image (built from cmd/db-bootstrap-orchestrator/Containerfile) must first be copied into this account's ECR — see deployment.md. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
   type        = string
 
   validation {
-    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
-    error_message = "db_bootstrap_lambda_image must be a digest reference (…@sha256:…) in every apply — the orchestrator function is managed even when the gate is off."
+    condition     = can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
+    error_message = "db_bootstrap_lambda_image must be an ECR digest reference (<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…) — Lambda cannot pull from quay or other registries, and the function is managed even when the gate is off."
   }
 }
 

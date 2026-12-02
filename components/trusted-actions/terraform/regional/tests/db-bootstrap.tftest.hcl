@@ -84,7 +84,7 @@ variables {
   container_image    = "quay.io/example/rosa-trusted-actions@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
   db_bootstrap_enabled      = false
-  db_bootstrap_lambda_image = "quay.io/example/lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  db_bootstrap_lambda_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator@sha256:2222222222222222222222222222222222222222222222222222222222222222"
 }
 
 # ── Gate off (steady state, and the default for existing deployments) ───────
@@ -149,7 +149,7 @@ run "enabled_invokes_and_gates_service" {
     condition = alltrue([
       aws_lambda_invocation.db_bootstrap[0].triggers.master_username == "trusted_actions",
       aws_lambda_invocation.db_bootstrap[0].triggers.db_name == "trusted_actions",
-      aws_lambda_invocation.db_bootstrap[0].triggers.bootstrap_image == "quay.io/example/lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      aws_lambda_invocation.db_bootstrap[0].triggers.bootstrap_image == "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator@sha256:2222222222222222222222222222222222222222222222222222222222222222",
       !contains(keys(aws_lambda_invocation.db_bootstrap[0].triggers), "master_secret_arn"),
     ])
     error_message = "Triggers must cover username, db name, image — and exclude the secret ARN."
@@ -183,6 +183,18 @@ run "non_digest_image_is_rejected" {
     db_bootstrap_lambda_image = "quay.io/example/lambda:latest"
   }
 
+  expect_failures = [var.db_bootstrap_lambda_image]
+}
+
+run "quay_image_is_rejected" {
+  command = plan
+
+  variables {
+    db_bootstrap_lambda_image = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  }
+
+  # Lambda pulls container images from ECR only; a quay digest is a valid
+  # digest but not a deployable URI.
   expect_failures = [var.db_bootstrap_lambda_image]
 }
 

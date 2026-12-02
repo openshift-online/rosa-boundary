@@ -2,7 +2,7 @@
 
 ## Component boundary
 
-Trusted Actions provides a fixed catalog of narrow, audited, role-gated operations to SREs working through Boundary and to other authorized callers, such as CAD and the ROSA AI agent. It is co-located with Boundary in the rosa-boundary AWS account, but ECS behind its internal ALB, IAM, S3, Terraform state and audit are owned by Trusted Actions, not by Boundary's regional stack. Follow the [TA deployment guide](docs/deployment.md) for changes to that stack.
+Trusted Actions provides a fixed catalog of narrow, audited, role-gated operations to SREs working through Boundary and to the ROSA AI agent. CAD is not a Trusted Actions client; its catalog role is an authorization policy, not a caller inventory. It is co-located with Boundary in the rosa-boundary AWS account, but ECS behind its internal ALB, IAM, S3, Terraform state and audit are owned by Trusted Actions, not by Boundary's regional stack. Follow the [TA deployment guide](docs/deployment.md) for changes to that stack.
 
 ## Request and execution boundary
 

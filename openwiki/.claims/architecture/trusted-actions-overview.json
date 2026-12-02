@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d531341b9085a98cd111cad7b899671dce15f782ba5f640a4d6709a6bbc082c3",
+  "pageVersion": "sha256:ce78dbf624042a18c33826b9f20f838d8066a9bf15c9dbbcbd9097194a9bd0e0",
   "claims": [
     {
       "id": "claim_4275808ba78f45a3a7efb3aa5a6a2cfe",
@@ -184,7 +184,7 @@
         },
         {
           "resource": "repo://components/trusted-actions/Containerfile",
-          "version": "repo-file-v1:sha256:b7c620c6c207ba048501d44bed06511beddd93460a925e883367563b3ab3b413"
+          "version": "repo-file-v1:sha256:dc07e45aea3e0e5abfaf4c7a914c0c8cd93486b9c604388e6420940983d03009"
         }
       ]
     },
@@ -267,6 +267,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T07:21:12.443Z"
+    "at": "2026-12-02T16:51:57.013Z"
   }
 }

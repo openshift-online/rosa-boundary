@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:84772b81a78ddb2c92069c8393faf6b5417bdb5f2a055064cb1fecb5a3ee78d0",
+  "pageVersion": "sha256:c0a2ee6b866f6150593ba4bef7c0c1a60981c7938ae715e744ef46d7321d43fd",
   "claims": [
     {
       "id": "claim_6ef5e4d7ea474a2fad1b1d89048ab5ac",
@@ -340,11 +340,19 @@
     },
     {
       "id": "claim_6346c7aeb39d4c53a65bac9a02a5f0e0",
-      "statement": "TaskCreationRequests measures outcomes by ECS cluster. The optional ActorUUID is a log property, not a metric dimension or proof of investigation closure.",
+      "statement": "TaskCreationRequests counts authorized task-creation attempts by ECSCluster and Outcome, not readiness or investigation closure. The optional ActorUUID is a CloudWatch log property, not a metric dimension, Prometheus label, or substitute for audit evidence.",
       "evidence": [
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L327-L353",
-          "version": "repo-lines-v1:sha256:841aae69ac152207a9d63be4eee1f631cd6603ee3d3514c4a9fb5fb5d99d1ca8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmZDRkZDRmZmJkMWEwMDVlMmUyNmUzOTgxMWFlZjFmNGQyYTlhMjAwMjAwMDNmMDllZDViMmIyM2UwYTE2ODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVhNzE4MzYxYzViNGI3MDk2MzY2ZDg4YzBiNGEzODhhZjNmZWIxNmZlYTBhMTg4MTM1OTdjMWQ4Mzg5MGJmNmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhNzRiZTIyNWEyNWEwOGQ0NzE4MGJhNTQ3MmZiM2JmYjlmYzA2MGNlYjhiZTE1YjBhYjAzYWNhZjY5ZTc3MjAifQ"
+          "resource": "repo://docs/configuration/operations-metrics.md#L23-L70",
+          "version": "repo-lines-v1:sha256:2d414c262bd7767c73142815bb910dfba3047923900f21f2e9cf9ca531aa2eb0:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4MzU1YmNkNDI4ZmJlMDA3NTIwZGUwZGI3OTQxNDE4M2IxNjMzZjNlZTI1YjA5Y2U5YTcxOWExZmYzMTg1NjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiZGY5NjRlOTg4OWI3NjZjZGZlZGQ2NWEyYzYxM2QwYzk0MGQ3Y2IxMTAyY2UzYTMzOTliMGQzZmFmMzUxNzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ4MjE5ZDgzNWNlYjNmYTIyZjU0NmY2OTRmMGE5NTM3Mzk4YjY3MTIyNzc4OTYyOTRmMDQ5MDJkMzAzODEwMGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEwYmExYTNlOGZiNGU2M2IzMmIwOWQxNjI5NDRlYmEwZjgxNDk2OTZiYjQ4NzI4ZjVlMTI3MGE1YmYxZjgxZmYifQ"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/handler.py#L269-L353",
+          "version": "repo-lines-v1:sha256:57e8c5715601ce63695d6cd50cfc2cef7851e23e705bfa1900bd1e0d9bd070e9:eyJzZWxlY3RlZExpbmVDb3VudCI6ODUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjZTJkNzNjMDEzYjgzNDdhMzkzZTA0YjQxMTZhNjcxZjU2YWM3MmY3OTI4M2E2NjA0ODk1ZWExZWM1ZDA0MjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU4ZDIwYjJlMGZlMGM0MWZlYmNjMjcwMzVlZjI4NmY0MzRlYzNkYjFmZjdmMTBmOTgwZmU1OTgwNGM0MTk1MmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhNzRiZTIyNWEyNWEwOGQ0NzE4MGJhNTQ3MmZiM2JmYjlmYzA2MGNlYjhiZTE1YjBhYjAzYWNhZjY5ZTc3MjAifQ"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/test_handler.py#L108-L166",
+          "version": "repo-lines-v1:sha256:1136926eeca827f32662b672ad31ce5c1414ce40d2c3dd593bd44bb67b30b403:eyJzZWxlY3RlZExpbmVDb3VudCI6NTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1NTlhN2I4MzU0NzU1MjdhNTQxYjk4NTdhYTE3N2MyNDhjYzU5YzM3ODBjOGU0NTI2MjJmYzRkMDczZDdlZTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhNGRhYzRlNWY1OThhNjk4M2VlNmEzNTg0ZDk2NmIyZjIxNTI5OWI5NjljODQwNzE4NmJiY2Q5YTFkMmNiZTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwOGIyYzM5ODQxNTY2ZWIxYjBhZTI1MmExOGRmMjlkMDRmNTBhMGZmMzJlYjcyODczMTNmOTAxNDBhOTA1NDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlZTJhOTA5MDM5MzllZGZmYTk1ZDQ3NzViNjU1ZThlOWNhNDBiYTFkYTM3ZjliZTJmMmFhNjA3NWJmYWFkM2YifQ"
         }
       ]
     },
@@ -373,6 +381,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T00:39:02.440Z"
+    "at": "2026-12-02T16:51:57.013Z"
   }
 }

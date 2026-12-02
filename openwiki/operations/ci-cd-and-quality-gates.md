@@ -5,7 +5,7 @@ description: Documents only ROSA Boundary repository-owned image pipelines, loca
 tags: [ci, cd, prow, konflux, github, pre-commit, testing]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T17:23:27.686Z
 sources:
   - id: openwiki-source-4d1645cb6317345817452838
     resource: repo://.pre-commit-config.yaml
@@ -21,6 +21,8 @@ sources:
     resource: repo://.tekton/rosa-trusted-actions-pull-request.yaml
   - id: openwiki-source-12238a6f88dc834f61553058
     resource: repo://.tekton/rosa-trusted-actions-push.yaml
+  - id: openwiki-source-5f7022cb75865b779a5792a0
+    resource: repo://codecov.yml
   - id: openwiki-source-3171b915c13566ad7c807787
     resource: repo://components/trusted-actions/compose.localstack-db.yml
   - id: openwiki-source-56c54c10348f1e72daffc214
@@ -37,11 +39,13 @@ sources:
     resource: repo://hcp-terraform/rosa-trusted-actions/main.tf
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
+  - id: openwiki-source-49a6014df7ef32651d30ff84
+    resource: repo://scripts/codecov.sh
   - id: openwiki-source-cf1ae14f674a076c967465d1
     resource: repo://scripts/test_all.py
   - id: openwiki-source-38fbf433aefe6645b985c0ac
     resource: repo://tests/localstack/ci-run.sh
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-02T17:19:14.078Z" }
 ---
 
 # Repository CI/CD configuration and quality gates
@@ -80,8 +84,16 @@ The deployment variables pin images separately from these PipelineRuns: see `con
 - TA [`make test`](../../components/trusted-actions/Makefile#L144-L148) regenerates its bundled OpenAPI/Go code, compiles integration-tagged tests without running them, then executes `go test -v ./...` in the TA module. Its race (`test-race`), coverage (`test-coverage`), Postgres (`test-postgres`), API (`test-api`/`test-integration`), action-backplane (`test-actions`, `test-actions-proxy`) and kind/ministack (`itest-up`/`itest-run`/`itest-down`) checks are separate targets, as is `make lint` and `make validate-spec`; no root Makefile target covers them all by default. Boundary account/regional `.tftest.hcl` suites use mocked AWS; the account Python replication-topology check is a separate Python test. See [Terraform verification](../testing/verification.md) and [TA testing](../testing/trusted-actions-testing.md) for scope and limitations.
 - TA's [`make localstack-db`](../../components/trusted-actions/Makefile#L130-L132) provisions a disposable, licensed LocalStack RDS PostgreSQL instance via [`scripts/localstack-db.sh`](../../components/trusted-actions/scripts/localstack-db.sh) and [`compose.localstack-db.yml`](../../components/trusted-actions/compose.localstack-db.yml), bootstraps the application schema and IAM-auth role through the server's `bootstrap` subcommand, and writes a gitignored `.env.localstack-db` that [`make run-localstack-db`](../../components/trusted-actions/Makefile#L114-L117) sources to run the server against it (also requires a `ROSA_TA_KUBECONFIG`, e.g. from `make itest-up`). [`make localstack-db-down`](../../components/trusted-actions/Makefile#L134-L136) stops and removes the container, its volume and the env file. All three require `LOCALSTACK_AUTH_TOKEN` in the environment because RDS is a **LocalStack Pro** feature; the token is passed only to the container (never written to the env file, the repo or logs). Each `localstack-db` run regenerates the master password and, if an instance already exists, deletes and recreates it, so the dev database is intentionally disposable — rebuilt schema, not persisted rows.
 
+Coverage generation and upload are separate: [`make test-coverage`](../../Makefile)
+produces the root Go profile, and `make codecov` invokes the [uploader](../../scripts/codecov.sh)
+with Prow metadata and mounted credentials. The uploader verifies the pinned CLI
+checksum and distinguishes PR/parent uploads from explicit branch baselines.
+[`codecov.yml`](../../codecov.yml) defines the Go flag/carryforward, exclusions,
+and informational project and patch statuses. See the [local coverage example](../../docs/testing.md#local-go-coverage)
+and the [dated Prow/Codecov evidence](../../docs/ci-cd.md#prow-coverage-and-codecov).
+
 ## What this checkout cannot prove
 
-The repository contains references to Prow and Codecov in [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), [`scripts/codecov.sh`](../../scripts/codecov.sh) and [`docs/testing.md`](../../docs/testing.md), but **the authoritative Prow job definitions are not in this checkout**. It cannot establish their current names, schedules, optional/required status, path filters, exact commands, successful results or any nightly real-infrastructure coverage. Similarly, GitHub-hosted or app-managed checks, effective Konflux release plans/admissions (including internal release-data configuration), scan policy outcomes and live HCP runs are not specified by the source files above. Human-maintained docs may describe them, but are not independent evidence of current external configuration.
+The repository contains references to Prow and Codecov in [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), [`scripts/codecov.sh`](../../scripts/codecov.sh) and [`docs/testing.md`](../../docs/testing.md), but **the authoritative Prow job definitions are not in this checkout**. It cannot establish their current names, schedules, optional/required status, path filters, exact commands, successful results or any nightly real-infrastructure coverage. Similarly, GitHub-hosted or app-managed checks, effective Konflux release plans/admissions (including internal release-data configuration), scan policy outcomes and live HCP runs are not specified by the source files above. The [human-reviewed external evidence snapshot](../../docs/ci-cd.md) records what was checked and where to verify live results; it does not establish current external configuration.
 
 For a PR, run the relevant local checks for **both** affected components, inspect the actual PR/CI and image-build results and review any speculative and applied HCP plans. Mocked Terraform, LocalStack and image scans are not proof of AWS IAM enforcement, EFS/ECS task behavior, OIDC access, audit evidence or production availability; those require approved live verification. Keep any external findings in a separately reviewed, appropriately scoped source rather than presenting them as OpenWiki Claims grounded in this repository.

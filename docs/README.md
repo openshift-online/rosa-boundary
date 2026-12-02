@@ -27,7 +27,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 
 - [**Keycloak Realm Setup for Development**](configuration/keycloak-realm-setup.md) - Configure a realm and OIDC client on an existing development instance
 - [**Published content IAM policies**](configuration/aws-iam-policies.md) - Publisher, runtime read, and replication grants
-- [**Code Coverage**](configuration/code-coverage.md) - Codecov integration, Prow CI jobs, and coverage reporting
+- [**Local Go coverage**](testing.md#local-go-coverage) - Coverage reports without CI credentials
 - [**Account trust and UUID allowlist changes**](../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) - Account-owned role trust, approval, and workspace changes
 - [**Operations Metrics and Dashboard**](configuration/operations-metrics.md) - Task-creation metric contract, Grafana charts, exporter limits, delivery ownership, and live validation
 

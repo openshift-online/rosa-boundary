@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:9aafee24fcc0e33db4d312c37886d54be35f018848806af41719ba7f97af525e",
+  "pageVersion": "sha256:8628abdad9ce289ebcf24cdddb3f681e041f433050f4739598f414cb562e512a",
   "claims": [
     {
       "id": "claim_e1c46fdd6d9345088a725c8edbc61d9c",
@@ -213,10 +213,28 @@
           "version": "repo-lines-v1:sha256:4ae7bfe3c3fe3b61259b7803cecc615762c5f6d2dbb582ae29ff672b7b4281e5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxZDA4NTg4YTQwMGY1NzIyOTQ5NjE4ZTdkOGNiYjVjNGFiMjkyYzQyMmQxZGNlNjlhMzc5MTdiNDBjZGVkMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkYmZlZjk1YTlkYmM0NjYyOWQ1MDIxMTY3NGEwYWRmMWMyY2EyYWY0ZGU3OWIwMGJhNzdmYjI3ZDE5NDZlMDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZkOWYxMGQ5MDBlM2MwNTYxZDZjNzdhZDkzZDIyNDE1MTYyMWY5YTkxZTkzZjRkMGYwNjk2NGZjOGU2ZWUwNjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwZWRlMDAwZmM5YzUyZTA1NTNhMDNhMGFjZDM4OTMyNTU3MjUyNjA4NjZmZWU4OWQ0YmFhOWY4YzkzNWYyMGMifQ"
         }
       ]
+    },
+    {
+      "id": "claim_beed4d7138ee49feaddd97b5ab7413b5",
+      "statement": "The root Makefile separates local Go profile generation from Codecov upload: make codecov runs test-coverage and invokes an uploader that expects mounted credentials, verifies its pinned CLI checksum, and selects PR/parent or explicit branch metadata. Codecov policy defines Go carryforward and informational project and patch statuses.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L245-L252",
+          "version": "repo-lines-v1:sha256:c74f86e40cec41537aed04cdfd5f23918734e70c1982b4d70112558f7251bf83:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2NkN2M5MDhlNjRmMzM1YjdkMmQ3ZjlmYzk3NDcxMTc5ZTMzMzFiMTk2YWJmYmI2OTc3N2JkODg3NjBhMWU1YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTkzMTg1YmRhYjg2YWFjYzc3MGExZmE2NzJkMWZmZTM4ZTRjNjBhMzc4ZWIyYTBjMGM0MDQwMzE3YTJiN2JhMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2ZkMjljMDNhMTMzNjM5YzliZTQxOTk0N2U1NDA3OWYzNzJmY2UxN2RlYjcwYzEwZmVhODVjOGVlYTQ5MjMwNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmRjNDNmMjdlYTg4MTk5ZDYwNWMyNTA5ZTM5MWQ1MTMyNDFkYTk3OWZlMGYxNWJhNmFlZDRjNjc5ZjMyOGRlNSJ9"
+        },
+        {
+          "resource": "repo://codecov.yml",
+          "version": "repo-file-v1:sha256:817d35a773ba3fc7997ae99e20ad0fdc1b2ea2e56f6494f5e5b89de5acab0898"
+        },
+        {
+          "resource": "repo://scripts/codecov.sh",
+          "version": "repo-file-v1:sha256:fa443cca5da3e3ee64b1698bcc58490a8051798627e642eee93491866365caeb"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-01T23:21:35.323Z"
+    "at": "2026-12-02T17:23:27.686Z"
   }
 }

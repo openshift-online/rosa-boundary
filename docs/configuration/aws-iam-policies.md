@@ -1,6 +1,6 @@
 # Published content IAM policies
 
-Publisher and replication policy details are retained here for [ROSAENG-76965](https://redhat.atlassian.net/browse/ROSAENG-76965). For activation order and workspace handoff, use the [account content handoff](../../deploy/account/README.md#shared-replication-topology-and-content-handoff).
+For activation order and workspace handoff, use the [account content handoff](../../deploy/account/README.md#shared-replication-topology-and-content-handoff).
 
 ## Content publishing and replication identities
 

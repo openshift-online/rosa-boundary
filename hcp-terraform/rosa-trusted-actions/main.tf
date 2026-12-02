@@ -367,7 +367,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_lambda_image"
-          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator@sha256:REPLACE_WITH_ECR_DIGEST"
+          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:REPLACE_WITH_ECR_DIGEST"
           category    = "terraform"
           description = "ECR digest reference of the db-bootstrap-orchestrator Lambda image. Lambda pulls container images from ECR in this account/region only: copy the Konflux-published quay image (see components/trusted-actions/docs/deployment.md) into this account's ECR with skopeo, then pin the resulting digest here. The placeholder intentionally fails variable validation — this PR must not merge before the real digest replaces it. Must be a @sha256:… reference in every apply (the function is managed even with db_bootstrap_enabled = false); update it whenever the orchestrator changes."
         },
@@ -614,7 +614,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_lambda_image"
-          value       = "150100906299.dkr.ecr.us-west-2.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator@sha256:REPLACE_WITH_ECR_DIGEST"
+          value       = "150100906299.dkr.ecr.us-west-2.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:REPLACE_WITH_ECR_DIGEST"
           category    = "terraform"
           description = "ECR digest reference for this region's function. Copy the Konflux-published quay image into this region's ECR (Lambda pulls from same-account, same-region ECR only) and pin the digest here; the placeholder intentionally fails variable validation until replaced."
         },

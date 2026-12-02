@@ -5,7 +5,7 @@ description: Explains external identity-provider ownership, AWS role trust, requ
 tags: [keycloak, oidc, aws-iam, terraform, kubernetes, kustomize, abac]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T00:39:02.440Z
 sources:
   - id: openwiki-source-7abd92951c465f5a76e176f4
     resource: repo://deploy/account/main.tf
@@ -25,7 +25,7 @@ sources:
     resource: repo://internal/lambda/client.go
   - id: openwiki-source-253b57ec87256e726a724093
     resource: repo://lambda/create-investigation/handler.py
-generated: { by: "pi", at: "2026-11-25T19:00:35.491Z" }
+generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
 ---
 
 # Keycloak and OIDC provider integration
@@ -51,7 +51,7 @@ Enabling a stage or production provider is therefore an additive, independently 
 Two account-global IAM roles trust these OIDC providers, both defined in the `shared-iam` module and both built from the same `concat()` pattern of up to three conditional trust-policy statements (primary, stage, prod):
 
 - `aws_iam_role.sre_shared` (`modules/shared-iam/oidc.tf`) — the single ABAC role every SRE assumes for ECS Exec and cleanup operations. Its `max_session_duration` is `var.oidc_session_duration`, constrained by the module variable's own validation to between 3600 and 43200 seconds.
-- `aws_iam_role.lambda_invoker` (`modules/shared-iam/lambda-invoker.tf`) — assumed to call the `create-investigation` Lambda Function URL with SigV4 credentials. Its `max_session_duration` is hard-coded to 3600 seconds (the AWS minimum) rather than configurable, since invoker sessions are short-lived by design.
+- `aws_iam_role.lambda_invoker` (`modules/shared-iam/lambda-invoker.tf`) — assumed by the CLI to invoke the `create-investigation` Lambda directly through the AWS SDK with SigV4 credentials. Its `max_session_duration` is hard-coded to 3600 seconds (the AWS minimum) rather than configurable, since invoker sessions are short-lived by design.
 
 Each per-provider trust statement grants `sts:AssumeRoleWithWebIdentity` and `sts:TagSession`, and always includes a `StringEquals` condition pinning `<provider-domain>:aud` to that environment's own client ID (`oidc_client_id`, `stage_oidc_client_id`, or `prod_oidc_client_id`) — an identity federated from the stage provider cannot satisfy the dev audience condition or vice versa. Two further conditions are merged in only when their switches are enabled, uniformly across every environment's statement and both roles:
 
@@ -90,9 +90,11 @@ The CLI and the `create-investigation` Lambda are this deployment's two direct O
 - **Lambda**: the `create-investigation` Lambda receives issuer/realm/client settings as environment variables per configured environment (primary, and optional stage/prod). It routes an incoming token by its unverified `iss` claim to the matching issuer's JWKS endpoint and verifies RS256 signature, expiry, and audience before trusting any identity/group/session-tag claims; stage and production issuers are accepted only when their environment variables are configured. After validation it checks that the token's `groups` claim (or, if absent, `realm_access.roles`) contains at least one of the Lambda's configured `REQUIRED_GROUPS`, and extracts the configured ABAC tag (`ABAC_TAG_KEY`, default `username`) from the token's `https://aws.amazon.com/tags` → `principal_tags` claim — falling back to `preferred_username` only when the configured key is the default `username`, and otherwise failing closed with a 403 if that tag is missing.
 - **`get_config` bootstrap path**: the Lambda's `get_config` action is dispatched before any OIDC token extraction or validation runs, so it is reachable without a valid ID token at all. It returns a fixed allowlist of deployment metadata (function name, invoker/SRE role ARNs, EFS filesystem ID, ECS cluster name, AWS region, and the Keycloak URL/realm/client ID) read from Lambda environment variables; AWS IAM authorizes the invocation itself (the CLI's `GetConfig` calls the Lambda via the SDK without attaching an OIDC token, relying on the invoker-role session's SigV4 credentials), and any principal with `lambda:InvokeFunction` on the function can read this metadata. This lets `rosa-boundary config init` discover realm/issuer settings for a profile before the operator has completed OIDC login.
 
+See the [configuration discovery decision](../../docs/architecture/config-discovery.md) for the distinction between STS authentication and the absence of an application token in the `get_config` request.
+
 ## Required ID token claims
 
-The audience must include the configured client ID, group membership must match the regional requirements, and AWS principal tags must identify the individual caller. If IAM role enforcement is enabled, supply the required role tag as well as the group claim Lambda checks. See the [realm configuration guide](../../docs/configuration/keycloak-realm-setup.md).
+The audience must include the configured client ID, group membership must match the regional requirements, and AWS principal tags must identify the individual caller. If IAM role enforcement is enabled, supply the required role tag as well as the group claim Lambda checks. See the [realm configuration guide](../../docs/configuration/keycloak-realm-setup.md) for the existing-realm procedure and [account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) for approval, workspace ownership, and review.
 
 ## Related pages
 

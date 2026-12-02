@@ -479,7 +479,7 @@ aws logs tail /ecs/<project>-<stage>/ssm-sessions --follow
 
 ## Related Documents
 
-- [AWS IAM Policies](../configuration/aws-iam-policies.md) — full policy JSON for all roles
+- [Account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes)
 - [Investigation Workflow Runbook](../runbooks/investigation-workflow.md) — end-to-end walkthrough with troubleshooting
 - [User Access Guide](../runbooks/user-access-guide.md) — onboarding guide for SREs
 - [LocalStack Test README](../../tests/localstack/README.md) — integration test documentation

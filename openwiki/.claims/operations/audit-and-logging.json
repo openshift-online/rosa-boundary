@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:fc99f1923161ec36bffea8fc0c1935b2bef326d291e28a2c967b0390c16497c4",
+  "pageVersion": "sha256:84772b81a78ddb2c92069c8393faf6b5417bdb5f2a055064cb1fecb5a3ee78d0",
   "claims": [
     {
       "id": "claim_6ef5e4d7ea474a2fad1b1d89048ab5ac",
@@ -70,8 +70,12 @@
     },
     {
       "id": "claim_18cb6e9d0dae4d2b85090568a7bee5c2",
-      "statement": "The investigation audit bucket is versioned and uses compliance-mode Object Lock, blocks public access, applies AES-256 encryption, denies non-TLS requests, and can replicate cross-account. The task IAM role is granted PutObject and ListBucket but is explicitly denied PutObject on the operator's '_boundary-close/*' close-receipt prefix and on the reaper's '*/*/reaper-final-backup/*' prefix; docs/configuration/aws-iam-policies.md states that the SRE exec grant is not an audit-reader grant and that CloudWatch/S3 reads require a separately authorized operator/audit-reader identity, whose concrete role and access procedure are defined in the audit-log-access runbook's 'rosa-boundary-audit-reader' role rather than in that doc itself.",
+      "statement": "The investigation audit bucket is versioned and uses compliance-mode Object Lock, blocks public access, applies AES-256 encryption, denies non-TLS requests, and can replicate cross-account. The task IAM role can put objects and list the bucket but cannot put objects under the close-receipt or reaper-final-backup prefixes. The SRE exec grant is not an audit-reader grant: its narrow receipt read grant is not workspace-artifact access. The audit runbook documents separately authorized CloudWatch Logs and scoped S3 access, with applicable KMS permissions, and the rosa-boundary-audit-reader role procedure for S3.",
       "evidence": [
+        {
+          "resource": "repo://deploy/regional/iam.tf#L276-L281",
+          "version": "repo-lines-v1:sha256:2bbbdad92b621623698a180b51b5c6ddd572b4ed0cf80468d043bd0fecc9c974:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTAyMjkzY2UwMTE4Y2I1M2NkNGIwZDRlODdjNGEwMDVkMDFjZDFmNDM5NWJmNWVhMmE2OWYxMDc0ZDJlNGMxMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWRkMjQ0NTgyYjZmYjAzZDIzYjg0MTVhYmVjZDM0NmIwYzlmNDY2YjZmNzUyYjA2ODE4OWNlN2U5YTJkYzM1MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGQ0Y2ViNDIzZjQwZWY0MjQyYTJkODhiNzMwMzAwZDU4ZDNhN2JlZjgyNjdlMTcwYjA0M2Y4OTJhMjY5NzM4MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGNmOTVmMmEyZmY0NTQ0MmUxMzVkMDRmNjZmYjI1NGJhNzAxMGVlMzJiZThiM2FjYTAwMjczZTE3N2QwOWYyMyJ9"
+        },
         {
           "resource": "repo://deploy/regional/iam.tf#L92-L105",
           "version": "repo-lines-v1:sha256:988d7d4b94f1bd37725278a90e3803eaadafbf28816f7ce6ef89ddfed24d5710:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlOTRhOWZhYTM3NmNiZTExYjM0MmEyOGExMzFmNWYyNTFmODViYmVlMDU3ZjFmZDI2NGY0ZGViNzM0NDhjZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjZjk1ZjJhMmZmNDU0NDJlMTM1ZDA0ZjY2ZmIyNTRiYTcwMTBlZTMyYmU4YjNhY2EwMDI3M2UxNzdkMDlmMjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBlZTRiZWJlZTFmN2YxYmYxMWVhYzY4YmRjODkzZTdkNGZjOTIyODQ0ZDkwODY0ODEyMGFkZjYxYmNhODIxMTYifQ"
@@ -81,12 +85,12 @@
           "version": "repo-lines-v1:sha256:4dd26ebddebe47aaa893b2510e790a08eb0ded7faff09dae3f45e54320a73a13:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3Yjk0MzBlZDE0MjcyMGU3NjdiODU4MjNjZWQwZGI1NzVmNjNiMmRjOWEyMjJhNjY4Y2ZlOTBmYzUyOTkxOTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc5NTU3MDJmNmJlOTBlY2Q4NTM3NjE5YzIwZGFjOGQ4NTgxNDU3ZTJkMWUyZGY2MDcyODY4NmVhNmE0ODEyNDMifQ"
         },
         {
-          "resource": "repo://docs/configuration/aws-iam-policies.md#L95-L109",
-          "version": "repo-lines-v1:sha256:e8734e116b21271aa11876662af614aadab78c9c3dfc420f64f5204acc85e607:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA3NjExNmY2ZjExOTBhMmZjNmIyZDM4YmE0NTZkYjQ2YWE3NDMxZjFkMzYyMTYyZWQyYzE5Y2JiYzcxMWI1ZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxM2UzNWViYzA1ZjRjMTZkOTYyODFkMzBjMmFiMDI1MzdiM2NhNzA0Y2M3MzdiYjQwZjc4Mjc2ZjMyNDkxMDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY3ZDA0YmY5YzE0MmY1ODA1NmY2MDQ5MmYzOTkwMGRkNjgyODM2MzQxNzYxN2FjNDY2ODUwY2E5Yzc3MmU3MGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkNmEyODhlZjE1YjgzY2FjNDBjNzAwZDY3ODE1ZjBlNTljOWUyMDk5NzQyODRmYjI5MGNkOTIyNmYwZGVmNDIifQ"
+          "resource": "repo://docs/runbooks/audit-log-access.md#L192-L216",
+          "version": "repo-lines-v1:sha256:c8286ab0fdab678d3429cf18000b8b75b44f961b7397f3632f60ec288cc61d1c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgwYjM5MGM1MDMyOGJiZmMyYzg5MjViOTc5NmQwNTY0MWY0NjRmZmFkZWUwNzE3N2ZjNTMyYTg0Y2E3NjgwYWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxM2UzNWViYzA1ZjRjMTZkOTYyODFkMzBjMmFiMDI1MzdiM2NhNzA0Y2M3MzdiYjQwZjc4Mjc2ZjMyNDkxMDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMzNjZkN2QzNWEwN2E4YWI5ZGZmNzliMGQ3YzE5MGZiM2I4NGY2MjY0MDdmODU2ZDg2MTk5ZWEzZWM3OTQzNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkNmEyODhlZjE1YjgzY2FjNDBjNzAwZDY3ODE1ZjBlNTljOWUyMDk5NzQyODRmYjI5MGNkOTIyNmYwZGVmNDIifQ"
         },
         {
           "resource": "repo://docs/runbooks/audit-log-access.md#L7-L17",
-          "version": "repo-lines-v1:sha256:f2387fd725850924f0bf66734c04aa61704cdf646feee1b7bbb9820d04e43d0c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzNDc3MzAzZmIzMDY1NzVlOWI5NGQ4OGYwNzM3ODFkMTAyZTdlYjExMjhkYzcwNjlmOTIwNjkyZWQxYTkxZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMDM2ZmM0MmE4MGQzODA1OWMwY2RjOTYzOGMzOGU4OWMyMWJmMWY3ZTUyZGZjZDM1MDM2OWUwN2VmY2U5ZDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4M2RkN2VkMjM0NjE2OTAwZDljYWY0OTIyNjA0MDQ5NTZkZDU1NjFiZjljZjJmYjQ3M2YyN2ZhZjc2YTlkMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg2ODk0YWViNjJkZmU3YmQyZDBiZWMyZmRkMzcyZmRkOGUzNWQzNDY3ZGEwZjZmYTIxY2UwNWMxYmUxOWNhODYifQ"
+          "version": "repo-lines-v1:sha256:f2387fd725850924f0bf66734c04aa61704cdf646feee1b7bbb9820d04e43d0c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzNDc3MzAzZmIzMDY1NzVlOWI5NGQ4OGYwNzM3ODFkMTAyZTdlYjExMjhkYzcwNjlmOTIwNjkyZWQxYTkxZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMDM2ZmM0MmE4MGQzODA1OWMwY2RjOTYzOGMzOGU4OWMyMWJmMWY3ZTUyZGZjZDM1MDM2OWUwN2VmY2U5ZDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0N2UzM2FjNDBiMzlmMjhjYTY4MTc4MGI3NjBkY2M0NzIyODgxYTYwYzEzNTZjMTQ1YjEzMTBkMWU2MGZhZDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg2ODk0YWViNjJkZmU3YmQyZDBiZWMyZmRkMzcyZmRkOGUzNWQzNDY3ZGEwZjZmYTIxY2UwNWMxYmUxOWNhODYifQ"
         }
       ]
     },
@@ -369,6 +373,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-01T23:21:35.323Z"
+    "at": "2026-12-02T00:39:02.440Z"
   }
 }

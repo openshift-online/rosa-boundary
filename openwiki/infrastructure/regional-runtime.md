@@ -83,7 +83,7 @@ sources:
 generated: { by: "pi", at: "2026-12-02T17:19:14.078Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:19:14.078Z
+    at: 2026-12-02T17:23:27.686Z
 ---
 
 # Boundary Regional Runtime Infrastructure

@@ -5,7 +5,7 @@ description: Documents only ROSA Boundary repository-owned image pipelines, loca
 tags: [ci, cd, prow, konflux, github, pre-commit, testing]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:19:14.078Z
+    at: 2026-12-02T17:23:27.686Z
 sources:
   - id: openwiki-source-4d1645cb6317345817452838
     resource: repo://.pre-commit-config.yaml

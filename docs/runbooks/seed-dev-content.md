@@ -116,11 +116,17 @@ shell running as `sre`, verify their content under:
 - `/opt/rosa-content/ops-sop/_onboarding/$FIXTURE_ID/sop.txt`
 - `/opt/rosa-content/managed-notifications/_onboarding/$FIXTURE_ID/notification.txt`
 
-Use the literal run label/collection in that shell; local workstation variables
-are not transferred by ECS Exec. The mount paths use **source keys**, even when
-the S3 prefix values differ. Allow S3 Files visibility to converge first, then
-allow a completed skill reconciliation pass (60 seconds by default). Do not
-promise immediate visibility or restart/stop somebody's task as a shortcut.
+These paths show the default prefixes. Use the literal run label/collection in
+that shell; local workstation variables are not transferred by ECS Exec. Each
+mount path uses the **configured prefix value** without its trailing slash, not
+its source key: for example, `handbook = "ops-sop/v2/"` mounts at
+`/opt/rosa-content/ops-sop/v2`. The skill helper only reads the default path
+`/opt/rosa-content/rosa-claude-plugins`; successful mounting of a different
+skills prefix does not imply it will be discovered by this helper.
+
+Allow S3 Files visibility to converge first, then allow a completed skill
+reconciliation pass (60 seconds by default). Do not promise immediate visibility
+or restart/stop somebody's task as a shortcut.
 
 Verify `boundary--$COLLECTION--content-smoke` is a readable symlink in **both**
 `~/.agents/skills/` and `~/.claude/skills/`, and that its `SKILL.md` and relative
@@ -169,7 +175,7 @@ Do not manually write into the read-only mounts or replace personal skills.
   approval.
 
 When validating a reconciler change, cover additions, edits, removals, shared-home
-locking and settings preservation. See the [implementation and focused checks](../../openwiki/runtime/container-image.md#container-startup-and-workload).
+locking and settings preservation. See the [implementation and focused checks](../../openwiki/runtime/container-image.md#managed-skill-reconciliation).
 Local tests do not prove either architecture's image build, live EFS locking,
 S3 Files visibility, client discovery, or audit shutdown timing.
 

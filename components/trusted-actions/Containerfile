@@ -10,7 +10,7 @@ COPY . .
 
 RUN go build -o bin/rosa-trusted-actions-server ./cmd/server
 
-FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:082e60c5828d38e56118fc8ccad50bd3544c81985308256aaae3076e41ebada0
+FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:c1ca8c954cfe5e9474018d0611d8dc09cf9bf2e4b4a88d7045d94208fa286353
 
 COPY --from=builder /opt/app-root/src/bin/rosa-trusted-actions-server /usr/local/bin/
 

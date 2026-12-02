@@ -38,10 +38,10 @@ sources:
     resource: repo://components/trusted-actions/terraform/regional/cloudwatch.tf
   - id: openwiki-source-6955d983b4d48fea403e850a
     resource: repo://components/trusted-actions/terraform/regional/ecs.tf
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-02T17:32:27.088Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T17:32:27.088Z
 ---
 
 # Trusted Actions audit and logging
@@ -184,16 +184,11 @@ The global IAM comment documents a known, accepted limitation: AWS ARN wildcards
 
 (repo://components/trusted-actions/terraform/regional/cloudwatch.tf, repo://components/trusted-actions/terraform/regional/audit_logs.tf, repo://components/trusted-actions/terraform/global/iam.tf#L1-L41, repo://components/trusted-actions/terraform/global/iam.tf#L219-L263)
 
-## Audit logging as one of two security controls
+## Audit coverage and authorization
 
-Trusted Actions' `ARCHITECTURE.md` lists exactly two controls under its Security section: account allowlisting and audit logging of all API calls with caller identity. In practice:
+The [reviewed architecture guide](../../components/trusted-actions/ARCHITECTURE.md#request-and-execution-boundary) distinguishes preventive authorization from audit evidence. The legacy `ROSA_TA_ALLOWED_ACCOUNTS` setting is parsed but not used to authorize requests; don't rely on it as an account allowlist.
 
-- `ROSA_TA_ALLOWED_ACCOUNTS` is loaded into configuration, but loading it is not an account authorization check. The executor instead enforces its configured cluster-region and scope policies.
-- **Audit logging** is the two-layer mechanism described above: the per-request `AuditEntry` store (persisted through whichever `store.Store` backend is configured; the checked-in regional ECS configuration selects SQLite if applied with those values, but does not prove the live backend) and the per-execution `audit.Record` / CloudWatch → Firehose → S3 pipeline. See [From request to persisted record](#from-request-to-persisted-record-the-database-behind-auditentry).
-
-The two controls are complementary, not interchangeable: allowlisting is a preventive control decided before a request is authorized, while the audit record set is a detective control recording what was attempted and its outcome — including attempts an allowlisted but unauthorized caller made and that were denied or skipped.
-
-(repo://components/trusted-actions/ARCHITECTURE.md#L179-L182, repo://components/trusted-actions/internal/config/config.go#L53-L53, repo://components/trusted-actions/internal/config/config.go#L257-L257, repo://components/trusted-actions/terraform/regional/ecs.tf#L21-L34)
+Request audit runs after identity extraction and before authorization. Rows can identify a caller denied by role policy, but do not cover requests rejected before the audit middleware, or the unauthenticated health endpoint. Request audit uses the configured database and is separate from the per-execution `audit.Record` stream. See [From request to persisted record](#from-request-to-persisted-record-the-database-behind-auditentry).
 
 ## Relationship to other pages
 

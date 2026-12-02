@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d39cf84f22478fd7a864a2fab183ce8cdde100fd0cb8a2eed0cc30078ff3c77f",
+  "pageVersion": "sha256:39814744d78841daeac4955be21859751192980dea63c4927159e5bfc6acdd7b",
   "claims": [
     {
       "id": "claim_7edddde747824182be3063aaf40fc1e9",
@@ -95,16 +95,6 @@
         {
           "resource": "repo://components/trusted-actions/terraform/global/iam.tf#L1-L41",
           "version": "repo-lines-v1:sha256:ec6d1eb72e83d5b6a6802bc6e8e1b6f4d8eef32482500d03373232ff69c9db06:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExNzY4Y2RhNmQwOTc0ZTI5NWFlZDcyYWY4Nzk3YzYyODQ5YmI2OGM3YzU3ZmY3ZDIxMTRiODFiMjhhMzA3MzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiYWZlZmQ4OWNhNDNhYTVlOGI4MzI4YmM5YWM2ZDMwYTZkNmI0ODY2N2Y0ZDI4ODJjOGY4NGUxMmM2MGQwZTAifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_720e4f80431441749e7168a3de0ffb36",
-      "statement": "Trusted Actions' ARCHITECTURE.md Security section names exactly two controls: account allowlisting through configuration and audit logging of all API calls with caller identity.",
-      "evidence": [
-        {
-          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L182-L186",
-          "version": "repo-lines-v1:sha256:a920779186151dc58240b69e502ba86d83454392c04cd6fa18bc048e6077f53b:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzgzNDA0ZmQ4NmMzZDVjNDU5OTk5YWFjZWMwNDc4NzZkMDM2Y2U3MWNhM2IzZTQ4ODhmZjg0ODA5ZjlmOWY2NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmM5OTRiZTNiOTNiYjkyMzk2MTFiODVkMjIwZmQ5YmQyMzI0MzdjZDE2M2E0YzUxZGE4NzI4YzdhZThmOWE4OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcxNWI4YmUwM2NlZjI2Y2JmODlmZWJlYWYxZWQ2ZjNjZjhmODk5ZjEyYzU1ZjdhODZjY2M0OTJlMzJkZmFlZiJ9"
         }
       ]
     },
@@ -299,10 +289,32 @@
           "version": "repo-lines-v1:sha256:f2c6eeb12bcd7cf724e542983512502e3a1970fa56c536439695e66971ac799b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlYzJiMDRjN2M5ZjFmNDEzYWU4MGJiNzgzOTIwYjJjNjcyMDEyYTE4YjdkNjA2YzExNTBjNmZkODE3YTI0MTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY1ZTNjNTFlNjZkOWYyNDc2OWZhMGZmMzBhNjNiNWFlODRhNzc3YzNiOTBkNGMwYzM5YTllNjg0YmExYmRiMzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
         }
       ]
+    },
+    {
+      "id": "claim_f9720d30361442f4a1d45cb3a01cfcc5",
+      "statement": "The legacy ROSA_TA_ALLOWED_ACCOUNTS environment setting is parsed but not wired into authorization; identity extraction precedes request auditing, which wraps authorization and can capture denials but cannot audit requests rejected before it.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L11-L11",
+          "version": "repo-lines-v1:sha256:5e8a1ef3eda8df3e7bd5d71526ec8ea4808cdaf205442677617e0b935691ced7:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWU4YTFlZjNlZGE4ZGYzZTdiZDVkNzE1MjZlYzhlYTQ4MDhjZGFmMjA1NDQyNjc3NjE3ZTBiOTM1NjkxY2VkNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWU4YTFlZjNlZGE4ZGYzZTdiZDVkNzE1MjZlYzhlYTQ4MDhjZGFmMjA1NDQyNjc3NjE3ZTBiOTM1NjkxY2VkNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTI2OTZkOTY0NTkxZWZkNDkyYzBhOTNiYWMxZGI2Njc2YzhjZjRkYWVjMTY4OTQ1NzM5ZTBkZTQ0ODhkNmE1ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2MyOTg4MzUzZDE1YWJhMDlhNjA3M2Q0MmZjOTZkNmVkYTI4Zjg0ZDgwYjViZGQyOTYzMGRmMTRjZGMxMzM1MyJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L411-L425",
+          "version": "repo-lines-v1:sha256:49a4debbe67023cdd9d8f97ceda82160433749daa2f00effedc52545f5cce89f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlZjkxMmQ5ZTk3OTc0NjI3YmI2Zjk5ZTlmMTEyNGNjNmY3NmNiZDljOTE5MzBiN2M1ODIwZDk1YjRkYWMwNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1OTczNTcyY2Y0ZjEwZWVjNjcxYTNmZDhjZTJiOGViN2RiODRmOTllZTllMmY5YWY2N2E4NjE0M2FmMWJhMmYifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L253-L259",
+          "version": "repo-lines-v1:sha256:ca07a54a6214a6c96c2948a851d12439acd87d4a2fbac9176d574245231ae49e:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA2MWZkNzQyN2Y3NzU3YWU5N2RiZTkwYTE0MDk1OWJkNTYyMjdjZGIxMzZlODJmZTFiMDNiMDBlOTg2NmZjNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTY5MjJlZjliY2Y5ZTZiNTAzYTc5YzY3ZmMzMGIwMTQ5NGU3ZDYwYzIyYzIzMjUxY2FmZDVjYjA2ZDZjNjFlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjRiYTg0ZjQ0OTM4Yjk5YjM0YmE5YmY5MTJmNWYzOTM5NzlhMTA1YmVlYTdmZDJlOWMyYzQ2ODVkMDEzZjA5OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzVkYWFlZWY4NTA4MDI0NTk5NDIzY2I1ZjcwMzJkMWUzY2Q3YTJjZGNlNzkwMWRiNDk5MWI4ZWE1ODI4ODhlOSJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/middleware/audit.go",
+          "version": "repo-file-v1:sha256:52bb8999ec51771e6ce499c6c3754aa8a74fdef70d03dcd60796347d418faad0"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-01T23:21:35.323Z"
+    "at": "2026-12-02T17:32:27.088Z"
   }
 }

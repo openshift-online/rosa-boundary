@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:12311c081f7cf2f3e02ded736bf312702136dfe24857f29c14a2dbdd8667622d",
+  "pageVersion": "sha256:43961ca79468246a564e8c151041335817ea8f2719859b9a00632c2d5d42a25e",
   "claims": [
     {
       "id": "claim_6e2e7f06ae7f4a33a04ae7f46be88040",
@@ -170,7 +170,7 @@
         },
         {
           "resource": "repo://components/trusted-actions/Containerfile",
-          "version": "repo-file-v1:sha256:b7c620c6c207ba048501d44bed06511beddd93460a925e883367563b3ab3b413"
+          "version": "repo-file-v1:sha256:dc07e45aea3e0e5abfaf4c7a914c0c8cd93486b9c604388e6420940983d03009"
         }
       ]
     },
@@ -194,7 +194,7 @@
       "evidence": [
         {
           "resource": "repo://components/trusted-actions/Containerfile",
-          "version": "repo-file-v1:sha256:b7c620c6c207ba048501d44bed06511beddd93460a925e883367563b3ab3b413"
+          "version": "repo-file-v1:sha256:dc07e45aea3e0e5abfaf4c7a914c0c8cd93486b9c604388e6420940983d03009"
         }
       ]
     },
@@ -227,6 +227,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T07:21:12.443Z"
+    "at": "2026-12-02T16:51:57.013Z"
   }
 }

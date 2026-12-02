@@ -30,11 +30,11 @@
       "completedRunId": "19d0932e-a304-4f7f-8175-5fdb27e2ac83"
     },
     "/openwiki/architecture/trusted-actions-overview.md": {
-      "gitHead": "750380c5e7a2334932fc57a7c428c0090613fbed",
-      "sourceFingerprint": "sha256:873b10317e48f96588aec3790d45c4bbdefef1300aba0d8af90f1a073284a34e",
-      "pageVersion": "sha256:d531341b9085a98cd111cad7b899671dce15f782ba5f640a4d6709a6bbc082c3",
+      "pageVersion": "sha256:ce78dbf624042a18c33826b9f20f838d8066a9bf15c9dbbcbd9097194a9bd0e0",
       "completedBy": "pi",
-      "completedRunId": "d4ee9847-6e6a-4d98-9e8b-594a39c91db1"
+      "completedRunId": "c6c4f774-afcc-4f75-8a58-76373d5426db",
+      "gitHead": "de9ee64efe7821a31af98774214ac12fce4f26c8",
+      "sourceFingerprint": "sha256:d0601cfa5d7cf15cfcdbbd19c7410d1ece0029c362d365964ad1de7a29e3027e"
     },
     "/openwiki/infrastructure/hcp-terraform-workspaces.md": {
       "gitHead": "750380c5e7a2334932fc57a7c428c0090613fbed",
@@ -65,18 +65,18 @@
       "completedRunId": "6b40d2aa-727c-4b79-a526-01ea7fc9b019"
     },
     "/openwiki/integrations/trusted-actions-api.md": {
-      "gitHead": "750380c5e7a2334932fc57a7c428c0090613fbed",
-      "sourceFingerprint": "sha256:873b10317e48f96588aec3790d45c4bbdefef1300aba0d8af90f1a073284a34e",
-      "pageVersion": "sha256:12311c081f7cf2f3e02ded736bf312702136dfe24857f29c14a2dbdd8667622d",
+      "pageVersion": "sha256:43961ca79468246a564e8c151041335817ea8f2719859b9a00632c2d5d42a25e",
       "completedBy": "pi",
-      "completedRunId": "d4ee9847-6e6a-4d98-9e8b-594a39c91db1"
+      "completedRunId": "c6c4f774-afcc-4f75-8a58-76373d5426db",
+      "gitHead": "de9ee64efe7821a31af98774214ac12fce4f26c8",
+      "sourceFingerprint": "sha256:d0601cfa5d7cf15cfcdbbd19c7410d1ece0029c362d365964ad1de7a29e3027e"
     },
     "/openwiki/operations/audit-and-logging.md": {
-      "gitHead": "750380c5e7a2334932fc57a7c428c0090613fbed",
-      "sourceFingerprint": "sha256:873b10317e48f96588aec3790d45c4bbdefef1300aba0d8af90f1a073284a34e",
-      "pageVersion": "sha256:84772b81a78ddb2c92069c8393faf6b5417bdb5f2a055064cb1fecb5a3ee78d0",
+      "pageVersion": "sha256:c0a2ee6b866f6150593ba4bef7c0c1a60981c7938ae715e744ef46d7321d43fd",
       "completedBy": "pi",
-      "completedRunId": "6b40d2aa-727c-4b79-a526-01ea7fc9b019"
+      "completedRunId": "c6c4f774-afcc-4f75-8a58-76373d5426db",
+      "gitHead": "de9ee64efe7821a31af98774214ac12fce4f26c8",
+      "sourceFingerprint": "sha256:d0601cfa5d7cf15cfcdbbd19c7410d1ece0029c362d365964ad1de7a29e3027e"
     },
     "/openwiki/operations/ci-cd-and-quality-gates.md": {
       "gitHead": "750380c5e7a2334932fc57a7c428c0090613fbed",

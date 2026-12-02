@@ -49,7 +49,7 @@ sources:
 generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T07:21:12.443Z
+    at: 2026-12-02T16:51:57.013Z
 ---
 
 Trusted Actions is an OpenAPI-based HTTP API that executes a fixed catalog of

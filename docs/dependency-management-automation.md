@@ -46,7 +46,17 @@ Each builder stage downloads one architecture-specific asset through the same
 authenticated, checksum-verifying `github_dl` helper the SRE tools use. The
 three new stages name the asset exactly (`--exact_asset`); Claude Code still
 uses the helper's older unique-substring selector (`--platform`). Read
-`Containerfile` for the current pins; do not duplicate them here.
+`Containerfile` for the current pins; do not duplicate them here. For upstream
+configuration, consult the corresponding release's pi provider/settings docs,
+[OpenCode Bedrock provider docs](https://opencode.ai/docs/providers/#bedrock),
+and Codex's built-in provider and AWS authentication implementation.
+
+Historical Bedrock review references (not current pins): pi 1.5.2
+[providers](https://github.com/earendil-works/pi/blob/v1.5.2/packages/coding-agent/docs/providers.md)
+and [settings](https://github.com/earendil-works/pi/blob/v1.5.2/packages/coding-agent/docs/settings.md),
+OpenCode 2.3.0 [provider configuration](https://github.com/anomalyco/opencode/blob/v2.3.0/packages/core/src/config/plugin/provider.ts),
+and Codex 0.169.0 [built-in providers](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/model-provider-info/src/lib.rs)
+and [native AWS authentication](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/model-provider/src/amazon_bedrock/auth.rs).
 
 Three of the four need an `extractVersionTemplate`, because their repositories
 publish releases that must never become a pin — a prefixed tag, a sibling

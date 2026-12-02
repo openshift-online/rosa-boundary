@@ -244,6 +244,19 @@ They are **not** inventory tools: they have no signer, no `tool-versions.json`
 entry and no installer adapter, so the six-tool assertions must keep failing if
 an agent pin ever reaches them.
 
+For pi's `fd` and `rg` search helpers, see the [container image verification
+reference](../openwiki/runtime/container-image.md#tool-installation-and-verification)
+and [`Containerfile`](../Containerfile) for current pins. These architecture-specific
+musl builds are updated manually and are not in the six-tool inventory. Update
+`fd` and both GitHub-published asset hashes together. The final-image probe checks
+architecture and exact search-tool versions, and checks that `ps` from UBI
+`procps-ng` can look up a process as `sre` for agent app-server tracking.
+
+For initializer changes, run `bats tests/shell/entrypoint.bats` and ShellCheck
+on `entrypoint.sh`. For an AMD64 image acceptance check, use `make build-amd64`
+then `make verify-image-tools TOOL_IMAGE=<built-image>`. For live inference,
+follow the separate [Bedrock access guide](runbooks/bedrock-model-access.md).
+
 `make test-github-dl` covers, offline:
 
 - One annotated ENV pin and one dedicated manager per agent, with extraction

@@ -18,6 +18,8 @@ sources:
     resource: repo://deploy/regional/Makefile
   - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
     resource: repo://deploy/regional/variables.tf
+  - id: openwiki-source-1724e81afde1a8458f94c1d4
+    resource: repo://docs/runbooks/bedrock-model-access.md
   - id: openwiki-source-7f16d584a88188947188b888
     resource: repo://docs/runbooks/seed-dev-content.md
   - id: openwiki-source-527b127f4d59725c0085dfbf
@@ -32,12 +34,14 @@ sources:
     resource: repo://Makefile
   - id: openwiki-source-6c9f901a7d367d4339f0d8d1
     resource: repo://tests/shell/skill-sync.bats
+  - id: openwiki-source-f308bdb3354c19fc9e788969
+    resource: repo://utils/rosa-boundary-agent-defaults.py
   - id: openwiki-source-b0f7f81c1a17ef6effaafbe9
     resource: repo://utils/rosa-boundary-skill-sync.sh
-generated: { by: "pi", at: "2026-12-02T07:21:12.443Z" }
+generated: { by: "pi", at: "2026-12-02T07:53:42.433Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T07:22:46.382Z
+    at: 2026-12-02T07:53:42.433Z
 ---
 
 # Container image and task runtime
@@ -105,6 +109,22 @@ flowchart TD
     WaitChild -- normal exit or signal --> Cleanup --> AwaitWriters --> Watchdog --> SyncS3 --> Report --> ExitFinal
 ```
 *Entrypoint control flow: normal workload exit and trapped signals converge on the same bounded cleanup and explicitly unverified S3 sync.*
+
+The ECS task definition sets `AWS_REGION` directly for ECS Exec and supplies
+`ANTHROPIC_MODEL` from the shared Claude profile plus a separate
+`BOUNDARY_CODEX_BEDROCK_MODEL` for Codex. The initializer prefers `AWS_REGION`,
+then `AWS_DEFAULT_REGION`, then `us-east-1` (pi uses its AWS SDK region chain).
+It seeds missing pi and OpenCode settings from `ANTHROPIC_MODEL` and configures
+the native `amazon-bedrock-runtime` provider for Codex only when its separate
+Responses-compatible model is set. With `BOUNDARY_AI_USE_BEDROCK` unset or
+empty, seeding follows `CLAUDE_CODE_USE_BEDROCK` (default on); explicit `1`
+enables seeding independently of the Claude switch. The helper uses an atomic
+no-overwrite link from a mode-0600 temporary file, preserves existing settings
+including OpenCode JSONC, and warns on missing model settings or per-agent
+filesystem errors. These are credential-free startup defaults, not enforced
+providers or proof of a live Bedrock response. See the [Bedrock access guide](../../docs/runbooks/bedrock-model-access.md#reusing-an-existing-investigation-home)
+for using a persistent home and the [regional runtime reference](../infrastructure/regional-runtime.md#bedrock-access-and-approved-models)
+for access policy.
 
 ## Managed skill reconciliation
 

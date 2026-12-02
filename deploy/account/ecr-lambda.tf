@@ -19,19 +19,20 @@ resource "aws_ecr_repository" "create_investigation_lambda_source" {
   tags = local.common_tags
 }
 
-# Retain tagged releases for rollback; never force-delete a populated repository.
+# Age-based expiration does not check whether Lambda still references an image.
 resource "aws_ecr_lifecycle_policy" "create_investigation_lambda_source" {
   count      = var.enable_lambda_ecr_source ? 1 : 0
   repository = aws_ecr_repository.create_investigation_lambda_source[0].name
   policy = jsonencode({
     rules = [{
       rulePriority = 1
-      description  = "Retain the most recent 25 tagged Lambda images"
+      description  = "Expire tagged Lambda artifacts more than 90 days after push"
       selection = {
         tagStatus      = "tagged"
         tagPatternList = ["*"]
-        countType      = "imageCountMoreThan"
-        countNumber    = 25
+        countType      = "sinceImagePushed"
+        countUnit      = "days"
+        countNumber    = 90
       }
       action = { type = "expire" }
     }]

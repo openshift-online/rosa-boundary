@@ -33,12 +33,13 @@ resource "aws_ecr_lifecycle_policy" "create_investigation_lambda_destination" {
   policy = jsonencode({
     rules = [{
       rulePriority = 1
-      description  = "Retain the most recent 25 tagged Lambda images"
+      description  = "Expire tagged Lambda artifacts more than 90 days after push"
       selection = {
         tagStatus      = "tagged"
         tagPatternList = ["*"]
-        countType      = "imageCountMoreThan"
-        countNumber    = 25
+        countType      = "sinceImagePushed"
+        countUnit      = "days"
+        countNumber    = 90
       }
       action = { type = "expire" }
     }]

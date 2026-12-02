@@ -67,6 +67,10 @@ mode and a 40-character commit-SHA tag for remote execution; verify effective
 live workspace values before relying on that configuration. Use the staging
 guide for the Git-managed delivery path.
 
+Like the source, the regional replica of `rosa-boundary/create-investigation-lambda`
+expires tagged artifacts more than 90 days after push, even if Lambda still
+references the digest. See the [account README](../account/README.md) for rollout checks.
+
 Before selecting or changing an image pin, verify that the intended artifact
 was built and released, has the expected architecture, and is present in every
 target account and Region. ECR replication is asynchronous and does not

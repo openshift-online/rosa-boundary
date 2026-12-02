@@ -18,6 +18,8 @@ sources:
     resource: repo://deploy/account/modules/shared-iam/lambda-reap-investigations.tf
   - id: openwiki-source-ee86c0d48b646d4bc6813442
     resource: repo://deploy/account/outputs.tf
+  - id: openwiki-source-45393b666c4d8ce854ed025b
+    resource: repo://deploy/account/README.md
   - id: openwiki-source-461b24bea8fa463d1763c8c2
     resource: repo://deploy/regional/account-handoff.tf
   - id: openwiki-source-6697a0d2171b442a1f541cf8
@@ -32,6 +34,8 @@ sources:
     resource: repo://deploy/regional/ecs.tf
   - id: openwiki-source-e1ea6906f2471c7921ff32ce
     resource: repo://deploy/regional/efs.tf
+  - id: openwiki-source-24fedbdafcbd69ef0dd59e6c
+    resource: repo://deploy/regional/iam-content-files.tf
   - id: openwiki-source-59e04e9f85ec6ba973e74aab
     resource: repo://deploy/regional/iam-content.tf
   - id: openwiki-source-84177eee21b0f3eb77df526a
@@ -74,10 +78,10 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-02T00:01:48.526Z" }
+generated: { by: "pi", at: "2026-12-02T07:21:12.443Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:01:48.526Z
+    at: 2026-12-02T07:21:12.443Z
 ---
 
 # Boundary Regional Runtime Infrastructure
@@ -118,7 +122,11 @@ Alongside the audit bucket, every regional deployment unconditionally creates a 
 
 The bucket uses SSE-KMS with the Region's AWS-managed `alias/aws/s3` key rather than a customer-managed key: `deploy/regional` creates no KMS key and edits no key policy. Because that key's ARN cannot be known statically, `aws_s3_object.key_bootstrap` writes a single reserved, never-read object at `_bootstrap/key-init` with an explicit `aws:kms` request to guarantee the key exists, and `data.aws_kms_alias.content_s3` then reads its real ARN for every grant and bucket-policy statement that follows. The bootstrap key sits outside every published prefix so a publisher's `aws s3 sync --delete` can never remove it, and `content_prefixes` validation independently rejects any published prefix that is an ancestor of `_bootstrap/`. S3 Bucket Keys are deliberately not enabled, because enabling them would move the KMS encryption context from the object ARN to the bucket ARN and require `kms:Decrypt` in the AWS-managed replica key's policy — a policy this design cannot edit.
 
-The regional Terraform declares one S3 Files filesystem per `content_prefixes` entry, rooted at that S3 prefix. ECS mounts each filesystem read-only under `/opt/rosa-content/<key>`; the file-system policy allows only the task role to mount and denies write/root access, and the mount-target security group accepts NFS only from the Fargate task security group. These S3 Files mounts are separate from the EFS-backed home and audit bucket; they expose mutable published content, not an atomic content snapshot. See [`s3-files.tf`](../../deploy/regional/s3-files.tf), [`ecs.tf`](../../deploy/regional/ecs.tf), and the [regional operations guide](../../deploy/regional/README.md#investigation-and-regional-service-references) for the implementation and usage boundary.
+The regional root creates a separate `aws_s3files_file_system` for each `content_prefixes` entry, rooted at the configured S3 prefix. ECS names the volume `content-<key>` but mounts it read-only in the workload at `/opt/rosa-content/<prefix-without-trailing-slash>`. For example, key `handbook` with prefix `ops-sop/v2/` mounts at `/opt/rosa-content/ops-sop/v2`, not `/opt/rosa-content/handbook`. Mount targets are provisioned once per filesystem and availability zone, with TCP 2049 ingress only from the task security group. Filesystem policy permits only the task role to mount, requires secure transport, and explicitly denies client write and root access. The task role policy additionally denies direct mutation of the content bucket through S3.
+
+S3 bucket notifications feed EventBridge for synchronization. A separate regional S3 Files service role (not the task or publisher role) owns synchronization permissions: bucket-level listing, prefix-scoped object and KMS access, and management of its service-owned EventBridge rules. The task definition depends on mount targets and policies, but policy propagation and mount readiness still matter: a mount failure can prevent startup. The mounts are distinct from the EFS home and audit bucket; visibility converges asynchronously, and mounted files are not an atomic snapshot.
+
+See [activation, approvals and verification](../../deploy/account/README.md#activation-approvals-and-verification) for the source/replica handoff, [personal-dev seeding](../../docs/runbooks/seed-dev-content.md) for live verification, and the [container skill reconciler](../runtime/container-image.md#managed-skill-reconciliation) for agent discovery mechanics. [LocalStack content coverage](../../tests/localstack/README.md#managed-s3-files-coverage) checks contracts, not live Fargate mount and propagation behavior.
 
 `content_prefixes` (default: `ops-sop/`, `rosa-claude-plugins/`, `managed-notifications/`) is the single source of truth for both the publisher grants and the runtime subdirectory layout; its values must be distinct, non-overlapping, directory-style (`/`-terminated) paths so one publisher's prefix can never list, read, write, or delete another's content. `deploy/regional/iam-content.tf` grants three kinds of access on top of this bucket, all owned by regional state even though the underlying roles are account-owned identities resolved by name (the same ownership split used elsewhere — see below):
 

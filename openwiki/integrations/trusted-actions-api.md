@@ -57,7 +57,7 @@ sources:
 generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T07:21:12.443Z
 ---
 
 Trusted Actions exposes a single HTTP API, defined OpenAPI-first under

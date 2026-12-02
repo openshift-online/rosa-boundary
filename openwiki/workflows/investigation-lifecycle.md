@@ -5,7 +5,7 @@ description: Traces workspace creation, task launch and handover, shell admissio
 tags: [investigations, lifecycle, ecs, efs, workflow, garbage-collection, lambda, container-build, audit-escrow]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:01:48.526Z
+    at: 2026-12-02T07:21:12.443Z
 sources:
   - id: openwiki-source-d26615a0354c146aa6f23c2c
     resource: repo://deploy/account/ecr-lambda.tf

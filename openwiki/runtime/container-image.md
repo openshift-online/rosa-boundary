@@ -18,6 +18,8 @@ sources:
     resource: repo://deploy/regional/Makefile
   - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
     resource: repo://deploy/regional/variables.tf
+  - id: openwiki-source-7f16d584a88188947188b888
+    resource: repo://docs/runbooks/seed-dev-content.md
   - id: openwiki-source-527b127f4d59725c0085dfbf
     resource: repo://docs/staging-deployment.md
   - id: openwiki-source-e9906b078522ed0a08c64ff1
@@ -28,12 +30,14 @@ sources:
     resource: repo://lambda/create-investigation/Containerfile
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
+  - id: openwiki-source-6c9f901a7d367d4339f0d8d1
+    resource: repo://tests/shell/skill-sync.bats
   - id: openwiki-source-b0f7f81c1a17ef6effaafbe9
     resource: repo://utils/rosa-boundary-skill-sync.sh
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-02T07:21:12.443Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T07:21:12.443Z
 ---
 
 # Container image and task runtime
@@ -70,7 +74,7 @@ The entrypoint's `main()` overrides `HOME=/root` for the privileged setup phase,
 
 `verify_credential_mounts` checks that `/home/sre/.config/ocm` and `/home/sre/.kube` are each a task-scoped mount point and not backed by an `nfs*` filesystem, failing closed with a descriptive error if either check fails; `initialize_credential_mounts` then creates both directories with `sre:sre` ownership and mode `0700`. These two steps are kept as separate functions because `HOME` and `~` resolve to `/root` while the entrypoint itself runs privileged, so the Fargate-mounted paths under `/home/sre` must be named explicitly. Once both steps succeed, `main()` swaps in the real shutdown handling — `trap cleanup TERM INT HUP` and `trap 'cleanup $?' EXIT` — so every later exit path, signaled or not, now runs the same cleanup sequence described below.
 
-`main()` then runs `prepare_home` (through `startup_step`), which writes a localhost kubeconfig when `KUBE_PROXY_PORT` is set (so `oc`/`kubectl` target an enabled kube-proxy sidecar) and copies `/etc/skel-sre` into `/home/sre` without overwriting existing user files (`cp -rn`, idempotent on later runs). `start_skill_reconciler` then launches `/usr/local/libexec/rosa-boundary-skill-sync.sh` as `sre` (via `runuser --user sre -- env HOME=/home/sre bash ...`) in the background unless `BOUNDARY_SKILLS_ENABLED` is explicitly set to a value other than `1`; the helper polls `/opt/rosa-content/rosa-claude-plugins` on a lock-protected, configurable interval (`BOUNDARY_SKILL_RECONCILE_INTERVAL`, default 60s, accepted range 5–86400s) and symlinks each published collection's skills into both `~/.claude/skills` and `~/.agents/skills` under a `boundary--<collection>--<skill>` name, removing only the links it manages when a skill is retired and leaving unrelated or conflicting entries untouched.
+`main()` then runs `prepare_home` (through `startup_step`), which writes a localhost kubeconfig when `KUBE_PROXY_PORT` is set (so `oc`/`kubectl` target an enabled kube-proxy sidecar) and copies `/etc/skel-sre` into `/home/sre` without overwriting existing user files (`cp -rn`, idempotent on later runs). It then starts the [optional skill reconciler](#managed-skill-reconciliation).
 
 If Bedrock is enabled (`CLAUDE_CODE_USE_BEDROCK`, default on), `main()` auto-detects `AWS_REGION` from the ECS task metadata's task ARN when `AWS_REGION` is unset, falling back to `us-east-1` if detection fails or times out (bounded by `METADATA_SECONDS`, 3s). `configure_agent_defaults` then seeds credential-free agent settings as `sre` via the bundled `rosa-boundary-agent-defaults.py` helper whenever Bedrock is selected (`BOUNDARY_AI_USE_BEDROCK`, defaulting to `CLAUDE_CODE_USE_BEDROCK`); a failure in this optional helper only warns and lets startup continue. `main()` also warns if no S3 audit destination is configured and prints an informational `TASK_TIMEOUT` notice (enforcement itself lives outside the entrypoint, in a periodic reaper Lambda). Finally, `main()` backgrounds the requested command (default `sleep infinity`) as `sre` via `runuser -u sre -- "${@:-sleep infinity}" &`, records its PID as `CHILD_PID`, and blocks on `wait "$CHILD_PID"` so the root shell stays alive to handle signals; when the child exits, `main()` calls `cleanup` with the workload's exit code.
 
@@ -101,6 +105,18 @@ flowchart TD
     WaitChild -- normal exit or signal --> Cleanup --> AwaitWriters --> Watchdog --> SyncS3 --> Report --> ExitFinal
 ```
 *Entrypoint control flow: normal workload exit and trapped signals converge on the same bounded cleanup and explicitly unverified S3 sync.*
+
+## Managed skill reconciliation
+
+After home setup, the entrypoint starts `runuser` with an explicit `HOME=/home/sre` to run the Bash helper as `sre`, independently of workload startup and interactive shells. It starts when `BOUNDARY_SKILLS_ENABLED` is unset, empty, or `1` and the helper is readable. The helper expects the default `/opt/rosa-content/rosa-claude-plugins` [mount path](../infrastructure/regional-runtime.md#published-content-storage); changing the configured S3 prefix does not reconfigure that lookup. `BOUNDARY_SKILL_RECONCILE_INTERVAL` defaults to 60 seconds and accepts an integer from 5 through 86400. Invalid configuration exits only the helper; it is not restarted automatically.
+
+Each pass scans `<collection>/skills/<skill>/SKILL.md` without following symlinks at those four levels. A manifest is not needed. It maintains absolute whole-directory links named `boundary--<collection>--<skill>` in both `~/.claude/skills/` and `~/.agents/skills/`. There is no staging copy or rsync; links expose edits once visible through S3 Files and preserve relative assets and scripts. Only namespaced links pointing below the content root both literally and after normalization count as managed, even if they dangle. It warns and preserves conflicts. A missing or inaccessible source preserves links; a readable empty source removes stale managed links. If a link update fails, stale cleanup for that destination is skipped without rolling back earlier updates. Listings and mutations are not atomic.
+
+Both destinations share a nonblocking per-home `~/.boundary-skills.lock`, outside the discovery roots. The helper rejects symlinked lock files, discovery roots and skills directories. A failed destination does not block the other; failures warn and retry on later passes. Tasks sharing the EFS home must see the same source tree; the lock does not reconcile different snapshots or concurrent user edits. The [personal-dev runbook](../../docs/runbooks/seed-dev-content.md#managed-skills-troubleshooting-and-client-discovery) covers the old lock migration, conflicts, and actual client discovery and reload. The helper neither validates published instructions nor grants additional AWS permissions.
+
+On shutdown the helper trap interrupts its background sleep. There is no per-operation filesystem timeout in the helper; the entrypoint allows only a bounded writer grace before audit sync. With `--no-follow-symlinks`, audit sync does not copy published targets into escrow.
+
+Focused local checks: [skill-sync Bats tests](../../tests/shell/skill-sync.bats) (use GNU utilities), `shellcheck entrypoint.sh utils/rosa-boundary-skill-sync.sh`, and `make test-github-dl` for existing build contracts. These do not exercise live EFS locking, S3 Files propagation or client discovery.
 
 ## Shutdown and the audit-sync watchdog
 

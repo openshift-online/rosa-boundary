@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -49,11 +50,14 @@ class FakeS3:
 
     def _store(self, key, body):
         self.version += 1
-        self.objects[key] = {'body': body, 'version': f'v{self.version}'}
+        self.objects[key] = {'body': body, 'version': f'v{self.version}',
+                             'modified': datetime.now(timezone.utc)}
 
     def put_object(self, Bucket, Key, Body, **kwargs):  # noqa: N803 (boto3 casing)
         if Key in self.put_failures:
             raise ClientError({'Error': {'Code': 'AccessDenied'}}, 'PutObject')
+        if kwargs.get('IfNoneMatch') == '*' and Key in self.objects:
+            raise ClientError({'Error': {'Code': 'PreconditionFailed'}}, 'PutObject')
         self._store(Key, Body if isinstance(Body, bytes) else Body.encode())
         return {'VersionId': self.objects[Key]['version']}
 
@@ -93,6 +97,11 @@ class FakeS3:
             raise ClientError({'Error': {'Code': 'NoSuchKey'}}, 'GetObject')
         entry = self.objects[Key]
         return {'Body': io.BytesIO(entry['body']), 'VersionId': entry['version']}
+
+    def list_objects_v2(self, Bucket, Prefix, MaxKeys, **kwargs):  # noqa: N803
+        keys = self.keys_under(Prefix)[:MaxKeys]
+        return {'Contents': [{'Key': key, 'LastModified': self.objects[key]['modified']}
+                             for key in keys]}
 
     def get_paginator(self, name):
         assert name == 'list_objects_v2'
@@ -802,6 +811,144 @@ class TestSourceMeasurement(unittest.TestCase):
         (self.root / 'file').write_text('data')
         with self.assertRaises(close_finalization.AttemptInvalid):
             close_finalization.build_source_manifest(str(self.root), FakeContext(seconds=0))
+
+
+class TestCloseTelemetry(FinalizerCase):
+    def setUp(self):
+        super().setUp()
+        with patch('boto3.client'):
+            import handler
+        self.handler = handler
+        self.key = records.status_key(CLUSTER, INVESTIGATION)
+        self.ap = self.access_point()
+        self.finalizer.find_access_point = MagicMock(return_value=self.ap)
+        finalize = self.finalizer.finalize
+        self.finalizer.finalize = lambda **kwargs: finalize(sleep=self.sleep, **kwargs)
+        self.enterContext(patch.object(handler, 'telemetry_s3', self.s3))
+        self.output = self.enterContext(patch('close_observability.print'))
+
+    def run_pass(self, request=None, context=None):
+        self.output.reset_mock()
+        result = self.handler.finalize_one(self.finalizer, CLUSTER, INVESTIGATION,
+                                           request or self.request(), 'request', context)
+        return result, [json.loads(call.args[0]) for call in self.output.call_args_list]
+
+    @staticmethod
+    def samples(events, name):
+        return [event for event in events if name in event]
+
+    def test_retry_is_counted_once_across_passes_then_completes(self):
+        self.finalizer.find_access_point.return_value = None
+        complete, events = self.run_pass()
+        self.assertFalse(complete)
+        first, = self.samples(events, 'CloseFailedRequests')
+        self.assertEqual((first['Outcome'], first['Phase'], first['ReasonClass'], first['Retryable']),
+                         ('retained', 'resolve', 'access_point_missing', 'true'))
+        self.assertEqual(first['CloseRetryAgeSeconds'], 0)
+        self.assertEqual(first['_aws']['CloudWatchMetrics'][0]['Dimensions'],
+                         [['ECSCluster', 'Outcome', 'Phase', 'ReasonClass', 'Retryable']])
+        self.assertNotIn('requester_sub', json.dumps(events))
+        self.assertNotIn(HOLDER, json.dumps(events))
+        objects = self.s3.keys_under('_boundary-close/telemetry/failed/')
+        self.assertEqual(len(objects), 1)
+        self.s3.objects[objects[0]]['modified'] = datetime(2020, 1, 1, tzinfo=timezone.utc)
+
+        _, events = self.run_pass()
+        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+        self.assertFalse(self.samples(events, 'CloseStatusTransitions'))
+        retry, = self.samples(events, 'CloseRetryAttempts')
+        self.assertNotEqual(retry['pass_id'], first['pass_id'])
+        age, = self.samples(events, 'CloseRetryAgeSeconds')
+        self.assertGreater(age['CloseRetryAgeSeconds'], 3600)
+
+        self.finalizer.find_access_point.return_value = self.ap
+        complete, events = self.run_pass()
+        self.assertTrue(complete)
+        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+        success, = self.samples(events, 'CloseRetryAttempts')
+        self.assertEqual(success['Outcome'], 'completed')
+        self.assertTrue(success['recorded_disposition']['directory_retained'])
+        self.assertEqual(self.run_pass(), (True, []))
+
+    def test_nonretryable_hold_and_expected_wait_are_distinct(self):
+        self.observations = [observation(records.STATE_ACTIVE, tasks=[attached_task()])]
+        _, events = self.run_pass()
+        self.assertEqual(events[-1]['Outcome'], 'waiting_for_tasks')
+        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+        self.assertFalse(self.samples(events, 'CloseRetryAttempts'))
+
+        self.observations = [observation(records.STATE_IDLE)]
+        self.ap['tags'][records.TAG_SEAL] = REQUEST_TOKEN
+        _, events = self.run_pass()
+        terminal, = self.samples(events, 'CloseFailedRequests')
+        self.assertEqual((terminal['ReasonClass'], terminal['Retryable']), ('manual_seal', 'false'))
+
+    def test_cleanup_failure_and_repeat_checkpoint_rejections(self):
+        self.efs.delete_access_point.side_effect = ClientError(
+            {'Error': {'Code': 'AccessDenied'}}, 'DeleteAccessPoint')
+        _, events = self.run_pass()
+        incomplete, = self.samples(events, 'CloseFailedRequests')
+        self.assertEqual(incomplete['Outcome'], 'cleanup_incomplete')
+        self.assertEqual(incomplete['ReasonClass'], 'access_point_cleanup')
+        self.assertEqual(incomplete['Retryable'], 'true')
+        self.assertFalse(incomplete['recorded_disposition']['access_point_deleted'])
+        self.assertEqual(len(self.samples(events, 'CloseVerifiedCleanupAgeSeconds')), 1)
+        original = self.s3.objects[self.key].copy()
+
+        # An AP with a different seal rejects the checkpoint without another write.
+        self.ap['tags'][records.TAG_SEAL] = 'wrong-seal'
+        pass_ids = set()
+        for _ in range(2):
+            complete, events = self.run_pass()
+            self.assertFalse(complete)
+            self.assertEqual(self.s3.objects[self.key], original)
+            self.assertFalse(self.samples(events, 'CloseStatusTransitions'))
+            self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+            rejection, = self.samples(events, 'CloseRecoveryFailures')
+            self.assertEqual(rejection['attempt_id'], incomplete['attempt_id'])
+            self.assertEqual(rejection['ReasonClass'], 'checkpoint_rejected')
+            self.assertEqual(rejection['failed_stages'], ['checkpoint_access_point'])
+            pass_ids.add(rejection['pass_id'])
+        self.assertEqual(len(pass_ids), 2)
+
+    def test_failed_delete_preparation_does_not_invent_cleanup_disposition(self):
+        put_object = self.s3.put_object
+
+        def fail_prepare(**kwargs):
+            if kwargs['Key'].endswith('/delete-ap.json'):
+                raise ClientError({'Error': {'Code': 'AccessDenied'}}, 'PutObject')
+            return put_object(**kwargs)
+
+        with patch.object(self.s3, 'put_object', side_effect=fail_prepare):
+            complete, events = self.run_pass()
+        self.assertFalse(complete)
+        self.assertEqual(self.s3.json_at(self.key)['phase'], 'verified')
+        self.efs.delete_access_point.assert_not_called()
+        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+        failed, = self.samples(events, 'CloseRecoveryFailures')
+        self.assertEqual(failed['ReasonClass'], 'prepare_delete')
+        self.assertTrue(failed['checkpoint_preserved'])
+        self.assertNotIn('recorded_disposition', failed)
+
+    def test_telemetry_failure_does_not_change_persisted_outcome(self):
+        self.finalizer.find_access_point.return_value = None
+        with patch.object(self.handler, 'telemetry_s3') as client:
+            client.put_object.side_effect = OSError('private detail')
+            complete, events = self.run_pass()
+        self.assertFalse(complete)
+        self.assertEqual(self.s3.json_at(self.key)['status'], 'retained')
+        self.assertTrue(self.s3.json_at(self.key)['retryable'])
+        self.assertTrue(self.samples(events, 'CloseAccountingGap'))
+        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+        self.assertNotIn('private detail', json.dumps(events))
+
+    def test_initial_completion_is_not_a_failure(self):
+        complete, events = self.run_pass()
+        self.assertTrue(complete)
+        self.assertTrue(events[-1]['recorded_disposition']['directory_retained'])
+        self.assertFalse(self.samples(events, 'CloseFailedRequests'))
+        self.assertFalse(self.samples(events, 'CloseRecoveryFailures'))
+        self.assertFalse(self.samples(events, 'CloseRetryAttempts'))
 
 
 class TestCleanup(FinalizerCase):

@@ -8,6 +8,7 @@ itself — seal, drain, copy, verify, publish, clean up — is covered by
 test_close_finalization.py, which every route now goes through.
 """
 
+import json
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -703,7 +704,12 @@ class TestAutoCloseIntents(unittest.TestCase):
         self.finalizer.observe.return_value = self.observation(
             records.STATE_ACTIVE, 'sre-b',
             [{'task_id': 'b' * 32, 'last_status': 'RUNNING', 'oidc_sub': 'sre-b'}])
-        self.assertEqual(handler.activate_auto_close_intents(self.finalizer, self.context), 0)
+        with patch('close_observability.print') as output:
+            self.assertEqual(handler.activate_auto_close_intents(self.finalizer, self.context), 0)
+        output.assert_called_once()
+        event = json.loads(output.call_args.args[0])
+        self.assertEqual(event['CloseIntentCancellations'], 1)
+        self.assertNotIn('CloseFailedRequests', event)
         cancelled = self.finalizer.put_json.call_args.args[1]
         self.assertTrue(cancelled['cancelled'])
         self.assertIn('superseded', cancelled['cancelled_reason'])

@@ -232,11 +232,15 @@ def receipt_key(access_point_id: str, seal: str) -> str:
     return f'{CONTROL_PREFIX}/{_access_point(access_point_id)}/{seal}.json'
 
 
+class RecordTooLarge(ValueError):
+    """A control or evidence document exceeds its published size limit."""
+
+
 def encode_record(record: dict) -> bytes:
     """Serialize one complete control record; partial JSON is never published."""
     body = json.dumps(record, sort_keys=True, separators=(',', ':')).encode('utf-8')
     if len(body) > MAX_RECORD_BYTES:
-        raise ValueError('control record exceeds the published size limit')
+        raise RecordTooLarge('control record exceeds the published size limit')
     return body
 
 
@@ -250,7 +254,7 @@ def encode_evidence(document: dict) -> bytes:
     """
     body = json.dumps(document, sort_keys=True, separators=(',', ':')).encode('utf-8')
     if len(body) > MAX_EVIDENCE_BYTES:
-        raise ValueError('workspace is too large to describe in one evidence document')
+        raise RecordTooLarge('workspace is too large to describe in one evidence document')
     return body
 
 
@@ -260,8 +264,10 @@ def decode_record(body: bytes, kind: str) -> dict:
     A corrupt, oversized or mislabelled record raises; callers turn that into a
     retained, actionable error rather than an inferred successful close.
     """
-    if not isinstance(body, (bytes, bytearray)) or len(body) > MAX_RECORD_BYTES:
+    if not isinstance(body, (bytes, bytearray)):
         raise ValueError('control record is missing or oversized')
+    if len(body) > MAX_RECORD_BYTES:
+        raise RecordTooLarge('control record is missing or oversized')
     record = json.loads(body.decode('utf-8'))
     if not isinstance(record, dict):
         raise ValueError('control record is not an object')

@@ -80,14 +80,10 @@ func runListInvestigations(cmd *cobra.Command, args []string) error {
 	tbl := output.NewTable("INVESTIGATION", "CLUSTER", "CREATOR", "ACCESS POINT", "EFS STATE")
 	tbl.PrintHeader()
 	for _, inv := range investigations {
-		owner := inv.Tags["uuid"]
-		if owner == "" {
-			owner = inv.Tags["username"]
-		}
 		tbl.PrintRow(
 			inv.Tags["InvestigationID"],
 			inv.Tags["ClusterID"],
-			owner,
+			investigationCreatorLabel(inv.Tags),
 			inv.AccessPointID,
 			inv.LifeCycleState,
 		)
@@ -99,4 +95,17 @@ func runListInvestigations(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+func investigationCreatorLabel(tags map[string]string) string {
+	if tags["WorkspaceOrigin"] == "pagerduty" {
+		if incidentID := tags["OriginIncidentID"]; incidentID != "" {
+			return "PagerDuty (" + incidentID + ")"
+		}
+		return "PagerDuty"
+	}
+	if owner := tags["uuid"]; owner != "" {
+		return owner
+	}
+	return tags["username"]
 }

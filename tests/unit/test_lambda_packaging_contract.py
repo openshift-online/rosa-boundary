@@ -12,19 +12,23 @@ by default, and each does it silently in a different way:
 
 Adding `close_requests.py` to the Containerfile without adding it to
 `.containerignore` broke the Konflux image build, which is where this suite
-comes from. These tests read the three files that actually decide packaging
-rather than restating what they should say.
+comes from. These tests read the build and archive configuration directly.
 """
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CREATE = ROOT / 'lambda' / 'create-investigation'
+LAMBDA = ROOT / 'lambda'
+CREATE = LAMBDA / 'create-investigation'
+COMMON_STORE = LAMBDA / 'common' / 'investigation_store.py'
+PAGERDUTY = LAMBDA / 'pagerduty-create-investigation'
+REAPER = LAMBDA / 'reap-investigations'
 CONTAINERFILE = CREATE / 'Containerfile'
-CONTAINERIGNORE = CREATE / '.containerignore'
+CONTAINERIGNORE = LAMBDA / '.containerignore'
 REGIONAL = ROOT / 'deploy' / 'regional'
 
 # COPY [--flag ...] src... dest — with no --from, the sources are build-context
@@ -54,7 +58,9 @@ def whitelisted(containerignore_text):
 def test_every_file_the_containerfile_copies_is_whitelisted():
     copied = copied_context_files(CONTAINERFILE.read_text(encoding='utf-8'))
     assert copied, 'no context COPY found; the Containerfile layout changed'
-    allowed = whitelisted(CONTAINERIGNORE.read_text(encoding='utf-8'))
+    ignore = CONTAINERIGNORE.read_text(encoding='utf-8')
+    assert '*' in ignore.splitlines(), '.containerignore must deny sources by default'
+    allowed = whitelisted(ignore)
     missing = [source for source in copied if source not in allowed]
     assert not missing, (
         f'{missing} are COPYed by the Containerfile but filtered out by '
@@ -70,13 +76,16 @@ def test_the_whitelist_does_not_carry_files_the_build_no_longer_copies():
         'drifted apart')
 
 
-def test_close_requests_reaches_both_delivery_paths():
-    """The module the close service dispatches to is not optional."""
-    assert (CREATE / 'close_requests.py').is_file()
-    assert 'close_requests.py' in CONTAINERFILE.read_text(encoding='utf-8')
-    assert '!close_requests.py' in CONTAINERIGNORE.read_text(encoding='utf-8')
-    assert 'close_requests.py' not in zip_excludes('lambda-create-investigation.tf'), \
-        'close_requests.py must not be excluded from the Lambda ZIP'
+@pytest.mark.parametrize('module,image_source', [
+    ('close_requests.py', CREATE / 'close_requests.py'),
+    ('investigation_store.py', COMMON_STORE),
+])
+def test_modules_reach_both_human_delivery_paths(module, image_source):
+    assert (CREATE / module).samefile(image_source)
+    source = image_source.relative_to(LAMBDA).as_posix()
+    assert source in copied_context_files(CONTAINERFILE.read_text(encoding='utf-8'))
+    assert source in whitelisted(CONTAINERIGNORE.read_text(encoding='utf-8'))
+    assert module not in zip_excludes('lambda-create-investigation.tf')
 
 
 def zip_excludes(terraform_file):
@@ -104,43 +113,40 @@ def test_the_zip_excludes_every_test_file_and_keeps_every_runtime_module(terrafo
     notice a file nobody told it about.
     """
     excluded = zip_excludes(terraform_file)
-    present = sorted(path.name for path in (ROOT / 'lambda' / source_dir).glob('*.py'))
+    present = sorted(path.name for path in (LAMBDA / source_dir).glob('*.py'))
     assert present, f'no Python modules found for {source_dir}'
     for name in present:
         if name.startswith('test_') or name == 'conftest.py':
-            assert name in excluded, f'{name} must not ship to production in the Lambda ZIP'
+            assert name in excluded, f'{name} must not ship in the ZIP configured by {terraform_file}'
         else:
             assert name not in excluded, f'{name} is a runtime module and must ship'
 
 
-@pytest.mark.parametrize('module', [
-    'close_requests.py',
-    'close_finalization.py',
-    'investigation_sessions.py',
-    'boundary_close_records.py',
-    'workspace_verification.py',
+REAPER_MODULES = {
+    'boundary_close_records', 'investigation_sessions', 'close_finalization', 'workspace_verification',
+}
+
+
+@pytest.mark.parametrize('path,local', [
+    (CREATE / 'close_requests.py', {'close_requests', 'handler', 'investigation_store'}),
+    (COMMON_STORE, set()),
+    (PAGERDUTY / 'handler.py', {'investigation_store'}),
+    *((REAPER / f'{module}.py', REAPER_MODULES) for module in sorted(REAPER_MODULES)),
 ])
-def test_close_modules_import_only_what_the_lambda_bundles(module):
+def test_modules_import_only_what_the_lambda_bundles(path, local):
     """Third-party imports must already be declared dependencies.
 
     Lambda modules import each other by plain module name because they sit
     side by side in the task root. The only third-party packages available
     are the declared ones; boto3/botocore are supplied by every bundle.
     """
-    path = next(parent / module for parent in (CREATE, ROOT / 'lambda' / 'reap-investigations')
-                if (parent / module).exists())
     imported = set()
     for line in path.read_text(encoding='utf-8').splitlines():
         match = re.match(r'(?:from|import)\s+([A-Za-z_][\w.]*)', line.strip())
         if match:
             imported.add(match.group(1).split('.')[0])
     allowed_third_party = {'boto3', 'botocore'}
-    local = {'boundary_close_records', 'investigation_sessions', 'close_finalization',
-             'workspace_verification', 'close_requests', 'handler'}
-    stdlib = {'json', 'logging', 're', 'uuid', 'os', 'sys', 'time', 'stat', 'hashlib',
-              'datetime', 'contextlib', 'collections', 'itertools', 'typing', 'base64',
-              'urllib', 'functools', 'posixpath', 'errno', 'shutil', 'tempfile', 'random',
-              'math', 'string', 'io', 'pathlib', 'dataclasses', 'enum', 'traceback'}
-    unexpected = imported - allowed_third_party - local - stdlib
+    unexpected = imported - allowed_third_party - local - sys.stdlib_module_names - {'__future__'}
     assert not unexpected, (
-        f'{module} imports {sorted(unexpected)}, which the Lambda bundle does not install')
+        f'{path.relative_to(ROOT)} imports {sorted(unexpected)}, '
+        'which its Lambda bundle does not install')

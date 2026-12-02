@@ -278,6 +278,8 @@ def test_an_idle_record_names_the_running_tasks_owner_without_making_them_holder
     record = harness.s3.json_at(harness.request_key_for(result['request_token']))
     assert re.fullmatch(close_requests.REQUEST_TOKEN_PATTERN, result['request_token'])
     assert record['original_creator_sub'] == CREATOR
+    assert record['original_creator_origin'] == ''
+    assert record['original_creator_incident_id'] == ''
     assert record['authorization_basis'] == close_requests.STATE_IDLE
     assert record['requester_sub'] == OTHER_SRE
     assert record['observed_holder_sub'] == ''
@@ -285,6 +287,26 @@ def test_an_idle_record_names_the_running_tasks_owner_without_making_them_holder
     assert record['observation']['active_sessions'] == 0
     assert record['observation']['task_owner_subs'] == [HOLDER]
     assert record['observation']['nonterminal_task_ids'] == [TASK_ID]
+
+
+@pytest.mark.parametrize('trigger', close_requests.TRIGGERS)
+def test_pagerduty_creator_provenance_is_recorded_separately_from_requester(trigger):
+    harness = Harness(pages=[access_point_page(tags={
+        'ClusterID': CLUSTER,
+        'InvestigationID': INVESTIGATION,
+        'ManagedBy': 'rosa-boundary-lambda',
+        'WorkspaceOrigin': 'pagerduty',
+        'OriginIncidentID': 'P123456',
+    })])
+    result = harness.dispatch('request_close', {'trigger': trigger}, sub=OTHER_SRE)
+    record = harness.s3.json_at(harness.request_key_for(result['request_token']))
+
+    assert record['original_creator_sub'] == ''
+    assert record['original_creator_origin'] == 'pagerduty'
+    assert record['original_creator_incident_id'] == 'P123456'
+    assert record['requester_sub'] == OTHER_SRE
+    assert record['authorization_basis'] == close_requests.STATE_IDLE
+    assert len(harness.s3.put_calls) == 1
 
 
 def test_explicit_request_does_not_reuse_a_session_callback_token():
@@ -759,7 +781,7 @@ def test_a_retiring_workspace_cannot_be_reused_for_handover():
             'ClusterID': CLUSTER, 'InvestigationID': INVESTIGATION,
             'ManagedBy': 'rosa-boundary-lambda'})
         with pytest.raises(handler.HandoverFailedError, match='retiring'):
-            handler.find_existing_access_point('fs-1', CLUSTER, INVESTIGATION)
+            handler.find_existing_access_point(efs, 'fs-1', CLUSTER, INVESTIGATION)
 
 
 @pytest.mark.parametrize('skip', [True, False])

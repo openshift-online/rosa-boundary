@@ -608,6 +608,7 @@ def handle_request_close(body, identity, config, clients):
     request_token = str(uuid.uuid4())
     requested_at = now_iso()
     creator_tags = investigation['tags']
+    pagerduty_incident_id = creator_tags.get('PagerDutyIncidentID', '')
     record = {
         'schema_version': REQUEST_SCHEMA_VERSION,
         'kind': KIND_REQUEST,
@@ -620,8 +621,8 @@ def handle_request_close(body, identity, config, clients):
         # Provenance only. Creating an investigation never confers permanent
         # authority over it.
         'original_creator_sub': creator_tags.get('oidc_sub', ''),
-        'original_creator_origin': creator_tags.get('WorkspaceOrigin', ''),
-        'original_creator_incident_id': creator_tags.get('OriginIncidentID', ''),
+        'original_creator_origin': 'pagerduty' if pagerduty_incident_id else '',
+        'original_creator_incident_id': pagerduty_incident_id,
         'observed_holder_sub': observation.get('holder_sub') or '',
         'requester_sub': identity['sub'],
         'requester_username': identity.get('username', ''),

@@ -44,10 +44,10 @@ run "private_investigation_creator" {
         "s3:ListBucket", "logs:CreateLogStream", "logs:PutLogEvents",
       ]) &&
       jsondecode(aws_iam_role_policy.creator.policy).Statement[1].Resource == var.filesystem_arn &&
-      jsondecode(aws_iam_role_policy.creator.policy).Statement[1].Condition.StringEquals["aws:RequestTag/WorkspaceOrigin"] == "pagerduty" &&
-      jsondecode(aws_iam_role_policy.creator.policy).Statement[1].Condition.Null["aws:RequestTag/OriginIncidentID"] == "false" &&
+      jsondecode(aws_iam_role_policy.creator.policy).Statement[1].Condition.StringLike["aws:RequestTag/PagerDutyIncidentID"] == "?*" &&
       jsondecode(aws_iam_role_policy.creator.policy).Statement[2].Resource == var.filesystem_arn &&
       jsondecode(aws_iam_role_policy.creator.policy).Statement[2].Condition.StringEquals["elasticfilesystem:CreateAction"] == "CreateAccessPoint" &&
+      jsondecode(aws_iam_role_policy.creator.policy).Statement[2].Condition.StringLike["aws:RequestTag/PagerDutyIncidentID"] == "?*" &&
       jsondecode(aws_iam_role_policy.creator.policy).Statement[3].Resource == var.audit_bucket_arn &&
       toset(jsondecode(aws_iam_role_policy.creator.policy).Statement[3].Condition.StringLike["s3:prefix"]) == toset([
         "_boundary-close/requests/*/pd-*/", "_boundary-close/status/*/pd-*.json",

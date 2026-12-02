@@ -295,8 +295,7 @@ def test_pagerduty_creator_provenance_is_recorded_separately_from_requester(trig
         'ClusterID': CLUSTER,
         'InvestigationID': INVESTIGATION,
         'ManagedBy': 'rosa-boundary-lambda',
-        'WorkspaceOrigin': 'pagerduty',
-        'OriginIncidentID': 'P123456',
+        'PagerDutyIncidentID': 'P123456',
     })])
     result = harness.dispatch('request_close', {'trigger': trigger}, sub=OTHER_SRE)
     record = harness.s3.json_at(harness.request_key_for(result['request_token']))

@@ -1,7 +1,7 @@
 """Create a regional PagerDuty investigation without admitting an SRE session.
 
 AWS IAM authorizes invocation. This function creates the EFS access point only;
-the origin tags record what created it, not who may start or close a session.
+the PagerDuty incident tag records what created it, not who may start or close a session.
 An incident has one name. Reuse it only for the same PagerDuty incident;
 if another investigation owns the name, leave it alone.
 """
@@ -27,12 +27,6 @@ IDENTIFIER = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}')
 INCIDENT_ID = re.compile(r'[A-Z0-9]{1,61}')
 
 
-def matches_origin(access_point, provenance):
-    tags = {tag['Key']: tag['Value'] for tag in access_point['Tags']}
-    return (tags.get('ManagedBy') == MANAGED_BY_LAMBDA
-            and all(tags.get(key) == value for key, value in provenance.items()))
-
-
 def lambda_handler(event, context):
     try:
         if not isinstance(event, dict) or event.keys() != {'cluster_id', 'incident_id'}:
@@ -51,8 +45,6 @@ def lambda_handler(event, context):
         admission_client = boto3.client('s3')
         efs = boto3.client('efs')
 
-        provenance = {'WorkspaceOrigin': 'pagerduty', 'OriginIncidentID': incident_id}
-
         # A closed ID stays retired even after its access point has been deleted.
         require_durable_admission(admission_client, cluster_id, investigation_id)
         access_point = find_existing_access_point(efs, filesystem_id, cluster_id, investigation_id)
@@ -60,10 +52,12 @@ def lambda_handler(event, context):
             # A close request can appear during the EFS lookup.
             require_durable_admission(admission_client, cluster_id, investigation_id)
             access_point = provision_workspace(
-                efs, filesystem_id, cluster_id, investigation_id, provenance)
+                efs, filesystem_id, cluster_id, investigation_id,
+                {'PagerDutyIncidentID': incident_id})
 
         # EFS can return the human access point when a human wins the create race.
-        if not matches_origin(access_point, provenance):
+        tags = {tag['Key']: tag['Value'] for tag in access_point['Tags']}
+        if tags.get('ManagedBy') != MANAGED_BY_LAMBDA or tags.get('PagerDutyIncidentID') != incident_id:
             return {'investigation_id': investigation_id, 'status': 'name_collision'}
 
         # A close can begin while EFS is provisioning. Refuse admission when

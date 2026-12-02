@@ -98,11 +98,8 @@ func runListInvestigations(cmd *cobra.Command, args []string) error {
 }
 
 func investigationCreatorLabel(tags map[string]string) string {
-	if tags["WorkspaceOrigin"] == "pagerduty" {
-		if incidentID := tags["OriginIncidentID"]; incidentID != "" {
-			return "PagerDuty (" + incidentID + ")"
-		}
-		return "PagerDuty"
+	if incidentID := tags["PagerDutyIncidentID"]; incidentID != "" {
+		return "PagerDuty (" + incidentID + ")"
 	}
 	if owner := tags["uuid"]; owner != "" {
 		return owner

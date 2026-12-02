@@ -23,14 +23,15 @@ locals {
   investigation_tags = {
     "aws:RequestTag/BoundaryResource" = "investigation"
     "aws:RequestTag/ManagedBy"        = "rosa-boundary-lambda"
-    "aws:RequestTag/WorkspaceOrigin"  = "pagerduty"
   }
   investigation_tag_condition = {
     StringEquals = local.investigation_tags
-    StringLike   = { "aws:RequestTag/InvestigationID" = "pd-*" }
-    Null         = { "aws:RequestTag/OriginIncidentID" = "false" }
+    StringLike = {
+      "aws:RequestTag/InvestigationID"     = "pd-*"
+      "aws:RequestTag/PagerDutyIncidentID" = "?*"
+    }
     "ForAllValues:StringEquals" = {
-      "aws:TagKeys" = ["Name", "BoundaryResource", "ClusterID", "InvestigationID", "WorkspaceOrigin", "OriginIncidentID", "ManagedBy", "CreatedAt"]
+      "aws:TagKeys" = ["Name", "BoundaryResource", "ClusterID", "InvestigationID", "PagerDutyIncidentID", "ManagedBy", "CreatedAt"]
     }
   }
 }

@@ -53,8 +53,7 @@ def test_create_then_reuse_same_managed_workspace(aws):
     assert params['RootDirectory']['Path'] == '/cluster-123/pd-PABC123'
     assert params['PosixUser'] == {'Uid': 1000, 'Gid': 1000}
     tags = {tag['Key']: tag['Value'] for tag in params['Tags']}
-    assert tags['WorkspaceOrigin'] == 'pagerduty'
-    assert tags['OriginIncidentID'] == EVENT['incident_id']
+    assert tags['PagerDutyIncidentID'] == EVENT['incident_id']
     assert 'oidc_sub' not in tags
     assert 'username' not in tags
     assert s3.list_objects_v2.call_args_list == [
@@ -168,14 +167,15 @@ def test_ambiguous_creation_fails_closed(aws):
     efs.delete_access_point.assert_not_called()
 
 
-@pytest.mark.parametrize(('origin', 'incident'), [('pagerduty', 'OTHER'), ('other', EVENT['incident_id'])])
-def test_other_origin_does_not_get_reused(aws, origin, incident):
+@pytest.mark.parametrize(('managed_by', 'incident'), [
+    ('rosa-boundary-lambda', 'OTHER'), ('other', EVENT['incident_id']),
+])
+def test_unrelated_access_point_does_not_get_reused(aws, managed_by, incident):
     efs, _ = aws
     point = human_access_point(INVESTIGATION)
-    point['Tags'] += [
-        {'Key': 'WorkspaceOrigin', 'Value': origin},
-        {'Key': 'OriginIncidentID', 'Value': incident},
-    ]
+    tags = {tag['Key']: tag['Value'] for tag in point['Tags']}
+    tags.update(ManagedBy=managed_by, PagerDutyIncidentID=incident)
+    point['Tags'] = [{'Key': key, 'Value': value} for key, value in tags.items()]
     efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': [point]}]
     assert handler.lambda_handler(EVENT, None) == COLLISION
     efs.create_access_point.assert_not_called()

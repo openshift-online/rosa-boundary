@@ -55,21 +55,6 @@ resource "aws_cloudwatch_log_group" "creator" {
   tags              = var.tags
 }
 
-# Keep ID choices beyond EFS close so a late replay cannot rename the investigation.
-resource "aws_dynamodb_table" "investigation_bindings" {
-  name         = "${var.name}-ids"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "incident_id"
-  attribute {
-    name = "incident_id"
-    type = "S"
-  }
-  point_in_time_recovery {
-    enabled = true
-  }
-  tags = var.tags
-}
-
 resource "aws_iam_role_policy" "creator" {
   name = "pagerduty-create-investigation"
   role = aws_iam_role.creator.id
@@ -118,12 +103,6 @@ resource "aws_iam_role_policy" "creator" {
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "arn:${local.partition}:logs:${local.region}:${var.account_id}:log-group:${aws_cloudwatch_log_group.creator.name}:log-stream:*"
       },
-      {
-        Sid      = "BindIncidentInvestigation"
-        Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:PutItem"]
-        Resource = aws_dynamodb_table.investigation_bindings.arn
-      },
     ]
   })
 }
@@ -162,11 +141,10 @@ resource "aws_lambda_function" "creator" {
 
   environment {
     variables = {
-      EFS_FILESYSTEM_ID            = split("/", var.filesystem_arn)[1]
-      S3_AUDIT_BUCKET              = split(":", var.audit_bucket_arn)[5]
-      AWS_ACCOUNT_ID               = var.account_id
-      INVESTIGATION_EXPIRY_HOURS   = tostring(var.investigation_expiry_hours)
-      INVESTIGATION_BINDINGS_TABLE = aws_dynamodb_table.investigation_bindings.name
+      EFS_FILESYSTEM_ID          = split("/", var.filesystem_arn)[1]
+      S3_AUDIT_BUCKET            = split(":", var.audit_bucket_arn)[5]
+      AWS_ACCOUNT_ID             = var.account_id
+      INVESTIGATION_EXPIRY_HOURS = tostring(var.investigation_expiry_hours)
     }
   }
 

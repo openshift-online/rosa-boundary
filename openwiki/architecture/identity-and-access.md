@@ -5,7 +5,7 @@ description: Explains how the Boundary CLI authenticates SREs against Keycloak v
 tags: [identity, oidc, pkce, device-code-flow, aws-sts, authentication, cli]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:01:48.526Z
+    at: 2026-12-02T00:39:02.440Z
 sources:
   - id: openwiki-source-84177eee21b0f3eb77df526a
     resource: repo://deploy/regional/iam.tf
@@ -37,7 +37,7 @@ sources:
     resource: repo://internal/lambda/client.go
   - id: openwiki-source-253b57ec87256e726a724093
     resource: repo://lambda/create-investigation/handler.py
-generated: { by: "pi", at: "2026-12-02T00:01:48.526Z" }
+generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
 ---
 
 # Identity and access architecture
@@ -119,6 +119,8 @@ sequenceDiagram
 *The CLI's two-stage role assumption for `session create`: an invoker-role credential authorizes the Lambda call, and a second, independently assumed SRE role credential authorizes ECS task access. A failed `AssumeRoleWithWebIdentity` against a cached token triggers exactly one forced-login retry through the same OIDC flow (not pictured).*
 
 ## Related pages
+
+For operator procedures, use the [user access guide](../../docs/runbooks/user-access-guide.md#getting-access) and [account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes). The user guide distinguishes [investigation management from task ownership](../../docs/runbooks/user-access-guide.md#investigation-management-versus-task-ownership).
 
 - [Credential lifecycle](../security/credential-lifecycle.md) — the account-level Terraform that defines the Keycloak OIDC provider(s), the shared SRE/invoker IAM roles, and their ABAC trust-policy conditions.
 - [Keycloak and OIDC provider integration](../integrations/keycloak-deployment.md) — realm/client configuration, required ID token claims, and the Lambda's own JWKS-based token validation.

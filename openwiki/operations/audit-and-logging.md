@@ -32,8 +32,6 @@ sources:
     resource: repo://deploy/regional/s3.tf
   - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
     resource: repo://deploy/regional/variables.tf
-  - id: openwiki-source-906e68a1845a7f4a2e8058f4
-    resource: repo://docs/configuration/aws-iam-policies.md
   - id: openwiki-source-96d2d2466918222634b57b14
     resource: repo://docs/runbooks/audit-log-access.md
   - id: openwiki-source-e9906b078522ed0a08c64ff1
@@ -56,10 +54,10 @@ sources:
     resource: repo://tests/localstack/integration/test_s3_audit.py
   - id: openwiki-source-b696734e098932f3853bbb51
     resource: repo://tests/shell/entrypoint.bats
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T00:39:02.440Z
 ---
 
 # ROSA Boundary auditing and logging flows
@@ -116,7 +114,7 @@ aws s3 cp "s3://<audit-bucket>/<cluster-id>/<investigation-id>/<date>/<task-id>/
   --region "${REGION}"
 ```
 
-The task role is scoped for audit-bucket **writes** (`PutObject` to most of the bucket, plus `ListBucket`); it is explicitly **denied** `PutObject` to `_boundary-close/*` (the service-owned close prefix) and to `*/*/reaper-final-backup/*` (the reaper's own backup prefix), so a task cannot forge a close receipt or overwrite a reaper backup with its own evidence. The task role is not a reader role for any of this. The [access runbook](../../docs/runbooks/audit-log-access.md#access-model) describes a separately managed `rosa-boundary-audit-reader` role for read-only S3 access, requested through an app-interface user-role assignment and used through SAML login. It warns not to use `--assume-uid` with the scoped role. [`docs/configuration/aws-iam-policies.md`](../../docs/configuration/aws-iam-policies.md) reiterates that the SRE ECS Exec grant is not an audit-reader grant — it does not itself provide CloudWatch Logs or audit-bucket object reads — and that a separately authorized operator/audit-reader identity with scoped log, S3, and KMS access is required; it does not restate the `rosa-boundary-audit-reader` role's own policy document, which lives in the runbook above. Separately, the operator/SRE exec identity is granted narrow `s3:GetObject` read access to `_boundary-close/fsap-*/*.json` only, so it can read back a close receipt it (or another operator) wrote — this is unrelated to bulk workspace-artifact retrieval. Do not broaden the investigation task role or use administrator credentials merely to read artifacts.
+The task role is scoped for audit-bucket **writes** (`PutObject` to most of the bucket, plus `ListBucket`); it is explicitly **denied** `PutObject` to `_boundary-close/*` (the service-owned close prefix) and to `*/*/reaper-final-backup/*` (the reaper's own backup prefix), so a task cannot forge a close receipt or overwrite a reaper backup with its own evidence. The task role is not a reader role for any of this. The [access runbook](../../docs/runbooks/audit-log-access.md#access-model) describes a separately managed `rosa-boundary-audit-reader` role for read-only S3 access, requested through an app-interface user-role assignment and used through SAML login. It warns not to use `--assume-uid` with the scoped role. The same runbook's [external policy and reader guidance](../../docs/runbooks/audit-log-access.md#external-policy-reader-permissions-and-verification) explains that the SRE ECS Exec grant is not an audit-reader grant. CloudWatch transcripts and workspace artifacts need separately authorized access to their respective services and applicable KMS keys. Separately, the operator/SRE exec identity is granted narrow `s3:GetObject` read access to `_boundary-close/fsap-*/*.json` only, so it can read back a close receipt it (or another operator) wrote — this is unrelated to bulk workspace-artifact retrieval. Do not broaden the investigation task role or use administrator credentials merely to read artifacts.
 
 CloudTrail Event history can be searched by event name, user, and time; availability and S3 data-event coverage depend on the account/organization trail configuration. The runbook's access procedure and general CloudTrail wording are not evidence that object-level reads or writes are being captured in the selected account.
 

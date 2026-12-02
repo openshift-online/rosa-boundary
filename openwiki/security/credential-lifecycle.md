@@ -5,7 +5,7 @@ description: Explains how Boundary issues short-lived AWS credentials and identi
 tags: [credentials, iam, oidc, keycloak, github-actions, terraform, security]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T00:39:02.440Z
 sources:
   - id: openwiki-source-1d84986d55624099423b4413
     resource: repo://deploy/account/github-oidc.tf
@@ -29,7 +29,7 @@ sources:
     resource: repo://deploy/account/tests/shared-iam.tftest.hcl
   - id: openwiki-source-03f3d05fc1af60a151214ce7
     resource: repo://deploy/account/variables.tf
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
 ---
 
 # Credential Lifecycle
@@ -113,9 +113,11 @@ The role's trust policy has one `Allow` statement per configured Keycloak provid
 - `enable_uuid_allowlist` adds a `aws:RequestTag/uuid` condition restricting the session tag to an explicit `allowed_uuids` list. A `sre_shared` precondition fails the plan if the allowlist is enabled with an empty UUID list.
 - `enable_oidc_group_enforcement` adds a `aws:RequestTag/roles` condition requiring a specific `required_oidc_role` (default `ai-sd-sre`). A matching precondition fails the plan if group enforcement is enabled without a configured role.
 
-`aws_iam_role.lambda_invoker`, in `modules/shared-iam/lambda-invoker.tf`, renders the identical trust-policy shape (same providers, same audience/UUID/role conditions) so that an SRE's Keycloak token also yields SigV4 credentials for invoking the create-investigation Lambda's function URL. This is a first authentication layer at the AWS IAM/SigV4 level; the Lambda performs its own independent OIDC token validation afterward for application-level authorization. Its `max_session_duration` is fixed at the AWS minimum of 3,600 seconds, since its sessions are expected to be very short-lived regardless of the configurable `oidc_session_duration` used by `sre_shared`.
+`aws_iam_role.lambda_invoker`, in `modules/shared-iam/lambda-invoker.tf`, renders the identical trust-policy shape (same providers, same audience/UUID/role conditions) so that an SRE's Keycloak token also yields SigV4 credentials for invoking the create-investigation Lambda through the AWS SDK. This is a first authentication layer at the AWS IAM/SigV4 level; the Lambda performs its own independent OIDC token validation afterward for application-level authorization. Its `max_session_duration` is fixed at the AWS minimum of 3,600 seconds, since its sessions are expected to be very short-lived regardless of the configurable `oidc_session_duration` used by `sre_shared`.
 
 `sre_shared`'s `max_session_duration` is `var.oidc_session_duration` (default 3,600 seconds, validated to the AWS-allowed range of 3,600–43,200 seconds across every session-duration variable in this module).
+
+Use [account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) for approvals and workspace inputs. For separate reader access and real enforcement checks, see the [audit access runbook](../../docs/runbooks/audit-log-access.md#external-policy-reader-permissions-and-verification).
 
 ## The shared-iam module as the issuance boundary
 

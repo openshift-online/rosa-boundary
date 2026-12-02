@@ -111,17 +111,21 @@ resource "aws_dynamodb_table" "db_bootstrap_locks" {
 resource "aws_lambda_function" "db_bootstrap_orchestrator" {
   function_name = "${var.app_name}-db-bootstrap-orchestrator-${var.aws_region}"
   role          = aws_iam_role.db_bootstrap_orchestrator.arn
-  # Immutable, pipeline-published artifact referenced by digest — never a
-  # mutable tag. The image is built from
-  # cmd/db-bootstrap-orchestrator/Containerfile on a Hummingbird
-  # (Red Hat hardened) base whose ENTRYPOINT is the Go binary itself: the
-  # binary embeds the AWS Runtime Interface Client (aws-lambda-go), so no
-  # AWS provided runtime base is needed.
+  # Immutable artifact referenced by digest — never a mutable tag. The
+  # image is built from cmd/db-bootstrap-orchestrator/Containerfile on a
+  # Hummingbird (Red Hat hardened) base whose ENTRYPOINT is the Go binary
+  # itself: the binary embeds the AWS Runtime Interface Client
+  # (aws-lambda-go), so no AWS provided runtime base is needed. Lambda
+  # pulls container images from ECR only — the Konflux-published quay
+  # image must be copied into this account's ECR (see deployment.md) and
+  # the URI below must point there.
   image_uri    = var.db_bootstrap_lambda_image
   package_type = "Image"
-  # The pipeline builds arm64 (native build nodes); an unpinned function
-  # defaults to x86_64 and fails with Runtime.InvalidEntrypoint.
-  architectures = ["arm64"]
+  # The Konflux pipeline builds linux/x86_64 only (multi-platform build
+  # nodes build that single platform for this component); a function
+  # defaults to x86_64 anyway, and pinning it keeps an arm64 mispin from
+  # failing at invoke with an image-architecture mismatch.
+  architectures = ["x86_64"]
   # Matched to the function's own 15-minute bound; 900s is the Lambda
   # maximum.
   timeout = 900

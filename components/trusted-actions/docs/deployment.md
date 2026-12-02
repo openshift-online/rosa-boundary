@@ -200,6 +200,39 @@ is deliberately **no `db_password` variable**.
 
 ### `db_bootstrap_enabled` and the bootstrap gate
 
+### Lambda image delivery: quay → ECR
+
+AWS Lambda pulls container images from **ECR in the function's own account
+and region only** — it cannot pull from quay. The Konflux pipeline
+(`.tekton/rosa-trusted-actions-lambda-push.yaml`) publishes the image to
+`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`;
+before any apply that creates or updates the function, copy the exact
+digest into the account's ECR and pin that URI in
+`db_bootstrap_lambda_image`:
+
+```bash
+# From the quay tag of the pipeline run you are promoting (find it in the
+# Konflux UI or on the quay repo; PR-run tags expire after 5 days, so
+# promote from a push run on main):
+QUAY_SRC="docker://quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda@sha256:<digest>"
+ECR_DST="docker://<account>.dkr.ecr.<region>.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator"
+
+aws ecr create-repository --repository-name rosa-trusted-actions/db-bootstrap-orchestrator \
+  --region <region> --image-tag-mutability IMMUTABLE || true
+AUTHFILE=$(mktemp) && aws ecr get-login-password --region <region> \
+  | skopeo login --authfile "$AUTHFILE" --username AWS --password-stdin <account>.dkr.ecr.<region>.amazonaws.com
+skopeo copy --preserve-digests --authfile "$AUTHFILE" "$QUAY_SRC" "$ECR_DST"
+
+# Then pin the digest in the HCP workspace variables (through a PR):
+#   db_bootstrap_lambda_image = "<account>.dkr.ecr.<region>.amazonaws.com/rosa-trusted-actions/db-bootstrap-orchestrator@sha256:<digest>"
+```
+
+`--preserve-digests` keeps the quay digest identical in ECR, so the pinned
+digest is verifiable against the Konflux build's attestation. The regional
+root's variable validation rejects any non-ECR image URI at plan time — a
+quay reference fails the apply before reaching AWS. Each region needs its
+own copy (ECR replication is not configured for this repository).
+
 The bootstrap (`terraform/regional/bootstrap.tf`) applies the idempotent
 bootstrap SQL directly from the **db-bootstrap-orchestrator Lambda**
 (`cmd/db-bootstrap-orchestrator`), invoked from Terraform through

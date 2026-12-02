@@ -37,7 +37,7 @@ sources:
 generated: { by: "pi", at: "2026-12-02T07:21:12.443Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T07:21:12.443Z
+    at: 2026-12-02T07:22:46.382Z
 ---
 
 # Container image and task runtime

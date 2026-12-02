@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d352fe2e026f9748c2ed9926166b5f5564de50fdcb11eea38d64f8909d145fdb",
+  "pageVersion": "sha256:be18705cf4a67f57eea60935d4b902a613ffb3f9428654313a08696626a4561e",
   "claims": [
     {
       "id": "claim_dcc0df2d8d304d71876fefca31c6744e",
@@ -261,10 +261,42 @@
           "version": "repo-lines-v1:sha256:12a5396cd5d04e43ef77330aa9106a9df55dc1009f0d225941460db3c9ad367f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMDZhMzc4ZTNkYzE5ZjQ5NTU0YzgzNDA5MTgyM2U1Y2Q0Mjc3OWE2ZDllODMzNTIxMDc4ZmJkY2ZlNDc2N2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4Y2FhNjQ5NjhhOTlkZmE2OTY2YjZmNzExZWZmYzhlNTA4YmEyNWFkODZkNTBlODEwY2QxYmQyMmU5YzhlOGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhYTU2ZmJiNjNmZjA5MWU2MzhmMDA3Yjc4YjM5OTMxZDM4MTM0ZjhkZTQ4ZjJiNTQxODJlNmI2M2Q5MTFhNDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdlMWFmM2VlODY5OGEwZmUwZDU5ZTE1ZDVmNzk4NjZiNWZiMTFkZWVjYTE2YmQzNTVmNWZjMzY3Nzc0NjNjZGUifQ"
         }
       ]
+    },
+    {
+      "id": "claim_9cedafcbfbb142368dccb5dba3208fbf",
+      "statement": "The ECS environment supplies Region and separate Claude/Codex Bedrock model settings. The initializer seeds credential-free pi/OpenCode defaults from the Claude profile and native Codex Runtime settings only from a separately selected Responses-compatible model.",
+      "evidence": [
+        {
+          "resource": "repo://deploy/regional/ecs.tf#L139-L154",
+          "version": "repo-lines-v1:sha256:2d9bb319dc556b6d2bb91e9f451df1f4fabb363eedf84ce31b460157ec212af5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ZmM1MWI1NzMyZDBjYzkxZWY4YTk4YTRlMWYwZTBlY2VlYTZhOWZkNTU1NDBiNDM0OTJhMzBiNTkzODUxMDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxMWUxZWQ4MGQyYTI1NDZkMDg5YTY2YjI2NDE1ZDBhMmM1ZTljYmI5MDg2NmZlZWZhMzJkNWNmZTljNjU3OTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyNjEwOTljN2M5NjM1NGVmMDYyZjkxMzQ0ZGFhYjkzNTViMzkzODQ1ZTI2ODUyMGE0ZWUyODQyNDBhZmFlNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc0NjIxYWJjZjdhNDNiZjI5YTljNjVmZmU4NTcyZDJhZTVkMjg0MzQxZWRiZGFkNjVkYzRjYzU0MGYxNjk3ZjgifQ"
+        },
+        {
+          "resource": "repo://utils/rosa-boundary-agent-defaults.py#L41-L81",
+          "version": "repo-lines-v1:sha256:45bb2436b6e622b8f86a1cbb4baae878080307adb0982190f2c78423711d9cd6:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyZTMxMjU3ZGMwYWUxZDU5MzAzN2MyODBjOWFkNTA4MTliOGE2YzhjZjcyOGJlMDcxNmQwMGEzZWVjYzA0YmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0NzVlOTRhOTA0YWM0OWIzMTU0ZDQ2NzJhNjZlODYyOWI4NmRhYzc0ZTNlMjkzN2JlNjkyN2FlM2RhMTFjNTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5YWFiNWZmNjIzYWI2MzY0OTRlMWRjZjRmZWMxNDVhNmI1NThkZDFkZjM4OTQ4MjZjOTE1MjM5MWY0NDZiOTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIwMjY5NzZiOTI4ZmJjYjU3NjJhZDBiZWYyYzM4MTViNDMyNDRiZDlkMDYwZGRkMjhiM2U5NWNjZmIyNTQxYzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_18ac0c86714845fa9965f813f2310864",
+      "statement": "Bedrock agent initialization is optional and nonfatal. The initializer seeds absent files atomically without overwriting saved settings or shadowing JSONC, and a filesystem error for one agent does not stop the others or container startup.",
+      "evidence": [
+        {
+          "resource": "repo://docs/runbooks/bedrock-model-access.md#L152-L167",
+          "version": "repo-lines-v1:sha256:17ef62dcbe055ca96ea8ff79b500a8dd61b810c476d8aa2c2e9b777a08394422:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxYTBhMDhmYTI1NWE2MjEyYjU0Y2RlMGJjYTUwOWNhMTAwZGNkMmRlNTNjNjIxNWQ3ZTA1NmUyMWJjY2ViNGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4N2FhNzFmMTkwZjRiYmRkMTY4ZDU2OTNkNjJhZTRkYjllMmJmNjJiMWM3ZGI1NjM4NDEwYTI4ODkzODJkZGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1ZjRiYTY2YmZkNmY0MjMzOGE4OTQ5MDVjYjYyZmY4MzY2Y2RkNzkwZjQ4ODVmZTQ3MmMwZTcyNmEwNGExZTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjOTgzODIwOGI2ODQwZWE2NzFiYjY4ODA0MThiM2MyNzcwNGVlYzNjZTc2M2NkOWJlNmEwZmI5Njc3OTc5YTMifQ"
+        },
+        {
+          "resource": "repo://entrypoint.sh#L141-L164",
+          "version": "repo-lines-v1:sha256:d3202d2fb47de26e040242d28bec087197392b54492f4d4ae99c4f90bafcd0ef:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4NDU4NDE3NTMxMmRjMTRiNjc1YTc4YjVhYjg1YzlkZmJjNjE4ZTRiOGI1MGViNTQyMDc4MmEzNWIwYjJlMTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhMDhkMjEwNzRjZWNlZDQyNGM5NDQ2M2RiODU0MDlhMmMyOTdmN2NlMDliN2Q0MjMzYzUwNjMwZDVhOGNjYTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAyZDVlMmViMWE5M2VmZTc2MGYxNDMyYTY2ZDNlZGU5N2M3YjA2MTVlOTg1YjBmMjhmNTM0ZGIyYzc0ZTdlM2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFiNmQyNGUzZTFmM2I3MjljNjg5Zjk4NThhMGI3ZjU3NjkzYzYxMGY3OGRhNzAzMDZjMDZjZmNiMGEzZWM0MDEifQ"
+        },
+        {
+          "resource": "repo://utils/rosa-boundary-agent-defaults.py#L11-L45",
+          "version": "repo-lines-v1:sha256:a4549ed388667fe3e2a165f65ea2ead617840d7638cf0df929d271646e54a6b7:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxM2Y1ZTNhMGEzMDZiMmJhNmIwYTJjNjMwMGQ4NTgzODk2MWU3YjE5MzgxY2UxMjRkNTJlODk0ZWQxNGZhM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiNWM4MjYzMmZjODJkNGIyYzM0MGY0MjU1OGJhM2RmYTMxYzc2NTVkZjZmY2MxNjhiNGZkY2U1N2ZhYzYwNDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1MWZmNDFjZGQxZDIwYTg0YjJlMzNiZTJlMzRjNzlhZWQxOTk4MDU1MmY2MjU3Y2RiZmQ4MzZjY2I2NWU5NDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFiY2QxZGI2ZjZlZDgxZjViYzk3Y2NlYjQ4MmQ0OTQ0YjRmMzFlMDU3ZDYwY2NkOWZhYjk2NzhkMjAyZGNmZDYifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T07:22:46.382Z"
+    "at": "2026-12-02T07:53:42.433Z"
   }
 }

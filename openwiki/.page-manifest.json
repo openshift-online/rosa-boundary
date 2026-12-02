@@ -44,11 +44,11 @@
       "completedRunId": "19d0932e-a304-4f7f-8175-5fdb27e2ac83"
     },
     "/openwiki/infrastructure/regional-runtime.md": {
+      "gitHead": "44961ef11362a996e2d656f582a2da1565d6673c",
+      "sourceFingerprint": "sha256:d794f6ac2596774fe9e445b0a55dee97288ee1ffe440f1fc5039bfa981cd9cd4",
       "pageVersion": "sha256:37ef53c1dfab675c710174611467bd0b50a3b85e884f43fe87d14d9caba80443",
       "completedBy": "pi",
-      "completedRunId": "fa783ce3-08bd-4ff8-9fab-3355fe40f044",
-      "gitHead": "44961ef11362a996e2d656f582a2da1565d6673c",
-      "sourceFingerprint": "sha256:d794f6ac2596774fe9e445b0a55dee97288ee1ffe440f1fc5039bfa981cd9cd4"
+      "completedRunId": "fa783ce3-08bd-4ff8-9fab-3355fe40f044"
     },
     "/openwiki/infrastructure/trusted-actions-deployment.md": {
       "gitHead": "750380c5e7a2334932fc57a7c428c0090613fbed",
@@ -93,18 +93,18 @@
       "completedRunId": "19d0932e-a304-4f7f-8175-5fdb27e2ac83"
     },
     "/openwiki/quickstart.md": {
+      "gitHead": "44961ef11362a996e2d656f582a2da1565d6673c",
+      "sourceFingerprint": "sha256:d794f6ac2596774fe9e445b0a55dee97288ee1ffe440f1fc5039bfa981cd9cd4",
       "pageVersion": "sha256:efbe1b764755d6c4f5597ec9e17bf17c05a08c16bffea076e4ccb2567f2610d6",
       "completedBy": "pi",
-      "completedRunId": "fa783ce3-08bd-4ff8-9fab-3355fe40f044",
-      "gitHead": "44961ef11362a996e2d656f582a2da1565d6673c",
-      "sourceFingerprint": "sha256:d794f6ac2596774fe9e445b0a55dee97288ee1ffe440f1fc5039bfa981cd9cd4"
+      "completedRunId": "fa783ce3-08bd-4ff8-9fab-3355fe40f044"
     },
     "/openwiki/runtime/container-image.md": {
+      "gitHead": "44961ef11362a996e2d656f582a2da1565d6673c",
+      "sourceFingerprint": "sha256:d794f6ac2596774fe9e445b0a55dee97288ee1ffe440f1fc5039bfa981cd9cd4",
       "pageVersion": "sha256:be18705cf4a67f57eea60935d4b902a613ffb3f9428654313a08696626a4561e",
       "completedBy": "pi",
-      "completedRunId": "fa783ce3-08bd-4ff8-9fab-3355fe40f044",
-      "gitHead": "44961ef11362a996e2d656f582a2da1565d6673c",
-      "sourceFingerprint": "sha256:d794f6ac2596774fe9e445b0a55dee97288ee1ffe440f1fc5039bfa981cd9cd4"
+      "completedRunId": "fa783ce3-08bd-4ff8-9fab-3355fe40f044"
     },
     "/openwiki/security/credential-lifecycle.md": {
       "gitHead": "750380c5e7a2334932fc57a7c428c0090613fbed",

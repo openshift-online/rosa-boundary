@@ -1,0 +1,34 @@
+name: PR Lifecycle Watch
+
+on:
+  schedule:
+    - cron: '0 6 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: read
+  pull-requests: write
+
+jobs:
+  pr-lifecycle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@eb5cf3af3ac0a1aa4c9c45633dd1ae542a27a899 # v10.3.0
+        with:
+          days-before-pr-stale: 14
+          days-before-pr-close: 7
+          days-before-issue-stale: -1
+          days-before-issue-close: -1
+          stale-pr-label: lifecycle/stale
+          close-pr-label: lifecycle/rotten
+          exempt-pr-labels: lifecycle/frozen
+          stale-pr-message: >
+            This PR has been inactive for 14 days and is now marked stale.
+            It will close after 7 more days without activity.
+            Comment or push a commit to keep it open, or apply `lifecycle/frozen`
+            to exempt it from automatic closure.
+          close-pr-message: >
+            Closed because this PR stayed inactive for 7 days after being
+            marked stale. Reopen it if the work is still needed.
+          operations-per-run: 50

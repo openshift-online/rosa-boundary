@@ -1,5 +1,5 @@
 # Enable in the primary region's Terraform workspace only after the approved PagerDuty
-# source, credential issuer, cluster mapping and alarm subscription are ready.
+# source, credential issuer, and cluster mapping are ready.
 variable "pagerduty_intake" {
   description = "Optional primary-region PagerDuty intake and operator-approved cluster-to-region mapping."
   type = object({
@@ -7,16 +7,12 @@ variable "pagerduty_intake" {
     service_ids          = set(string)
     token_parameter_name = string
     cluster_regions      = map(string)
-    alarm_actions        = list(string)
     paused               = optional(bool, false)
   })
   default = null
   validation {
-    condition = var.pagerduty_intake == null ? true : (
-      can(regex("^aws\\.partner/pagerduty\\.com/[a-zA-Z0-9_./-]+$", var.pagerduty_intake.partner_source)) &&
-      length(var.pagerduty_intake.alarm_actions) > 0
-    )
-    error_message = "Intake requires a PagerDuty partner event source and a DLQ alarm destination."
+    condition     = var.pagerduty_intake == null ? true : can(regex("^aws\\.partner/pagerduty\\.com/[a-zA-Z0-9_./-]+$", var.pagerduty_intake.partner_source))
+    error_message = "Intake requires a PagerDuty partner event source."
   }
 }
 
@@ -46,7 +42,6 @@ module "pagerduty_intake" {
   api_base_url         = "https://api.pagerduty.com"
   token_parameter_name = var.pagerduty_intake.token_parameter_name
   log_retention_days   = var.log_retention_days
-  alarm_actions        = var.pagerduty_intake.alarm_actions
   paused               = var.pagerduty_intake.paused
   routes = {
     for cluster, region in var.pagerduty_intake.cluster_regions :

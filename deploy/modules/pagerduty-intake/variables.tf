@@ -52,11 +52,6 @@ variable "routes" {
   }
 }
 
-variable "alarm_actions" {
-  type    = list(string)
-  default = []
-}
-
 variable "log_retention_days" {
   type    = number
   default = 30

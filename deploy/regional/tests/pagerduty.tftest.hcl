@@ -15,7 +15,6 @@ variables {
     service_ids          = ["PSAMPLE"]
     token_parameter_name = "/boundary/pagerduty"
     cluster_regions      = { "example" = "us-west-1" }
-    alarm_actions        = ["arn:aws:sns:us-east-1:123456789012:boundary-operators"]
   }
 }
 

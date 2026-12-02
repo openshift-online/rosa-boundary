@@ -87,21 +87,6 @@ resource "aws_cloudwatch_event_target" "intake" {
   depends_on = [aws_sqs_queue_policy.eventbridge]
 }
 
-resource "aws_cloudwatch_metric_alarm" "dead_letters" {
-  alarm_name          = "${var.name}-dead-letters"
-  alarm_description   = "PagerDuty investigation intake has dead-lettered events."
-  namespace           = "AWS/SQS"
-  metric_name         = "ApproximateNumberOfMessagesVisible"
-  dimensions          = { QueueName = aws_sqs_queue.dlq.name }
-  statistic           = "Maximum"
-  period              = 60
-  evaluation_periods  = 1
-  threshold           = 1
-  comparison_operator = "GreaterThanOrEqualToThreshold"
-  treat_missing_data  = "notBreaching"
-  alarm_actions       = var.alarm_actions
-}
-
 resource "aws_cloudwatch_log_group" "intake" {
   name              = "/aws/lambda/${var.name}"
   retention_in_days = var.log_retention_days

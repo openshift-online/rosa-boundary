@@ -102,6 +102,12 @@ module "rosa_trusted_actions" {
           category = "terraform"
           hcl      = true
         },
+        {
+          key         = "secret_version"
+          value       = tostring(var.secret_version)
+          category    = "terraform"
+          description = "Bump to rotate the write-only Secrets Manager payload (secret_string_wo_version). Without it Terraform never calls PutSecretValue."
+        },
         # public_zone_id: add when the public apex zone is available.
         # {
         #   key      = "public_zone_id"

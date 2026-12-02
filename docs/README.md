@@ -29,7 +29,6 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Published content IAM policies**](configuration/aws-iam-policies.md) - Publisher, runtime read, and replication grants
 - [**Bedrock Model Agreements**](configuration/bedrock-model-agreements.md) - Account-level subscription manifest and lifecycle
 - [**Coding Agents on Bedrock**](configuration/coding-agent-bedrock.md) - Task-role defaults for Claude Code, pi, OpenCode and Codex
-- [**Claude Code Skills**](configuration/claude-skills.md) - User-global skill reconciliation, configuration, and live verification
 - [**Code Coverage**](configuration/code-coverage.md) - Codecov integration, Prow CI jobs, and coverage reporting
 - [**Account trust and UUID allowlist changes**](../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) - Account-owned role trust, approval, and workspace changes
 - [**Operations Metrics**](configuration/operations-metrics.md) - Task-creation metric contract, exporter semantics, and validation gaps
@@ -47,7 +46,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Environment readiness smoke test**](runbooks/environment-readiness.md) - Check a deployed region using the Boundary CLI and in-session Trusted Actions CLI
 - [**Audit Log Access**](runbooks/audit-log-access.md) - Retrieve investigation audit logs from S3 without admin access
 - [**Personal Dev Bootstrap**](runbooks/personal-dev-bootstrap.md) - Deploy and validate a contributor-owned dev environment
-- [**Seed Personal Dev Content**](runbooks/seed-dev-content.md) - Manually publish approved synthetic S3 fixtures and verify mounted content and agent skill discovery
+- [**Seed Personal Dev Content**](runbooks/seed-dev-content.md) - Publish and clean up approved synthetic fixtures; verify mounted content and managed skill links, conflicts, and client discovery
 - [**Troubleshooting**](runbooks/troubleshooting.md) - Common issues and solutions
 - [**Recover a deleted Lambda image**](runbooks/recover-deleted-lambda-image.md) - Approved break-glass recovery when create-investigation loses its ECR image
 - [**Staging deployment**](staging-deployment.md) - Git and HCP Terraform delivery, workspace variables, and access

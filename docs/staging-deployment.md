@@ -346,41 +346,21 @@ The Git-managed workspace declarations and variable assignments for staging live
 
 ### Content publishing permissions
 
-The `rosa-boundary-stage-regional` workspace supplies
-`content_publisher_role_arns` for all three account-owned publisher roles.
-The regional root attaches the grants; creating the roles in the account
-workspace alone does not authorize publishing. The replica workspace does not
-receive publisher ARNs.
+Follow the [shared content handoff](../deploy/account/README.md#shared-replication-topology-and-content-handoff)
+for activation order, approvals, policy references and live verification.
+In the Git-managed definitions, `rosa-boundary-stage-regional` and
+`rosa-boundary-prod-regional-us-east-1` each receive the three publisher ARNs
+for their own account; neither west replica receives publisher ARNs. Both
+source workspaces declare auto-apply; check the effective HCP settings and
+applied policies before publishing.
 
-Production uses the same source-only handoff in
-`rosa-boundary-prod-regional-us-east-1`, with the three
-`rosa-boundary-prod-publisher-*` roles from account `514903006123`.
-Production workflows must target their matching prefix in
-`514903006123-rosa-boundary-prod-us-east-1-content`; do not publish directly
-to the `us-west-2` replica. The committed workspace definition declares the
-production source regional workspace auto-apply. Verify the live HCP setting,
-review the plan, and confirm the publisher policies are attached before
-production publishing.
-
-Publish to the role's matching destination prefix, for example:
-
-```bash
-aws s3 sync ./ops-sop/ s3://150100906299-rosa-boundary-stage-us-east-1-content/ops-sop/ --delete --sse aws:kms
-```
-
-The policy allows `s3:ListBucket` only with that prefix, and `s3:PutObject`,
-`s3:DeleteObject`, and `s3:AbortMultipartUpload` only beneath it. It allows
-`kms:GenerateDataKey` and `kms:Decrypt` on the regional AWS-managed S3 key
-only through S3 with that prefix's object encryption context. These cover
-listing, uploads, deletion, multipart uploads and failed-upload cleanup;
-no bucket-root listing, object download, ACL or tagging grants are needed.
-
-After merging a publisher handoff change, verify the meta-workspace has
-reconciled the variable and the source regional run has attached the policies
-before rerunning publishing. Review both plans and check the effective HCP
-apply settings; the staging source regional Git declaration is auto-apply, but
-that does not prove its live setting or that a run succeeded. Mocked tests do
-not prove live policy attachment or GitHub OIDC and S3/KMS enforcement.
+For destination review, the staging `ops-sop` prefix is
+`s3://150100906299-rosa-boundary-stage-us-east-1-content/ops-sop/`.
+Production's `rosa-boundary-prod-publisher-*` roles are in account
+`514903006123` and target their respective prefixes in
+`514903006123-rosa-boundary-prod-us-east-1-content`, not the `us-west-2`
+replica. Confirm the actual bucket and prefix against the owning regional
+outputs before approving a publisher run.
 
 ### Updating Regional Workspace Variables
 

@@ -31,7 +31,8 @@ propagation before claiming access. Terms acceptance and bounded inference need
 explicit approval; do not grant Marketplace subscription permissions to tasks.
 
 For step 7, also complete the
-[manual published-content smoke setup](references/07-live.md#manual-published-content-smoke-setup).
+[personal-dev seeding and live discovery](../../../docs/runbooks/seed-dev-content.md)
+using the [onboarding approval gates](references/07-live.md#manual-published-content-smoke-setup).
 Fresh content buckets contain no sample skills/SOPs/notifications; obtain separate
 approval for synthetic S3 uploads and cleanup, then verify mounts, both skill-link
 roots and client discovery independently.

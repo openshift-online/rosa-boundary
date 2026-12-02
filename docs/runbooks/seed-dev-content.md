@@ -130,11 +130,48 @@ skill discovery. If the mount has the correct layout but links are absent, check
 `BOUNDARY_SKILLS_ENABLED`, the helper process and `boundary-skills:` warnings.
 Do not manually write into the read-only mounts or replace personal skills.
 
-Finally verify discovery in each intended client. Reload/restart only the client
-if needed; readable links do not prove agent discovery or hot reload. Invoking
-the fixture with a model requires separate bounded inference approval. Creating
-a new investigation also requires separate approval. See
-[skill reconciliation and troubleshooting](../configuration/claude-skills.md).
+### Managed skills: troubleshooting and client discovery
+
+- Inspect the helper with `ps -eo user,pid,ppid,stat,args` and the links with
+  `ls -l ~/.claude/skills/ ~/.agents/skills/`. The helper runs as `sre`, without
+  an interactive shell. `BOUNDARY_SKILLS_ENABLED` defaults to `1`; set it to
+  `0` on the next task start to disable it without removing existing links.
+  `BOUNDARY_SKILL_RECONCILE_INTERVAL` accepts 5–86400 seconds between passes
+  (default 60); an invalid value stops only the helper. Failed passes warn and
+  retry; unexpected exits are not supervised. Check logs and coordinate task
+  replacement if needed. The helper does not gate workload startup, but a
+  failed infrastructure mount can prevent ECS from starting the task.
+- EFS-backed homes can retain links across tasks. Personal skills, settings and
+  conflicting entries are preserved; move a legacy copied directory explicitly
+  if a managed link should replace it. Keep personal entries out of the
+  `boundary--` namespace when pointing them into the published root: even
+  manually made matching absolute links are managed. Choose collection and
+  skill names that remain unambiguous when joined with `--`.
+- A missing/inaccessible source leaves links in place, not their contents;
+  a readable empty or partially visible source can remove links until the next
+  healthy pass. Edits are read through the whole-directory links once visible
+  on the mount; additions/removals need a reconciliation pass. Relative assets
+  and scripts still resolve, so upstream review must include instructions,
+  scripts, and nested asset links. The helper is not a content validator.
+- Shared-home tasks must see the same published source; the nonblocking
+  `~/.boundary-skills.lock` serializes passes, not different snapshots or user
+  edits. Replace any older helper using `~/.claude/.boundary-skills.lock`
+  before sharing the home with a newer one. Symlinked lock and destination
+  paths are rejected; a bad destination does not block the other one.
+- Check actual command naming and discovery for each pinned client; namespaced
+  links do not prevent frontmatter name collisions or configure a client's
+  search paths. In Claude use `/skills`, then `/reload-skills` where supported
+  or restart just the client if stale. The first pass may finish after the
+  client starts, and edits behind a link can notify differently from link
+  additions/removals. Readable links do not prove hot reload. Only expect other
+  agents to discover `~/.agents/skills/` if they support it. Invoking the
+  fixture with a model and creating a new investigation each require separate
+  approval.
+
+When validating a reconciler change, cover additions, edits, removals, shared-home
+locking and settings preservation. See the [implementation and focused checks](../../openwiki/runtime/container-image.md#container-startup-and-workload).
+Local tests do not prove either architecture's image build, live EFS locking,
+S3 Files visibility, client discovery, or audit shutdown timing.
 
 ## 5. Clean up only this run's fixtures
 

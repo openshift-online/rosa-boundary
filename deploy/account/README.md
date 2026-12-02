@@ -111,6 +111,37 @@ unchanged, review downstream resource plans, and apply in dependency order.
 Changing the primary Region also changes the account provider endpoint used
 for model agreements: treat that as a migration, not a replication-only toggle.
 
+### Activation, approvals and verification
+
+1. **Account first.** Review provider ownership, subjects and publishing workflow
+   triggers/permissions, then apply the [account identities](#content-publishing-identities-provider-modes-subjects-and-sequencing).
+   Account role creation alone grants no content access from this configuration.
+2. **Regional storage and grants next.** Apply the source and, when needed, the
+   destination regional buckets. Wire `content_publisher_role_arns` from the
+   account outputs into the **source** only; use path-less ARNs and match each
+   role to its configured prefix. See [regional IAM grants](../../docs/configuration/aws-iam-policies.md#published-content-grants-regional)
+   for the policy scopes. Never give publisher grants to a replica or publishing
+   permissions to a workload role.
+3. **Replication before publishing when required.** Use the destination outputs
+   and source replication role above; review and apply that handoff separately.
+   Confirm the destination bucket, exact prefix map, and same-Region destination
+   key before enabling the source rules. Verify the source rules and their IDs;
+   no rule in a replica is expected.
+4. **Approve the first publisher run only after checking the handoff.** For HCP,
+   review the meta-workspace and downstream plans, check effective apply settings
+   and verify the merged variable change was reconciled and the source regional
+   run attached all expected policies. Use the [staging apply-gate procedure](../../docs/staging-deployment.md#how-a-code-change-becomes-live)
+   if a human gate is required. After separate approval for the publishing
+   workflow and its exact source tree and destination, verify it can assume the
+   expected role via GitHub OIDC and publish with SSE-KMS to its own prefix.
+   The publisher command shape is `aws s3 sync <reviewed-source>/ s3://<source-bucket>/<prefix>/ --delete --sse aws:kms`.
+   `--delete` removes destination-only objects; review deletions before a run. Verify approved objects in the source and, if replication is
+   enabled, check their arrival in the replica without writing there. Use
+   [personal-dev seeding](../../docs/runbooks/seed-dev-content.md) for synthetic
+   fixtures and workload/agent discovery checks, not to publish to staging or
+   production. A merge, rendered policy test or successful plan does not prove
+   live IAM attachment, GitHub OIDC, S3/KMS permissions or replica visibility.
+
 Offline topology/handoff regression checks (no providers or credentials):
 
 ```bash
@@ -392,6 +423,9 @@ where `*` and `?` are metacharacters. `StringLike` with a value containing no
 metacharacter behaves like `StringEquals`; the hazard is the combination, not
 either alone. Keep `StringEquals`.
 
+The separate content replication role trusts only `s3.amazonaws.com`, without
+conditions, like the audit replication role; the two must not share grants.
+
 Separate identities per repository are deliberate: one shared publisher would
 let a compromised workflow in one repository write another's content once
 grants exist.
@@ -421,11 +455,9 @@ settings. Check the target workspace and queued runs, and use the
 if a manual approval gate is required. A merge alone does not create these
 identities.
 
-Enable in this order, matching the content design's apply order: account
-identities, then regional content buckets and scoped grants, then source
-replication configuration, then the first publisher runs. Reverse it to
-withdraw: remove the regional grants before deleting the identities here, or
-the role delete conflicts with its attached policy. Removing a publisher source
+Follow the [activation order](#activation-approvals-and-verification). Reverse
+it to withdraw: remove the regional grants before deleting the identities here,
+or the role delete conflicts with its attached policy. Removing a publisher source
 from the map destroys its role. The dedicated replication identity has no
 enablement flag; deleting it requires an explicit account configuration change.
 

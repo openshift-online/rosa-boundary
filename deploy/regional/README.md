@@ -85,6 +85,11 @@ investigation close. The older shell-script examples are not the supported
 close procedure: leaving an ECS Exec shell does not stop a task or establish
 that its audit sync succeeded.
 
+For source/replica activation, publisher approvals and verification, follow the
+[shared account content handoff](../account/README.md#shared-replication-topology-and-content-handoff).
+Use the [personal-dev seeding runbook](../../docs/runbooks/seed-dev-content.md)
+for approved fixtures and live discovery.
+
 Published-content mounts are separate from the audit bucket. They are read-only
 per-prefix mounts under `/opt/rosa-content`; mount failures can prevent task
 startup, and content updates are not an atomic snapshot. See [regional runtime

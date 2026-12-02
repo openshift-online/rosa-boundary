@@ -16,6 +16,8 @@ sources:
     resource: repo://components/trusted-actions/cmd/test-client/main.go
   - id: openwiki-source-3f40daa0f36e1ee6c8e9b501
     resource: repo://components/trusted-actions/Containerfile
+  - id: openwiki-source-2d8b922c7e5e8b7514a7bbff
+    resource: repo://components/trusted-actions/docs/adding-a-trusted-action.md
   - id: openwiki-source-56c54c10348f1e72daffc214
     resource: repo://components/trusted-actions/go.mod
   - id: openwiki-source-e0f5ab4b0b82d3d188b653f3
@@ -46,18 +48,17 @@ sources:
     resource: repo://Containerfile
   - id: openwiki-source-f1bd1e0a9201f149b775a09c
     resource: repo://deploy/regional/ecs.tf
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-02T17:32:27.088Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T16:51:57.013Z
+    at: 2026-12-02T17:32:27.088Z
 ---
 
 Trusted Actions is an OpenAPI-based HTTP API that executes a fixed catalog of
 narrow, audited, role-gated operations ("trusted actions") against a managed
 OpenShift cluster, on behalf of callers it cannot otherwise trust with direct
-cluster access. Its source lives at
-[`components/trusted-actions/ARCHITECTURE.md`](../../components/trusted-actions/ARCHITECTURE.md),
-as a separately owned and built component inside the `rosa-boundary` monorepo
+cluster access. The [reviewed architecture guide](../../components/trusted-actions/ARCHITECTURE.md)
+explains its design constraints. Trusted Actions is a separately owned and built component inside the `rosa-boundary` monorepo
 (Go module `github.com/openshift-online/rosa-trusted-actions`, independent of
 the root `github.com/openshift-online/rosa-boundary` module); see
 [Monorepo components: Boundary and Trusted Actions](monorepo-and-trusted-actions.md)
@@ -134,8 +135,7 @@ background worker in the second layer later claims that pending execution,
 resolves and runs the action against whichever target its scope owns — a
 managed cluster's Kubernetes API for `KubeApi`-scoped actions, or AWS directly
 for `AwsApi`-scoped actions — and writes the result back to the store. Callers
-poll
-`GET /runs/{id}` to retrieve output once it is ready. See
+poll `GET /runs/{id}` for status and fetch output separately once it is ready. See
 [Trusted Actions execution workflow](../workflows/trusted-actions-execution.md)
 for the detailed control flow across both layers, including authorization
 checks, the worker poll loop, and the backplane client lifecycle.

@@ -5,7 +5,7 @@ description: Explains Trusted Actions' two-tier Terraform deployment (global acc
 tags: [trusted-actions, terraform, aws, ecs, alb, hcp-terraform, dns, postgres, sqlite, rds, iam-auth, localstack]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T17:32:27.088Z
 sources:
   - id: openwiki-source-1907132ec84c53dc704aba84
     resource: repo://components/trusted-actions/ARCHITECTURE.md
@@ -17,8 +17,8 @@ sources:
     resource: repo://components/trusted-actions/compose.localstack-db.yml
   - id: openwiki-source-5fa124f7889680ae07631610
     resource: repo://components/trusted-actions/DEVELOPMENT.md
-  - id: openwiki-source-12ba3e5863bd8587de57d784
-    resource: repo://components/trusted-actions/docs/networking.md
+  - id: openwiki-source-3f647b0ca633eceee749d813
+    resource: repo://components/trusted-actions/docs/deployment.md
   - id: openwiki-source-c8e29df261edf0edc34c92f3
     resource: repo://components/trusted-actions/internal/store/bootstrap.go
   - id: openwiki-source-291900d792f9d852cf898b49
@@ -61,7 +61,7 @@ sources:
     resource: repo://docs/trusted-actions-monorepo-migration.md
   - id: openwiki-source-37ce5ca787d481a0d0fc0453
     resource: repo://hcp-terraform/rosa-trusted-actions/main.tf
-generated: { by: "pi", at: "2026-12-01T23:15:08.390Z" }
+generated: { by: "pi", at: "2026-12-02T17:32:27.088Z" }
 ---
 
 ## Overview
@@ -286,12 +286,10 @@ flowchart TB
 
 TA exposes one stable FQDN (for example
 `rosa-trusted-actions.dev0.rosav1.devshift.net`) that resolves to a **different
-ALB depending on which VPC the caller is in**, with no public DNS entry and
+ALB depending on which VPC the caller is in**, with no public service address record and
 no publicly reachable endpoint — the same model Kubernetes uses for
 `my-service.my-namespace.svc.cluster.local`, implemented with AWS Route 53
-Private Hosted Zones. See
-[networking.md](../../components/trusted-actions/docs/networking.md) for
-diagrams of per-VPC resolution and cross-region isolation.
+Private Hosted Zones. See the [deployment guide](../../components/trusted-actions/docs/deployment.md#private-dns-and-certificate-ownership) for certificate ownership, rollout, and teardown.
 
 - Each regional deployment creates its own Route 53 Private Hosted Zone
   (PHZ) named after `internal_fqdn` and associated with exactly one VPC, plus
@@ -327,12 +325,12 @@ diagrams of per-VPC resolution and cross-region isolation.
   that was previously needed to stop parallel regional applies from racing
   on the same Route 53 record; because no regional workspace touches that
   record today, regional applies and destroys run fully in parallel with no
-  ordering constraints between regions, and only the global→regional apply
-  order (global first) still matters.
+  ordering constraints between regions. Apply global before regional and
+  destroy global last, so the shared CNAME remains available for regional renewal.
 
 ```mermaid
 flowchart TD
-    G["global workspace\nterraform/global/dns.tf"] -->|"writes once"| CNAME["Public zone:\n_acme-challenge CNAME\n(validation_anchor cert, never attached to an ALB)"]
+    G["global workspace\nterraform/global/dns.tf"] -->|"writes once"| CNAME["Public zone:\nACM-generated validation CNAME\n(validation_anchor cert, never attached to an ALB)"]
     CNAME -->|"ACM resolves CNAME\n(validates every region)"| C1["regional cert, region 1\naws_acm_certificate_validation polls until ISSUED"]
     CNAME -->|"ACM resolves CNAME\n(validates every region)"| C2["regional cert, region N\naws_acm_certificate_validation polls until ISSUED"]
 ```

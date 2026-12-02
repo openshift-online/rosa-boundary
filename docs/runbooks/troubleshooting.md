@@ -169,6 +169,15 @@ Follow [User not found in group](#user-not-found-in-group) above.
 2. Verify Lambda has network access to ECS/IAM/EFS APIs
 3. Check Lambda execution role permissions
 
+When inspecting the configured `/aws/lambda/<project>-<stage>-create-investigation`
+log group, correlate messages to one invocation and treat subject/user fields as
+sensitive. Current handler messages include `Token validated successfully for
+subject:` (token validation), `User <name> not in any required group` (group
+rejection), `Launched ECS task:` (launch), and `Task launch failures:` or
+`Failed to launch ECS task:` (launch error). The Lambda uses the shared SRE role;
+there is no per-user role-creation event. For the actual outcome metric and the
+limits of what it measures, see [operations metrics](../configuration/operations-metrics.md).
+
 ### 4. AWS IAM Role Issues
 
 #### "AccessDenied" when assuming role

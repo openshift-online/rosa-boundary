@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d6c6093eb35f4fc89422ecd0f6a2f5b90e3c3a38f60fb8d9d2d37f3d8843113f",
+  "pageVersion": "sha256:d44b7d6ca353c094af61eb64c5c05def721f36dd9b742af1d8432e0f130181b7",
   "claims": [
     {
       "id": "claim_20f7ff5a69cd43e8aa9ad2bbc0f4f2ee",
@@ -195,10 +195,32 @@
           "version": "repo-lines-v1:sha256:9f7056dd1fa26e4bf2802a1ff5d4148c8d951b0d711ecd7421927bb9951f0991:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzk5MjY1YmNlYzRhODhiOWI2YjgwMDcxYjY4ZTEwMWUwOWIxZDc5MjBkNjQ1MTkyOTk2ZTBiZGFmYzY3OWEzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmNlMTUyNTA2NTdhZWRiNGFiN2ZlYzY1MWI1ODJkZjM1YWJkNzIzZThkMmViYTMwNGU0MTI4ZjliNGJkMWYwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGJhZTk3ZmYwZGExNzdmNjNlMDVkYTc0ODlhZmE0YWU4ZjQwMTM0MWE3ZmNkYjg2Y2UyYzZmODg1NjEwNThmMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzJmMTcxYmJkNjZiOTI0MTdiNmY5NDZlZGNhNDk4ZGYwNTViOTY0OTY2YWVmYTQ0MTM2ZDY0YTAzYTg4ZTk0ZSJ9"
         }
       ]
+    },
+    {
+      "id": "claim_e86dcee6b2c64da1a4e6f252661447df",
+      "statement": "The create-investigation handler suite covers the token-free get_config response, while the Go SDK client's request/response contract has a separate test suite run with `go test ./internal/lambda`; the Lambda contributor guide links both focused suites and their code entry points.",
+      "evidence": [
+        {
+          "resource": "repo://internal/lambda/client_test.go#L193-L248",
+          "version": "repo-lines-v1:sha256:b7db8f5a4089f05054dcd1a39f56113e71de647e3334976cdc54d91f851d5c92:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU1NWY4ZDY1YzE4NjEwZWZlNDcwOWNlYjM5YjVkMzRiMGVhZGMxOWQ3MTBkMmI5MGI3NTg1NWJjZmEyZTAwMjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiN2ZmNTM5YmZkMDY1Njk0ZjQ2OWIyZjA5ZDBiNDJkZTJmYTM1YTQzMTRlNjE3MTJkODBkYTUyZWU2MDc3NDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzZWUwN2MzMTQ4NzM3Yzc0YjJkNjE5MjhkZWM3ZTViNjZkZmNiZTk0NDAzOTI3NjdmNGE4YTdhNzZjZjMyNGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkyMDFlMzUzYjEwZWRkOGI5OWJiNmM3ODU1ZjEwYWEwMjBhYTNlMWMxMzYzOTBkYTVkMTBiNjBhYTk4OTVlYTkifQ"
+        },
+        {
+          "resource": "repo://internal/lambda/client_test.go#L65-L100",
+          "version": "repo-lines-v1:sha256:833dd38aa8490043aff4af40e5781be66268363ae90b3dad9bb4aaba5467e315:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyMjgxNzNlMWE3NzcyYTc3OTQzNTQ4YWM3ODgwYjQyZTM0NzRkOGM4NWI1MWIzNjQ4YTJkOWZiYmMwMWFjYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1ZDQ1ZjUyYzdiMmViNTc2Y2FmOWE2ZTRlODVhMWI5ZDI4MmQwOWE4MzdhNzI0MWJmZGIzYzFkNmU0MzRjZTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjZTZjZjA2ZjdlNTIyYWJlNTMzNDc3YTk4YWM3MGRmZTcxZDljNjg5MDRhODQ4MTY3NTRjZjM5ZjNhN2UwMjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlYmJlYzgzYTVmNzdlZDEyNmIwM2ZhMzc2ODYyNmQ1MWY0ZWNmMTQzMjU2MGQ4Y2Q4YTBjYjMyNzA4MTdiNWMifQ"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/README.md#L1-L43",
+          "version": "repo-lines-v1:sha256:922d9df5680cc9997b60e4c59ce0ab498dbd5cf2f6d0c647cf6b7176af5b43d2:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzMjRkMzFmM2FiZmMxYTIxOWQ0N2E4NjlkNTJlYjBiMjg1NzFiZmNkNjZmZTY5YTQ2MWRmYzJhMDBkMzA2ZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5ZjdkYzNkZDcwYmY5NGFlODM3Y2NkMTU5MWQ0NDdjYzRkNGJkZjc2MWNhNzcyMWE1YjYzNWE0ZTY3OGNjZmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/test_handler.py#L3153-L3278",
+          "version": "repo-lines-v1:sha256:eac4144421142b0c459f84e4409f0b8172b33410b2d0e21a4f3575b891289874:eyJzZWxlY3RlZExpbmVDb3VudCI6MTI2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkY2VmODZkNWQyNTI5NzQyNjE1MmQ3NGViMDMyOTFmNWI3YTFiMGYyNTkwZjZjZTBkZjc0NWE0YzRhNTVkNzk0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3ZTZjNDEyNDdhMTNiMTljNmVjZmI5MTY3OTYxZWZiZGUxZmRhNjNlYWY2MGI4NDE2ZjBhNTZmY2Y1OTMyZjQ5IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzMTI1MzczMjc0ODg2ZGY5ZjdkMjIzNmQ5MDY5OWMzZWVjNzRjOTYwMjcyOTc4ZTVmYmRjZGE3ZDVlZjJhYzdiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI2ZGQ0NzkzNmU0Njk1MzE0OGE2ZmFkMDRlMzgwN2ZhYjBlMTY4NDVkNTE2OTJhYWM2MTA4ZTY2ODJlODVkODVhIn0"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-01T23:21:35.323Z"
+    "at": "2026-12-02T00:27:58.720Z"
   }
 }

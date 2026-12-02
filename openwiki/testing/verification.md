@@ -5,7 +5,7 @@ description: Guide to choosing among ROSA Boundary's Go unit tests, Lambda Pytho
 tags: [testing, terraform, tftest, localstack, go, bats, ci, mock-provider, lambda]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T00:27:58.720Z
 sources:
   - id: openwiki-source-7afccf6bb50a66b861c2b750
     resource: repo://deploy/account/Makefile
@@ -41,11 +41,17 @@ sources:
     resource: repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl
   - id: openwiki-source-1599d372a558b44029d5589b
     resource: repo://deploy/regional/tests/iam-ownership.tftest.hcl
+  - id: openwiki-source-ded3d190842e36f33354f2a1
+    resource: repo://internal/lambda/client_test.go
+  - id: openwiki-source-b00943adc752737c53d760e5
+    resource: repo://lambda/create-investigation/README.md
+  - id: openwiki-source-dee88de5f65c3f85b9074174
+    resource: repo://lambda/create-investigation/test_handler.py
   - id: openwiki-source-53ded000b5419d48efde6aba
     resource: repo://lambda/reap-investigations/close_finalization.py
   - id: openwiki-source-13a9df7e50feb98129809599
     resource: repo://lambda/reap-investigations/test_close_finalization.py
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-02T00:01:48.526Z" }
 ---
 
 # Testing and verification
@@ -183,7 +189,11 @@ make test-lambda                        # all three
 
 `create-investigation`'s suite uses pytest with `moto` for AWS mocking and
 `unittest.mock` for OIDC/JWKS stubs, grouped into classes by feature area
-(input validation, tagging, sidecar config). `reap-tasks` and
+(input validation, tagging, sidecar config, and the token-free `get_config`
+response). The Go SDK client has a separate contract suite in `internal/lambda`;
+run it from the repository root with `go test ./internal/lambda`. The maintained
+[Lambda contributor guide](../../lambda/create-investigation/README.md) links
+to the handler, SDK client, and both focused test suites. `reap-tasks` and
 `reap-investigations` use `unittest` with mocked AWS clients; the latter
 covers investigation garbage collection and audit cleanup.
 

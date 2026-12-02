@@ -123,13 +123,19 @@ ingestion nor notification delivery; verify those in the receiving system.
 
 | Requested signal | Current evidence / remaining work |
 |------------------|-----------------------------------|
-| Lambda failures | Native `AWS/Lambda` Errors, Invocations, Duration; handled HTTP errors can return normally and are not necessarily Lambda Errors |
+| Lambda health | Native `AWS/Lambda` Invocations, Errors, Duration, and Throttles, using the deployed function's `FunctionName` dimension; handled HTTP error responses return normally and are not necessarily Lambda Errors |
 | Task-creation outcomes | Included in the merged App-SRE exporter config; live Prometheus/Grafana validation remains to be recorded |
 | ECS launch failures | This metric includes broader setup/handover failures; add a separate launch-specific signal and account for asynchronous ECS startup failures |
 | Task lifetime | Needs actual lifecycle timestamps and coverage of all stop paths; configured timeout is not observed lifetime |
 | Investigation creation | Needs a signal at newly created access points; access-point reuse and `skip_task` must be distinguished |
 | Task-creation availability | Define the SLI boundary and timeout/missing-data treatment before presenting an availability claim |
 | Actor-level views | `ActorUUID` supports Logs Insights queries under existing log access controls; Grafana log-source access/delivery needs separate agreement; no identity metric labels |
+
+The create-investigation Lambda does not emit separate custom metrics for token
+validation failures, group denials, shared-role selection, or ECS launch failures.
+Use the [Lambda troubleshooting log guidance](../runbooks/troubleshooting.md#3-lambda-function-issues)
+for per-invocation messages. `TaskCreationRequests` counts authorized workflow
+outcomes and is not a substitute for those log details or an exact audit count.
 
 ## Stage validation evidence
 

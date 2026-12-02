@@ -60,16 +60,24 @@ sources:
     resource: repo://deploy/regional/variables.tf
   - id: openwiki-source-81722021d767635aca673ab8
     resource: repo://hcp-terraform/rosa-boundary/main.tf
+  - id: openwiki-source-ded3d190842e36f33354f2a1
+    resource: repo://internal/lambda/client_test.go
+  - id: openwiki-source-a6037a5955153e01dc60d90b
+    resource: repo://internal/lambda/client.go
+  - id: openwiki-source-253b57ec87256e726a724093
+    resource: repo://lambda/create-investigation/handler.py
+  - id: openwiki-source-dee88de5f65c3f85b9074174
+    resource: repo://lambda/create-investigation/test_handler.py
   - id: openwiki-source-53ded000b5419d48efde6aba
     resource: repo://lambda/reap-investigations/close_finalization.py
   - id: openwiki-source-d796a031add13f67891a2f24
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-02T00:01:48.526Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T00:01:48.526Z
 ---
 
 # Boundary Regional Runtime Infrastructure
@@ -130,7 +138,9 @@ ECS Exec sessions use a rotating KMS key. The ECS cluster sends session output t
 
 ## Lambda deployment and task timeout
 
-ZIP and image creation functions share configuration. Image mode derives a regional ECR URI and requires a lowercase 40-character SHA tag; reap-tasks has its own EventBridge schedule.
+The create-investigation CLI path invokes the Lambda directly through the AWS SDK with `lambda:InvokeFunction`; it does not call the separately retained Function URL. Regional Terraform configures that URL with `AWS_IAM` authorization and grants the invoker role `lambda:InvokeFunctionUrl`. For regular create/session actions, the SDK event carries the OIDC token for independent handler validation. The read-only `get_config` action carries no OIDC token and relies on effective IAM invocation permission; it returns the allowlisted deployment settings, including the shared SRE role ARN. The handler and Go client contract tests cover these request and response boundaries. See [identity and access](../architecture/identity-and-access.md#two-stage-assumption-for-session-create) and the maintained [config-discovery explanation](../../docs/architecture/config-discovery.md).
+
+Use the contributor [Lambda entry point](../../lambda/create-investigation/README.md) for the handler, SDK client, and focused tests. Use the [regional packaging and image-safety guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety), [staging image-delivery procedure](../../docs/staging-deployment.md#container-image-updates), and [deleted-image recovery runbook](../../docs/runbooks/recover-deleted-lambda-image.md) for deployment operations. ZIP and image creation functions share configuration. Image mode derives a regional ECR URI and requires a lowercase 40-character SHA tag; reap-tasks has its own EventBridge schedule.
 
 The EFS policy grants the reaper root access through its dedicated access point and explicitly denies the workload role use of that point.
 

@@ -112,8 +112,11 @@ resource "aws_lambda_function" "db_bootstrap_orchestrator" {
   function_name = "${var.app_name}-db-bootstrap-orchestrator-${var.aws_region}"
   role          = aws_iam_role.db_bootstrap_orchestrator.arn
   # Immutable, pipeline-published artifact referenced by digest — never a
-  # mutable tag. The runtime is a provided.al2023 image built from
-  # cmd/db-bootstrap-orchestrator/Containerfile.
+  # mutable tag. The image is built from
+  # cmd/db-bootstrap-orchestrator/Containerfile on a Hummingbird
+  # (Red Hat hardened) base whose ENTRYPOINT is the Go binary itself: the
+  # binary embeds the AWS Runtime Interface Client (aws-lambda-go), so no
+  # AWS provided runtime base is needed.
   image_uri    = var.db_bootstrap_lambda_image
   package_type = "Image"
   # The pipeline builds arm64 (native build nodes); an unpinned function

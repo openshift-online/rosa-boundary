@@ -80,10 +80,10 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-02T07:53:42.433Z" }
+generated: { by: "pi", at: "2026-12-02T17:19:14.078Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T07:53:42.433Z
+    at: 2026-12-02T17:19:14.078Z
 ---
 
 # Boundary Regional Runtime Infrastructure
@@ -128,7 +128,7 @@ The regional root creates a separate `aws_s3files_file_system` for each `content
 
 S3 bucket notifications feed EventBridge for synchronization. A separate regional S3 Files service role (not the task or publisher role) owns synchronization permissions: bucket-level listing, prefix-scoped object and KMS access, and management of its service-owned EventBridge rules. The task definition depends on mount targets and policies, but policy propagation and mount readiness still matter: a mount failure can prevent startup. The mounts are distinct from the EFS home and audit bucket; visibility converges asynchronously, and mounted files are not an atomic snapshot.
 
-See [activation, approvals and verification](../../deploy/account/README.md#activation-approvals-and-verification) for the source/replica handoff, [personal-dev seeding](../../docs/runbooks/seed-dev-content.md) for live verification, and the [container skill reconciler](../runtime/container-image.md#managed-skill-reconciliation) for agent discovery mechanics. [LocalStack content coverage](../../tests/localstack/README.md#managed-s3-files-coverage) checks contracts, not live Fargate mount and propagation behavior.
+See [activation, approvals and verification](../../deploy/account/README.md#activation-approvals-and-verification) for the source/replica handoff, [personal-dev seeding](../../docs/runbooks/seed-dev-content.md) for live verification, and the [container skill reconciler](../runtime/container-image.md#managed-skill-reconciliation) for agent discovery mechanics. [LocalStack content coverage](../../docs/testing.md#managed-s3-files-coverage) checks contracts, not live Fargate mount and propagation behavior.
 
 `content_prefixes` (default: `ops-sop/`, `rosa-claude-plugins/`, `managed-notifications/`) is the single source of truth for both the publisher grants and the runtime subdirectory layout; its values must be distinct, non-overlapping, directory-style (`/`-terminated) paths so one publisher's prefix can never list, read, write, or delete another's content. `deploy/regional/iam-content.tf` grants three kinds of access on top of this bucket, all owned by regional state even though the underlying roles are account-owned identities resolved by name (the same ownership split used elsewhere — see below):
 

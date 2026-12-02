@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:123bc3ece45914001bd3e05a24af86da74a59a41ab9103e9b08495a01f25e8fb",
+  "pageVersion": "sha256:9e1eef50d7a31bc08b29a3184021b071e35bcb55e0b6564fb34e12fd914de4a9",
   "claims": [
     {
       "id": "claim_20f7ff5a69cd43e8aa9ad2bbc0f4f2ee",
@@ -217,10 +217,36 @@
           "version": "repo-lines-v1:sha256:eac4144421142b0c459f84e4409f0b8172b33410b2d0e21a4f3575b891289874:eyJzZWxlY3RlZExpbmVDb3VudCI6MTI2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkY2VmODZkNWQyNTI5NzQyNjE1MmQ3NGViMDMyOTFmNWI3YTFiMGYyNTkwZjZjZTBkZjc0NWE0YzRhNTVkNzk0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3ZTZjNDEyNDdhMTNiMTljNmVjZmI5MTY3OTYxZWZiZGUxZmRhNjNlYWY2MGI4NDE2ZjBhNTZmY2Y1OTMyZjQ5IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzMTI1MzczMjc0ODg2ZGY5ZjdkMjIzNmQ5MDY5OWMzZWVjNzRjOTYwMjcyOTc4ZTVmYmRjZGE3ZDVlZjJhYzdiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI2ZGQ0NzkzNmU0Njk1MzE0OGE2ZmFkMDRlMzgwN2ZhYjBlMTY4NDVkNTE2OTJhYWM2MTA4ZTY2ODJlODVkODVhIn0"
         }
       ]
+    },
+    {
+      "id": "claim_feb91f25d5dd4412ac19b0826a9000ea",
+      "statement": "The LocalStack ready hook creates networking and records IDs in SSM for fixture discovery; pytest asserts live readiness before client setup and dependent tests, and the test-only CLI uses the localstack build tag and isolated synthetic identity rather than the contributor's SSO state.",
+      "evidence": [
+        {
+          "resource": "repo://docs/testing.md#L243-L255",
+          "version": "repo-lines-v1:sha256:979ed44b4057ff0d495fd074a2cbdcdd50edbbf5bf0dfc94c7b3109980bd487e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhOWQ5NWNlZDY3NjkyYmQ1MjU3YzY5ZTNjOTY0ZGQ2OTNmODM2YzY5YzQyOGJlYmRmYzg1NWVkMTM2NDQzMTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4NTg4Y2MzNTFjMDFlNDczNzk3ZTY0NWJlOWRhY2M5ZGI4ZDQ2YjE4OTBmODk0NTg3NDhhNDA4N2MzYWViZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5NmYyZWY1N2RiZjJjNTQxOTU1MGIzMWQzMWRlNDA3ZmY5YjBjMWUyOWE3MDVhNDZhMjFiNDBhZDBiZDkxZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA1ZTVlMjk3ZGVlNmM0MTdhNzRhMjVjZmQ4OWZmZmU0ZDhiYjNmMjlkNTU0ZTVlNjE1M2UwZTgwNmE0ZWQ2NDkifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/conftest.py#L169-L225",
+          "version": "repo-lines-v1:sha256:6a71698c3d9e47f36b68ab681d9f11c0f23aa1557399d79031f60e6c46afee9f:eyJzZWxlY3RlZExpbmVDb3VudCI6NTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0YjQxYWE3NzE3YTcyYmZhMDM1OTBjYWZhOWE0ZDRhNTU2YjEyZjExNTVhZDJhYTRlMTBkMmE4M2ZmOTFkNWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0Y2ZmMGVjMmMxMjg2MDUxNTQ3YmU5NDk3MzMyZjU1YTJjZWFkOTczMzEyYWUyODljMDlmOTc4NjY2MmFiOGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyMmVmNmMyNzQzYTA1YTExOTQ1YzM1MjA2N2RkMzE4MTM5M2I2MDJiZjdmNTg2NjdjZmQxMWUzYWYzYmIwYzgifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/conftest.py#L27-L47",
+          "version": "repo-lines-v1:sha256:17f66dea9fcfddabd7af67e2884f756a9501904dbee13725194f27c205dbe38c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlNmYwYzY2MzFkYmY5OGU1ZDM4ZGUxMDkzMDEzY2YzZDk3MDcyNDEwMjJlYzM3ZGRlOTRkMjNiMDg2MzIwZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA4NWE0NTE2OGFkMzM5ZDI3MzZiOWMyOTUzZTllOWY0M2RkMDJiNTI0Mjk1ODE4ZGU1MDZhYTkyN2JiZjE1YWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1NTFlNTRmMjk4NzVlYzY3MzY4NmMzMjAyODZkNmEyYTc1NWZjMzg2YzVkZTgyODY0YzBiOGJkYWY1NTVlYmUifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/conftest.py#L361-L416",
+          "version": "repo-lines-v1:sha256:6bd9fd805bf3fd1746d07a76c0b78ebad1a158d20bc3acdbd764f95e89dbc271:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljOTkwMmFlNjI5MTQwNDAwYzA0YTkxNDAxNTZjODJiMzk1N2RkOGUxMmYxMjRkZDRmNGI1MjY3NDA0NDhhYTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwNmZlNGE4Zjk2NjEyZGE3ZTE1N2UwODAwMGZjNjY1MjBjYjlmMWI2NDBkMzNlYTI4ODcyOTc1M2NlYWMwNjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0Y2ZmMGVjMmMxMjg2MDUxNTQ3YmU5NDk3MzMyZjU1YTJjZWFkOTczMzEyYWUyODljMDlmOTc4NjY2MmFiOGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/init-aws.sh",
+          "version": "repo-file-v1:sha256:1511135c470b406cea74131715aa2555d6277c7f25a985344f8f9f15994998af"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T00:39:02.440Z"
+    "at": "2026-12-02T17:19:14.078Z"
   }
 }

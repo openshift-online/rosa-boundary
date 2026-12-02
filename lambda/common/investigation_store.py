@@ -1,7 +1,7 @@
-"""Investigation workspace storage and close checks, independent of caller identity.
+"""Investigation EFS access point operations and close checks.
 
 Entrypoints authenticate their own callers and supply creator tags. This
-module checks workspace state, not who may start a session or close it.
+module checks investigation state, not who may start a session or close it.
 EFS and S3 checks are separate observations, not a lock across services.
 """
 
@@ -25,7 +25,7 @@ IDENTIFIER_PATTERN = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._-]*$')
 
 
 class HandoverFailedError(Exception):
-    """Raised when investigation workspace or task admission fails."""
+    """Raised when investigation access point or task admission fails."""
 
     def __init__(self, message: str, failed_tasks: list = None, status_code: int = 500,
                  existing_session_id: Optional[str] = None):
@@ -35,18 +35,18 @@ class HandoverFailedError(Exception):
         self.existing_session_id = existing_session_id
 
 
-def workspace_admission_block(tags, now=None):
-    """Workspace-level reasons Create and Join must refuse admission."""
+def investigation_admission_block(tags, now=None):
+    """Read close and expiry reasons from the investigation's access point tags."""
     if TAG_SEAL in tags:
         if tags.get(TAG_MANAGED) == MANAGED_BY:
-            return 'Workspace is closing: an automated close is in progress for audit finalization'
-        return 'Workspace sealed for audit verification; contact the operator'
+            return 'Investigation is closing: an automated close is in progress for audit finalization'
+        return 'Investigation sealed for audit verification; contact the operator'
     if TAG_REQUEST in tags:
-        return 'Workspace is closing: close request recorded'
+        return 'Investigation is closing: close request recorded'
     created = tags.get('CreatedAt')
     if not created:
-        # Without a creation time a managed workspace cannot prove it is still within its lifetime.
-        return ('Legacy investigation workspace is retiring; start a new investigation ID'
+        # Without a creation time we cannot verify the investigation's expiry.
+        return ('Legacy investigation is retiring; start a new investigation ID'
                 if tags.get('ManagedBy') == MANAGED_BY_LAMBDA else None)
     try:
         instant = datetime.fromisoformat(created.replace('Z', '+00:00'))
@@ -106,7 +106,7 @@ def require_durable_admission(client, cluster_id: str, investigation_id: str) ->
 
 def find_existing_access_point(efs, efs_filesystem_id: str, cluster_id: str, investigation_id: str,
                                expected_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """Find one usable workspace. Once an ID is known, a stale miss cannot authorize create."""
+    """Find one usable EFS access point; a stale miss cannot override a known ID."""
     expected_path = f"/{cluster_id}/{investigation_id}"
     paginator = efs.get_paginator('describe_access_points')
     for attempt in range(6):
@@ -118,36 +118,36 @@ def find_existing_access_point(efs, efs_filesystem_id: str, cluster_id: str, inv
                 tags_match = (tags.get('ClusterID') == cluster_id and
                               tags.get('InvestigationID') == investigation_id)
                 if path_matches:
-                    reason = workspace_admission_block(tags)
+                    reason = investigation_admission_block(tags)
                     if reason:
                         raise HandoverFailedError(reason, status_code=409)
                 # Neither tags nor the path alone prove this AP belongs to the investigation.
                 if path_matches != tags_match:
-                    raise HandoverFailedError('Workspace tags and root path disagree; contact the operator',
+                    raise HandoverFailedError('Access point tags and root path disagree; contact the operator',
                                               status_code=409)
                 if not path_matches:
                     continue
                 if match is not None:
-                    raise HandoverFailedError('Multiple access points match the workspace; contact the operator',
+                    raise HandoverFailedError('Multiple access points match the investigation; contact the operator',
                                               status_code=409)
                 match = ap
 
         if match is not None:
             if expected_id is not None and match['AccessPointId'] != expected_id:
-                raise HandoverFailedError('Workspace access point changed; retry', status_code=409)
+                raise HandoverFailedError('Investigation access point changed; retry', status_code=409)
             expected_id = match['AccessPointId']
             if match['LifeCycleState'] == 'available':
                 return match
             if match['LifeCycleState'] != 'creating':
-                raise HandoverFailedError('Workspace access point is not usable', status_code=409)
+                raise HandoverFailedError('Investigation access point is not usable', status_code=409)
         elif expected_id is None:
             return None
         if attempt < 5:
             time.sleep(1)
-    raise HandoverFailedError('Workspace access point is not ready; retry', status_code=503)
+    raise HandoverFailedError('Investigation access point is not ready; retry', status_code=503)
 
 
-def provision_workspace(efs, efs_filesystem_id, cluster_id, investigation_id, provenance):
+def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, investigation_id, provenance):
     """Use the same EFS client token from both entrypoints, then verify the result.
 
     The token is not a cross-entrypoint lock. Do not delete the AP on failure:
@@ -187,6 +187,6 @@ def provision_workspace(efs, efs_filesystem_id, cluster_id, investigation_id, pr
         # EFS identifies the winner by token even if username/CreatedAt differ.
         expected_id = error.response.get('AccessPointId')
         if not expected_id:
-            raise HandoverFailedError('Workspace create in progress; retry', status_code=503) from error
+            raise HandoverFailedError('Investigation access point creation in progress; retry', status_code=503) from error
 
     return find_existing_access_point(efs, efs_filesystem_id, cluster_id, investigation_id, expected_id)

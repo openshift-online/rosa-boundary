@@ -26,10 +26,10 @@ from botocore.exceptions import ClientError, BotoCoreError, WaiterError
 import close_requests
 from investigation_store import (
     HandoverFailedError,
+    create_investigation_access_point,
     find_existing_access_point,
-    provision_workspace,
+    investigation_admission_block,
     require_durable_admission,
-    workspace_admission_block,
 )
 
 def investigation_started_by(cluster_id: str, investigation_id: str) -> str:
@@ -378,7 +378,7 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
 
 
 def close_marker(efs_filesystem_id: str, cluster_id: str, investigation_id: str) -> Optional[str]:
-    """Return a reason when a close marker is observed on the workspace path.
+    """Return a reason when the investigation's EFS access point blocks admission.
 
     Sealing is best effort. This check narrows the window in which a launch can
     race a finalization; it does not create an atomic admission barrier, and no
@@ -391,7 +391,7 @@ def close_marker(efs_filesystem_id: str, cluster_id: str, investigation_id: str)
             if (access_point.get('RootDirectory', {}).get('Path') or '') != expected_path:
                 continue
             tags = {t['Key']: t['Value'] for t in access_point.get('Tags', [])}
-            reason = workspace_admission_block(tags)
+            reason = investigation_admission_block(tags)
             if reason:
                 return reason
     return None
@@ -834,7 +834,7 @@ def create_investigation_task(
     if existing_ap is None:
         check_admission()
         # Creator tags record provenance; the task admission and handover checks authorize the SRE.
-        existing_ap = provision_workspace(
+        existing_ap = create_investigation_access_point(
             efs, efs_filesystem_id, cluster_id, investigation_id,
             {'oidc_sub': oidc_sub, 'username': username})
         if existing_tasks:

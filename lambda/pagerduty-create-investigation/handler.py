@@ -15,8 +15,8 @@ from botocore.exceptions import ClientError
 
 from investigation_store import (
     MANAGED_BY_LAMBDA,
+    create_investigation_access_point,
     find_existing_access_point,
-    provision_workspace,
     require_durable_admission,
 )
 
@@ -51,7 +51,7 @@ def lambda_handler(event, context):
         if access_point is None:
             # A close request can appear during the EFS lookup.
             require_durable_admission(admission_client, cluster_id, investigation_id)
-            access_point = provision_workspace(
+            access_point = create_investigation_access_point(
                 efs, filesystem_id, cluster_id, investigation_id,
                 {'PagerDutyIncidentID': incident_id})
 

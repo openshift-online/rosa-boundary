@@ -45,10 +45,10 @@ from investigation_store import (
     TAG_MANAGED,
     TAG_REQUEST as TAG_REQUEST,
     TAG_SEAL,
+    investigation_admission_block,
     requests_prefix,
     safe_segment,
     status_key,
-    workspace_admission_block,
 )
 
 logger = logging.getLogger(__name__)
@@ -827,7 +827,7 @@ def handle_close_status(body, identity, config, clients):
         # Positive proof for newer CLI clients: never join an old task on the
         # strength of a different AP now occupying its investigation path.
         'join_access_point_id': (investigation['access_point_id'] if investigation
-                                 and investigation['available'] and not workspace_admission_block(tags)
+                                 and investigation['available'] and not investigation_admission_block(tags)
                                  and status_record is None
                                  and not request_keys else ''),
         'seal': seal_state,

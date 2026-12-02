@@ -706,7 +706,7 @@ def test_close_marker_distinguishes_managed_from_legacy_seals():
     cases = [
         ({'CreatedAt': datetime.now(timezone.utc).isoformat()}, None),
         ({close_requests.TAG_REQUEST: 'token'}, 'close request recorded'),
-        ({}, 'Legacy investigation workspace is retiring'),
+        ({}, 'Legacy investigation is retiring'),
         ({close_requests.TAG_SEAL: 'x'}, 'sealed for audit verification'),
         ({close_requests.TAG_SEAL: 'x',
           close_requests.TAG_MANAGED: close_requests.MANAGED_BY}, 'automated close'),
@@ -726,8 +726,8 @@ def test_configured_expiry_is_inclusive(monkeypatch):
     created = datetime.now(timezone.utc)
     tags = {'CreatedAt': created.isoformat()}
     boundary = created + timedelta(hours=2)
-    assert not close_requests.workspace_admission_block(tags, boundary - timedelta(microseconds=1))
-    assert 'expired' in close_requests.workspace_admission_block(tags, boundary)
+    assert not close_requests.investigation_admission_block(tags, boundary - timedelta(microseconds=1))
+    assert 'expired' in close_requests.investigation_admission_block(tags, boundary)
 
 
 @pytest.mark.parametrize('stamp', ['2000-01-01T00:00:00Z', 'not a timestamp'])

@@ -28,6 +28,12 @@ SRE role ARN, not per-user role details. See
 [`config-discovery.md`](../../docs/architecture/config-discovery.md) and the
 handler/client contract tests for the exact fields and behavior.
 
+## Related documentation
+
+- [System overview](../../docs/architecture/overview.md) and [session lifecycle](../../docs/architecture/session-lifecycle.md): identity, workspace/task behavior, Lambda configuration, and runtime contracts.
+- [AWS IAM policy guide](../../docs/configuration/aws-iam-policies.md): shared SRE/invoker roles, trust, and authorization boundaries.
+- [Operations metrics](../../docs/configuration/operations-metrics.md): native Lambda signals and the `TaskCreationRequests` metric. For log access and troubleshooting, see the [audit-log access runbook](../../docs/runbooks/audit-log-access.md) and [troubleshooting guide](../../docs/runbooks/troubleshooting.md).
+
 ## Deployment and recovery
 
 Use the [regional deployment guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety)

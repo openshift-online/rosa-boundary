@@ -29,8 +29,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Published content IAM policies**](configuration/aws-iam-policies.md) - Publisher, runtime read, and replication grants
 - [**Code Coverage**](configuration/code-coverage.md) - Codecov integration, Prow CI jobs, and coverage reporting
 - [**Account trust and UUID allowlist changes**](../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) - Account-owned role trust, approval, and workspace changes
-- [**Operations Metrics**](configuration/operations-metrics.md) - Task-creation metric contract, exporter semantics, and validation gaps
-- [**Operations Dashboard**](configuration/operations-dashboard.md) - Shared Grafana dashboard, App-SRE delivery, and ownership
+- [**Operations Metrics and Dashboard**](configuration/operations-metrics.md) - Task-creation metric contract, Grafana charts, exporter limits, delivery ownership, and live validation
 
 ## Testing
 

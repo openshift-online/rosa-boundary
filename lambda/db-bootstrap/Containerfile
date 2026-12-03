@@ -1,0 +1,90 @@
+# =============================================================================
+# db-bootstrap Lambda Container Image (proof of concept)
+# =============================================================================
+#
+# Python translation of the Go db-bootstrap-orchestrator Lambda, mirroring
+# lambda/create-investigation's container shape exactly: UBI9 Minimal base
+# (required by the Konflux Enterprise Contract), awslambdaric as the runtime
+# bootstrap, two-stage build with compiled wheels from the builder stage.
+#
+# What is deliberately simpler than the Go image:
+#   - No Hummingbird/go toolchain, no CGO_ENABLED=0 static-binary reasoning.
+#   - The SQL files are COPY'd into the image instead of go:embed'ded into
+#     the binary; the handler reads them from /opt/bootstrap.
+#   - psycopg (pure-Python + binary wheel) replaces pgx; the DSN is composed
+#     in-process, so no keyword-quoting parity concerns with a second
+#     language.
+#
+# The function connects to Aurora with sslmode=verify-full and needs the RDS
+# CA bundle at the path the invocation input names
+# (ssl_rootcert_path=/etc/ssl/certs/rds-global-bundle.pem).
+#
+# USER directive: intentionally omitted. AWS Lambda overrides the container
+# user at runtime with its own least-privileged identity.
+# =============================================================================
+
+# Base image pinned by digest for reproducibility. Renovate updates this.
+# Same pin as lambda/create-investigation.
+ARG BASE_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:ad46a275b07f104fed21342bb7c84928d966aaf1d3dd280e384f734b6db8ad8d
+
+# ---------------------------------------------------------------------------
+# Stage 1: dependency builder
+# ---------------------------------------------------------------------------
+# Same UBI9 Minimal base as the final stage to guarantee glibc ABI
+# compatibility for compiled wheels (psycopg binary, awslambdaric).
+# ---------------------------------------------------------------------------
+FROM ${BASE_IMAGE} AS builder
+
+RUN microdnf install --assumeyes --nodocs \
+        python3.11 \
+        python3.11-pip \
+        python3.11-devel \
+        gcc \
+        libffi-devel && \
+    microdnf clean all && \
+    rm --recursive --force /var/cache/yum
+
+# Install uv for lockfile export. Version inlined rather than ARG — Konflux's
+# build tool statically parses COPY --from before ARG substitution.
+COPY --from=ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb /uv /usr/local/bin/uv
+
+WORKDIR /build
+
+COPY pyproject.toml uv.lock ./
+
+RUN uv export --frozen --no-dev --no-emit-project --output-file requirements-lock.txt && \
+    python3.11 -m pip install \
+        --no-cache-dir \
+        --target /deps \
+        --requirement requirements-lock.txt
+
+# ---------------------------------------------------------------------------
+# Stage 2: final Lambda runtime image
+# ---------------------------------------------------------------------------
+FROM ${BASE_IMAGE}
+
+LABEL org.opencontainers.image.title="db-bootstrap-lambda" \
+      org.opencontainers.image.description="Terraform-invoked Lambda applying the trusted-actions database bootstrap" \
+      org.opencontainers.image.source="https://github.com/openshift-online/rosa-boundary" \
+      org.opencontainers.image.vendor="Red Hat"
+
+RUN microdnf install --assumeyes --nodocs python3.11 && \
+    microdnf clean all && \
+    rm --recursive --force /var/cache/yum
+
+ENV LAMBDA_TASK_ROOT=/var/task
+
+WORKDIR ${LAMBDA_TASK_ROOT}
+
+COPY --chmod=0755 --from=builder /deps/ ${LAMBDA_TASK_ROOT}/
+
+COPY --chmod=0644 handler.py ${LAMBDA_TASK_ROOT}/
+
+# The bootstrap SQL, read by the handler at invocation time. Replaces the Go
+# implementation's go:embed of internal/store/migrations/postgres/*.sql.
+COPY --chmod=0644 bootstrap.sql bootstrap2.sql /opt/bootstrap/
+
+ENV PYTHONPATH=${LAMBDA_TASK_ROOT}
+
+ENTRYPOINT ["python3.11", "-m", "awslambdaric"]
+CMD ["handler.lambda_handler"]

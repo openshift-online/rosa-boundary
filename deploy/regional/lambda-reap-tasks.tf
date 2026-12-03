@@ -8,11 +8,40 @@ resource "aws_cloudwatch_log_group" "reap_tasks_lambda" {
   tags = local.common_tags
 }
 
-# Archive the Lambda function code (single file, no dependencies)
+# Include the lifecycle observer; boto3 is provided by the Lambda runtime.
 data "archive_file" "reap_tasks_lambda" {
   type        = "zip"
-  source_file = "${path.module}/../../lambda/reap-tasks/handler.py"
+  source_dir  = "${path.module}/../../lambda/reap-tasks"
   output_path = "${path.module}/.terraform/lambda/reap-tasks.zip"
+  excludes    = ["test_handler.py", "test_task_observability.py", "__pycache__", ".pytest_cache"]
+}
+
+# Native ECS events cover stops from all callers, startup failures and exits.
+# Delivery is at least once; these are observed events, not an exact audit count.
+resource "aws_cloudwatch_event_rule" "task_lifecycle" {
+  name = "${var.project}-${var.stage}-task-lifecycle"
+  event_pattern = jsonencode({
+    source        = ["aws.ecs"]
+    "detail-type" = ["ECS Task State Change"]
+    detail = {
+      clusterArn = [aws_ecs_cluster.main.arn]
+      lastStatus = ["RUNNING", "STOPPED"]
+    }
+  })
+  tags = local.common_tags
+}
+
+resource "aws_cloudwatch_event_target" "task_lifecycle" {
+  rule = aws_cloudwatch_event_rule.task_lifecycle.name
+  arn  = aws_lambda_function.reap_tasks.arn
+}
+
+resource "aws_lambda_permission" "task_lifecycle" {
+  statement_id  = "AllowTaskLifecycleEvents"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.reap_tasks.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.task_lifecycle.arn
 }
 
 # Lambda function

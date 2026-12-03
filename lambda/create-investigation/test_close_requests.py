@@ -1016,6 +1016,28 @@ def test_a_close_action_never_emits_a_task_creation_metric(authenticated_lambda,
     assert 'TaskCreationRequests' not in capsys.readouterr().out
 
 
+def test_close_action_log_uses_verified_actor_and_persisted_token(authenticated_lambda, capsys):
+    with patch.object(close_requests, 'dispatch', return_value={'request_token': 'recorded-token'}):
+        result = handler.lambda_handler(close_event(username='forged', request_token='forged'), None)
+    assert result['statusCode'] == 200
+    event = json.loads(capsys.readouterr().out)
+    assert event['ActorUsername'] == 'alice'
+    assert event['RequestToken'] == 'recorded-token'
+    assert 'forged' not in json.dumps(event)
+
+
+def test_status_poll_has_no_close_action_log(authenticated_lambda, capsys):
+    with patch.object(close_requests, 'dispatch', return_value={'status': 'completed'}):
+        handler.lambda_handler(close_event(action='close_status'), None)
+    assert capsys.readouterr().out == ''
+
+
+def test_close_action_log_failure_preserves_response(authenticated_lambda):
+    with patch.object(close_requests, 'dispatch', return_value={'ok': True}), \
+            patch('builtins.print', side_effect=OSError('log unavailable')):
+        assert handler.lambda_handler(close_event(), None)['statusCode'] == 200
+
+
 def test_a_marker_observed_before_launch_preserves_the_shared_access_point():
     """A close may already reference the AP returned to this creator."""
 

@@ -1,0 +1,253 @@
+# Add these metric rules to the App-SRE Boundary CloudWatch exporter config.
+# This is a reviewed handoff fragment, NOT a deployed collector configuration.
+# Preserve its account/role/region, relabeling and existing metric rules.
+# Match exact dimension sets; never export actor/owner/request/UUID labels.
+# 60s buckets match the existing dashboard contract. A 120s scrape misses buckets;
+# these are sampled values, not counters or exact event totals.
+# Cost snapshots are published every 6h ONLY in legacy_policy_region.
+# Keep their original CloudWatch timestamp; dashboard lookback is 26h.
+metrics:
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCreations
+    aws_dimensions: [ECSCluster]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: TaskLifecycleEvents
+    aws_dimensions: [ECSCluster, State, StopCode]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: TaskRuntimeSeconds
+    aws_dimensions: [ECSCluster, State, StopCode]
+    aws_statistics: [Average, Maximum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseFailedRequests
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseRetryAttempts
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseRecoveryFailures
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseStatusTransitions
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationClosePasses
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationClosePassErrors
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseIntentCancellations
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseAccountingGap
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseRetryAgeSeconds
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Maximum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: InvestigationCloseVerifiedCleanupAgeSeconds
+    aws_dimensions: [ECSCluster, Outcome, Phase, ReasonClass, Retryable]
+    aws_statistics: [Maximum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      ECSCluster: ["rosa-boundary-.*"]
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: Invocations
+    aws_dimensions: [ModelId]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: InputTokenCount
+    aws_dimensions: [ModelId]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: OutputTokenCount
+    aws_dimensions: [ModelId]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: CacheReadInputTokenCount
+    aws_dimensions: [ModelId]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: CacheWriteInputTokenCount
+    aws_dimensions: [ModelId]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: InvocationLatency
+    aws_dimensions: [ModelId]
+    aws_statistics: [Average, Maximum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: Invocations
+    aws_dimensions: []
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: InvocationClientErrors
+    aws_dimensions: []
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: InvocationServerErrors
+    aws_dimensions: []
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Bedrock
+    aws_metric_name: InvocationThrottles
+    aws_dimensions: []
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: AWS/Lambda
+    aws_metric_name: Throttles
+    aws_dimensions: [FunctionName]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+    aws_dimension_select_regex:
+      FunctionName: ["rosa-boundary-.*"]
+  - aws_namespace: ROSABoundary
+    aws_metric_name: RegionalCostMonthToDateUSD
+    aws_dimensions: [BillingRegion, Service]
+    aws_statistics: [Maximum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: ROSABoundary
+    aws_metric_name: RegionalCostLastCompleteDayUSD
+    aws_dimensions: [BillingRegion, Service]
+    aws_statistics: [Maximum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true
+  - aws_namespace: ROSABoundary
+    aws_metric_name: CostCollectionTimestampSeconds
+    aws_dimensions: []
+    aws_statistics: [Maximum]
+    period_seconds: 60
+    range_seconds: 600
+    delay_seconds: 600
+    set_timestamp: true

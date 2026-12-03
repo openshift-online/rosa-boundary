@@ -2,7 +2,7 @@
   "id": null,
   "uid": "rosa-boundary",
   "title": "ROSA Boundary — operations",
-  "description": "ROSAENG-68823: task-creation outcomes and native Lambda metrics from the App-SRE CloudWatch exporter. Select the datasource for staging or production. Collection is sampled; no totals or availability SLI are inferred.",
+  "description": "Boundary lifecycle, close-finalization, Lambda health, Bedrock usage and regional account costs from CloudWatch. PR #758 and exporter onboarding are required for close panels. Counts are sampled observations; cost snapshots lag billing.",
   "tags": [
     "rosa-boundary",
     "cloudwatch"
@@ -10,7 +10,7 @@
   "timezone": "utc",
   "editable": true,
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "2m",
   "time": {
     "from": "now-24h",
@@ -31,6 +31,18 @@
       "title": "Exporter onboarding",
       "type": "link",
       "url": "https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/220268",
+      "targetBlank": true
+    },
+    {
+      "title": "Metrics and investigation drill-down",
+      "type": "link",
+      "url": "https://github.com/openshift-online/rosa-boundary/blob/main/docs/configuration/operations-metrics.md",
+      "targetBlank": true
+    },
+    {
+      "title": "Close telemetry prerequisite (#758)",
+      "type": "link",
+      "url": "https://github.com/openshift-online/rosa-boundary/pull/758",
       "targetBlank": true
     }
   ],
@@ -96,6 +108,110 @@
           "value": "$__all"
         },
         "options": []
+      },
+      {
+        "name": "ecs_cluster",
+        "label": "ECS cluster",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values({job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",__name__=~\"rosaboundary_.*\"}, ecscluster)",
+        "query": {
+          "query": "label_values({job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",__name__=~\"rosaboundary_.*\"}, ecscluster)",
+          "refId": "ecs_cluster"
+        },
+        "description": "Deployment ECS cluster; applies to lifecycle and close panels, not native Lambda, Bedrock or billing.",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "model",
+        "label": "Bedrock model",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(aws_bedrock_invocations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\"}, model_id)",
+        "query": {
+          "query": "label_values(aws_bedrock_invocations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\"}, model_id)",
+          "refId": "model"
+        },
+        "description": "Model-specific usage and latency. Regional error/throttle panels include all requests, including those without a model ID.",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "billing_region",
+        "label": "Billing region",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(rosaboundary_regional_cost_month_to_date_usd_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\"}, billing_region)",
+        "query": {
+          "query": "label_values(rosaboundary_regional_cost_month_to_date_usd_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\"}, billing_region)",
+          "refId": "billing_region"
+        },
+        "description": "Charged region reported by Cost Explorer, independent of the region hosting the collector. Empty AWS regions are exported as global.",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "cost_service",
+        "label": "AWS cost service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(rosaboundary_regional_cost_month_to_date_usd_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",billing_region=~\"${billing_region:regex}\"}, service)",
+        "query": {
+          "query": "label_values(rosaboundary_regional_cost_month_to_date_usd_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",billing_region=~\"${billing_region:regex}\"}, service)",
+          "refId": "cost_service"
+        },
+        "description": "Account-wide costs, including workloads outside Boundary. Service names come from Cost Explorer.",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
       }
     ]
   },
@@ -105,14 +221,14 @@
       "type": "text",
       "title": "ROSA Boundary operations",
       "gridPos": {
-        "h": 5,
+        "h": 7,
         "w": 24,
         "x": 0,
         "y": 0
       },
       "options": {
         "mode": "markdown",
-        "content": "**Datasource:** ${datasource:text} · **Region:** ${region:text}\n\nCloudWatch graphs show **sampled 60-second buckets, shifted forward 10 minutes** for collection delay. A bucket may appear at multiple query steps; these graphs do not give whole-range totals. No samples can mean idle traffic or missing telemetry. Check collection health below.\n\nTask-creation `success` means the launch workflow returned; it does not establish task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. These metrics do not measure end-to-end availability, EFS growth, or actual task lifetime."
+        "content": "**Datasource:** ${datasource:text} · **Region:** ${region:text}\n\nEvent, Lambda and Bedrock graphs show **sampled 60-second buckets, shifted forward 10 minutes** for collection delay. A bucket may appear at multiple query steps; these graphs do not give whole-range totals. No samples can mean idle traffic or missing telemetry. Check collection health below.\n\nTask-creation `success` means the launch workflow returned; it does not establish task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. Task-creation outcomes do not measure end-to-end availability, EFS growth, or task lifetime; the lifecycle section reports observed runtime separately.\n\nClose panels require [#758](https://github.com/openshift-online/rosa-boundary/pull/758) **and new exporter rules**. Lifecycle IDs and usernames are in restricted logs; see the metrics guide link for drill-down queries. Billing uses separate **Billing region / AWS cost service** filters, carries the last snapshot for up to 26h and excludes today. Collector freshness is not billing-data freshness. Bedrock includes all callers in the account/region."
       }
     },
     {
@@ -128,7 +244,7 @@
         "h": 4,
         "w": 12,
         "x": 0,
-        "y": 5
+        "y": 7
       },
       "targets": [
         {
@@ -191,7 +307,7 @@
         "h": 4,
         "w": 12,
         "x": 12,
-        "y": 5
+        "y": 7
       },
       "targets": [
         {
@@ -254,7 +370,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 11
       },
       "interval": "2m",
       "targets": [
@@ -264,7 +380,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "rosaboundary_task_creation_requests_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"rosa-boundary-.*\"} offset 10m",
+          "expr": "rosaboundary_task_creation_requests_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
           "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}}",
           "range": true,
           "instant": false,
@@ -352,7 +468,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "Lambda invocations · sampled 1m buckets",
-      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero.",
+      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -361,7 +477,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 20
       },
       "interval": "2m",
       "targets": [
@@ -413,7 +529,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "Lambda invocation errors · sampled 1m buckets",
-      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. Handled HTTP errors and per-resource reaper failures may return normally and do not necessarily increment native Lambda Errors.",
+      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. Handled HTTP errors and per-resource reaper failures may return normally and do not necessarily increment native Lambda Errors. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -422,7 +538,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 20
       },
       "interval": "2m",
       "targets": [
@@ -474,7 +590,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Lambda duration · bucket average",
-      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. CloudWatch Average for each observed bucket, in milliseconds; not an average over the dashboard time range.",
+      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. CloudWatch Average for each observed bucket, in milliseconds; not an average over the dashboard time range. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -483,7 +599,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 27
+        "y": 29
       },
       "interval": "2m",
       "targets": [
@@ -535,7 +651,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Lambda duration · bucket maximum",
-      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. CloudWatch Maximum for each observed bucket, in milliseconds; not a percentile.",
+      "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. CloudWatch Maximum for each observed bucket, in milliseconds; not a percentile. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -544,7 +660,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 27
+        "y": 29
       },
       "interval": "2m",
       "targets": [
@@ -576,6 +692,1529 @@
             "showPoints": "always",
             "pointSize": 4,
             "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Lambda throttles · sampled 1m buckets",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Throttled Lambda invocations; function filter applies. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_lambda_throttles_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",function_name=~\"${function:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{function_name}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Task and investigation lifecycle",
+      "description": "",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 47
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Task RUNNING / STOPPED events",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Observed ECS state-change deliveries, including replay; not unique tasks or attached shells. STOPPED includes failed startup. Owner UUID/username and event IDs stay in the reaper logs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 48
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_task_lifecycle_events_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{state}} · {{stop_code}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Investigation creation / completed close transitions",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Creation means EFS CreateAccessPoint succeeded, including investigation-only requests; reuse is excluded. Close means a persisted completed transition from PR #758, including directory retention. EMF can miss or duplicate events; these are not exact unique investigation counts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_creations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · created",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_status_transitions_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\",outcome=\"completed\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · completed · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Observed task runtime · average / maximum",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. STOPPED-event runtime from startedAt to stoppedAt. Missing or invalid timestamps are omitted; failed startups do not imply zero runtime. Not shell attachment time or billable task duration.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 57
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_task_runtime_seconds_average{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\",state=\"STOPPED\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{stop_code}} · average",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_task_runtime_seconds_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\",state=\"STOPPED\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{stop_code}} · maximum",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Task stop causes",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Bounded ECS stop codes. UserInitiated identifies a stop API request, not which user issued it; task-owner details and close-action requests are available in restricted logs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 57
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_task_lifecycle_events_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\",state=\"STOPPED\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{stop_code}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Investigation close finalization · requires PR #758",
+      "description": "Reaper observations, not a backlog inventory. The default reaper cadence is eight hours. No sample does not establish a healthy close workflow.",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 66
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "First observed failed close requests",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. First persisted retained/cleanup_incomplete outcome per request, best-effort deduplicated by the service marker. Changes in reason and retry passes are not new failed requests.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 67
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_failed_requests_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Close passes / retry attempts",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Actual reaper passes and the subset that retries prior failures or recovers verified checkpoints. Retries may wait, fail or succeed; do not add the two series.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 67
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_passes_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "pass · {{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_retry_attempts_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "retry · {{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Close status transitions",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Persisted status/phase changes; multiple transitions can occur in one request or pass. Repeated unsuccessful recovery can occur without any transition.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 76
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_status_transitions_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Verified cleanup recovery failures",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Unsuccessful passes after verification, including repeated checkpoint rejection without a new status transition. Inspect preserved checkpoint and recorded cleanup disposition in restricted logs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 76
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_recovery_failures_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Retryable close age · bucket maximum",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Age since first observed failure for retryable retained requests, measured on an observed pass. No sample means unknown, not an empty or healthy backlog.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 85
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_retry_age_seconds_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Verified cleanup age · bucket maximum",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Age of the original verified attempt on an unsuccessful cleanup pass. Omitted if the original verification timestamp is unavailable; not the mutable status age.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 85
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_verified_cleanup_age_seconds_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Close pass errors / accounting gaps",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Pass errors count passes with failed stages. Accounting gaps mean a detected accounting failure or skipped operation near the runtime reserve; a crash may leave no gap event.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 94
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_pass_errors_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "pass error · {{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_accounting_gap_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "accounting gap · {{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Unactivated close-intent cancellations",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Cancelled auto-close intents, not failed finalizations or completed investigation closures.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 94
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "rosaboundary_investigation_close_intent_cancellations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"${ecs_cluster:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}} · {{phase}} · {{reason_class}} · retryable={{retryable}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "row",
+      "title": "Amazon Bedrock · account-wide regional usage",
+      "description": "Native AWS/Bedrock metrics include other callers in the account. Cross-region inference and billing-region attribution can differ. No dollar estimate is inferred from token counts.",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 103
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Bedrock input / output tokens",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Per-model token usage, not a billing estimate. Model filter applies.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 104
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_input_token_count_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=~\"${model:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{model_id}} · input",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_output_token_count_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=~\"${model:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{model_id}} · output",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Bedrock prompt-cache tokens",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Cache reads and writes have different pricing from ordinary input/output; model support varies. No sample is not a zero cost.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 104
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_cache_read_input_token_count_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=~\"${model:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{model_id}} · cache read",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_cache_write_input_token_count_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=~\"${model:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{model_id}} · cache write",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Bedrock invocations by model",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Includes completed invocations with client/server errors. Throttled requests are separate. Model filter applies.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 113
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_invocations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=~\"${model:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{model_id}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Bedrock errors / throttles · all models",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Regional totals without the ModelId dimension, including errors before model resolution. Model filter deliberately does not apply. Throttles are separate from invocation errors; SDK retries may contribute multiple observations.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 113
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_invocation_client_errors_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=\"\"} offset 10m",
+          "legendFormat": "{{region}} · client errors",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_invocation_server_errors_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=\"\"} offset 10m",
+          "legendFormat": "{{region}} · server errors",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_invocation_throttles_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=\"\"} offset 10m",
+          "legendFormat": "{{region}} · throttles",
+          "range": true,
+          "instant": false,
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Bedrock invocation latency · bucket average / maximum",
+      "description": "Sampled 60-second CloudWatch buckets, with a 10-minute collection offset. Values can repeat or be missed; do not sum scrapes, use rate/increase, or treat gaps as zero. Native invocation latency, in milliseconds; not a percentile. Streaming request latency semantics are defined by AWS. Model filter applies.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 122
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_invocation_latency_average{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=~\"${model:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{model_id}} · average",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "aws_bedrock_invocation_latency_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",model_id=~\"${model:regex}\"} offset 10m",
+          "legendFormat": "{{region}} · {{model_id}} · maximum",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "Regional costs · Cost Explorer snapshots",
+      "description": "Optional singleton collector in legacy_policy_region; enable its account role first. All account spend by charged region/service; uses Billing region and AWS cost service filters, independently of Region. Unblended USD through yesterday; estimates can be revised.",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 131
+      }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Regional service cost · month to date (USD)",
+      "description": "Unblended calendar-month cost through yesterday, excluding today. Can decrease with billing adjustments and resets at UTC month boundaries. Latest collected snapshot carried for up to 26h; not a counter or daily sum. Verify collector age below. Does not imply Boundary-only attribution.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 132
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "last_over_time(rosaboundary_regional_cost_month_to_date_usd_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",billing_region=~\"${billing_region:regex}\",service=~\"${cost_service:regex}\"}[26h] offset 10m)",
+          "legendFormat": "{{billing_region}} · {{service}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Regional service cost · previous UTC day (USD)",
+      "description": "Unblended cost for the previous UTC calendar day. The day is complete in time, but billing data can still be delayed or revised. Latest collected snapshot carried for up to 26h; not a counter or daily sum. Verify collector age below. Does not imply Boundary-only attribution.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 132
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "last_over_time(rosaboundary_regional_cost_last_complete_day_usd_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",billing_region=~\"${billing_region:regex}\",service=~\"${cost_service:regex}\"}[26h] offset 10m)",
+          "legendFormat": "{{billing_region}} · {{service}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Amazon Bedrock cost · month to date (USD)",
+      "description": "Charged-region cost for the exact Cost Explorer service Amazon Bedrock, matching the existing budget service filter. Includes all account callers. Marketplace/provider charges can use other service names: inspect the service-cost panel. AWS cost service filter does not apply. Latest snapshot carried for up to 26h; billing can lag a day or more.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 141
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "last_over_time(rosaboundary_regional_cost_month_to_date_usd_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",billing_region=~\"${billing_region:regex}\",service=\"Amazon Bedrock\"}[26h] offset 10m)",
+          "legendFormat": "{{billing_region}} · Amazon Bedrock",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "noValue": "No samples",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Cost collector age",
+      "description": "Elapsed time since the last fully published successful Cost Explorer collection, with up to 26h lookback. Collection runs every six hours. This measures collector freshness, not whether AWS billing data is complete. No samples means not enabled, not ingested, or older than the lookback. Region/model/cluster/billing filters do not apply.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 141
+      },
+      "interval": "2m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "time() - last_over_time(rosaboundary_cost_collection_timestamp_seconds_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\"}[26h] offset 10m)",
+          "legendFormat": "{{account}} · collector in {{region}}",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No samples",
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "pointSize": 4,
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 28800
+              },
+              {
+                "color": "red",
+                "value": 50400
+              }
+            ]
           }
         },
         "overrides": []

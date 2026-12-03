@@ -280,3 +280,27 @@ run "metrics_read_rejects_a_session_below_the_minimum" {
   }
   expect_failures = [var.metrics_read_session_duration]
 }
+run "cost_collector_identity_is_opt_in" {
+  command = plan
+  module { source = "./modules/shared-iam" }
+  assert {
+    condition     = length(aws_iam_role.cost_metrics) == 0
+    error_message = "The billing identity must be disabled by default."
+  }
+}
+
+run "cost_collector_has_only_lambda_trust" {
+  command = plan
+  module { source = "./modules/shared-iam" }
+  variables { enable_cost_metrics_role = true }
+  assert {
+    condition = (
+      aws_iam_role.cost_metrics[0].name == "rosa-boundary-dev-cost-metrics" &&
+      jsondecode(aws_iam_role.cost_metrics[0].assume_role_policy).Statement == [{
+        Action    = "sts:AssumeRole", Effect = "Allow",
+        Principal = { Service = "lambda.amazonaws.com" }
+      }]
+    )
+    error_message = "The billing identity must trust only Lambda and own no regional grants."
+  }
+}

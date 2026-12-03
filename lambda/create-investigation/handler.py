@@ -370,9 +370,20 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
     }
     clients = {'ecs': ecs, 'efs': efs, 'ssm': ssm}
     try:
-        return response(200, close_requests.dispatch(action, body, {'sub': user_sub,
-                                                                    'username': username},
-                                                     config, clients))
+        result = close_requests.dispatch(action, body, {'sub': user_sub, 'username': username},
+                                         config, clients)
+        if action != 'close_status':
+            try:
+                print(json.dumps({
+                    'event': 'close_action_accepted', 'Action': action,
+                    'ActorUsername': username, 'ECSCluster': ECS_CLUSTER,
+                    'ClusterID': body.get('cluster_id'),
+                    'InvestigationID': body.get('investigation_id'),
+                    'RequestToken': result.get('request_token'),
+                }), flush=True)
+            except Exception:
+                logger.warning('Failed to log close action')
+        return response(200, result)
     except close_requests.CloseRequestError as error:
         logger.warning("Close action %s refused (%d): %s", action, error.status_code,
                        error.message)
@@ -652,6 +663,21 @@ def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_su
             ]
         )
         expected_id = ap_response['AccessPointId']
+        # Emit at the EFS creation boundary, including skip_task workflows.
+        # Reuse and AccessPointAlreadyExists do not increment this signal.
+        try:
+            print(json.dumps({
+                '_aws': {'Timestamp': time.time_ns() // 1_000_000, 'CloudWatchMetrics': [{
+                    'Namespace': 'ROSABoundary', 'Dimensions': [['ECSCluster']],
+                    'Metrics': [{'Name': 'InvestigationCreations', 'Unit': 'Count'}],
+                }]},
+                'ECSCluster': ECS_CLUSTER, 'InvestigationCreations': 1,
+                'event': 'investigation_created', 'ActorUsername': username,
+                'ClusterID': cluster_id, 'InvestigationID': investigation_id,
+                'AccessPointID': expected_id,
+            }), flush=True)
+        except Exception:
+            logger.warning('Failed to emit investigation-creation metric')
     except ClientError as error:
         if error.response['Error']['Code'] != 'AccessPointAlreadyExists':
             raise

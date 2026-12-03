@@ -72,7 +72,7 @@ build-image: ## Build the Lambda container image locally (linux/amd64)
 	$(CONTAINER_RUNTIME) build \
 		--platform linux/amd64 \
 		--tag $(LAMBDA_IMAGE) \
-		--file Containerfile .
+		--file Containerfile ..
 	@echo "Lambda container image built: $(LAMBDA_IMAGE)"
 
 check-ecr-registry: ## Verify ECR_REGISTRY is set (runs before push-image)

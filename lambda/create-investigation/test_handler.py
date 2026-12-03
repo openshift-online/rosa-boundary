@@ -20,6 +20,8 @@ from workspace_test_support import mock_ready_create
 from unittest.mock import Mock, patch, MagicMock
 from botocore.exceptions import ClientError, ReadTimeoutError, WaiterError
 
+import investigation_store
+
 # Import the handler
 # Mock client construction before import: unit tests must not resolve workstation
 # AWS regions/credentials or contact AWS. Tests replace these clients per case.
@@ -1244,7 +1246,7 @@ class TestSkipTask:
                 ]}
             ]
 
-            result = handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
 
         assert result is None
 
@@ -1254,8 +1256,8 @@ class TestSkipTask:
                        {'Key': 'InvestigationID', 'Value': 'test-inv'}]}
         with patch('handler.efs') as mock_efs:
             mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': [ap]}]
-            with pytest.raises(handler.HandoverFailedError, match='tags and root path disagree') as exc:
-                handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as exc:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
         assert exc.value.status_code == 409
 
     def test_find_existing_access_point_returns_match(self):
@@ -1275,7 +1277,7 @@ class TestSkipTask:
                 {}, {'AccessPoints': [expected_ap]}
             ]
 
-            result = handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
 
         assert result is not None
         assert result['AccessPointId'] == 'fsap-match'
@@ -2956,7 +2958,7 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            result = handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
         assert result is not None
         assert result['AccessPointId'] == 'fsap-good'
 
@@ -2967,8 +2969,8 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            with pytest.raises(handler.HandoverFailedError, match='tags and root path disagree') as error:
-                handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as error:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
             assert error.value.status_code == 409
 
     def test_path_traversal_attempt_is_rejected(self):
@@ -2978,8 +2980,8 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            with pytest.raises(handler.HandoverFailedError, match='tags and root path disagree') as error:
-                handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as error:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
             assert error.value.status_code == 409
 
 
@@ -3045,7 +3047,7 @@ def workspace(monkeypatch):
     monkeypatch.setattr(handler, 'efs', efs)
     monkeypatch.setattr(handler, 'ecs', ecs)
     monkeypatch.setattr(handler, 'sts', MagicMock())
-    monkeypatch.setattr(handler.time, 'sleep', Mock())
+    monkeypatch.setattr(investigation_store.time, 'sleep', Mock())
 
     def create(skip=False, user='alice', **overrides):
         params = dict(cluster='ecs', task_def='def', oidc_sub='sub-' + user, username=user,

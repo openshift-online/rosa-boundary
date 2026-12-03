@@ -32,6 +32,11 @@ data "archive_file" "create_investigation_lambda" {
   }
 
   source {
+    filename = "investigation_store.py"
+    content  = file("${path.module}/../../lambda/common/investigation_store.py")
+  }
+
+  source {
     filename = "close_requests.py"
     content  = file("${path.module}/../../lambda/create-investigation/close_requests.py")
   }

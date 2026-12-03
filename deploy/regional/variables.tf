@@ -174,7 +174,7 @@ variable "powertools_layer_revision" {
 }
 
 variable "lambda_package_type" {
-  description = "Packaging type for create-investigation. Zip (default) archives two source files and requires an approved powertools_layer_revision. Image uses the regional ECR image tag. See docs/runbooks/create-investigation-zip-cutover.md before switching a serving function."
+  description = "Packaging type for create-investigation. Zip (default) archives the application modules and requires an approved powertools_layer_revision. Image uses the regional ECR image tag. See docs/runbooks/create-investigation-zip-cutover.md before switching a serving function."
   type        = string
   default     = "Zip"
 

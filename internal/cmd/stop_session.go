@@ -34,6 +34,8 @@ func runStopSession(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	progress := progressFor(cmd.Context())
+	progress.phase(1, "Looking up session")
 	task, err := ecsClient.DescribeTask(cmd.Context(), sessionID)
 	if err != nil {
 		return fmt.Errorf("cannot resolve session before stopping; verify the session ID and selected deployment with 'rosa-boundary session list --status all': %w", err)
@@ -43,6 +45,7 @@ func runStopSession(cmd *cobra.Command, args []string) error {
 	}
 	printStopSessionTarget(selectedProfile, authRes.Config.AccountID, authRes.Config.AWSRegion, sessionID, task)
 	if !stopYes {
+		progress.pause()
 		if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
 			return fmt.Errorf("--yes is required without a terminal; run interactively or pass --yes only after confirming the session ID")
 		}
@@ -53,6 +56,7 @@ func runStopSession(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	progress.phase(2, "Requesting session stop")
 	output.Status("Stopping session...")
 	output.Status("  Session: %s", sessionID)
 	output.Status("  ECS Cluster: %s", clusterName)
@@ -64,6 +68,7 @@ func runStopSession(cmd *cobra.Command, args []string) error {
 	output.Status("Session stop initiated")
 
 	if stopWait {
+		progress.phase(3, "Waiting for session to stop")
 		output.Status("Waiting for session to reach STOPPED state...")
 		if err := ecsClient.WaitForStopped(cmd.Context(), sessionID); err != nil {
 			return fmt.Errorf("session did not reach STOPPED state; check 'rosa-boundary session list --status all' for the selected profile and verify audit evidence before closing: %w", err)
@@ -73,6 +78,7 @@ func runStopSession(cmd *cobra.Command, args []string) error {
 		output.Status("\nMonitor session status:")
 		output.Status("  rosa-boundary --profile %q session list --status all --region %q --ecs-cluster %q", selectedProfile, authRes.Config.AWSRegion, clusterName)
 	}
+	progress.pause()
 	if err := printStopSessionResult(format, selectedProfile, sessionID, task, stopWait); err != nil {
 		return err
 	}

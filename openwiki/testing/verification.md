@@ -5,7 +5,7 @@ description: Guide to choosing among ROSA Boundary's Go unit tests, Lambda Pytho
 tags: [testing, terraform, tftest, localstack, go, bats, ci, mock-provider, lambda]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:23:27.686Z
+    at: 2026-12-03T16:03:06.462Z
 sources:
   - id: openwiki-source-7afccf6bb50a66b861c2b750
     resource: repo://deploy/account/Makefile
@@ -57,7 +57,7 @@ sources:
     resource: repo://tests/localstack/conftest.py
   - id: openwiki-source-1c1c2de527c4db3ccc0cb677
     resource: repo://tests/localstack/init-aws.sh
-generated: { by: "pi", at: "2026-12-02T17:19:14.078Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 ---
 
 # Testing and verification
@@ -360,12 +360,15 @@ authorization.
 counterpart to the account root's **source** repository tested by
 `ecr-lambda.tftest.hcl`): repository and lifecycle policy are opt-in and
 absent by default; when configured, the destination mirrors source
-immutability, `force_delete`, `AES256` encryption, scan-on-push, and 25-image
-retention. Image mode resolves the ordinary account/Region ECR URI and wires
-the image Lambda to it, including when no destination repository is declared
-in this workspace. Additional runs reject non-SHA or mutable image tags, keep
-ZIP mode free of ECR image wiring, and reject a destination in the source
-Region. The suite does **not** assert a Quay pull-through cache rule.
+immutability, `force_delete`, `AES256` encryption, scan-on-push, and a 90-day
+tagged-image expiration lifecycle policy (`countType = sinceImagePushed`,
+`countUnit = days`, `countNumber = 90`) — the same retention window asserted
+for the account root's source repository in `ecr-lambda.tftest.hcl`. Image
+mode resolves the ordinary account/Region ECR URI and wires the image Lambda
+to it, including when no destination repository is declared in this
+workspace. Additional runs reject non-SHA or mutable image tags, keep ZIP
+mode free of ECR image wiring, and reject a destination in the source Region.
+The suite does **not** assert a Quay pull-through cache rule.
 
 ### Running the Terraform suites
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:f04bd180ce5104b5fa472f909b6294c6d744f7a9f6ecc621dfb0f1d9149a72f5",
+  "pageVersion": "sha256:381b011f2c32375b5a128641871bf9320da4d7540138ea896c427a22a00f593a",
   "claims": [
     {
       "id": "claim_7aded801f04d4338a2dd5e812a077099",
@@ -70,11 +70,11 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
-          "version": "repo-file-v1:sha256:99fbc9cd58ed7d8e7361cace9c979b792b52c1a8ea8dc2a98537a5a54ae1e675"
+          "version": "repo-file-v1:sha256:9f928940eff2d13c39e248b57fffc620cb7a0d076036f58d070ae96e0af02a7f"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
-          "version": "repo-file-v1:sha256:17816ea59337c9dc6dcc5c958f01d2b4ffc40b4c68f6b03977ec67816fa10026"
+          "version": "repo-file-v1:sha256:7a9281908f3b1243adbaf29a7fa9b3bbbd7623755811d1752bc457a643cf3008"
         },
         {
           "resource": "repo://components/trusted-actions/CONTRIBUTING.md#L25-L25",
@@ -224,11 +224,11 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml#L1-L37",
-          "version": "repo-lines-v1:sha256:da54428d8ea519e1a7867663e2a8e2f4be7449735cd0b01e60897d1ff4372d0f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3YWM3NzA1OTk1NjJlNTdhNGI5ZWYxMjU0MWVlYTM3NTcwZjBiNjNlODc1YTVjZThkMzI1NjczNTk2NzUzOTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2YzhhNDNiOWRhYzY1MTBkOGZlM2QzZWFmNzg3YjI1OTI4NjExNzcyMjhmOTBiYjAyZmQyOTAyYTcwNjgwNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiZDM2NTExMWRlY2EyOGYxZTRlZTA2Yjk5M2JlNDY4NDM1Y2NhMDJhZDJmOWVkMTcxNDQ5ZDU2ODc3Njg3MmYifQ"
+          "version": "repo-lines-v1:sha256:d401bf65717f82251e9db93f175d018f875c0ef49d7c19832acd2165a0ae6b20:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3YWM3NzA1OTk1NjJlNTdhNGI5ZWYxMjU0MWVlYTM3NTcwZjBiNjNlODc1YTVjZThkMzI1NjczNTk2NzUzOTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkMzRlZGU2OTIyMWZkMzZjOTFhYzhiYzU0ZGQwZThhNDFmYTQ3YTgyYzkwOWRmYzI2YzBiMGMzMTY2ZDE0MDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiZDM2NTExMWRlY2EyOGYxZTRlZTA2Yjk5M2JlNDY4NDM1Y2NhMDJhZDJmOWVkMTcxNDQ5ZDU2ODc3Njg3MmYifQ"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-push.yaml#L1-L34",
-          "version": "repo-lines-v1:sha256:78113d5823c9214ceb5bc68416a9ab426f703fc5ee449a212b9d4a32e3ccd261:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3YWM3NzA1OTk1NjJlNTdhNGI5ZWYxMjU0MWVlYTM3NTcwZjBiNjNlODc1YTVjZThkMzI1NjczNTk2NzUzOTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2YzhhNDNiOWRhYzY1MTBkOGZlM2QzZWFmNzg3YjI1OTI4NjExNzcyMjhmOTBiYjAyZmQyOTAyYTcwNjgwNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiZDM2NTExMWRlY2EyOGYxZTRlZTA2Yjk5M2JlNDY4NDM1Y2NhMDJhZDJmOWVkMTcxNDQ5ZDU2ODc3Njg3MmYifQ"
+          "version": "repo-lines-v1:sha256:5478ce8a81ab90ce1908e5086ce94f524c56b3d002ab0f4925a25ef740835627:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3YWM3NzA1OTk1NjJlNTdhNGI5ZWYxMjU0MWVlYTM3NTcwZjBiNjNlODc1YTVjZThkMzI1NjczNTk2NzUzOTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkMzRlZGU2OTIyMWZkMzZjOTFhYzhiYzU0ZGQwZThhNDFmYTQ3YTgyYzkwOWRmYzI2YzBiMGMzMTY2ZDE0MDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiZDM2NTExMWRlY2EyOGYxZTRlZTA2Yjk5M2JlNDY4NDM1Y2NhMDJhZDJmOWVkMTcxNDQ5ZDU2ODc3Njg3MmYifQ"
         }
       ]
     },
@@ -335,10 +335,82 @@
           "version": "repo-lines-v1:sha256:ba9a40ba6b82f810ffd36f930db96fd918a78cba1fe80fdb4f8dacd7ed0de754:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyYjk0MDkyNzY5NDkxOTJhY2I1ZTkxOTAyZGNjMzEzYmUxODczZjc4NjQ0MzRlMmUyMDUzZTI3MWY1ODNiZTNlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiOGMyMDM0MTY0NDdkYTA1ZTU1YzQ3Y2ZhNzYxYTRkMTZkODk5YmY5ZTA1NTNlNzBkMjNhOGMzOGM2YmEzYjM1IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI5NDJmN2VmYzNjZjZjNzJiNmE5ODhiMTQ5NTM2NGE0ZWY2NDNiNjY2YWZmODBhYTY5MGQwNDlkOTJmNTJhNWYyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
         }
       ]
+    },
+    {
+      "id": "claim_f80d98766a72461fbce2c68a749bd65e",
+      "statement": "The AWS Lambda function in components/trusted-actions/cmd/db-bootstrap-orchestrator, invoked synchronously by Terraform via aws_lambda_invocation, fetches the cluster's RDS-managed master secret at runtime with its own IAM role, composes a master DSN via internal/masterdsn, connects to Aurora over its VPC attachment, and applies the idempotent bootstrap SQL in internal/store.BootstrapDatabase; a DynamoDB-backed single-run lock in lock.go prevents overlapping concurrent invocations, and any failure (secret fetch, DSN composition, connection, SQL, or timeout) fails the invocation and therefore the Terraform apply.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md#L1-L30",
+          "version": "repo-lines-v1:sha256:2457f2027f1d1d7918312bd7c4dc21bc20657fcf7dcbc0810aaf3d6f187af842:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY2NTJlMGUwNTdhNzliZGI2Y2U5OTRkMDgwYjE5YWJlMDljZjE5Njc4NjMwNGQxODhhMmMxN2Y0MzQ4ZGZjYWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhODJlMjQwNjEyYzIwNDQwYjkwODUxOTA3M2FkMDViNmY0MTgwNTY0ODM4MDEyNGI4OTQyNDFlOTEwZDdiMTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhYmU4ZTAzMTExNWY1Yzg1ZWY0M2NlYzhiZGM3YjE0OGUyYWY3N2FlOTU4MjdjYjJlMzcyOTVmNzZiYWZkNGMifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/lock.go#L1-L39",
+          "version": "repo-lines-v1:sha256:c95f9f91223e829aa221d697495e11c5e83445e08d9cd56b38b0305d9fddd07a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmMWQwMzZjYmJmM2RmNDZlMjA0NTA3MWUwODIyNDVlY2UyMDRjN2Y1M2VjZjBhNGUwMjJiZmY5YmIyMjhmNDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZDk4NmIwZGY3ZTljNDdhYTc4MmIwNjYwOTQ2OWJjOGVlY2E0NzYxMmI4MzhjZjgyOWRkYTRiY2RkZDMzMjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUxYzg4YjdiNzdiNzk1MWNlNWZiYjE3YzE1NTQzZDExNWY5Y2IxNTQ5NTA4YmExYTFlMWNlMWVlZDE4NWVjMzEifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main.go#L1-L135",
+          "version": "repo-lines-v1:sha256:27cd5e9c194b67624ad0748ce98cbbae2ee99fd51c1fa6e9455ac17027e6ad6c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTM1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4MWUzNGVmZGMyZTY3NTdhMGMxZjk1NjU3MjFkMzE4MjVmNDI3NzQ3MmE4OWNjYWQ2YzQxM2E3NjAyOTU1YzBmIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmZTFiNDlkYzcyZjYzMjYzZGM0ZjgxZGQyMWRmM2VkYmZlNjVlOTY1ZTdhZjI4YzQzODhhZjI3NDU4ZWU2MGNmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJjMDA5NGUwYmU1MTdlMTdmMGNmNjJkYWUxZjE1ZDA0NjNhZGFhYjRiMWQ4Y2Q4ODUyY2M3Yjk1NjNlYThmODUwIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_6b3c6b759bd8450da7bb38faeb602d2c",
+      "statement": "components/trusted-actions/cmd/db-bootstrap-orchestrator/main_test.go unit-tests the Lambda handler's request validation and fetch+DSN path using a fakeFetcher that implements the secretFetcher interface in place of the real AWS SDK secretsmanager client, requiring no live AWS, Postgres, or network dependency except a tolerated connection-shaped error: TestRequestValidation table-tests that removing any one required request field (cluster name, master secret ARN, lock table name, DB host/port/name) is rejected; TestBuildAndApplyFetchesSecretAndBuildsDSN asserts the correct secret ARN was fetched and the composed DSN contains the expected host/port/dbname/user/password/sslmode/sslrootcert fields, tolerating only a connection-refused-shaped error from the real Postgres dial attempt; TestBuildAndApplyRejectsBadSecret asserts malformed secret JSON is rejected before any connection attempt; and TestInvocationPayloadShape round-trips Terraform's exact JSON invocation payload field names into the request struct to guard against silent field-name mismatches. There is no dedicated unit test file for lock.go's DynamoDB locking logic in this package.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main_test.go#L1-L108",
+          "version": "repo-lines-v1:sha256:a2cd7362f9e14c386098f2625225d1b061694c8eff0674d333a32028841290e2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkZjFkMDM2Y2JiZjNkZjQ2ZTIwNDUwNzFlMDgyMjQ1ZWNlMjA0YzdmNTNlY2YwYTRlMDIyYmZmOWJiMjI4ZjQ3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_84a0b8963c9c4a408f58e6f87e551bc5",
+      "statement": "The internal/masterdsn package composes master-credentials DSNs from an RDS-managed master secret's raw JSON plus connection coordinates into a pgx keyword/value DSN, and is shared between the server's own `bootstrap` subcommand and the db-bootstrap-orchestrator Lambda so both turn the same secret shape into the same DSN format; its FromMasterSecret escapes values using pgx's single-quoted keyword-argument convention (backslash-doubling inside single quotes) rather than shell- or URL-style quoting, specifically to tolerate RDS-generated passwords containing quotes, backslashes, or spaces.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/internal/masterdsn/masterdsn.go#L1-L58",
+          "version": "repo-lines-v1:sha256:db536460aea9c155860e8b7b1a19e4121c509193418826d3214407a6a8754a9f:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMzgwZTMzMjI5ZDg3MDhjY2U4NWQ3ZDE1MDQ3OTQ3NGFlOGVlM2Q1YTg4NjM1YjRjNDQxMDhkYjhiZTNmYTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d3c24632b1b94ff38a64e5d88d70a513",
+      "statement": "components/trusted-actions/internal/masterdsn/masterdsn_test.go table-tests FromMasterSecret: TestFromMasterSecretQuotesHostilePassword asserts a password containing a single quote, backslash, and space is carried into the DSN via pgx single-quoted escaping rather than being rejected or mangled; TestFromMasterSecretIncludesTLS asserts SSLMode/SSLRoot coordinates render as sslmode='...' and sslrootcert='...'; and TestFromMasterSecretRejectsIncomplete asserts a secret missing its password, or secret JSON that fails to parse, is rejected rather than producing a DSN with an empty credential.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/internal/masterdsn/masterdsn_test.go#L1-L51",
+          "version": "repo-lines-v1:sha256:c429cfb58e4562ed321864d22fe79086136a114b7ad2bf31b618b667e4d36c6d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2YzczNzQ5MzcxMjNmODg5Y2JlZTMxYTVlZDY1YmI4M2QzZjlkMGI5ZTA3NTYyNzBiZGNlNWJkY2ZiMzgxNjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3398771e50dc4e389be947243cbf5a1f",
+      "statement": "From components/trusted-actions/, `go test ./cmd/db-bootstrap-orchestrator/ ./internal/masterdsn/` is the documented, targeted command for exercising the db-bootstrap-orchestrator Lambda bootstrap logic and the shared masterdsn package; because both packages belong to the same Go module, plain `make test`'s `go test -v ./...` sweep also covers them, so there is no dedicated `test-*` Make target for this Lambda.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/Makefile#L1-L2",
+          "version": "repo-lines-v1:sha256:9be6c1574c82349119c557c1abd56db8986a5c7d4b5270615f41085058714a5d:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA5MWY0MTViMmU3YjNkMjQzZTJkMGJjNzdlMjkzOWZlNzQ3MGMxOTBmOGY4ZGZiODM3MzczMTdhNGYzNDdmYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2ZjM2M4YTNkMWM0NmExY2ZlYzRhMmFlOTU1ZWI1YzAyNjRhMmVkNjYyZjY5OTdlMzExNjhhYjgxOTUyNjU1MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjQ0MzY4NmFjYTBiMzIwNzQ0ZTAzZDZhYjNkNjcxYTc1MzI3M2MyNDQ5NWZlMjhhM2NkNzNkMGMwOGZkMzdiYSJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md#L85-L89",
+          "version": "repo-lines-v1:sha256:7be5be84ba081ff58ead5ee7d2e84ca070ef2c4dc2c7a66dffd05fb62076a471:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDdjMDZjNTYxZDVjMzI3MzQzNjg1MjY4YTQ2YjMzOTFmMzk5OGVlZTg5MGQyYmU1MWYwZDIxY2M0YTUzYWU2ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGE3NzZkYzczMTRjODc1YjBjYmU2YWY3YmMzNjIyMzc5YjEwODRiYjM1ZGIwZDcwNmU5NTk5YzMyN2Q0ZTBiMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e04cf5829b31493cb1ca73f4168fa6ed",
+      "statement": "The db-bootstrap-orchestrator Lambda's container image is built and delivered through its own pair of Konflux Tekton pipelines, .tekton/rosa-trusted-actions-lambda-pull-request.yaml and .tekton/rosa-trusted-actions-lambda-push.yaml, separate from the rosa-trusted-actions server-image pipelines; like those pipelines, they build and scan the container image and do not themselves invoke go test.",
+      "evidence": [
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml#L1-L25",
+          "version": "repo-lines-v1:sha256:d39b3cf250f7172da46f5cb987c782337a89610d76fb16420d9fc6137f3680ef:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3YWM3NzA1OTk1NjJlNTdhNGI5ZWYxMjU0MWVlYTM3NTcwZjBiNjNlODc1YTVjZThkMzI1NjczNTk2NzUzOTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjOTA4MTJkZWI4MWM5OGE3MjE4MjMyODkzYzhhY2ZhMzg3YzY1YzU5MjAwZTRkMDJjMjFjZTVjY2Y3OTY0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM3MWY1ZDM5OTljNzE4M2M0NjhjZmNjMzZmNDQyMjViMzBiNDdlOTNkN2ViNDcxMjRhNTkyZjU2NjU2MWRiMTgifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-01T23:21:35.323Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

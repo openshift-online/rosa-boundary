@@ -490,7 +490,7 @@ This pattern applies at every layer -- bootstrap workspaces, meta-workspaces, an
 | **State** | Local `.tfstate` or S3 backend | HCP Terraform remote state |
 | **Variables** | `.env` + `terraform.tfvars` (gitignored) | Defined as code in `hcp-terraform/rosa-boundary/main.tf` |
 | **AWS credentials** | Local AWS CLI profile or env vars | OIDC dynamic credentials via variable set |
-| **Lambda packaging** | Two-source ZIP assembled by Terraform | Container image from ordinary ECR in the Lambda's account and Region (current staging selection) |
+| **Lambda packaging** | Source-only ZIP assembled by Terraform | Container image from ordinary ECR in the Lambda's account and Region (current staging selection) |
 | **Apply gate** | Local apply runs when invoked | Effective HCP workspace settings control apply; the committed declaration is not proof of live settings |
 | **Backend config** | `cloud.tf` or local state | Set externally by meta-workspace; no `cloud.tf` in workload directories |
 | **ECS task image** | ECR (manually pushed) | Quay (Konflux-built, pinned by commit SHA) |

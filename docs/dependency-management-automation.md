@@ -163,11 +163,12 @@ See [focused acceptance](testing.md#sre-tool-pin-migration-acceptance). Earlier 
 test, and build results do **not** validate the reduced six-tool change. Recheck
 latest stable selections and rerun affected checks against the revised source.
 
-ARM enablement, base-image changes, pipeline platform requests, promotion
+Base-image changes, pipeline platform requests, promotion
 redesign, operational ownership projects, and deployments are outside this
 tool-installation scope. Report architecture and hosted-service limitations
-honestly; neither a local build nor these docs proves ARM support, deployed
-Mintmaker behavior, staging, or production validation.
+honestly; the base and builder digests are multi-arch manifests, but neither
+these docs nor a local build proves deployed Mintmaker behavior, staging, or
+production validation.
 
 ### Configuration Guide
 

@@ -11,6 +11,7 @@ failure instead.
 import importlib.util
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -28,7 +29,8 @@ def load(path, name):
 
 
 records = load(REAPER / 'boundary_close_records.py', 'contract_records')
-requests = load(CREATE / 'close_requests.py', 'contract_requests')
+with patch.object(sys, 'path', [str(CREATE), *sys.path]):
+    requests = load(CREATE / 'close_requests.py', 'contract_requests')
 
 CLUSTER = 'cluster-1'
 INVESTIGATION = 'inv-1'

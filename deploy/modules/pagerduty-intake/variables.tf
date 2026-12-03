@@ -67,3 +67,9 @@ variable "paused" {
   type        = bool
   default     = false
 }
+
+variable "redrive_operator_role_arn" {
+  description = "Existing same-account operator role allowed to use SQS redrive if its IAM permissions permit it. Null keeps EventBridge the only sender."
+  type        = string
+  default     = null
+}

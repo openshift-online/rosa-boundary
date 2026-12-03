@@ -16,6 +16,7 @@ data "aws_region" "current" {}
 
 locals {
   parameter_arn = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${var.account_id}:parameter${var.token_parameter_name}"
+  rule_arn      = aws_cloudwatch_event_rule.triggers.arn
 }
 
 resource "aws_cloudwatch_event_rule" "triggers" {
@@ -43,7 +44,8 @@ resource "aws_sqs_queue" "intake" {
   sqs_managed_sse_enabled    = true
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.dlq.arn
-    maxReceiveCount     = 3
+    # Keep at least one receive per concurrent intake when a short burst hits one creator.
+    maxReceiveCount = 5
   })
 }
 
@@ -65,16 +67,53 @@ resource "aws_sqs_queue_policy" "eventbridge" {
       Principal = { Service = "events.amazonaws.com" }
       Action    = "sqs:SendMessage"
       Resource  = each.value.arn
-      Condition = { ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.triggers.arn } }
+      Condition = { ArnEquals = { "aws:SourceArn" = local.rule_arn } }
       }], each.key == "intake" ? [{
       # A same-account IAM grant otherwise lets callers bypass EventBridge.
       Effect    = "Deny"
       Principal = "*"
       Action    = "sqs:SendMessage"
       Resource  = each.value.arn
-      Condition = { ArnNotEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.triggers.arn } }
+      Condition = merge(
+        { ArnNotEquals = { "aws:SourceArn" = local.rule_arn } },
+        var.redrive_operator_role_arn == null ? {} : {
+          StringNotEqualsIfExists = { "aws:CalledViaLast" = "sqs.amazonaws.com" }
+        }
+      )
+      }] : [], each.key == "intake" && var.redrive_operator_role_arn != null ? [{
+      # An SQS-mediated request still needs to come from the approved operator role.
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "sqs:SendMessage"
+      Resource  = each.value.arn
+      Condition = {
+        ArnNotEquals = {
+          "aws:SourceArn"    = local.rule_arn
+          "aws:PrincipalArn" = var.redrive_operator_role_arn
+        }
+      }
+      }] : [], each.key == "dlq" && var.redrive_operator_role_arn != null ? [{
+      # Direct writes to the DLQ must not become trusted input during replay.
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "sqs:SendMessage"
+      Resource  = each.value.arn
+      Condition = {
+        ArnNotEquals            = { "aws:SourceArn" = local.rule_arn }
+        StringNotEqualsIfExists = { "aws:PrincipalServiceName" = "sqs.amazonaws.com" }
+      }
     }] : [])
   })
+
+  lifecycle {
+    precondition {
+      condition = var.redrive_operator_role_arn == null ? true : can(regex(
+        "^arn:${data.aws_partition.current.partition}:iam::${var.account_id}:role/[A-Za-z0-9_+=,.@/-]+$",
+        var.redrive_operator_role_arn
+      ))
+      error_message = "Reuse an IAM operator role in the intake account."
+    }
+  }
 }
 
 resource "aws_cloudwatch_event_target" "intake" {

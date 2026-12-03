@@ -3,12 +3,14 @@
 import json
 import logging
 import os
+import random
 import re
 import time
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
@@ -16,6 +18,8 @@ IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 DETAIL_TYPE = "PagerDuty Webhook"
 PAGE_SIZE = 100
 MAX_BODY = 256 * 1024
+CREATOR_CONNECT_TIMEOUT = 2
+CREATOR_READ_TIMEOUT = 35
 
 
 class IntakeError(Exception):
@@ -130,18 +134,32 @@ def destination(incident, routes):
     return cluster, routes[cluster]
 
 
-def process(event):
+def process(event, context):
     incident = incident_id(event)
     cluster, function = destination(incident, json.loads(os.environ["ROUTES"]))
     region = function.split(":")[3]
     client = boto3.client(
         "lambda", region_name=region,
-        config=Config(read_timeout=35, retries={"total_max_attempts": 1}),
+        config=Config(
+            connect_timeout=CREATOR_CONNECT_TIMEOUT, read_timeout=CREATOR_READ_TIMEOUT,
+            retries={"total_max_attempts": 1},
+        ),
     )
-    result = client.invoke(
-        FunctionName=function, InvocationType="RequestResponse",
-        Payload=json.dumps({"incident_id": incident, "cluster_id": cluster}).encode(),
-    )
+    payload = json.dumps({"incident_id": incident, "cluster_id": cluster}).encode()
+    for attempt in range(6):
+        try:
+            result = client.invoke(FunctionName=function, InvocationType="RequestResponse", Payload=payload)
+            break
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "TooManyRequestsException":
+                raise
+            # A throttle means the serialized creator did not start; other errors may not.
+            delay = random.uniform(0.25, 0.5) * 2**attempt
+            if attempt == 5 or context.get_remaining_time_in_millis() <= 1000 * (
+                delay + CREATOR_CONNECT_TIMEOUT + CREATOR_READ_TIMEOUT + 1
+            ):
+                raise IntakeError("regional investigation creator remained throttled") from None
+            time.sleep(delay)
     with result["Payload"] as payload:
         if result["StatusCode"] != 200 or result.get("FunctionError"):
             raise IntakeError("regional investigation creator invocation failed")
@@ -164,7 +182,7 @@ def lambda_handler(event, context):
     failures = []
     for record in event["Records"]:
         try:
-            process(json.loads(record["body"]))
+            process(json.loads(record["body"]), context)
         except Exception as error:
             reason = str(error) if isinstance(error, IntakeError) else type(error).__name__
             LOG.warning("Intake failed: message=%s reason=%s", record["messageId"], reason)

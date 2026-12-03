@@ -5,6 +5,8 @@ import time
 import unittest
 from unittest.mock import Mock, call, patch
 
+from botocore.exceptions import ClientError
+
 import handler
 
 
@@ -137,9 +139,40 @@ class IntakeTests(unittest.TestCase):
                 }).encode())}
                 if suffix:
                     with self.assertRaises(handler.IntakeError):
-                        handler.process(event())
+                        handler.process(event(), None)
                 else:
-                    handler.process(event())
+                    handler.process(event(), None)
+
+    @patch.object(handler, "destination", return_value=("example", ARN))
+    @patch.object(handler.time, "sleep")
+    def test_retries_only_creator_throttles_within_deadline(self, sleep, destination):
+        throttle = ClientError({"Error": {"Code": "TooManyRequestsException"}}, "Invoke")
+        denied = ClientError({"Error": {"Code": "AccessDeniedException"}}, "Invoke")
+        records = [{"body": json.dumps(event()), "messageId": "incident"}]
+        for errors, remaining, attempts, failures in [
+            ([throttle, throttle], 80_000, 3, []),
+            ([throttle], 38_000, 1, [{"itemIdentifier": "incident"}]),
+            ([throttle] * 6, 80_000, 6, [{"itemIdentifier": "incident"}]),
+            ([denied], 80_000, 1, [{"itemIdentifier": "incident"}]),
+        ]:
+            with self.subTest(errors=len(errors), remaining=remaining, error=errors[0]):
+                client = Mock()
+                client.invoke.side_effect = [*errors, {
+                    "StatusCode": 200, "Payload": io.BytesIO(json.dumps({
+                        "investigation_id": f"pd-{INCIDENT}", "access_point_id": AP,
+                    }).encode()),
+                }]
+                context = Mock()
+                context.get_remaining_time_in_millis.return_value = remaining
+                sleep.reset_mock()
+                destination.reset_mock()
+                with patch.object(handler.boto3, "client", return_value=client):
+                    self.assertEqual(handler.lambda_handler({"Records": records}, context), {
+                        "batchItemFailures": failures,
+                    })
+                self.assertEqual(client.invoke.call_count, attempts)
+                self.assertEqual(sleep.call_count, attempts - 1)
+                destination.assert_called_once()
 
     @patch.object(handler, "destination", return_value=("example", ARN))
     def test_name_collision_is_not_retried(self, _destination):

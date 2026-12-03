@@ -54,12 +54,13 @@ func buildRootCommand() *cobra.Command {
 
 // commandPreRun runs only after Cobra validates arguments and flags. Offline
 // config operations never resolve environment values or request credentials.
-func commandPreRun(cmd *cobra.Command, _ []string) error {
+func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 	output.Verbose = verbose
 	if cmd.HasAvailableSubCommands() || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
 		return nil
 	}
-	if _, err := commandOutput(cmd); err != nil {
+	format, err := commandOutput(cmd)
+	if err != nil {
 		return inputError(cmd, err)
 	}
 	deadline := flagDuration(cmd, "timeout")
@@ -80,6 +81,15 @@ func commandPreRun(cmd *cobra.Command, _ []string) error {
 		ctx, cancel := context.WithTimeout(cmd.Context(), deadline)
 		commandCancel = cancel
 		cmd.SetContext(ctx)
+	}
+	progress := newOperationProgress(format)
+	if progress != nil {
+		cmd.SetContext(context.WithValue(cmd.Context(), operationProgressKey{}, progress))
+		defer func() {
+			if resultErr != nil {
+				progress.close()
+			}
+		}()
 	}
 	if cmd.Parent() != nil && cmd.Parent().Name() == "config" || cmd.Name() == "login" {
 		return nil
@@ -139,6 +149,7 @@ func commandPreRun(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	pkce := auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}
+	progress.phase(0, "Authenticating to Boundary")
 	idToken, creds, err := assumeRoleWithRetryOptions(cmd.Context(), pkce, cfg.AWSRegion, role, session, durationSeconds, false, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
 	if err != nil {
 		return err
@@ -174,7 +185,10 @@ func commandLeaf(use, short string, args cobra.PositionalArgs, run func(*cobra.C
 		}
 		_, err := commandOutput(cmd)
 		return err
-	}), RunE: run}
+	}), RunE: func(cmd *cobra.Command, args []string) error {
+		defer progressFor(cmd.Context()).close()
+		return run(cmd, args)
+	}}
 	addOutputFlag(cmd)
 	return cmd
 }

@@ -207,6 +207,7 @@ func afterAttachedSession(ctx context.Context, newService closeServiceFactory, r
 			return sessionCloseOutcome{}
 		}
 	}
+	progressFor(ctx).phase(4, "Requesting investigation close")
 	service, serviceErr := newService(ctx)
 	if serviceErr != nil {
 		output.Warning("close was not requested for %s/%s: the close service is unavailable (%v)",

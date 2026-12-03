@@ -33,8 +33,6 @@
 # lambda_ecr_destination_source_region.
 
 resource "aws_ecr_repository" "lambda_source" {
-  count = var.enable_lambda_ecr_source ? 1 : 0
-
   # Named after the quay component repo so the copy is mechanical:
   # quay rosa-trusted-actions-lambda -> ECR rosa-trusted-actions/rosa-trusted-actions-lambda
   # (Boundary uses <project>/create-investigation-lambda; TA has no sub-path).
@@ -55,8 +53,7 @@ resource "aws_ecr_repository" "lambda_source" {
 
 # Retain tagged releases for rollback; never force-delete a populated repo.
 resource "aws_ecr_lifecycle_policy" "lambda_source" {
-  count      = var.enable_lambda_ecr_source ? 1 : 0
-  repository = aws_ecr_repository.lambda_source[0].name
+  repository = aws_ecr_repository.lambda_source.name
   policy = jsonencode({
     rules = [{
       rulePriority = 1

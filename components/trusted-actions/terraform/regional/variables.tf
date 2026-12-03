@@ -338,7 +338,7 @@ variable "db_bootstrap_enabled" {
 }
 
 variable "db_bootstrap_lambda_image" {
-  description = "ECR image URI (with digest) of the db-bootstrap-orchestrator Lambda. Lambda pulls container images from ECR in this account and region only, so the Konflux-published quay image (built from cmd/db-bootstrap-orchestrator/Containerfile) must first be copied into this account's ECR — see deployment.md. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
+  description = "ECR image URI (with digest) of the db-bootstrap-orchestrator Lambda. Lambda pulls container images from ECR in this account and region only, so the Konflux-published quay image (built from cmd/db-bootstrap-orchestrator/Containerfile) is delivered into this account's ECR by the approved Konflux release — see deployment.md. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
   type        = string
 
   validation {

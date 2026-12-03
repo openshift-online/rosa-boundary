@@ -461,7 +461,7 @@ module "rosa_boundary" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:313d440548801f103af8ddb3030e8167bd3d3d6d"
           category = "terraform"
         },
         {
@@ -514,7 +514,7 @@ module "rosa_boundary" {
         },
         {
           key      = "lambda_image_tag"
-          value    = "5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "313d440548801f103af8ddb3030e8167bd3d3d6d"
           category = "terraform"
         },
         {
@@ -677,7 +677,7 @@ module "rosa_boundary" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:313d440548801f103af8ddb3030e8167bd3d3d6d"
           category = "terraform"
         },
         {
@@ -730,7 +730,7 @@ module "rosa_boundary" {
         },
         {
           key      = "lambda_image_tag"
-          value    = "5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "313d440548801f103af8ddb3030e8167bd3d3d6d"
           category = "terraform"
         },
         {

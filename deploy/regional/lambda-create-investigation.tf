@@ -8,10 +8,6 @@ resource "aws_cloudwatch_log_group" "create_investigation_lambda" {
   tags = local.common_tags
 }
 
-# Packaging mode: container image when lambda_package_type is "Image", ZIP otherwise.
-# This allows existing deployments (staging) to continue using ZIP packaging
-# while dev/new deployments can opt-in to container image packaging for HCP
-# Terraform compatibility.
 locals {
   lambda_use_image = var.lambda_package_type == "Image"
 
@@ -28,27 +24,17 @@ data "archive_file" "create_investigation_lambda" {
   count = local.lambda_use_image ? 0 : 1
 
   type        = "zip"
-  source_dir  = "${path.module}/../../lambda/create-investigation"
   output_path = "${path.module}/.terraform/lambda/create-investigation.zip"
 
-  excludes = [
-    "Containerfile",
-    "test_handler.py",
-    "test_close_requests.py",
-    "conftest.py",
-    "pytest.ini",
-    "test-security-fixes.sh",
-    "pyproject.toml",
-    "uv.lock",
-    "README.md",
-    "Makefile",
-    "__pycache__",
-    ".pytest_cache",
-    "htmlcov",
-    ".coverage",
-    "bin",
-    ".venv"
-  ]
+  source {
+    filename = "handler.py"
+    content  = file("${path.module}/../../lambda/create-investigation/handler.py")
+  }
+
+  source {
+    filename = "close_requests.py"
+    content  = file("${path.module}/../../lambda/create-investigation/close_requests.py")
+  }
 }
 
 # Lambda environment variables shared by both packaging modes
@@ -95,8 +81,18 @@ resource "aws_lambda_function" "create_investigation_zip" {
   handler          = "handler.lambda_handler"
   source_code_hash = data.archive_file.create_investigation_lambda[0].output_base64sha256
   runtime          = "python3.11"
-  timeout          = 300
-  memory_size      = 256
+  architectures    = ["x86_64"]
+  layers           = var.powertools_layer_revision == null ? [] : ["arn:aws:lambda:${var.aws_region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python311-x86_64:${var.powertools_layer_revision}"]
+
+  timeout     = 300
+  memory_size = 256
+
+  lifecycle {
+    precondition {
+      condition     = var.powertools_layer_revision != null && contains(["us-east-1", "us-west-2"], var.aws_region)
+      error_message = "Create-investigation ZIP requires an explicitly approved Powertools layer revision in us-east-1 or us-west-2."
+    }
+  }
 
   environment {
     variables = local.lambda_env_vars

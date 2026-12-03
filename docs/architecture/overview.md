@@ -433,7 +433,7 @@ cd deploy/regional
 
 # Plan/apply Terraform changes
 make plan
-make apply          # also builds Lambda deps before terraform apply
+make apply          # after reviewing the regional plan
 
 # View Terraform outputs (Lambda ARN, role ARNs, etc.)
 make output

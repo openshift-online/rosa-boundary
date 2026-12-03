@@ -390,7 +390,7 @@ for an operational change.
 | `keycloak_thumbprint` | *(sensitive)* | SHA1 thumbprint of IdP TLS certificate |
 | `required_groups` | `["ai-sd-sre"]` | OIDC groups authorized to create investigations |
 | `abac_tag_key` | `uuid` | ECS task tag key for ABAC isolation |
-| `lambda_package_type` | `Image` | Container image packaging (required for HCP Terraform remote execution) |
+| `lambda_package_type` | `Image` | Current staging selection; see [ZIP cutover gates](runbooks/create-investigation-zip-cutover.md) before changing it |
 | `lambda_image_tag` | `<sha>` | Konflux-built Lambda image in ordinary regional ECR, pinned to full commit SHA |
 | `default_tags` | *(account-specific)* | Organization-standard FinOps tags applied via provider `default_tags`; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `ignored_tag_keys` | *(account-specific)* | Tag keys excluded from Terraform reconciliation; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
@@ -490,7 +490,7 @@ This pattern applies at every layer -- bootstrap workspaces, meta-workspaces, an
 | **State** | Local `.tfstate` or S3 backend | HCP Terraform remote state |
 | **Variables** | `.env` + `terraform.tfvars` (gitignored) | Defined as code in `hcp-terraform/rosa-boundary/main.tf` |
 | **AWS credentials** | Local AWS CLI profile or env vars | OIDC dynamic credentials via variable set |
-| **Lambda packaging** | ZIP (built locally by `make apply` via `build-lambda`) | Container image from ordinary ECR in the Lambda's account and Region (HCP Terraform cannot run local build scripts) |
+| **Lambda packaging** | Two-source ZIP assembled by Terraform | Container image from ordinary ECR in the Lambda's account and Region (current staging selection) |
 | **Apply gate** | Local apply runs when invoked | Effective HCP workspace settings control apply; the committed declaration is not proof of live settings |
 | **Backend config** | `cloud.tf` or local state | Set externally by meta-workspace; no `cloud.tf` in workload directories |
 | **ECS task image** | ECR (manually pushed) | Quay (Konflux-built, pinned by commit SHA) |

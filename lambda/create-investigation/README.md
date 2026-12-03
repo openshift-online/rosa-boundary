@@ -35,6 +35,22 @@ handler/client contract tests for the exact fields and behavior.
 - [Operations metrics](../../docs/configuration/operations-metrics.md): native Lambda signals and the `TaskCreationRequests` metric. For log access and troubleshooting, see the [audit-log access runbook](../../docs/runbooks/audit-log-access.md) and [troubleshooting guide](../../docs/runbooks/troubleshooting.md).
 - [Testing guide](../../docs/testing.md): LocalStack boundaries and the distinction between local tests and approved live verification.
 
+## Packaging
+
+Regional Terraform owns the deployment ZIP: only `handler.py` and
+`close_requests.py`, at the archive root. The versioned Powertools layer supplies
+JWT verification; the managed Python runtime supplies boto3, botocore and
+urllib3. Recheck imports, runtime versions and HTTPS key retrieval after runtime
+updates. Do not vendor packages into this directory. Image builds use the
+Containerfile and locked dependencies, including the image runtime client;
+unit and LocalStack workflow tests do not validate the deployed ZIP or layer.
+To inspect and byte-compare the real archive locally (requires Terraform and
+provider downloads or cache), run from the repository root:
+
+```sh
+uv run --group localstack pytest -q tests/terraform/test_create_investigation_archive.py
+```
+
 ## Deployment and recovery
 
 Use the [regional deployment guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety)

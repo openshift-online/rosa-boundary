@@ -38,9 +38,8 @@ help:
 	@echo "  init          - Initialize Terraform"
 	@echo "  validate      - Validate Terraform configuration"
 	@echo "  plan          - Show Terraform execution plan"
-	@echo "  apply         - Build Lambda deps, then apply Terraform changes"
+	@echo "  apply         - Apply Terraform changes"
 	@echo "  destroy       - Destroy all infrastructure"
-	@echo "  build-lambda  - Build Lambda dependencies (required before apply)"
 	@echo "  lambda        - Update Lambda function only"
 	@echo "  show-env      - Display environment variables from .env"
 	@echo ""
@@ -76,13 +75,8 @@ plan:
 	export TF_VAR_keycloak_issuer_url="$$KEYCLOAK_ISSUER_URL" && \
 	terraform plan
 
-.PHONY: build-lambda
-build-lambda: ## Build Lambda dependencies (required before apply)
-	@echo "Building Lambda dependencies..."
-	@cd ../../lambda/create-investigation && make build
-
 .PHONY: apply
-apply: build-lambda
+apply:
 	@echo "Applying Terraform changes..."
 	@source $(ENV_FILE) && \
 	export TF_VAR_keycloak_issuer_url="$$KEYCLOAK_ISSUER_URL" && \
@@ -101,7 +95,7 @@ destroy:
 	fi
 
 .PHONY: lambda
-lambda: build-lambda  ## Update Lambda function only
+lambda: ## Update Lambda function only
 	@echo "Deploying Lambda function..."
 	@source $(ENV_FILE) && \
 	export TF_VAR_keycloak_issuer_url="$$KEYCLOAK_ISSUER_URL" && \

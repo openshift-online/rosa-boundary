@@ -77,9 +77,8 @@ COPY pyproject.toml uv.lock ./
 # Export pinned runtime dependencies (no dev deps, no project itself) from the
 # lockfile into a pip-compatible requirements file, then install them into a
 # clean target directory that will be copied to the final image.
-# awslambdaric (the Lambda Runtime Interface Client) is included in the
-# project dependencies and provides the bootstrap entrypoint for Lambda.
-RUN uv export --frozen --no-dev --no-emit-project --output-file requirements-lock.txt && \
+# Only the image needs awslambdaric to bootstrap the runtime.
+RUN uv export --frozen --no-dev --group image --no-emit-project --output-file requirements-lock.txt && \
     python3.11 -m pip install \
         --no-cache-dir \
         --target /deps \

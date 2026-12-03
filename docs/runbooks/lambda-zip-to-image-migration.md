@@ -24,9 +24,7 @@ change or move live state.
 ## Supported packaging and recovery paths
 
 - **Local development:** ZIP packaging remains supported. The Terraform
-  `lambda_package_type` default is `Zip`; the [Lambda Makefile](../../lambda/create-investigation/Makefile)
-  builds the ZIP and its Linux-compatible dependencies. The regional Makefile
-  runs that build before its `apply` target.
+  `lambda_package_type` default is `Zip`. See the [regional packaging guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety).
 - **HCP Terraform:** the checked-in workspace declarations select Image
   packaging with an ordinary regional ECR image and immutable commit-SHA pin
   in [`hcp-terraform/rosa-boundary/main.tf`](../../hcp-terraform/rosa-boundary/main.tf).

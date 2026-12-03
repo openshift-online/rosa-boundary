@@ -162,8 +162,19 @@ variable "container_image" {
   type        = string
 }
 
+variable "powertools_layer_revision" {
+  description = "Approved AWS Powertools Python 3.11 x86_64 layer revision for create-investigation ZIP in this region. Null means no approval."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.powertools_layer_revision == null ? true : (var.powertools_layer_revision > 0 && floor(var.powertools_layer_revision) == var.powertools_layer_revision)
+    error_message = "Powertools layer revision must be a positive integer or null."
+  }
+}
+
 variable "lambda_package_type" {
-  description = "Packaging type for the create-investigation Lambda. Use 'Zip' for local deployment (default), 'Image' for HCP Terraform remote execution. See lambda/create-investigation/Makefile for supported ZIP packaging and docs/staging-deployment.md for Git-managed image delivery."
+  description = "Packaging type for create-investigation. Zip (default) archives two source files and requires an approved powertools_layer_revision. Image uses the regional ECR image tag. See docs/runbooks/create-investigation-zip-cutover.md before switching a serving function."
   type        = string
   default     = "Zip"
 

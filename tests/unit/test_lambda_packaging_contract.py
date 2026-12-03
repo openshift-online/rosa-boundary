@@ -1,19 +1,8 @@
-"""Every module a Lambda imports must survive packaging.
+"""Local packaging contracts for Lambda images and ZIPs.
 
-Both delivery paths for `lambda/create-investigation` drop files on the floor
-by default, and each does it silently in a different way:
-
-* the container build uses a **whitelist** `.containerignore` (`*` then
-  `!file`), so a module the Containerfile `COPY`s but the whitelist omits
-  fails the build with "no items matching glob";
-* the ZIP path archives the whole source directory and relies on an
-  **exclude** list in Terraform, so a test file nobody excluded ships to
-  production.
-
-Adding `close_requests.py` to the Containerfile without adding it to
-`.containerignore` broke the Konflux image build, which is where this suite
-comes from. These tests read the three files that actually decide packaging
-rather than restating what they should say.
+The create-investigation image filters COPY sources through .containerignore.
+Its ZIP explicitly includes two application modules; the reaper still archives
+a directory with exclusions.
 """
 
 import re
@@ -70,13 +59,15 @@ def test_the_whitelist_does_not_carry_files_the_build_no_longer_copies():
         'drifted apart')
 
 
-def test_close_requests_reaches_both_delivery_paths():
-    """The module the close service dispatches to is not optional."""
-    assert (CREATE / 'close_requests.py').is_file()
-    assert 'close_requests.py' in CONTAINERFILE.read_text(encoding='utf-8')
-    assert '!close_requests.py' in CONTAINERIGNORE.read_text(encoding='utf-8')
-    assert 'close_requests.py' not in zip_excludes('lambda-create-investigation.tf'), \
-        'close_requests.py must not be excluded from the Lambda ZIP'
+def test_create_investigation_zip_sources():
+    terraform = (REGIONAL / 'lambda-create-investigation.tf').read_text(encoding='utf-8')
+    archive = terraform.split('data "archive_file" "create_investigation_lambda" {')[1].split('\n}')[0]
+    members = re.findall(r'filename\s*=\s*"([^"]+)"', archive)
+    assert sorted(members) == ['close_requests.py', 'handler.py']
+    for member in members:
+        assert (CREATE / member).is_file()
+        assert member in copied_context_files(CONTAINERFILE.read_text(encoding='utf-8'))
+        assert f'file("${{path.module}}/../../lambda/create-investigation/{member}")' in archive
 
 
 def zip_excludes(terraform_file):
@@ -86,23 +77,10 @@ def zip_excludes(terraform_file):
     return set(re.findall(r'"([^"]+)"', excludes.group(1)))
 
 
-# Each Lambda's source directory and the Terraform root that archives it.
-BUNDLES = [
-    ('lambda-create-investigation.tf', 'create-investigation'),
-    ('lambda-reap-investigations.tf', 'reap-investigations'),
-]
-
-
-@pytest.mark.parametrize('terraform_file,source_dir', BUNDLES)
-def test_the_zip_excludes_every_test_file_and_keeps_every_runtime_module(terraform_file,
-                                                                         source_dir):
-    """Derived from the directory, not a hardcoded list.
-
-    `archive_file` takes `source_dir` wholesale, so a new module ships
-    automatically and a new test file ships to production unless somebody
-    remembers the exclude list. Reading the directory is what makes this test
-    notice a file nobody told it about.
-    """
+def test_reaper_zip_excludes_tests_and_keeps_runtime_modules():
+    """The reaper still archives its directory; new test files must be excluded."""
+    terraform_file = 'lambda-reap-investigations.tf'
+    source_dir = 'reap-investigations'
     excluded = zip_excludes(terraform_file)
     present = sorted(path.name for path in (ROOT / 'lambda' / source_dir).glob('*.py'))
     assert present, f'no Python modules found for {source_dir}'
@@ -116,6 +94,7 @@ def test_the_zip_excludes_every_test_file_and_keeps_every_runtime_module(terrafo
 @pytest.mark.parametrize('module', [
     'close_requests.py',
     'close_finalization.py',
+    'close_observability.py',
     'investigation_sessions.py',
     'boundary_close_records.py',
     'workspace_verification.py',
@@ -135,10 +114,13 @@ def test_close_modules_import_only_what_the_lambda_bundles(module):
         if match:
             imported.add(match.group(1).split('.')[0])
     allowed_third_party = {'boto3', 'botocore'}
-    local = {'boundary_close_records', 'investigation_sessions', 'close_finalization',
-             'workspace_verification', 'close_requests', 'handler'}
+    if path.parent == CREATE:
+        local = {'handler', 'close_requests'}
+    else:
+        excluded = zip_excludes('lambda-reap-investigations.tf')
+        local = {source.stem for source in path.parent.glob('*.py') if source.name not in excluded}
     stdlib = {'json', 'logging', 're', 'uuid', 'os', 'sys', 'time', 'stat', 'hashlib',
-              'datetime', 'contextlib', 'collections', 'itertools', 'typing', 'base64',
+              'datetime', 'contextvars', 'contextlib', 'collections', 'itertools', 'typing', 'base64',
               'urllib', 'functools', 'posixpath', 'errno', 'shutil', 'tempfile', 'random',
               'math', 'string', 'io', 'pathlib', 'dataclasses', 'enum', 'traceback'}
     unexpected = imported - allowed_third_party - local - stdlib

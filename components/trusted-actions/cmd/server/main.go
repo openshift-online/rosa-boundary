@@ -29,6 +29,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/config"
 	"github.com/openshift-online/rosa-trusted-actions/internal/executor"
 	"github.com/openshift-online/rosa-trusted-actions/internal/handlers"
+	"github.com/openshift-online/rosa-trusted-actions/internal/metrics"
 	"github.com/openshift-online/rosa-trusted-actions/internal/middleware"
 	"github.com/openshift-online/rosa-trusted-actions/internal/ocm"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
@@ -106,6 +107,15 @@ func runServer(cmd *cobra.Command, args []string) error {
 
 	// Setup logging
 	logger := setupLogging(cfg)
+
+	// CloudWatch metrics are written to stdout in Embedded Metric Format and
+	// extracted from the container's log stream. Emission is queued in-process,
+	// so request handlers never wait on stdout. Closed at shutdown, after
+	// everything that emits has stopped.
+	emfLogger, err := metrics.NewEMFLogger(logger, metrics.EMFNamespace, cfg.MetricsEnvironment)
+	if err != nil {
+		return fmt.Errorf("create EMF metrics logger: %w", err)
+	}
 
 	// Initialize database. NewWithIAM gives the IAM-token path (no URL, no
 	// password — ROSA_TA_DB_HOST et al.) precedence over the legacy
@@ -392,6 +402,11 @@ func runServer(cmd *cobra.Command, args []string) error {
 	workerPool := worker.New(dataStore, logger, worker.NewExecutorRunner(logger, actionExecutor, cfg.WorkerExecutionTimeout), cfg.WorkerConcurrency, cfg.WorkerPollInterval)
 	workerPool.Start(workerCtx)
 
+	// Execution counts are read from the database in the background and
+	// emitted as EMF metrics, off the request path.
+	executionMetrics := metrics.NewExecutionQueueMetricRunner(dataStore, emfLogger, logger, metrics.DefaultExecutionMetricsPollInterval)
+	executionMetrics.Start(workerCtx)
+
 	// Create handler implementation
 	actionCatalog := catalog.New()
 	apiHandler := handlers.NewAPIHandler(logger, actionCatalog, dataStore, workerPool)
@@ -430,10 +445,18 @@ func runServer(cmd *cobra.Command, args []string) error {
 	router.Route("/api/v0/trusted-actions", func(r chi.Router) {
 		r.Use(authnMiddleware.AuthenticateAccountJWT)
 		r.Use(middleware.NewAuditLogger(dataStore, logger))
+		// Ahead of both authorization middlewares, so denied requests and the
+		// time spent authorizing are counted as well.
+		r.Use(metrics.ActionMiddleware(emfLogger, func(name string) bool {
+			_, ok := apiHandler.ActionCatalog.GetAction(name)
+			return ok
+		}))
 		r.Use(authzMiddleware.AuthorizeAPI)
 		openapi.HandlerWithOptions(apiHandler, openapi.ChiServerOptions{
-			BaseRouter:  r,
-			Middlewares: []openapi.MiddlewareFunc{actionAuthz.CheckActionAccess},
+			BaseRouter: r,
+			Middlewares: []openapi.MiddlewareFunc{
+				actionAuthz.CheckActionAccess,
+			},
 		})
 	})
 
@@ -500,21 +523,32 @@ func runServer(cmd *cobra.Command, args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	// Drains queued metrics within whatever remains of the shutdown budget.
+	closeMetrics := func() {
+		if err := emfLogger.Close(ctx); err != nil {
+			logger.WithError(err).Warn("EMF metrics were not fully written before the shutdown deadline")
+		}
+	}
+
 	if err := srv.Shutdown(ctx); err != nil {
 		logger.WithError(err).Error("Server forced to shutdown")
+		closeMetrics()
 		return err
 	}
 
 	workersDone := make(chan struct{})
 	go func() {
 		workerPool.Wait()
+		executionMetrics.Wait()
 		close(workersDone)
 	}()
 	select {
 	case <-workersDone:
 	case <-ctx.Done():
-		logger.Warn("Timed out waiting for worker pool to finish in-flight executions")
+		logger.Warn("Timed out waiting for worker pool and metrics runner to stop")
 	}
+
+	closeMetrics()
 
 	logger.Info("Server stopped")
 	return nil

@@ -50,6 +50,7 @@ func runStoreTestSuite(t *testing.T, factory func(*testing.T) Store) {
 	t.Run("ListExecutions_FilterByAction", func(t *testing.T) { testListExecutionsFilterByAction(t, factory(t)) })
 	t.Run("ListExecutions_Limit", func(t *testing.T) { testListExecutionsLimit(t, factory(t)) })
 	t.Run("ListExecutions_Since", func(t *testing.T) { testListExecutionsSince(t, factory(t)) })
+	t.Run("CountExecutions", func(t *testing.T) { testCountExecutions(t, factory(t)) })
 	t.Run("UpdateExecutionStatus", func(t *testing.T) { testUpdateExecutionStatus(t, factory(t)) })
 	t.Run("UpdateExecutionWithFailedStatus", func(t *testing.T) { testUpdateExecutionWithFailedStatus(t, factory(t)) })
 	t.Run("UpdateExecutionStatusAndOutput", func(t *testing.T) { testUpdateExecutionStatusAndOutput(t, factory(t)) })
@@ -234,6 +235,54 @@ func testListExecutionsLimit(t *testing.T, s Store) {
 	}
 	if len(result.Items) != 2 {
 		t.Errorf("Items: got %d, want 2", len(result.Items))
+	}
+}
+
+func testCountExecutions(t *testing.T, s Store) {
+	t.Helper()
+	ctx := context.Background()
+
+	for i := range 2 {
+		exec := testExecution("cluster-info", "cluster-1")
+		if err := s.CreateExecution(ctx, exec); err != nil {
+			t.Fatalf("CreateExecution[%d] failed: %v", i, err)
+		}
+	}
+	if _, err := s.ClaimNextExecution(ctx); err != nil {
+		t.Fatalf("ClaimNextExecution failed: %v", err)
+	}
+
+	counts := func(filter ExecutionCountFilter) map[string]int {
+		t.Helper()
+		result, err := s.CountExecutions(ctx, filter)
+		if err != nil {
+			t.Fatalf("CountExecutions failed: %v", err)
+		}
+		got := make(map[string]int, len(result.Items))
+		for _, item := range result.Items {
+			got[item.Status] = item.Total
+		}
+		return got
+	}
+
+	got := counts(ExecutionCountFilter{Status: []string{"pending", "running"}})
+	if got["pending"] != 1 || got["running"] != 1 {
+		t.Errorf("counts: got %v, want pending=1 running=1", got)
+	}
+
+	got = counts(ExecutionCountFilter{Status: []string{"pending"}})
+	if len(got) != 1 || got["pending"] != 1 {
+		t.Errorf("pending-only counts: got %v, want pending=1", got)
+	}
+
+	got = counts(ExecutionCountFilter{Status: []string{"succeeded"}})
+	if len(got) != 0 {
+		t.Errorf("succeeded counts: got %v, want empty", got)
+	}
+
+	got = counts(ExecutionCountFilter{})
+	if len(got) != 0 {
+		t.Errorf("empty filter counts: got %v, want empty", got)
 	}
 }
 

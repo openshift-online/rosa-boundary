@@ -175,6 +175,10 @@ func (s *SQLiteStore) ListExecutions(ctx context.Context, filter ExecutionFilter
 	return &ExecutionListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
 }
 
+func (s *SQLiteStore) CountExecutions(ctx context.Context, filter ExecutionCountFilter) (*ExecutionCountResult, error) {
+	return countExecutions(ctx, s.db, filter)
+}
+
 func (s *SQLiteStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUID, status, reason string, completedAt *time.Time, output *models.ExecutionOutput) error {
 	opts := &sql.TxOptions{Isolation: sql.LevelSerializable}
 

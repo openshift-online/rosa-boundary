@@ -14,6 +14,11 @@ roles:
 #   poll_interval: 5s
 #   execution_timeout: 2m
 
+# metrics:
+#   # Environment dimension on every CloudWatch (EMF) metric. Defaults to
+#   # "local"; deployed configs should name their environment (e.g. staging).
+#   environment: local
+
 # actions:
 #   allowed_namespaces: []
 #   allowed_secrets: []

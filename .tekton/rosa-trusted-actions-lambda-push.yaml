@@ -7,10 +7,24 @@ metadata:
     build.appstudio.redhat.com/target_branch: '{{target_branch}}'
     pipelinesascode.tekton.dev/cancel-in-progress: "false"
     pipelinesascode.tekton.dev/max-keep-runs: "3"
-    # Enable only at the coordinated cutover after checking the shared image/release destination.
+    # Requires the rosa-trusted-actions-lambda Component (konflux-release-data)
+    # to be reconciled first: this pipeline runs as the
+    # build-pipeline-rosa-trusted-actions-lambda service account and pushes to
+    # the quay repository that Component provisions.
+    #
+    # The build context is the whole components/trusted-actions module, so the
+    # trigger must cover every path the compiled binary imports, not just the
+    # cmd/ directory: internal/masterdsn (DSN composition) and internal/store
+    # (BootstrapDatabase and the embedded bootstrap SQL). Other internal/
+    # packages are server-only and deliberately excluded.
     pipelinesascode.tekton.dev/on-cel-expression: |
       event == "push" && target_branch == "main"
-      && ( "components/trusted-actions/cmd/db-bootstrap-orchestrator/***".pathChanged() || "components/trusted-actions/go.mod".pathChanged() || "components/trusted-actions/go.sum".pathChanged() || ".tekton/rosa-trusted-actions-lambda-push.yaml".pathChanged() )
+      && ( "components/trusted-actions/cmd/db-bootstrap-orchestrator/***".pathChanged()
+        || "components/trusted-actions/internal/masterdsn/***".pathChanged()
+        || "components/trusted-actions/internal/store/***".pathChanged()
+        || "components/trusted-actions/go.mod".pathChanged()
+        || "components/trusted-actions/go.sum".pathChanged()
+        || ".tekton/rosa-trusted-actions-lambda-push.yaml".pathChanged() )
   labels:
     appstudio.openshift.io/application: rosa-trusted-actions
     appstudio.openshift.io/component: rosa-trusted-actions-lambda

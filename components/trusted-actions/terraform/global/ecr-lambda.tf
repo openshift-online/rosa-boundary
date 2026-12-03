@@ -1,8 +1,15 @@
-# account-root ECR: ordinary source repo + registry-wide replication
-# Mirrors deploy/account/ecr-lambda.tf. The staging publication source is an
-# ordinary ECR repository (not a pull-through cache). Regional Lambda image
-# URIs are managed separately; the regional workspace may own a destination
-# repository in its region via lambda_ecr_destination_source_region.
+# TA ECR: ordinary source repository for the db-bootstrap Lambda image.
+# Mirrors deploy/account/ecr-lambda.tf's repository, but deliberately NOT its
+# aws_ecr_replication_configuration: that resource is a registry-wide
+# singleton, and this account's replication is owned by Boundary's account
+# root (deploy/account/ecr-lambda.tf), whose filter also covers this
+# repository prefix. Two Terraform roots managing the same singleton would
+# replace each other's rules on every apply.
+#
+# The staging publication source is an ordinary ECR repository, not a Quay
+# pull-through cache. Regional Lambda image URIs are managed separately; the
+# regional workspace may own a destination repository in its region via
+# lambda_ecr_destination_source_region.
 
 resource "aws_ecr_repository" "lambda_source" {
   count = var.enable_lambda_ecr_source ? 1 : 0
@@ -44,40 +51,3 @@ resource "aws_ecr_lifecycle_policy" "lambda_source" {
   })
 }
 
-# ECR replication is registry-wide, not repository-scoped. Keep its single
-# owner in this account root; the filter limits this rule to the Lambda path.
-# Before enabling, review any other rules in this account: this resource
-# manages the complete registry replication configuration.
-locals {
-  replication_regions = sort(var.lambda_ecr_replication_regions)
-}
-
-resource "aws_ecr_replication_configuration" "lambda" {
-  count = length(local.replication_regions) > 0 ? 1 : 0
-
-  replication_configuration {
-    rule {
-      dynamic "destination" {
-        for_each = toset(local.replication_regions)
-        content {
-          region      = destination.value
-          registry_id = data.aws_caller_identity.current.account_id
-        }
-      }
-
-      repository_filter {
-        filter      = "${var.app_name}/rosa-trusted-actions-lambda"
-        filter_type = "PREFIX_MATCH"
-      }
-    }
-  }
-
-  lifecycle {
-    precondition {
-      condition     = var.enable_lambda_ecr_source
-      error_message = "Enable the ordinary source repository before configuring Lambda image replication."
-    }
-  }
-
-  depends_on = [aws_ecr_repository.lambda_source]
-}

@@ -313,6 +313,20 @@ aws ecs list-tasks \
 curl $(terraform output -raw internal_fqdn)/health
 # {"status":"healthy","version":"..."}
 
+# Prometheus scrape endpoint — public; Go runtime/process, action endpoint, and execution count metrics.
+# "status" is the HTTP response code; final execution outcome is polled from /runs/{id}.
+curl $(terraform output -raw internal_fqdn)/metrics
+# rosa_trusted_actions_action_requests_total{action,status}
+# rosa_trusted_actions_action_request_duration_seconds{action,status}
+
+# Execution counts are read from the database every 15s in the background, so
+# values can lag by up to one interval. On a failed refresh the counts keep
+# their last values; check counts_up and the last-success timestamp for staleness.
+# rosa_trusted_actions_execution_queue_depth
+# rosa_trusted_actions_executions_running   (includes rows stranded by a killed task)
+# rosa_trusted_actions_execution_counts_up
+# rosa_trusted_actions_execution_counts_last_success_timestamp_seconds
+
 # Container logs
 aws logs filter-log-events \
   --log-group-name "$(terraform output -raw cloudwatch_log_group)" \

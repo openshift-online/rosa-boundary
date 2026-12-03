@@ -44,6 +44,10 @@ func (f *fakeStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUID,
 
 func (f *fakeStore) CreateExecution(ctx context.Context, exec *models.Execution) error { return nil }
 
+func (f *fakeStore) CountExecutions(ctx context.Context, filter store.ExecutionCountFilter) (*store.ExecutionCountResult, error) {
+	return &store.ExecutionCountResult{}, nil
+}
+
 func (f *fakeStore) GetExecution(ctx context.Context, id uuid.UUID) (*models.Execution, error) {
 	return nil, store.ErrNotFound
 }

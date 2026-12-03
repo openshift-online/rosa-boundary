@@ -28,6 +28,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/config"
 	"github.com/openshift-online/rosa-trusted-actions/internal/executor"
 	"github.com/openshift-online/rosa-trusted-actions/internal/handlers"
+	"github.com/openshift-online/rosa-trusted-actions/internal/metrics"
 	"github.com/openshift-online/rosa-trusted-actions/internal/middleware"
 	"github.com/openshift-online/rosa-trusted-actions/internal/ocm"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
@@ -375,6 +376,11 @@ func runServer(cmd *cobra.Command, args []string) error {
 	workerPool := worker.New(dataStore, logger, worker.NewExecutorRunner(logger, actionExecutor, cfg.WorkerExecutionTimeout), cfg.WorkerConcurrency, cfg.WorkerPollInterval)
 	workerPool.Start(workerCtx)
 
+	// Execution count gauges are refreshed off the scrape path so /metrics
+	// never blocks on the database.
+	executionMetrics := metrics.NewExecutionQueueMetricRunner(dataStore, logger, metrics.DefaultExecutionMetricsPollInterval)
+	executionMetrics.Start(workerCtx)
+
 	// Create handler implementation
 	actionCatalog := catalog.New()
 	apiHandler := handlers.NewAPIHandler(logger, actionCatalog, dataStore, workerPool)
@@ -410,6 +416,9 @@ func runServer(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(w, `{"status":"healthy","version":"%s","build_date":"%s","git_commit":"%s"}`, version, buildDate, gitCommit)
 	})
 
+	// Prometheus scrape endpoint (no auth required).
+	router.Get("/metrics", metrics.NewHandler().ServeHTTP)
+
 	// API routes — authn and authz applied as chi middleware so the entire
 	// sub-tree is protected. HandlerWithOptions registers directly on r via
 	// BaseRouter to avoid an infinite routing loop from r.Mount("/", r).
@@ -419,8 +428,16 @@ func runServer(cmd *cobra.Command, args []string) error {
 		r.Use(middleware.NewAuditLogger(dataStore, logger))
 		r.Use(authzMiddleware.AuthorizeAPI)
 		openapi.HandlerWithOptions(apiHandler, openapi.ChiServerOptions{
-			BaseRouter:  r,
-			Middlewares: []openapi.MiddlewareFunc{actionAuthz.CheckActionAccess},
+			BaseRouter: r,
+			Middlewares: []openapi.MiddlewareFunc{
+				actionAuthz.CheckActionAccess,
+				// Outermost so responses from the action authorization
+				// middleware are counted as well.
+				metrics.ActionMiddleware(func(name string) bool {
+					_, ok := apiHandler.ActionCatalog.GetAction(name)
+					return ok
+				}),
+			},
 		})
 	})
 
@@ -443,7 +460,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 		builder := authentication.NewHandler().
 			Logger(authnLogger).
 			KeysURL(cfg.JWKCertURL).
-			Public("^/health$").
+			Public("^/(health|metrics)$").
 			Next(mainHandler)
 
 		if cfg.JWKCertFile != "" {
@@ -495,12 +512,13 @@ func runServer(cmd *cobra.Command, args []string) error {
 	workersDone := make(chan struct{})
 	go func() {
 		workerPool.Wait()
+		executionMetrics.Wait()
 		close(workersDone)
 	}()
 	select {
 	case <-workersDone:
 	case <-ctx.Done():
-		logger.Warn("Timed out waiting for worker pool to finish in-flight executions")
+		logger.Warn("Timed out waiting for worker pool and metrics runner to stop")
 	}
 
 	logger.Info("Server stopped")

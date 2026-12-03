@@ -116,9 +116,9 @@ resource "aws_lambda_function" "db_bootstrap_orchestrator" {
   # Hummingbird (Red Hat hardened) base whose ENTRYPOINT is the Go binary
   # itself: the binary embeds the AWS Runtime Interface Client
   # (aws-lambda-go), so no AWS provided runtime base is needed. Lambda
-  # pulls container images from ECR only — the Konflux-published quay
-  # image must be copied into this account's ECR (see deployment.md) and
-  # the URI below must point there.
+  # pulls container images from ECR only — the image reaches ECR through
+  # the approved Konflux release (us-east-1) and cross-region replication
+  # (us-west-2); see deployment.md. The URI below pins the digest.
   image_uri    = var.db_bootstrap_lambda_image
   package_type = "Image"
   # The Konflux pipeline builds linux/x86_64 only (multi-platform build

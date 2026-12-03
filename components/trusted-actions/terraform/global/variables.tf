@@ -76,3 +76,24 @@ variable "backplane_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "enable_lambda_ecr_source" {
+  description = "Create the ordinary Lambda publication source in this account/region; does not change any deployed Lambda or configure replication."
+  type        = bool
+  default     = false
+}
+
+variable "lambda_ecr_replication_regions" {
+  description = "ECR destination regions for the Lambda image replication rule (registry-wide, filtered to the lambda repo prefix). Empty disables replication; each region must differ from aws_region."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = (
+      length(distinct(var.lambda_ecr_replication_regions)) == length(var.lambda_ecr_replication_regions) &&
+      alltrue([for region in var.lambda_ecr_replication_regions : can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", region)) && region != var.aws_region])
+    )
+    error_message = "Replication destinations must be unique explicit regions other than aws_region."
+  }
+}
+

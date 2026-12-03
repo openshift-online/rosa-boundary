@@ -147,6 +147,58 @@ the invocation logs and work counters. To diagnose a missed run, check
 target-delivery failures. A native error datapoint proves neither downstream
 ingestion nor notification delivery; verify those in the receiving system.
 
+## Investigation close outcomes
+
+The investigation reaper emits standalone JSON/CloudWatch EMF in `ROSABoundary`.
+The only dimensions are the deployment `ECSCluster`, `Outcome`, `Phase`,
+`ReasonClass`, and `Retryable`. The last four have bounded values; `unknown`
+means there was no classified observation. Request token, pass ID, and backup
+attempt ID are correlation fields in the reaper log group, not dimensions.
+The new events do not include user identities, tokens used for authentication,
+workspace contents, or raw errors.
+
+| Metric | Interpretation |
+|---|---|
+| `InvestigationCloseFailedRequests` | First observed, persisted `retained` or `cleanup_incomplete` for a distinct request, classified at that first failure. Sum for observed first failures in a period. Later retries and changes in reason do not increment it. |
+| `InvestigationCloseRetryAttempts` | Subsequent reaper passes for a previously observed failed request, or verified-checkpoint recovery passes. A retry may wait, fail again or succeed. This is not a count of failed requests. |
+| `InvestigationCloseRetryAgeSeconds` | Age since the first observed failure for a request still reporting retryable `retained`. Uses the durable marker time, not a mutable status timestamp. |
+| `InvestigationCloseRecoveryFailures` | Passes reporting incomplete verified cleanup or failing while preserving a verified checkpoint. Repeated rejections can increment this without a transition or a new failed request. |
+| `InvestigationCloseVerifiedCleanupAgeSeconds` | Age of the original verified attempt on an unsuccessful cleanup pass, from authenticated verification evidence or the original verified checkpoint timestamp. Omitted when that anchor is unavailable. |
+| `InvestigationCloseStatusTransitions`, `InvestigationClosePasses`, `InvestigationClosePassErrors`, `InvestigationCloseIntentCancellations` | Transition, actual pass, failed stage, and unactivated-intent cancellation signals. These are not unique-request counts. |
+| `InvestigationCloseAccountingGap` | An attempted telemetry accounting operation failed or was skipped near the runtime reserve. |
+
+Use `Maximum` for the age metrics. These are per-pass observations, not a
+backlog inventory: no sample does not mean zero, and the reaper's configured
+schedule (eight hours by default) limits freshness. Expected waits and normal
+completion (including directory retention) are not failure events. CLI refusal,
+poll errors, timeout, and disconnect are not reaper outcomes.
+
+The reaper conditionally creates a zero-byte object under the existing
+service-only `_boundary-close/telemetry/failed/` audit prefix for each first
+observed failure. This prevents re-emission by later passes, including after
+cold starts. The object is subject to audit-bucket retention and is never read
+by the close workflow. This is best-effort operational telemetry, not exactly-once
+CloudWatch delivery: a crash between the status write, marker creation, and
+EMF publication can miss a sample; Logs delivery can also duplicate samples.
+There is no historical backfill. A gap event reports detected failures, not
+crashes in that window. No dashboard or alert actions are provisioned here.
+
+### Inspect an unsuccessful close
+
+1. Run `rosa-boundary investigation close <cluster-id> <investigation-id> --status`
+   to read the recorded outcome without submitting another request.
+2. In restricted reaper logs, filter on `request_token` and check the latest
+   `close_pass_finished` entries. For verified cleanup, correlate the original
+   `attempt_id`, failed stages, and recorded disposition with the verification
+   evidence and receipt. A task-definition failure can leave partial changes
+   even if the recorded count is zero. A missing access point alone is not proof
+   of completion or directory removal.
+3. Respect manual holds; obtain fresh consent after handover. For other
+   non-retryable outcomes, investigate identity, storage, or record integrity
+   before requesting close again. For retryable failures, compare age and
+   repeated passes with the reaper cadence. If verified recovery keeps failing,
+   inspect the stage without replacing the checkpoint or manually deleting data.
+
 ## Remaining dashboard signals
 
 | Requested signal | Current evidence / remaining work |

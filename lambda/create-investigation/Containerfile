@@ -26,8 +26,7 @@
 # Ref: https://docs.aws.amazon.com/lambda/latest/dg/python-image.html
 #
 # Build:
-#   podman build --tag create-investigation-lambda:dev \
-#     --file lambda/create-investigation/Containerfile lambda/create-investigation/
+#   make build-lambda-image
 #
 # =============================================================================
 
@@ -72,7 +71,7 @@ WORKDIR /build
 
 # Copy only dependency-specification files first for layer caching.
 # Changes to handler.py alone will not bust this layer.
-COPY pyproject.toml uv.lock ./
+COPY create-investigation/pyproject.toml create-investigation/uv.lock ./
 
 # Export pinned runtime dependencies (no dev deps, no project itself) from the
 # lockfile into a pip-compatible requirements file, then install them into a
@@ -127,7 +126,7 @@ COPY --chmod=0755 --from=builder /deps/ ${LAMBDA_TASK_ROOT}/
 
 # Copy the Lambda handler source. This layer is small and changes frequently,
 # so it sits after the dependency layer for optimal cache behaviour.
-COPY --chmod=0644 handler.py close_requests.py ${LAMBDA_TASK_ROOT}/
+COPY --chmod=0644 create-investigation/handler.py create-investigation/close_requests.py common/investigation_store.py ${LAMBDA_TASK_ROOT}/
 
 # Ensure awslambdaric and all dependencies are importable from LAMBDA_TASK_ROOT.
 ENV PYTHONPATH=${LAMBDA_TASK_ROOT}

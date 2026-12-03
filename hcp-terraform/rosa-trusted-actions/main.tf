@@ -81,8 +81,12 @@ module "rosa_trusted_actions" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-trusted-actions"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -93,9 +97,6 @@ module "rosa_trusted_actions" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -204,8 +205,12 @@ module "rosa_trusted_actions" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-trusted-actions"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -216,9 +221,6 @@ module "rosa_trusted_actions" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -330,8 +332,12 @@ module "rosa_trusted_actions" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-trusted-actions"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -342,9 +348,6 @@ module "rosa_trusted_actions" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT

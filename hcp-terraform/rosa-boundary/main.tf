@@ -69,8 +69,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -81,9 +85,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -139,8 +140,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -151,9 +156,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -330,8 +332,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -342,9 +348,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -518,8 +521,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -530,9 +537,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -733,8 +737,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -745,9 +753,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT

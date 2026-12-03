@@ -64,10 +64,10 @@ run "replication_is_source_owned_and_filtered" {
       length(aws_ecr_replication_configuration.create_investigation_lambda) == 1 &&
       aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].destination[0].region == "us-west-2" &&
       aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].destination[0].registry_id == "123456789012" &&
-      aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].repository_filter[0].filter == "rosa-boundary/create-investigation-lambda" &&
+      toset([for filter in aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].repository_filter : filter.filter]) == toset(["rosa-boundary/create-investigation-lambda", "rosa-trusted-actions/rosa-trusted-actions-lambda"]) &&
       aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].repository_filter[0].filter_type == "PREFIX_MATCH"
     )
-    error_message = "The account root replicates only the Lambda repository prefix to the same account's destination Region."
+    error_message = "The account root replicates the Lambda repository prefixes (Boundary and Trusted Actions) to the same account's destination Region."
   }
 }
 

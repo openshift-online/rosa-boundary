@@ -244,3 +244,16 @@ variable "db_name" {
   type        = string
   default     = "trusted_actions"
 }
+
+# ── Lambda ECR replication (regional destination) ─────────────────────────────
+
+variable "lambda_ecr_destination_source_region" {
+  description = "Source region for the ordinary Lambda ECR image repository. When non-empty, creates a matching destination repository in this region; leave empty in the source region (where the global root owns the repository). Does not switch the Lambda image URI."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.lambda_ecr_destination_source_region == "" || can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", var.lambda_ecr_destination_source_region))
+    error_message = "Specify an explicit source region or leave empty to disable the destination repository."
+  }
+}

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e253969dfd666b28dfe52a95d9b501d35676bf65c363f98236e81c6d277ce7f1",
+  "pageVersion": "sha256:f8fc6aa81643d40fb0f24561ea7b23a26642b8ec81e946f32ddeae59370128bb",
   "claims": [
     {
       "id": "claim_4275808ba78f45a3a7efb3aa5a6a2cfe",
@@ -22,7 +22,7 @@
       "evidence": [
         {
           "resource": "repo://Containerfile#L354-L383",
-          "version": "repo-lines-v1:sha256:d4eb3d6e011808cdd8b84319337a90b58fa40d0a358c121737878134f7a9df94:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyNzdkNjA3ZDdjN2UxMjdlZDc3YmY5MTE3ZTE3OTg5MGJkNjllZDlhYWYzZjU1ZjJmMzU4YTcxOWYwNWM4YTUifQ"
+          "version": "repo-lines-v1:sha256:92d4a2eac9fb61d9342cba853ac5c791bb7ba4a9bed18993ef389c6bf4493416:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyNzdkNjA3ZDdjN2UxMjdlZDc3YmY5MTE3ZTE3OTg5MGJkNjllZDlhYWYzZjU1ZjJmMzU4YTcxOWYwNWM4YTUifQ"
         },
         {
           "resource": "repo://deploy/regional/ecs.tf#L168-L179",
@@ -192,7 +192,7 @@
         },
         {
           "resource": "repo://components/trusted-actions/Containerfile",
-          "version": "repo-file-v1:sha256:dc07e45aea3e0e5abfaf4c7a914c0c8cd93486b9c604388e6420940983d03009"
+          "version": "repo-file-v1:sha256:2fc3f87bb9a0fbbb9c59dbb394581aa06c4f816ec13ea68b2b2856aec6af2645"
         }
       ]
     },
@@ -271,10 +271,28 @@
           "version": "repo-lines-v1:sha256:6b29d20c10f4438ded0e44b3099a3f0b2142741d6efcb08bd0d58dd0709ad289:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjN2RlMDVmMjNlOWVhOGY5NmNiMDQyNWY3YTRhOWZkNmU0MTJkOTZjN2U3NjY2ZWY1OTNiYjMxZDEyZmE4MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2MTE4ZDUyNzgxZDE3MGZjOTFiMDQ5MTY2ZTJmZmJiZDI3ZjRkYjViMjdkZTkzZjg0MzZkYWU0Zjk0M2IyZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyMjk0MmU2YTZhNzk2MGVkOGQ4NDgxZDNlNzkxYTFjOWY4NjNiNzkxYjU1NTFmOWM2OWZkMzg4MGEyMzZlNDAifQ"
         }
       ]
+    },
+    {
+      "id": "claim_516ee6573cdd480a831924850aca38ee",
+      "statement": "A separate Containerfile at components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile builds an AWS Lambda container image for the db-bootstrap-orchestrator function, independent from both the root Containerfile (Boundary image) and components/trusted-actions/Containerfile (TA server image); it is built and released through its own Konflux pipeline (.tekton/rosa-trusted-actions-lambda-*.yaml) into the separate quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda repository, distinct from the main server image repository built from components/trusted-actions/Containerfile.",
+      "evidence": [
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-lambda-push.yaml#L41-L48",
+          "version": "repo-lines-v1:sha256:d5ff9b3a8050527862bd1da962f926295fe417de06476dfe53b30be23eb19578:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzJjOGU2NWJiYmUwOGY0MmRhNTQ4MTQxYmMwOWI2ZTc3N2MwZDdjYWI1ZTE3MWJlY2ZhMGFiMzY0NDk5MTJhMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZjOGE0M2I5ZGFjNjUxMGQ4ZmUzZDNlYWY3ODdiMjU5Mjg2MTE3NzIyOGY5MGJiMDJmZDI5MDJhNzA2ODA3MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWUyNDNjZjBiNTFmNTkzMjc4N2FmMTJiYzAzZDU5MDZhYWMwMDE3MzI0Yzg0NDAzODI1MjI2NWU3MWJiY2ZhMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2JkMzY1MTExZGVjYTI4ZjFlNGVlMDZiOTkzYmU0Njg0MzVjY2EwMmFkMmY5ZWQxNzE0NDlkNTY4Nzc2ODcyZiJ9"
+        },
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-push.yaml#L26-L34",
+          "version": "repo-lines-v1:sha256:087427015cad4be93c839da2f34b8d6af4391807653677a84d2981cce2940182:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmQwMDdmMGYzZGQwYzAwNzQwYzA0MDJkMjg5NDM2YzVmZjUyNzk5NmJjMjhmMmYzYjY2ZmUzODA4MjNmNTlhOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2QzNGVkZTY5MjIxZmQzNmM5MWFjOGJjNTRkZDBlOGE0MWZhNDdhODJjOTA5ZGZjMjZjMGIwYzMxNjZkMTQwNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTFiNzk3ODllOTM5ZDMzOGI1NjcyMDVlMTdlNDBmMTJkNjdkMjczOGU0N2ZlZDljN2QzZTcxZmRkMzU1NjIxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2JkMzY1MTExZGVjYTI4ZjFlNGVlMDZiOTkzYmU0Njg0MzVjY2EwMmFkMmY5ZWQxNzE0NDlkNTY4Nzc2ODcyZiJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile#L1-L20",
+          "version": "repo-lines-v1:sha256:0b4ef0cc3766b912b40b080c7d7eca59ed6948b950ce155a7c26320a34e279bb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyYmVjZDE2NWNmYmExNGFiZTZjOTM3Nzc1MTUzMjAwOWU1N2JhODc2NTRhZDk0MjNhOTg0NjEwNDI2MDY0Y2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzY2M3OThjYWFmMmZlMTI3ZjczMGFhNWNlMmE3NzFjN2RkODk4OTg1ZjIzZTk1NTMwNzc3ZTk3OWRkNDViNWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjNGE4MjZiNWI3ODk2NTI5ZjU5ZDM3ZWRmNTg4ZWI4Yjk1NzAzODQ5MGI4OTM5ZDAxN2RjZjFmMGU5ZTFjYTgifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T17:48:28.535Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

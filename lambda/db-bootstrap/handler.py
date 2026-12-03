@@ -32,6 +32,9 @@ logger.setLevel(logging.INFO)
 # Lambda's own timeout is set at or above this (Terraform sets 900s, the
 # maximum). The bootstrap is a handful of SQL statements; anything longer
 # is treated as stuck.
+# Invoked by Terraform through aws_lambda_invocation on the managed
+# python3.11 runtime — zip deployment package, not a container image (see
+# the Makefile's package target).
 INVOCATION_TIMEOUT_SECONDS = 15 * 60
 
 # Bounds the initial connection attempt so a stalled PostgreSQL cannot hold
@@ -51,13 +54,12 @@ LOCK_TTL_SECONDS = 60 * 60
 # schema is the only statement that could plausibly run long.
 STATEMENT_TIMEOUT_MS = 10 * 60 * 1000
 
-# The bootstrap SQL ships in the image at /opt/bootstrap (see the
-# Containerfile); tests resolve it next to the handler source instead.
-_SQL_DIR = (
-    os.path.dirname(__file__)
-    if os.path.exists(os.path.join(os.path.dirname(__file__), "bootstrap.sql"))
-    else "/opt/bootstrap"
-)
+# The bootstrap SQL and the RDS CA bundle travel inside the deployment
+# package next to the handler; __file__ is where Lambda unpacks the zip.
+_HERE = os.path.dirname(__file__)
+_SQL_DIR = _HERE
+_VENDORED_RDS_BUNDLE = os.path.join(_HERE, "rds-global-bundle.pem")
+
 # Server-side identifier quoting, exactly what PostgreSQL itself uses —
 # the Python equivalent of the Go bootstrap's format(... %I) DO block.
 _DB_OWNER_TRANSFER = """
@@ -137,7 +139,7 @@ def master_dsn(secret: Dict[str, str], req: Dict[str, Any]) -> str:
             f"user={secret['username']}",
             f"password={secret['password']}",
             "sslmode=verify-full",
-            f"sslrootcert={req['ssl_rootcert_path']}",
+            f"sslrootcert={req.get('ssl_rootcert_path') or _VENDORED_RDS_BUNDLE}",
         ]
     )
 

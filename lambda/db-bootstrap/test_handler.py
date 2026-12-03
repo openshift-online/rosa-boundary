@@ -92,6 +92,21 @@ def test_handler_passes_master_dsn_to_sql(lock_table, secret):
     assert "sslmode=verify-full" in dsn
     # The RDS-generated password with quotes/backslashes survives composition.
     assert "password=p@ss'w\"o\\rd" in dsn
+    # The invocation input's ssl_rootcert_path is honored.
+    assert "sslrootcert=/etc/ssl/certs/rds-global-bundle.pem" in dsn
+
+
+def test_dsn_defaults_to_vendored_bundle(lock_table, secret):
+    seen = {}
+
+    def fake_apply(dsn):
+        seen["dsn"] = dsn
+
+    event = {k: v for k, v in VALID_EVENT.items() if k != "ssl_rootcert_path"}
+    with patch("handler.apply_bootstrap_sql", side_effect=fake_apply):
+        handler.lambda_handler(event, None)
+
+    assert f"sslrootcert={handler._VENDORED_RDS_BUNDLE}" in seen["dsn"]
 
 
 def test_lock_prevents_concurrent_bootstrap(lock_table, secret):

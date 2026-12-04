@@ -76,3 +76,9 @@ variable "backplane_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "secret_version" {
+  description = "Monotonic version for the write-only Secrets Manager payload. Terraform only pushes a new secret version when this changes — bump it whenever ocm_client_secret, ocm_token, or backplane_client_secret changes. The secret value itself is never read back into plan or state."
+  type        = number
+  default     = 1
+}

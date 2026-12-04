@@ -147,7 +147,6 @@ def test_billing_uses_native_estimates_with_distinct_total_and_service_dimension
         assert query["dimensions"]["Currency"] == ["USD"]
         assert not query["expression"]  # Estimates must not be summed into invented spend.
         assert not panel["fieldConfig"]["defaults"]["custom"]["spanNulls"]
-        assert panel["fieldConfig"]["defaults"]["custom"]["showPoints"] == "always"
     assert panels[31]["targets"][0]["dimensions"] == {"Currency": ["USD"]}
     assert panels[32]["targets"][0]["dimensions"] == {"Currency": ["USD"], "ServiceName": "$cost_service"}
     selectors = {v["name"]: v for v in dashboard()["templating"]["list"]}

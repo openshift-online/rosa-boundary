@@ -17,10 +17,35 @@ resource "aws_s3_bucket_versioning" "audit" {
 resource "aws_s3_bucket_object_lock_configuration" "audit" {
   bucket = aws_s3_bucket.audit.id
 
-  rule {
-    default_retention {
-      mode = "COMPLIANCE"
-      days = var.retention_days
+  # Object Lock stays enabled on the bucket in both modes; only the bucket
+  # default retention rule is conditional, so a disposable personal dev
+  # deployment can write audit objects without an automatic COMPLIANCE
+  # retain-until date. Object versions already written keep their existing
+  # retention: a bucket default applies at PUT time and is not retroactive.
+  #
+  # Keep this at the same resource address with a dynamic block rather than
+  # count/for_each. The provider marks rule as optional and not ForceNew, so
+  # omitting it is an in-place PutObjectLockConfiguration that still asserts
+  # ObjectLockEnabled. Removing the resource instead would drop Terraform's
+  # management of Object Lock entirely.
+  dynamic "rule" {
+    for_each = var.disable_audit_default_retention ? [] : [1]
+
+    content {
+      default_retention {
+        mode = "COMPLIANCE"
+        days = var.retention_days
+      }
+    }
+  }
+
+  # Backstop for the variable validation: a targeted plan can prune root
+  # variable validation, so the resource rejects the opt-out itself rather
+  # than relying on a single guard for the bucket's WORM guarantee.
+  lifecycle {
+    precondition {
+      condition     = !var.disable_audit_default_retention || var.stage == "dev"
+      error_message = "disable_audit_default_retention is only supported when stage is \"dev\": staging and production must keep the audit bucket's Object Lock default retention rule."
     }
   }
 

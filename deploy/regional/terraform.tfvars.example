@@ -18,6 +18,20 @@ stage           = "dev"
 retention_days  = 90  # S3 WORM compliance retention period in days
 container_image = "YOUR_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com/rosa-boundary:latest"
 
+# This example describes a disposable personal dev account, so it omits the audit
+# bucket's Object Lock default retention rule: audit objects written afterwards get
+# no automatic COMPLIANCE retain-until date and the bucket can be emptied at
+# teardown. Object Lock and versioning stay enabled, audit writes are unchanged,
+# retention_days above still drives CloudWatch Logs retention, and object versions
+# already written keep the retention they were given.
+#
+# To keep the COMPLIANCE default retention on new audit writes, set this to false
+# or delete the line; that restores the retention_days default retention rule.
+# It is accepted only with stage = "dev": staging and production reject it, so
+# remove it before reusing this file for any other stage.
+# See docs/runbooks/personal-dev-bootstrap.md ("Audit retention in a throwaway account").
+disable_audit_default_retention = true
+
 # Read-only approved model manifest: copy the account root's approved offer IDs.
 # Agreements are created/imported only in deploy/account. For no agreements,
 # use {}. See docs/runbooks/bedrock-model-access.md for

@@ -76,6 +76,25 @@ the task reached RUNNING, became ready for ECS Exec, or completed audit sync.
 handover, setup, launch, or tagging. `blocked` means handover was rejected with
 HTTP 409, for example because the caller already owns a task or an existing task has an active session.
 
+The task-creation panel shows **requests per minute**, separately for each ECS
+cluster and outcome. It divides each CloudWatch `Sum` by the automatically
+selected bucket duration in seconds and multiplies by 60. For example, 15
+attempts in a five-minute bucket display as 3 requests/minute. This is a bucket
+average rate, not the derivative of a counter or a cumulative request total.
+The rate keeps the same units when the dashboard time range changes. The query
+uses `60 * FILL(metric_a, 0) / $__period_auto`, where `metric_a` is the hidden
+`Sum` query with period `auto`; Grafana expands the macro to the same duration
+used for that query. Dynamic labels preserve the ECS cluster and outcome.
+Missing buckets within discovered outcome series are filled with zero so the
+line shows idle intervals and isolated traffic spikes. Entirely absent outcome
+series remain absent. Zero means no reported attempts in that bucket; it cannot
+distinguish idle traffic from missing telemetry or establish service health.
+
+`blocked` is a protective rejection and can occur during normal use; there is
+no defined expected count or target percentage. Increased blocked traffic can
+indicate duplicate creation requests or contention for an active investigation.
+The outcome rate is not an end-to-end availability measure.
+
 Configuration discovery (`get_config`), requests rejected before creation
 (including invalid input, authentication, authorization, or configuration), and
 `skip_task` investigation-only requests emit no task-creation metric. Calls to
@@ -131,15 +150,17 @@ retention; the period grows for longer ranges. Sum panels show
 observed events per bucket as bars. Sparse task runtime and close-age measurements
 also use bars so a single observation is visible. Lambda duration and Bedrock
 latency use lines to show the named bucket average or maximum over time.
-Point markers are disabled throughout the time-series panels.
+Task-creation rates use lines, normalized to requests per minute as described
+above. Point markers are disabled throughout the time-series panels.
 
 Event bars are deliberately narrow so a lone observation does not appear to
 cover hours. These metrics are sparse: event producers emit when an action
 occurs, and native Lambda metrics describe invocation activity. An idle interval
 can therefore have no datapoint. Lines connect successive returned observations
 as a visual aid; they do not add measurements between invocations. Explicit null
-samples remain gaps. The dashboard does not fill missing values with zero or
-carry operational values into idle periods.
+samples remain gaps. Except for the task-creation rate's explicit zero-filled
+idle buckets, the dashboard does not fill missing values with zero or carry
+operational values into idle periods.
 The two Lambda summary stats show each function's last non-null bucket in the
 selected range. Those values can be from different times and do not prove
 current activity. Buckets at selection boundaries can extend beyond the exact

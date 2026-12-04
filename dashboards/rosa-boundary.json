@@ -10,7 +10,7 @@
   "timezone": "utc",
   "editable": true,
   "schemaVersion": 39,
-  "version": 8,
+  "version": 9,
   "refresh": "2m",
   "time": {
     "from": "now-24h",
@@ -218,7 +218,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Datasource:** ${datasource:text} (CloudWatch) · **AWS region:** us-east-1\n\nQueries read CloudWatch directly at the original bucket timestamps. Bars show event/token counts, lifecycle measurements and billing estimates per CloudWatch bucket; duration and latency use lines. Empty periods can be expected for event-driven metrics. Recent buckets can be incomplete or arrive late. No data can mean idle traffic, an undeployed producer, or missing telemetry; query errors are shown on the affected panel.\n\nTask-creation `success` means the launch workflow returned, not task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. Lifecycle graphs count delivered observations, including replay; owner IDs/usernames stay in restricted logs. Close panels require the [#758 producer](https://github.com/openshift-online/rosa-boundary/pull/758).\n\nBedrock includes all callers in this account/region. Billing panels read native `AWS/Billing` estimated month-to-date charges in USD, covering all regions. Use **AWS cost service** to inspect individual services, including Bedrock where published. Billing updates several times daily and can be delayed or revised. Billing alerts must be enabled for the account, or its payer under consolidated billing. No data is not zero spend."
+        "content": "**Datasource:** ${datasource:text} (CloudWatch) · **AWS region:** us-east-1\n\nQueries read CloudWatch directly at the original bucket timestamps. Bars show event/token counts, lifecycle measurements and billing estimates per CloudWatch bucket; task-creation rate, duration and latency use lines. Empty periods can be expected for event-driven metrics. Recent buckets can be incomplete or arrive late. No data can mean idle traffic, an undeployed producer, or missing telemetry; query errors are shown on the affected panel.\n\nTask-creation `success` means the launch workflow returned, not task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. Lifecycle graphs count delivered observations, including replay; owner IDs/usernames stay in restricted logs. Close panels require the [#758 producer](https://github.com/openshift-online/rosa-boundary/pull/758).\n\nBedrock includes all callers in this account/region. Billing panels read native `AWS/Billing` estimated month-to-date charges in USD, covering all regions. Use **AWS cost service** to inspect individual services, including Bedrock where published. Billing updates several times daily and can be delayed or revised. Billing alerts must be enabled for the account, or its payer under consolidated billing. No data is not zero spend."
       }
     },
     {
@@ -350,8 +350,8 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Task-creation outcomes · CloudWatch buckets",
-      "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Counts launch attempts, including retries, not unique tasks or investigations. Success, failure and blocked are distinct outcomes. Missing data is not converted to zero.",
+      "title": "Task-creation request rate · requests/min",
+      "description": "Average reported task-creation attempts per minute, split by ECS cluster and outcome. CloudWatch Sum is normalized as 60 × attempts ÷ bucket duration in seconds; the automatically selected period grows with the time range and retention. Missing buckets within a discovered outcome series plot at zero; idle activity and missing telemetry are indistinguishable. Entirely absent series remain absent. Success means the launch workflow returned, not task readiness. Blocked means an HTTP 409 protective rejection and is not inherently a service failure. Counts retries; excludes early validation/authentication rejections. Recent buckets can be incomplete.",
       "datasource": {
         "type": "cloudwatch",
         "uid": "${datasource}"
@@ -386,25 +386,50 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')}"
+          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')}",
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "cloudwatch",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "queryMode": "Metrics",
+          "region": "us-east-1",
+          "namespace": "ROSABoundary",
+          "metricName": "TaskCreationRequests",
+          "dimensions": {
+            "ECSCluster": "$ecs_cluster",
+            "Outcome": [
+              "*"
+            ]
+          },
+          "matchExact": true,
+          "statistic": "Sum",
+          "period": "auto",
+          "metricEditorMode": 1,
+          "metricQueryType": 0,
+          "id": "task_creation_rate",
+          "expression": "60 * FILL(metric_a, 0) / $__period_auto",
+          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')}",
+          "hide": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "reqpm",
           "min": 0,
           "noValue": "No samples",
           "color": {
             "mode": "palette-classic"
           },
           "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 60,
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
             "showPoints": "never",
-            "spanNulls": false,
-            "barAlignment": 0,
-            "barWidthFactor": 0.01
+            "spanNulls": false
           }
         },
         "overrides": [

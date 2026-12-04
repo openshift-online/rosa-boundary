@@ -146,13 +146,6 @@ test-localstack-fast: localstack-ready ## Run LocalStack tests without slow test
 test-localstack-ci: ## Run the LocalStack CI entrypoint (includes startup and JUnit output)
 	exec ./tests/localstack/ci-run.sh
 
-# Lambda container image build
-.PHONY: build-lambda-image
-
-build-lambda-image: ## Build the create-investigation Lambda container image locally
-	@echo "Building create-investigation Lambda container image..."
-	$(MAKE) -C lambda/create-investigation build-image
-
 # Local unit/regression suite. Run sequentially even with make -j: uv commands
 # can sync shared environments. LocalStack, image builds, and lint are separate.
 test: ## Run Go coverage, Lambda, build-helper, and Bats tests
@@ -328,7 +321,6 @@ help:
 	@echo "  make test-localstack-ci    - Run CI entrypoint (requires nested Podman, token, ARTIFACT_DIR)"
 	@echo ""
 	@echo "Lambda Targets:"
-	@echo "  make build-lambda-image                  - Build create-investigation Lambda container image"
 	@echo "  make test-lambda                         - Run all Lambda unit tests"
 	@echo "  make test-lambda-reap-tasks              - Run reap-tasks unit tests"
 	@echo "  make test-lambda-reap-investigations     - Run reap-investigations unit tests"

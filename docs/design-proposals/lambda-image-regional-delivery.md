@@ -1,5 +1,7 @@
 # Regional delivery of the create-investigation Lambda image
 
+> Historical proposal, not deployment guidance. Regional deployments now target ZIP; use the [coordinated rollout and rollback procedure](../runbooks/create-investigation-zip-cutover.md).
+
 Status: proposed; no infrastructure changes authorized by this document.
 
 ## Problem and decision

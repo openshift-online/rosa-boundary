@@ -83,7 +83,7 @@ def test_full_entrypoint_attempts_all_gates_after_failure(tmp_path, monkeypatch)
     assert "python-unit" in names
     assert "live-tooling-unit" in names
     assert "container-build-both-architectures" in names
-    assert "lambda-container-build" in names
+    assert "lambda-container-build" not in names
     assert "shellcheck-all" in names
     assert "python-syntax" in names
     summary = json.loads((artifacts / "summary.json").read_text())

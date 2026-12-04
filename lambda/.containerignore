@@ -1,9 +1,0 @@
-# Whitelist approach: ignore everything, then allow only files needed by the
-# Containerfile. Every module the Containerfile COPYs must be listed here or
-# the build fails with "no items matching glob ... (1 filtered out)".
-*
-!create-investigation/pyproject.toml
-!create-investigation/uv.lock
-!create-investigation/handler.py
-!create-investigation/close_requests.py
-!common/investigation_store.py

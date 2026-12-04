@@ -38,18 +38,17 @@ override_resource {
 }
 
 variables {
-  lambda_package_type  = "Image"
-  lambda_image_tag     = "0123456789abcdef0123456789abcdef01234567"
-  aws_account_id       = "123456789012"
-  aws_region           = "us-east-1"
-  legacy_policy_region = "us-east-1"
-  container_image      = "example.com/rosa-boundary:test"
-  vpc_id               = "vpc-00000000000000000"
-  subnet_ids           = ["subnet-00000000000000000", "subnet-11111111111111111"]
-  keycloak_issuer_url  = "https://auth.example.com/auth/realms/EmployeeIDP"
-  keycloak_thumbprint  = "0000000000000000000000000000000000000000"
-  required_groups      = ["ai-sd-sre"]
-  enable_kube_proxy    = false
+  powertools_layer_revision = 1 # Mock pin only.
+  aws_account_id            = "123456789012"
+  aws_region                = "us-east-1"
+  legacy_policy_region      = "us-east-1"
+  container_image           = "example.com/rosa-boundary:test"
+  vpc_id                    = "vpc-00000000000000000"
+  subnet_ids                = ["subnet-00000000000000000", "subnet-11111111111111111"]
+  keycloak_issuer_url       = "https://auth.example.com/auth/realms/EmployeeIDP"
+  keycloak_thumbprint       = "0000000000000000000000000000000000000000"
+  required_groups           = ["ai-sd-sre"]
+  enable_kube_proxy         = false
 }
 
 # Real partition so interpolated IAM policy ARNs are valid under mocking.
@@ -130,6 +129,9 @@ run "approved_sonnet55_us_profile_succeeds" {
 
 run "approved_sonnet55_eu_profile_succeeds" {
   command = plan
+  plan_options {
+    target = [aws_ecs_task_definition.rosa_boundary]
+  }
   variables {
     aws_region               = "eu-west-1"
     bedrock_model_agreements = { "anthropic.claude-sonnet-5-5" = "offer-test" }
@@ -148,6 +150,9 @@ run "sonnet55_requires_matching_agreement" {
 
 run "us_claude_profile_rejected_in_europe" {
   command = plan
+  plan_options {
+    target = [aws_ecs_task_definition.rosa_boundary]
+  }
   variables {
     aws_region           = "eu-west-1"
     claude_default_model = "us.anthropic.claude-sonnet-5-5"
@@ -157,6 +162,9 @@ run "us_claude_profile_rejected_in_europe" {
 
 run "us_codex_profile_rejected_in_asia" {
   command = plan
+  plan_options {
+    target = [aws_ecs_task_definition.rosa_boundary]
+  }
   variables {
     aws_region           = "ap-southeast-1"
     claude_default_model = "global.anthropic.claude-sonnet-5-5"
@@ -167,6 +175,9 @@ run "us_codex_profile_rejected_in_asia" {
 
 run "explicit_global_profiles_accepted_in_asia" {
   command = plan
+  plan_options {
+    target = [aws_ecs_task_definition.rosa_boundary]
+  }
   variables {
     aws_region           = "ap-southeast-1"
     claude_default_model = "global.anthropic.claude-sonnet-5-5"

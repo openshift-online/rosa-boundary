@@ -236,7 +236,6 @@ def main():
     else:
         print("No root adversary-findings.json: findings validation/conversion not applicable.", flush=True)
     runner.run("container-build-both-architectures", [make, "build"])
-    runner.run("lambda-container-build", [make, "build-lambda-image"])
     if files:
         runner.run("pre-commit", ["uv", "run", "--group", "localstack", "pre-commit", "run", "--files", *files])
     (artifacts / "summary.json").write_text(json.dumps(runner.results, indent=2) + "\n")

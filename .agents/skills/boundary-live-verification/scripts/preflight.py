@@ -72,7 +72,7 @@ def check_deployment(p, image_digest=None, lambda_sha=None, architecture=None):
             result["checks"]["lambda_code_sha256"] = (
                 "matched" if info.get("CodeSha256") == lambda_sha else "MISMATCH")
         else:
-            result["checks"]["lambda_code_sha256"] = "UNVERIFIED (Image Lambda needs resolved image digest check)"
+            result["checks"]["lambda_code_sha256"] = "MISMATCH (expected Zip Lambda)"
     result["matched"] = all(v in ("matched", "matched (pinned)", "active")
                             for v in result["checks"].values())
     return result

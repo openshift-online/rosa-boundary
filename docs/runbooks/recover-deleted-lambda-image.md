@@ -1,5 +1,7 @@
 # Recover a deleted create-investigation image
 
+**Legacy Image deployments only.** Confirm the serving function is still Image and freeze all affected applies. Do not run this procedure against ZIP. For rollback after replacement, follow the [prior-revision recovery gates](create-investigation-zip-cutover.md#roll-back).
+
 ## Symptoms and cause
 
 The `create-investigation` Lambda reports `Inactive` / `ImageDeleted` after its
@@ -94,8 +96,7 @@ image availability, and ECR access; escalate rather than repeatedly retrying.
 
 ## 4. Reconcile through Terraform
 
-Only after recovery is verified, queue a fresh run in the owning HCP regional
-workspace. Review the plan and follow its apply approval requirements; do not
+After verifying recovery, confirm the owning regional workspace will plan the approved prior image-capable revision with its matching inputs. Only then queue a fresh run. Review the plan and follow its apply approval requirements; do not
 use local dev Terraform commands or directly edit HCP-managed variables.
 See [staging delivery](../staging-deployment.md).
 
@@ -104,23 +105,7 @@ Verify the apply succeeds and Lambda is `Active` / `Successful` on the
 Record the image digests, AWS update result, and HCP run link in the incident.
 API availability still requires a separately approved functional check.
 
-## Alternative: deploy a new image instead
-
-If the old artifact is unavailable, build/release an approved replacement through
-the normal image pipeline and publish it to ECR. Verify architecture, provenance,
-and availability in every target Region. Review and merge the new immutable
-`lambda_image_tag` in `hcp-terraform/rosa-boundary/main.tf`; do not change HCP
-variables directly. Follow the staging guide's gating procedure **before merging**
-if auto-apply must be held during recovery.
-
-Use the replacement tag and digest as `$TAG` and `$DIGEST`, then perform the
-**same explicit code update and recovery checks in step 3**, followed by Terraform
-reconciliation in step 4. A pin-only PR does not bypass configuration-first
-ordering. This path runs new code against the existing configuration first, so
-check compatibility and obtain approval for that transition.
-
-**Follow-up:** fix image retention so deployed and required rollback digests are
-not expired. Restoring service does not resolve the retention defect.
+If the exact artifact is unavailable, stop and escalate. Do not point the ZIP-only revision at another image or apply it as an incident repair.
 
 References: [AWS function-state recovery](https://docs.aws.amazon.com/lambda/latest/dg/functions-states.html),
 [UpdateFunctionCode](https://docs.aws.amazon.com/lambda/latest/api/API_UpdateFunctionCode.html),

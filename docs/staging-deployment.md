@@ -74,25 +74,11 @@ Changes cascade downward via run triggers: a successful apply at L1 triggers L2,
 
 Merging to `main` has two different effects:
 
-- **Infrastructure:** HCP Terraform plans changes to affected workspaces. The
-  current Git-managed declarations set account stacks to auto-apply and require manual applies
-  in all four regional workload workspaces for the ZIP cutover. Production networks and staging `us-west-2`
-  network are also declared auto-apply, while staging `us-east-1` network and
-  both AWS-credentials workspaces are declared manual-apply. These are desired
+- **Infrastructure:** HCP Terraform plans changes to affected workspaces. All four regional workspaces must hold both VCS and run-trigger applies during the ZIP rollout. These are desired
   settings in Git, not confirmation of effective live HCP settings. Check the
   actual workspace settings, queued runs, and last-applied run before relying
   on an approval gate or claiming a change is live.
-- **Container images:** The checked-in Konflux PipelineRun definitions select
-  relevant source changes for image builds; their presence does not prove live
-  bindings, executions, or release outcomes. When an eligible Boundary release
-  completes, it publishes the ECS image to Quay and the Lambda image to the
-  staging and production source ECR repositories in `us-east-1`; each account's
-  configured replication copies Lambda images to `us-west-2`. Image
-  availability does **not** deploy them. To use a new image in either
-  environment, separately review and merge its commit-SHA pin in
-  [`hcp-terraform/rosa-boundary/main.tf`](../hcp-terraform/rosa-boundary/main.tf).
-  Staging and production have separate pins; neither is a promotion of the
-  other. Check the HCP runs and deployed image after the pin change.
+- **Artifacts:** ECS uses a Konflux-built container. Regional Terraform builds the `create-investigation` ZIP from the checkout. A release to a container registry does not update this function.
 
 ### Infrastructure Changes (Terraform)
 
@@ -103,10 +89,7 @@ The workload workspaces are VCS-connected to the `openshift-online/rosa-boundary
 3. **Review and merge** the PR through normal GitHub review.
 4. **VCS trigger fires** on merge to `main`, queuing a plan on the affected workspace(s).
 5. HCP applies or holds each plan according to the **effective live** workspace
-   settings. The Git declarations currently set account workspaces to auto-apply and regional
-   workspaces to manual apply; the network and AWS-credentials exceptions are described
-   above. Inspect the live workspace and resulting runs—do not infer an approval
-   gate from the repository definition alone.
+   settings. Check all four regional gates before the shared-root change; a speculative plan or Git declaration is not an effective apply gate.
 
 For a PR changing `hcp-terraform/rosa-boundary/main.tf`, the meta-workspace
 speculative plan shows changes to HCP workspace settings or variables, **not**
@@ -115,7 +98,7 @@ AWS resource plan needs human approval before apply, first gate the affected
 workload workspace through a separate reviewed PR setting both
 `auto_apply = false` and `auto_apply_run_trigger = false`. Verify HCP has
 reconciled both settings and inspect queued runs before relying on the gate;
-restore auto-apply after reviewing and applying the downstream change. Do not
+keep rollout gates in place through verification and rollback readiness. Do not
 assume a post-merge run can be held once auto-apply is enabled.
 
 A meta-workspace apply can still trigger no-change runs in workload workspaces;
@@ -126,43 +109,9 @@ separately in the meta-workspace.
 
 ### Container Image Updates
 
-The checked-in Konflux push-pipeline definitions are path-filtered: changes
-limited to docs or Terraform do not necessarily match their build selectors.
-This configuration is not evidence that the external pipeline binding exists or
-that a build or release ran. The ECS and Lambda components can have **different
-commit SHAs**. When a qualifying release completes, it publishes the Lambda
-image to both accounts' ordinary ECR source repositories; the account-owned
-replication configuration copies new images to their `us-west-2` repositories.
-Replication is asynchronous and does not backfill older images. Before selecting
-a Lambda pin, verify its image and a usable rollback are available in **each
-target account and Region**, with the expected architecture. The Lambda URI uses
-the ECR repository in its own account and Region, not a Quay pull-through cache.
-The ECS task image continues to come from Quay.
+For ECS, verify the Konflux build, released Quay image and commit SHA. Update `container_image` in the intended Git-managed workspace declarations, review the meta-workspace and downstream regional plans, then verify the deployed task definition and runtime. A release alone does not deploy an image.
 
-The Git-managed staging and production regional workspace declarations reference
-Konflux-built images:
-
-- **rosa-boundary container**: `quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:<commit-sha>`
-- **Lambda container**: `<account>.dkr.ecr.<region>.amazonaws.com/rosa-boundary/create-investigation-lambda:<commit-sha>`
-
-To deploy a new container image version:
-
-1. Confirm the relevant Konflux build and automatic release succeeded; for
-   Lambda, also confirm replication to the intended destination Regions.
-2. Open a PR updating the selected SHA in `hcp-terraform/rosa-boundary/main.tf`:
-   `container_image` for ECS or `lambda_image_tag` for Lambda, in the desired
-   staging and/or production regional workspaces. Review the meta-workspace
-   speculative plan; it shows workspace-variable changes, **not** the downstream
-   ECS task definition or Lambda resource plan. Gate a regional workspace first
-   as described above if its AWS plan needs approval before apply.
-3. Merge the pin PR, check the meta-workspace and affected regional HCP runs,
-   then verify the deployed image and representative runtime behavior. A
-   successful release, replication, or merge alone is not deployment evidence.
-
-For changes to ECR replication itself, review account-wide rule ownership and
-deploy a new destination repository before enabling its replication rule; see
-the [account-root ECR configuration](../deploy/account/ecr-lambda.tf) and
-[regional destination configuration](../deploy/regional/ecr-lambda-destination.tf).
+For `create-investigation`, staging and production in both `us-east-1` and `us-west-2` use the source ZIP and regional Powertools layer, not an ECR pin. Follow the [coordinated cutover](runbooks/create-investigation-zip-cutover.md) for hosted artifact checks, manual regional approvals and prior-revision recovery.
 
 ### Workspace Definition Changes (L2)
 
@@ -231,8 +180,7 @@ The regional root retains resource-scoped IAM policies; shared roles, OIDC
 providers, the Bedrock budget, and model agreements were released to the account
 workspace under ROSAENG-68790. The Git-managed regional
 `account_role_name_prefix` and `legacy_policy_region` declarations preserve the
-shared-role and policy-name contract. The committed definitions disable both auto-apply paths in all four regional workspaces;
-verify HCP's effective settings and run history before relying on that behavior.
+shared-role and policy-name contract. Keep both auto-apply paths disabled across all four regional workspaces during cutover. Verify effective settings and queued runs.
 
 ### meta-rosa-rosa-boundary (L2)
 
@@ -349,7 +297,8 @@ Follow the [shared content handoff](../deploy/account/README.md#shared-replicati
 for activation order, approvals, policy references and live verification.
 In the Git-managed definitions, `rosa-boundary-stage-regional` and
 `rosa-boundary-prod-regional-us-east-1` each receive the three publisher ARNs
-for their own account; neither west replica receives publisher ARNs. Both regional source workspaces require manual apply; check the effective HCP settings and
+for their own account; neither west replica receives publisher ARNs. The staging east
+regional source workspace requires manual apply; check the effective HCP settings and
 applied policies before publishing.
 
 For destination review, the staging `ops-sop` prefix is
@@ -388,8 +337,7 @@ for an operational change.
 | `keycloak_thumbprint` | *(sensitive)* | SHA1 thumbprint of IdP TLS certificate |
 | `required_groups` | `["ai-sd-sre"]` | OIDC groups authorized to create investigations |
 | `abac_tag_key` | `uuid` | ECS task tag key for ABAC isolation |
-| `lambda_package_type` | `Image` | Current staging selection; see [ZIP cutover gates](runbooks/create-investigation-zip-cutover.md) before changing it |
-| `lambda_image_tag` | `<sha>` | Konflux-built Lambda image in ordinary regional ECR, pinned to full commit SHA |
+| `powertools_layer_revision` | `44` | Version of the regional Python 3.11/x86_64 layer; verify ARN, hash and attach permission per target |
 | `default_tags` | *(account-specific)* | Organization-standard FinOps tags applied via provider `default_tags`; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `ignored_tag_keys` | *(account-specific)* | Tag keys excluded from Terraform reconciliation; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `log_retention_days` | *(account-specific)* | Must match the retention enforced by the account's external integrations |
@@ -488,7 +436,7 @@ This pattern applies at every layer -- bootstrap workspaces, meta-workspaces, an
 | **State** | Local `.tfstate` or S3 backend | HCP Terraform remote state |
 | **Variables** | `.env` + `terraform.tfvars` (gitignored) | Defined as code in `hcp-terraform/rosa-boundary/main.tf` |
 | **AWS credentials** | Local AWS CLI profile or env vars | OIDC dynamic credentials via variable set |
-| **Lambda packaging** | Source-only ZIP assembled by Terraform | Container image from ordinary ECR in the Lambda's account and Region (current staging selection) |
+| **Lambda packaging** | Source-only ZIP assembled by Terraform | Source-only ZIP assembled by regional Terraform; pinned regional layer |
 | **Apply gate** | Local apply runs when invoked | Effective HCP workspace settings control apply; the committed declaration is not proof of live settings |
 | **Backend config** | `cloud.tf` or local state | Set externally by meta-workspace; no `cloud.tf` in workload directories |
 | **ECS task image** | ECR (manually pushed) | Quay (Konflux-built, pinned by commit SHA) |

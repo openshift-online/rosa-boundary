@@ -1,14 +1,12 @@
 # Boundary operations metrics and dashboard
 
 The dashboard covers task and investigation lifecycle, close finalization,
-Lambda health, Bedrock usage, and regional account costs. It queries the native
+Lambda health, Bedrock usage, and native AWS estimated charges. It queries the
 **AWS rosa-boundary-stage** CloudWatch datasource, UID
 `rosa-boundary-stage-cloudwatch`, provisioned by
 [app-interface !221924](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/221924).
 That identity has `cloudwatch:ListMetrics` and `cloudwatch:GetMetricData` in
-`us-east-1` only. Dashboard queries do not depend on exporter onboarding or
-Prometheus ingestion. The [exporter handoff](../../dashboards/cloudwatch-exporter-metrics.yaml)
-and Prometheus alert rules remain a separate delivery path.
+`us-east-1` only.
 Close panels depend on the emitting code from
 [PR #758](https://github.com/openshift-online/rosa-boundary/pull/758).
 
@@ -30,17 +28,16 @@ regions require separately provisioned datasources and permissions.
 Boundary lifecycle and close metrics. Both lists are restricted to the existing
 `rosa-boundary-` naming prefix; All expands their discovered values.
 **Bedrock model** filters model usage/latency, while regional errors and throttles
-include all models. Variables use CloudWatch `dimensionValues` queries rather
-than Prometheus labels. CloudWatch discovery normally lists metrics published
-within the last two weeks; an empty selector can mean no recent metric identity.
+include all models. Variables use CloudWatch `dimensionValues` queries.
+CloudWatch discovery normally lists metrics published within the last two weeks;
+an empty selector can mean no recent metric identity.
 
-**Billing region** and **AWS cost service** select charged-region costs. The
-optional cost collector runs in `us-east-1` but publishes charges for all billing
-regions. Billing panels use a separate 26-hour window for relative dashboard
-ranges, so a short operational selection still shows six-hourly snapshots.
-Grafana keeps explicitly selected absolute ranges. The last successful collection
-stat displays the latest published timestamp in that panel range relative to
-current time; it measures collector freshness, not AWS billing completeness.
+**AWS cost service** filters the native estimated service charges. The account
+total ignores this filter. Costs cover worldwide charges visible to the
+datasource account; `us-east-1` is where AWS publishes billing metrics, not a
+charged-region filter. Billing panels use a separate seven-day window for
+relative dashboard ranges so short operational views can still show billing
+updates. Grafana keeps explicitly selected absolute ranges.
 
 ## Task-creation contract
 
@@ -77,8 +74,8 @@ multi-valued claims omit this property without changing task creation. OIDC
 `sub`, username, and request-supplied identity fields are never substituted.
 
 `ActorUUID` is **not a metric dimension**: it is searchable in CloudWatch Logs
-Insights under the Lambda log group's access controls, but is not exposed by
-the metrics exporter or available as a Prometheus label. For example, select the
+Insights under the Lambda log group's access controls, but is not exposed as
+a CloudWatch metric dimension or dashboard series label. For example, select the
 intended Lambda log group and time range and query:
 
 ```text
@@ -89,7 +86,7 @@ filter ispresent(TaskCreationRequests) and ispresent(ActorUUID)
 This reports logged attempts within the selected range, not an exact audit
 count. The event contains no username, OIDC subject, token, request ID,
 investigation ID, requested cluster ID, task ARN, or error text. AWS account and
-region are selected by the CloudWatch reader and can be attached as scrape labels.
+region are selected by the CloudWatch reader.
 
 ## Publication and cost
 
@@ -110,9 +107,9 @@ is not an exact accounting or audit source.
 
 ## Read the charts
 
-Queries use CloudWatch `GetMetricData` directly, without a ten-minute offset or
-exporter sampling. Grafana selects the CloudWatch bucket period based on the
-time range and retention; the period grows for longer ranges. Sum panels show
+Queries use CloudWatch `GetMetricData` directly at the original timestamps.
+Grafana selects the CloudWatch bucket period based on the time range and
+retention; the period grows for longer ranges. Sum panels show
 observed events per bucket, while averages and maxima use the named statistic.
 The two Lambda summary stats show each function's last non-null bucket in the
 selected range. Those values can be from different times and do not prove
@@ -125,38 +122,14 @@ statistic and returned period. The dashboard deliberately keeps Bedrock
 `ModelId` series separate from dimensionless regional totals. Native Lambda
 errors count failed invocations, not every handled application error.
 
-Cost panels request `Maximum` in 60-second buckets over their separate window.
-They show actual sparse snapshots without filling gaps, interpolating values,
-or carrying old snapshots forward. Negative billing adjustments are valid.
-The collection timestamp is converted from Unix seconds to milliseconds for
-Grafana's relative-time formatter and reduced to its last non-null value; it is
-not a dollar amount or proof that billing data is complete.
-
-## Optional exporter and Prometheus semantics
-
-The [exporter handoff](../../dashboards/cloudwatch-exporter-metrics.yaml) supports
-separately deployed Prometheus alerting. For example, `TaskCreationRequests`
-requires namespace `ROSABoundary`, dimensions exactly `ECSCluster` and `Outcome`,
-and statistic `Sum`. Preserve the original CloudWatch timestamps and verify the
-actual Prometheus metric/label names for the deployed exporter version.
-
-That separate exporter requests 60-second buckets, with a ten-minute delay,
-and is scraped every 120 seconds. It can miss or repeat buckets. Its queries
-need the corresponding `offset 10m`; these settings do not apply to the direct
-CloudWatch dashboard. These are period gauges, not process-lifetime counters:
-never apply `rate()` or `increase()`, or sum repeated scrapes as event totals.
-
-A candidate workflow-success ratio is `success / (success + failure)`, excluding
-`blocked`. Report blocked attempts separately. An absent outcome series may mean
-that outcome has never occurred. Only treat absent failures as zero when other
-samples and collector health establish that data is available. Idle periods,
-zero denominators, and missing telemetry must not become 100% availability.
-This ratio excludes pre-creation failures and timeouts and is not an end-to-end
-availability SLI.
+Cost panels request native `AWS/Billing` `EstimatedCharges` with `Maximum`
+in six-hour buckets. Each point is a month-to-date estimate at that time,
+not spend during the bucket. Values reset monthly and can be revised.
+The dashboard shows sparse points without filling gaps or summing snapshots.
 
 ## Reaper invocation errors
 
-For external alerting, export the native `AWS/Lambda` `Errors` metric (`Sum`)
+Inspect the native `AWS/Lambda` `Errors` metric (`Sum`)
 for each reaper separately. Use the `FunctionName` dimension for
 `<project>-<stage>-reap-tasks` and `<project>-<stage>-reap-investigations`
 in each deployment account and region. Regional Terraform does not configure
@@ -308,7 +281,7 @@ crashes in that window. The metric producer does not configure notification deli
    repeated passes with the reaper cadence. If verified recovery keeps failing,
    inspect the stage without replacing the checkpoint or manually deleting data.
 
-## Bedrock usage and alerts
+## Bedrock usage and existing budget notifications
 
 The dashboard consumes native `AWS/Bedrock` `Sum` for `Invocations`,
 `InputTokenCount`, `OutputTokenCount`, `CacheReadInputTokenCount` and
@@ -317,8 +290,7 @@ The dashboard consumes native `AWS/Bedrock` `Sum` for `Invocations`,
 
 Query `InvocationClientErrors`, `InvocationServerErrors` and
 `InvocationThrottles` with **no dimensions** and `matchExact=true` for regional
-totals. Those panels deliberately ignore the model filter. The optional exporter
-also collects dimensionless `Invocations`; its alert rules select `model_id=""`:
+totals. Those panels deliberately ignore the model filter.
 AWS publishes some errors before resolving a model ID. Never add model rollups
 to dimensionless totals, which would double-count. Throttled requests are not
 included in Invocations/client/server errors. Quota rejections can appear as
@@ -330,16 +302,9 @@ Cross-region inference can differ from the charged region. Token pricing varies
 by model, caching, service tier and inference mode; the dashboard does not turn
 tokens into speculative dollar costs.
 
-[Prometheus alert rules](../../dashboards/alerts/rosa-boundary.rules.yaml) are a
-handoff for App-SRE, not automatically deployed notifications. They cover
-observed Bedrock throttles/server errors and a stale optional billing collector.
-They use period gauges with `max_over_time`, not `rate` or `increase`, and allow
-for the existing ten-minute collection delay. Scraping 60-second buckets every
-120 seconds can still miss errors; these are not complete error accounting.
-Agree recipients, routing and severity with App-SRE, then test a synthetic
-notification in the receiving system. Collector absence needs an explicit
-per-account rule at onboarding; a stale-series rule alone cannot detect a
-collector that has never published or whose series is older than 26h.
+This dashboard change adds no alarms or notification routing. Future alarms
+can use CloudWatch metrics directly, with SNS-based delivery configured in
+a separate change when recipients, thresholds and ownership are agreed.
 
 Dollar alerts already exist in the account root's
 [Bedrock monthly budget](../../deploy/account/bedrock-budget.tf): actual-spend
@@ -350,76 +315,39 @@ configuration before relying on notification delivery. Regional spend thresholds
 and any additional cost-service/provider names need explicit operating limits;
 no arbitrary dollar threshold or new email destination is introduced here.
 
-## Regional cost export
+## Native estimated charges
 
-The optional [collector](../../lambda/cost-metrics/handler.py) reads AWS Cost
-Explorer in `us-east-1` and emits the following `ROSABoundary` snapshots:
+The dashboard reads the existing AWS metric `AWS/Billing` / `EstimatedCharges`
+from `us-east-1`, through the same **AWS rosa-boundary-stage** datasource:
 
-| Metric | Dimensions / meaning |
-|---|---|
-| `RegionalCostMonthToDateUSD` | `BillingRegion`, `Service`; unblended account cost for the current UTC month through yesterday, excluding today |
-| `RegionalCostLastCompleteDayUSD` | `BillingRegion`, `Service`; unblended cost for the previous UTC calendar day |
-| `CostCollectionTimestampSeconds` | No dimensions; Unix time of the last fully queried and published collection |
+| Panel | Exact dimensions | Statistic |
+|---|---|---|
+| Account charges | `Currency=USD` | Maximum, six-hour buckets |
+| Service charges | `Currency=USD`, `ServiceName` from **AWS cost service** | Maximum, six-hour buckets |
 
-Read all three with `Maximum` and original CloudWatch timestamps. Costs are
-snapshots, not counters; negative adjustments are valid. The collector filters
-`LINKED_ACCOUNT` to its own account even if its identity has payer access,
-paginates both queries before publication, and normalizes an empty AWS billing
-region to `global`. It also queries the prior month so previously active
-region/service series reset to zero when inactive or at month rollover. There
-are no date, request, actor or resource dimensions. Financial data remains
-subject to AWS estimation, delayed arrival and revision; a successful query does
-not establish a complete bill. `CostDataThrough` in logs is the exclusive end
-date; `BillingMonth` identifies the MTD period.
+These are estimated month-to-date charges, updated several times daily, for
+worldwide usage visible to the queried account. They are not Cost Explorer API
+results, regional costs, daily spend or a final invoice. The dashboard reads
+these native metrics without a collector Lambda, extra IAM role, custom billing
+metrics or Cost Explorer API calls. It does not infer dollar costs from tokens.
 
-One collector runs four times daily in `legacy_policy_region` and exports **all**
-charged regions/services. Dashboard billing queries stay in the singleton's
-hosting region, `us-east-1`; use **Billing region** for charged-region selection.
-The dashboard shows the original sparse datapoints in a separate 26-hour window
-for relative selections, without carrying snapshots forward. Check the last
-successful collection stat alongside those points: a snapshot observed in the
-window can be old, and no snapshot does not mean zero spend. For the separate
-exporter-based alert path, the freshness rule uses
-`last_over_time(...[26h] offset 10m)`; it does not affect the dashboard. Billing
-data can lag a day or more, so use native usage metrics for operational response
-and budget notifications for delayed dollar thresholds.
+Billing metrics require the **Receive CloudWatch Billing Alerts** preference.
+Under consolidated billing, the management/payer account must enable it for
+linked-account metrics to be captured. Cost Explorer being enabled alone does
+not enable this CloudWatch metric. This PR does not change billing preferences;
+check them through the account's normal administration process if the panels
+are empty. See [AWS's billing-metric documentation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/monitor_estimated_charges_with_cloudwatch.html).
 
-The Bedrock-specific cost panel selects the exact `Amazon Bedrock` service name,
-matching the current budget. Inspect **AWS cost service** for provider or
-Marketplace charges under other names; neither panel claims resource-tag-based
-Boundary-only attribution or a complete Bedrock invoice across those services.
+The service selector discovers published `ServiceName` values. Select the
+Bedrock service where present; provider or Marketplace charges can use other
+service names. The account total always includes all services. Exact dimension
+matching keeps account totals separate from service and linked-account rollups.
+Check the account scope of the returned series before interpreting a total,
+especially with consolidated billing. No data does not establish zero spend.
 
-### Enable collection and ingestion
-
-1. Through reviewed Git configuration, set account
-   `enable_cost_metrics_role=true` and apply the account identity first. It has
-   Lambda trust only, with no regional permissions or static credentials.
-2. In a separate change, set `enable_cost_metrics=true` only in the designated
-   `legacy_policy_region` regional workspace. Other regions reject activation.
-   The regional root owns the Lambda, log group, schedule and inline grants:
-   `ce:GetCostAndUsage` (AWS requires resource `*`) and log writes only to its
-   own log group. It does not reuse a task, reaper or external-reader identity.
-3. Use the staging Git/PR/HCP delivery path, inspect the owning
-   [workspace declarations](../../hcp-terraform/rosa-boundary/main.tf), add the
-   new input variables there when activating, and review downstream plans and
-   effective apply gates. Do not edit live workspace variables directly or use
-   a local dev apply against staging. This change leaves collection disabled.
-4. Cost Explorer must be enabled and accessible for the account. Review API
-   charges, pagination and custom-metric cardinality before activation: two
-   queries per run (eight requests/day before pagination), two metric identities
-   per observed region/service pair, plus one freshness identity. API calls,
-   custom metrics, logs, Lambda, exporter polling and query costs are additional.
-5. Query the metrics directly through **AWS rosa-boundary-stage** in `us-east-1`.
-   The optional exporter is not needed to populate this dashboard. For the
-   separate Prometheus alert path, merge the
-   [exporter metric fragment](../../dashboards/cloudwatch-exporter-metrics.yaml)
-   into App-SRE's configuration, preserving its existing identity and metric
-   rules. Collect costs from the singleton's hosting region; do not create
-   another collector per charged region.
-6. Verify actual CloudWatch dimension sets and a known billing snapshot. Test
-   missing data and the last-collection stat separately from billing delay,
-   then enable separately routed alert rules. No local test or dashboard import
-   proves live billing permissions or notification delivery.
+Use Cost Explorer separately when investigating daily spend, charged regions
+or other billing dimensions. A custom exporter for those dimensions can be
+considered in a separate change if the native metrics prove insufficient.
 
 ## Update the dashboard
 
@@ -443,7 +371,7 @@ Git; provisioned dashboards can overwrite UI edits.
 ## Delivery and ownership
 
 Boundary maintains the dashboard JSON, generated ConfigMap, and dashboard SaaS
-targets. App-SRE maintains Grafana, datasources, and optional exporter collection.
+targets. App-SRE maintains Grafana and its datasources.
 App-interface deploys `/dashboards/manifests` into the `ROSA Boundary` folder.
 Its configuration lives in:
 
@@ -452,7 +380,6 @@ Its configuration lives in:
 | Dashboard deployment | [saas-rosa-boundary-dashboards.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/data/services/osd-operators/cicd/saas/saas-rosa-boundary-dashboards.yaml) |
 | Grafana folder provisioning | [grafana-dashboards.configmap.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/resources/observability/grafana/grafana-dashboards.configmap.yaml) |
 | CloudWatch datasource | [datasource provisioning (!221924)](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/221924) |
-| Optional staging exporter | [cloudwatch-exporter-config.configmap.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/resources/observability/cloudwatch-exporter/rosa-boundary-stage/cloudwatch-exporter-config.configmap.yaml) |
 
 ## Stage validation evidence
 
@@ -476,9 +403,9 @@ After an approved deployment:
 - After #758 is deployed, compare known failed requests, retries and completed
   transitions with close status/receipt records; check age gaps against the
   actual reaper cadence, without claiming the charts inventory the backlog.
-- When billing is enabled, compare a snapshot with Cost Explorer for the same
-  linked account, dates, charged region and service. Check sparse snapshots and
-  last-collection display separately from billing delay. Verify notification
-  routing with App-SRE; a passing rule syntax check does not prove delivery.
+- Verify `AWS/Billing` `EstimatedCharges` in CloudWatch and Grafana for the
+  same account, currency, service, time window and six-hour Maximum statistic.
+  Check billing preferences, account scope, monthly resets and no-data behavior.
+  These estimates cover worldwide usage and can lag Cost Explorer or invoices.
 - Create and clean up resources only through the approved staging workflow.
   Local unit tests and manifest checks cannot establish this live evidence.

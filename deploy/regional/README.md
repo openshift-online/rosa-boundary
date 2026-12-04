@@ -108,12 +108,3 @@ reference](../../openwiki/infrastructure/hcp-terraform-workspaces.md). For
 resource, variable, and output definitions, use the Terraform in this directory,
 especially [`variables.tf`](variables.tf) and [`outputs.tf`](outputs.tf); the
 references describe code and do not attest to live AWS or HCP state.
-
-## Optional regional cost collection
-
-`enable_cost_metrics` defaults to `false`. Enable it only in
-`legacy_policy_region`, after the account root has applied
-`enable_cost_metrics_role=true`. One collector reports all charged regions and
-services for its own linked account; it does not need deployment in every region.
-See [operations metrics](../../docs/configuration/operations-metrics.md#regional-cost-export)
-for cost semantics, billing/API prerequisites, exporter handoff and staged activation.

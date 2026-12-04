@@ -1,10 +1,8 @@
 """Cross-check the dashboard's native queries against the metric contract."""
 
+import ast
 import json
 from pathlib import Path
-
-import yaml
-
 
 ROOT = Path(__file__).resolve().parents[2]
 DATASOURCE = {"type": "cloudwatch", "uid": "rosa-boundary-stage-cloudwatch"}
@@ -15,15 +13,35 @@ def dashboard():
 
 
 def test_native_queries_match_metric_names_dimensions_and_statistics():
-    rules = yaml.safe_load((ROOT / "dashboards/cloudwatch-exporter-metrics.yaml").read_text())["metrics"]
-    contract = {
-        (rule["aws_namespace"], rule["aws_metric_name"], tuple(sorted(rule["aws_dimensions"])), stat)
-        for rule in rules for stat in rule["aws_statistics"]
+    contract = set()
+
+    def allow(namespace, names, dimensions, statistics):
+        contract.update((namespace, name, tuple(sorted(dimensions)), stat)
+                        for name in names for stat in statistics)
+
+    allow("ROSABoundary", ["TaskCreationRequests"], ["ECSCluster", "Outcome"], ["Sum"])
+    allow("ROSABoundary", ["InvestigationCreations"], ["ECSCluster"], ["Sum"])
+    allow("ROSABoundary", ["TaskLifecycleEvents"], ["ECSCluster", "State", "StopCode"], ["Sum"])
+    allow("ROSABoundary", ["TaskRuntimeSeconds"], ["ECSCluster", "State", "StopCode"], ["Average", "Maximum"])
+    # Consume every close metric from the actual merged producer, without an exporter contract.
+    producer = ast.parse((ROOT / "lambda/reap-investigations/close_observability.py").read_text())
+    close_metrics = {
+        node.value for node in ast.walk(producer)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        and node.value.startswith("InvestigationClose")
     }
-    contract.add(("ROSABoundary", "TaskCreationRequests", ("ECSCluster", "Outcome"), "Sum"))
-    for name, statistics in [("Invocations", ["Sum"]), ("Errors", ["Sum"]),
-                             ("Duration", ["Average", "Maximum"])]:
-        contract.update(("AWS/Lambda", name, ("FunctionName",), stat) for stat in statistics)
+    assert close_metrics
+    for name in close_metrics:
+        allow("ROSABoundary", [name], ["ECSCluster", "Outcome", "Phase", "ReasonClass", "Retryable"],
+              ["Maximum" if name.endswith("Seconds") else "Sum"])
+    allow("AWS/Lambda", ["Invocations", "Errors", "Throttles"], ["FunctionName"], ["Sum"])
+    allow("AWS/Lambda", ["Duration"], ["FunctionName"], ["Average", "Maximum"])
+    allow("AWS/Bedrock", ["Invocations", "InputTokenCount", "OutputTokenCount",
+                          "CacheReadInputTokenCount", "CacheWriteInputTokenCount"], ["ModelId"], ["Sum"])
+    allow("AWS/Bedrock", ["InvocationLatency"], ["ModelId"], ["Average", "Maximum"])
+    allow("AWS/Bedrock", ["InvocationClientErrors", "InvocationServerErrors", "InvocationThrottles"], [], ["Sum"])
+    allow("AWS/Billing", ["EstimatedCharges"], ["Currency"], ["Maximum"])
+    allow("AWS/Billing", ["EstimatedCharges"], ["Currency", "ServiceName"], ["Maximum"])
     queried = set()
     for panel in dashboard()["panels"]:
         for query in panel.get("targets", []):
@@ -37,7 +55,7 @@ def test_native_queries_match_metric_names_dimensions_and_statistics():
             key = (query["namespace"], query["metricName"], tuple(sorted(query["dimensions"])), query["statistic"])
             assert key in contract, key
             queried.add(query["metricName"])
-    assert {r["aws_metric_name"] for r in rules if r["aws_metric_name"].startswith("InvestigationClose")} <= queried
+    assert close_metrics <= queried
 
 
 def test_dimension_selectors_use_the_native_metrics_only_api():
@@ -63,20 +81,23 @@ def test_lifecycle_subsets_and_bedrock_rollups_remain_separate():
         assert all(q["dimensions"] == {"ModelId": ["$model"]} for q in panels[panel_id]["targets"])
 
 
-def test_sparse_cost_snapshots_and_unix_timestamp_keep_their_meaning():
+def test_billing_uses_native_estimates_with_distinct_total_and_service_dimensions():
     panels = {p["id"]: p for p in dashboard()["panels"]}
-    for panel_id in (31, 32, 33):
+    for panel_id in (31, 32):
         panel = panels[panel_id]
-        assert panel["timeFrom"] == "26h"
-        assert all(q["period"] == "60" and q["statistic"] == "Maximum" for q in panel["targets"])
+        assert panel["timeFrom"] == "7d"
+        query, = panel["targets"]
+        assert query["namespace"] == "AWS/Billing" and query["metricName"] == "EstimatedCharges"
+        assert query["period"] == "21600" and query["statistic"] == "Maximum"
+        assert query["dimensions"]["Currency"] == ["USD"]
+        assert not query["expression"]  # Estimates must not be summed into invented spend.
         assert not panel["fieldConfig"]["defaults"]["custom"]["spanNulls"]
         assert panel["fieldConfig"]["defaults"]["custom"]["showPoints"] == "always"
-        assert all(not q["expression"] for q in panel["targets"])  # No invented zero/held snapshots.
-    assert panels[33]["targets"][0]["dimensions"]["Service"] == ["Amazon Bedrock"]
-    timestamp = panels[34]
-    raw, display = timestamp["targets"]
-    assert raw["metricName"] == "CostCollectionTimestampSeconds" and raw["dimensions"] == {}
-    assert raw["hide"] is True
-    assert display["expression"] == raw["id"] + " * 1000"  # Grafana date units take milliseconds.
-    assert timestamp["fieldConfig"]["defaults"]["unit"] == "dateTimeFromNow"
-    assert timestamp["options"]["reduceOptions"]["calcs"] == ["lastNotNull"]
+    assert panels[31]["targets"][0]["dimensions"] == {"Currency": ["USD"]}
+    assert panels[32]["targets"][0]["dimensions"] == {"Currency": ["USD"], "ServiceName": ["$cost_service"]}
+    selectors = {v["name"]: v for v in dashboard()["templating"]["list"]}
+    assert "billing_region" not in selectors
+    query = selectors["cost_service"]["query"]
+    assert (query["namespace"], query["metricName"], query["dimensionKey"], query["dimensionFilters"]) == (
+        "AWS/Billing", "EstimatedCharges", "ServiceName", {"Currency": "USD"},
+    )

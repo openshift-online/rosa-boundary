@@ -285,8 +285,3 @@ variable "prod_oidc_client_id" {
   type    = string
   default = ""
 }
-variable "enable_cost_metrics_role" {
-  description = "Create the optional Cost Explorer collector identity; grants and function belong to the designated regional root."
-  type        = bool
-  default     = false
-}

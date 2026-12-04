@@ -60,7 +60,6 @@ instead. Report checks not run separately from skips reported by a suite.
 | Run from the root | What it checks |
 | --- | --- |
 | `make test-cli` | Root Go tests; CLI tests are alongside the code in [`internal/`](../internal/). |
-| `make test-lambda-cost-metrics` | Mocked Cost Explorer pagination, linked-account filtering, month resets, currency validation and failed-query handling. Included in `make test-lambda` and `make test-all`; no AWS calls. |
 | `make test-lambda` | All three Lambda unit suites; use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one Lambda. Handlers and tests are co-located under [`lambda/`](../lambda/), with AWS clients mocked. |
 | `make test-shell` | [Bats runtime tests](../tests/shell/) and LocalStack [Compose](../tests/localstack/compose.bats) and [CI startup](../tests/localstack/ci-run.bats) regressions; no running containers, license, AWS credentials, or AWS region needed. |
 | `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |

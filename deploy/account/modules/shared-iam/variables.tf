@@ -123,8 +123,3 @@ variable "metrics_read_trusted_principal_arns" {
     error_message = "metrics_read_trusted_principal_arns must not repeat a caller."
   }
 }
-variable "enable_cost_metrics_role" {
-  description = "Create the optional Cost Explorer collector identity before enabling its regional deployment."
-  type        = bool
-  default     = false
-}

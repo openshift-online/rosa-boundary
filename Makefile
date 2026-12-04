@@ -192,16 +192,13 @@ test-shell: ## Run shell runtime and LocalStack startup regression tests (no con
 		PATH="$$test_path" bats tests/shell/ tests/localstack/ci-run.bats tests/localstack/compose.bats
 
 # Lambda unit testing
-.PHONY: test-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-cost-metrics
+.PHONY: test-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation
 
-test-lambda: test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-cost-metrics ## Run all Lambda unit tests
+test-lambda: test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation ## Run all Lambda unit tests
 
 test-lambda-reap-tasks: ## Run reap-tasks Lambda unit tests
 	@echo "Running reap-tasks unit tests..."
 	cd lambda/reap-tasks && uv run --with boto3 python -m unittest test_handler test_task_observability -v
-
-test-lambda-cost-metrics: ## Run regional cost snapshot unit tests
-	cd lambda/cost-metrics && uv run --with boto3 python -m unittest test_handler -v
 
 test-lambda-reap-investigations: ## Run reap-investigations Lambda unit tests
 	@echo "Running reap-investigations unit tests..."
@@ -334,7 +331,6 @@ help:
 	@echo "  make build-lambda-image                  - Build create-investigation Lambda container image"
 	@echo "  make test-lambda                         - Run all Lambda unit tests"
 	@echo "  make test-lambda-reap-tasks              - Run reap-tasks unit tests"
-	@echo "  make test-lambda-cost-metrics            - Run regional cost snapshot unit tests"
 	@echo "  make test-lambda-reap-investigations     - Run reap-investigations unit tests"
 	@echo "  make test-lambda-create-investigation    - Run create-investigation unit tests"
 	@echo ""

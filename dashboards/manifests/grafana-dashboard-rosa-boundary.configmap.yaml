@@ -13,7 +13,7 @@ data:
       "id": null,
       "uid": "rosa-boundary",
       "title": "ROSA Boundary — operations",
-      "description": "ROSA Boundary staging lifecycle, close finalization, Lambda health, Bedrock usage and regional costs, queried directly from the AWS rosa-boundary-stage CloudWatch datasource in us-east-1. Lifecycle counts are delivered observations; billing snapshots lag AWS usage.",
+      "description": "ROSA Boundary staging lifecycle, close finalization, Lambda health, Bedrock usage and native AWS estimated charges, queried through AWS rosa-boundary-stage in us-east-1. Lifecycle counts are delivered observations; billing estimates cover worldwide charges and lag usage.",
       "tags": [
         "rosa-boundary",
         "cloudwatch"
@@ -162,40 +162,6 @@ data:
             "allValue": "*"
           },
           {
-            "name": "billing_region",
-            "label": "Billing region",
-            "type": "query",
-            "datasource": {
-              "type": "cloudwatch",
-              "uid": "rosa-boundary-stage-cloudwatch"
-            },
-            "query": {
-              "refId": "billing_region",
-              "queryType": "dimensionValues",
-              "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "RegionalCostMonthToDateUSD",
-              "dimensionKey": "BillingRegion",
-              "dimensionFilters": {}
-            },
-            "description": "Charged region, independent of the collector region us-east-1. Empty AWS regions are exported as global.",
-            "refresh": 2,
-            "sort": 1,
-            "multi": true,
-            "includeAll": true,
-            "current": {
-              "selected": true,
-              "text": [
-                "All"
-              ],
-              "value": [
-                "$__all"
-              ]
-            },
-            "options": [],
-            "allValue": "*"
-          },
-          {
             "name": "cost_service",
             "label": "AWS cost service",
             "type": "query",
@@ -207,12 +173,14 @@ data:
               "refId": "cost_service",
               "queryType": "dimensionValues",
               "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "RegionalCostMonthToDateUSD",
-              "dimensionKey": "Service",
-              "dimensionFilters": {}
+              "namespace": "AWS/Billing",
+              "metricName": "EstimatedCharges",
+              "dimensionKey": "ServiceName",
+              "dimensionFilters": {
+                "Currency": "USD"
+              }
             },
-            "description": "Account-wide costs by service, including workloads outside Boundary. Service options are independent of the billing-region selector.",
+            "description": "Native AWS/Billing service names discovered from EstimatedCharges in USD. Filters the service-cost chart; the account total includes all services and regions.",
             "refresh": 2,
             "sort": 1,
             "multi": true,
@@ -244,7 +212,7 @@ data:
           },
           "options": {
             "mode": "markdown",
-            "content": "**Datasource:** AWS rosa-boundary-stage (CloudWatch) · **AWS region:** us-east-1 · **Environment:** staging\n\nQueries read CloudWatch directly at the original bucket timestamps. Grafana selects the CloudWatch period from the time range; recent buckets can be incomplete or arrive late. No data can mean idle traffic, an undeployed producer, or missing telemetry; query errors are shown on the affected panel.\n\nTask-creation `success` means the launch workflow returned, not task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. Lifecycle graphs count delivered observations, including replay; owner IDs/usernames stay in restricted logs. Close panels require the [#758 producer](https://github.com/openshift-online/rosa-boundary/pull/758).\n\nBedrock includes all callers in this account/region. Optional billing panels show sparse snapshots in a separate 26h window with their original timestamps, excluding today's costs. Use **Billing region / AWS cost service** for charged-region spend. Last successful collection measures collector freshness, not billing completeness."
+            "content": "**Datasource:** AWS rosa-boundary-stage (CloudWatch) · **AWS region:** us-east-1 · **Environment:** staging\n\nQueries read CloudWatch directly at the original bucket timestamps. Grafana selects the CloudWatch period from the time range; recent buckets can be incomplete or arrive late. No data can mean idle traffic, an undeployed producer, or missing telemetry; query errors are shown on the affected panel.\n\nTask-creation `success` means the launch workflow returned, not task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. Lifecycle graphs count delivered observations, including replay; owner IDs/usernames stay in restricted logs. Close panels require the [#758 producer](https://github.com/openshift-online/rosa-boundary/pull/758).\n\nBedrock includes all callers in this account/region. Billing panels read native `AWS/Billing` estimated month-to-date charges in USD, covering all regions. Use **AWS cost service** to inspect individual services, including Bedrock where published. Billing updates several times daily and can be delayed or revised. Billing alerts must be enabled for the account, or its payer under consolidated billing. No data is not zero spend."
           }
         },
         {
@@ -381,7 +349,7 @@ data:
           "id": 4,
           "type": "timeseries",
           "title": "Task-creation outcomes · CloudWatch buckets",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Counts launch attempts, including retries, not unique tasks or investigations. Success, failure and blocked are distinct outcomes. Missing data is not converted to zero.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Counts launch attempts, including retries, not unique tasks or investigations. Success, failure and blocked are distinct outcomes. Missing data is not converted to zero.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -502,7 +470,7 @@ data:
           "id": 5,
           "type": "timeseries",
           "title": "Lambda invocations · CloudWatch buckets",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -574,7 +542,7 @@ data:
           "id": 6,
           "type": "timeseries",
           "title": "Lambda invocation errors · CloudWatch buckets",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Handled HTTP errors and per-resource reaper failures may return normally and do not necessarily increment native Lambda Errors. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Handled HTTP errors and per-resource reaper failures may return normally and do not necessarily increment native Lambda Errors. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -646,7 +614,7 @@ data:
           "id": 7,
           "type": "timeseries",
           "title": "Lambda duration · bucket average",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. CloudWatch Average for each observed bucket, in milliseconds; not an average over the dashboard time range. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. CloudWatch Average for each observed bucket, in milliseconds; not an average over the dashboard time range. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -718,7 +686,7 @@ data:
           "id": 8,
           "type": "timeseries",
           "title": "Lambda duration · bucket maximum",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. CloudWatch Maximum for each observed bucket, in milliseconds; not a percentile. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. CloudWatch Maximum for each observed bucket, in milliseconds; not a percentile. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -790,7 +758,7 @@ data:
           "id": 9,
           "type": "timeseries",
           "title": "Lambda throttles · CloudWatch buckets",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Throttled Lambda invocations; function filter applies. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Throttled Lambda invocations; function filter applies. Task-reaper native metrics include both scheduled reaping and event-driven lifecycle observations.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -876,7 +844,7 @@ data:
           "id": 11,
           "type": "timeseries",
           "title": "Task RUNNING / STOPPED events",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Observed ECS state-change deliveries, including replay; not unique tasks or attached shells. STOPPED includes failed startup. Owner UUID/username and event IDs stay in the reaper logs.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Observed ECS state-change deliveries, including replay; not unique tasks or attached shells. STOPPED includes failed startup. Owner UUID/username and event IDs stay in the reaper logs.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -954,7 +922,7 @@ data:
           "id": 12,
           "type": "timeseries",
           "title": "Investigation creation / completed close transitions",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Creation means EFS CreateAccessPoint succeeded, including investigation-only requests; reuse is excluded. Close means a persisted completed transition from PR #758, including directory retention. EMF can miss or duplicate events; these are not exact unique investigation counts.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Creation means EFS CreateAccessPoint succeeded, including investigation-only requests; reuse is excluded. Close means a persisted completed transition from PR #758, including directory retention. EMF can miss or duplicate events; these are not exact unique investigation counts.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1062,7 +1030,7 @@ data:
           "id": 13,
           "type": "timeseries",
           "title": "Observed task runtime · average / maximum",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. STOPPED-event runtime from startedAt to stoppedAt. Missing or invalid timestamps are omitted; failed startups do not imply zero runtime. Not shell attachment time or billable task duration.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. STOPPED-event runtime from startedAt to stoppedAt. Missing or invalid timestamps are omitted; failed startups do not imply zero runtime. Not shell attachment time or billable task duration.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1170,7 +1138,7 @@ data:
           "id": 14,
           "type": "timeseries",
           "title": "Task stop causes",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Bounded ECS stop codes. UserInitiated identifies a stop API request, not which user issued it; task-owner details and close-action requests are available in restricted logs.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Bounded ECS stop codes. UserInitiated identifies a stop API request, not which user issued it; task-owner details and close-action requests are available in restricted logs.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1262,7 +1230,7 @@ data:
           "id": 16,
           "type": "timeseries",
           "title": "First observed failed close requests",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. First persisted retained/cleanup_incomplete outcome per request, best-effort deduplicated by the service marker. Changes in reason and retry passes are not new failed requests.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. First persisted retained/cleanup_incomplete outcome per request, best-effort deduplicated by the service marker. Changes in reason and retry passes are not new failed requests.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1346,7 +1314,7 @@ data:
           "id": 17,
           "type": "timeseries",
           "title": "Close passes / retry attempts",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Actual reaper passes and the subset that retries prior failures or recovers verified checkpoints. Retries may wait, fail or succeed; do not add the two series.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Actual reaper passes and the subset that retries prior failures or recovers verified checkpoints. Retries may wait, fail or succeed; do not add the two series.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1466,7 +1434,7 @@ data:
           "id": 18,
           "type": "timeseries",
           "title": "Close status transitions",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Persisted status/phase changes; multiple transitions can occur in one request or pass. Repeated unsuccessful recovery can occur without any transition.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Persisted status/phase changes; multiple transitions can occur in one request or pass. Repeated unsuccessful recovery can occur without any transition.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1550,7 +1518,7 @@ data:
           "id": 19,
           "type": "timeseries",
           "title": "Verified cleanup recovery failures",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Unsuccessful passes after verification, including repeated checkpoint rejection without a new status transition. Inspect preserved checkpoint and recorded cleanup disposition in restricted logs.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Unsuccessful passes after verification, including repeated checkpoint rejection without a new status transition. Inspect preserved checkpoint and recorded cleanup disposition in restricted logs.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1634,7 +1602,7 @@ data:
           "id": 20,
           "type": "timeseries",
           "title": "Retryable close age · bucket maximum",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Age since first observed failure for retryable retained requests, measured on an observed pass. No sample means unknown, not an empty or healthy backlog.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Age since first observed failure for retryable retained requests, measured on an observed pass. No sample means unknown, not an empty or healthy backlog.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1718,7 +1686,7 @@ data:
           "id": 21,
           "type": "timeseries",
           "title": "Verified cleanup age · bucket maximum",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Age of the original verified attempt on an unsuccessful cleanup pass. Omitted if the original verification timestamp is unavailable; not the mutable status age.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Age of the original verified attempt on an unsuccessful cleanup pass. Omitted if the original verification timestamp is unavailable; not the mutable status age.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1802,7 +1770,7 @@ data:
           "id": 22,
           "type": "timeseries",
           "title": "Close pass errors / accounting gaps",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Pass errors count passes with failed stages. Accounting gaps mean a detected accounting failure or skipped operation near the runtime reserve; a crash may leave no gap event.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Pass errors count passes with failed stages. Accounting gaps mean a detected accounting failure or skipped operation near the runtime reserve; a crash may leave no gap event.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -1922,7 +1890,7 @@ data:
           "id": 23,
           "type": "timeseries",
           "title": "Unactivated close-intent cancellations",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Cancelled auto-close intents, not failed finalizations or completed investigation closures.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Cancelled auto-close intents, not failed finalizations or completed investigation closures.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2020,7 +1988,7 @@ data:
           "id": 25,
           "type": "timeseries",
           "title": "Bedrock input / output tokens",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Per-model token usage, not a billing estimate. Model filter applies.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Per-model token usage, not a billing estimate. Model filter applies.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2116,7 +2084,7 @@ data:
           "id": 26,
           "type": "timeseries",
           "title": "Bedrock prompt-cache tokens",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Cache reads and writes have different pricing from ordinary input/output; model support varies. No sample is not a zero cost.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Cache reads and writes have different pricing from ordinary input/output; model support varies. No sample is not a zero cost.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2212,7 +2180,7 @@ data:
           "id": 27,
           "type": "timeseries",
           "title": "Bedrock invocations by model",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Includes completed invocations with client/server errors. Throttled requests are separate. Model filter applies.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Includes completed invocations with client/server errors. Throttled requests are separate. Model filter applies.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2284,7 +2252,7 @@ data:
           "id": 28,
           "type": "timeseries",
           "title": "Bedrock errors / throttles · all models",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Regional totals without the ModelId dimension, including errors before model resolution. Model filter deliberately does not apply. Throttles are separate from invocation errors; SDK retries may contribute multiple observations.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Regional totals without the ModelId dimension, including errors before model resolution. Model filter deliberately does not apply. Throttles are separate from invocation errors; SDK retries may contribute multiple observations.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2392,7 +2360,7 @@ data:
           "id": 29,
           "type": "timeseries",
           "title": "Bedrock invocation latency · bucket average / maximum",
-          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps, without an exporter offset. Recent buckets can be incomplete or arrive late; gaps remain unknown. Native invocation latency, in milliseconds; not a percentile. Streaming request latency semantics are defined by AWS. Model filter applies.",
+          "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Native invocation latency, in milliseconds; not a percentile. Streaming request latency semantics are defined by AWS. Model filter applies.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2487,8 +2455,8 @@ data:
         {
           "id": 30,
           "type": "row",
-          "title": "Regional costs · Cost Explorer snapshots",
-          "description": "Optional singleton Cost Explorer collector in us-east-1. Account-wide unblended USD through yesterday, grouped by charged region/service. Billing can lag or be revised; panels use a separate 26h window for relative dashboard ranges.",
+          "title": "AWS estimated charges · worldwide",
+          "description": "Native AWS/Billing estimates in us-east-1 represent worldwide month-to-date charges. Billing alerts must be enabled for the account or consolidated-billing payer.",
           "collapsed": false,
           "panels": [],
           "gridPos": {
@@ -2501,8 +2469,8 @@ data:
         {
           "id": 31,
           "type": "timeseries",
-          "title": "Regional service cost · month to date (USD)",
-          "description": "Unblended calendar-month cost through yesterday, excluding today. Can decrease with billing adjustments and resets at UTC month boundaries. Sparse six-hourly snapshots, shown at their original timestamps without filling gaps or carrying values forward. Separate 26h window for relative dashboard ranges; absolute selections keep their chosen range. Check last successful collection separately. Costs are account-wide, not attributed only to Boundary.",
+          "title": "Estimated account charges · month to date (USD)",
+          "description": "Native AWS/Billing EstimatedCharges, Maximum per six-hour bucket. Each point estimates month-to-date charges at that time; updates several times daily, resets monthly and can be revised. Covers worldwide spend visible to the datasource account, including other workloads. Separate 7d window for relative dashboard selections; absolute selections keep their chosen range. Sparse points are not summed or filled. Requires billing alerts enabled for the account or consolidated-billing payer; missing data does not mean zero spend. AWS cost service filter does not apply.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2522,24 +2490,21 @@ data:
               "refId": "A",
               "queryMode": "Metrics",
               "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "RegionalCostMonthToDateUSD",
+              "namespace": "AWS/Billing",
+              "metricName": "EstimatedCharges",
               "dimensions": {
-                "BillingRegion": [
-                  "$billing_region"
-                ],
-                "Service": [
-                  "$cost_service"
+                "Currency": [
+                  "USD"
                 ]
               },
               "matchExact": true,
               "statistic": "Maximum",
-              "period": "60",
+              "period": "21600",
               "metricEditorMode": 0,
               "metricQueryType": 0,
               "id": "metric_a",
               "expression": "",
-              "label": "${PROP('Dim.BillingRegion')} · ${PROP('Dim.Service')}"
+              "label": "Estimated account charges (USD)"
             }
           ],
           "fieldConfig": {
@@ -2571,13 +2536,13 @@ data:
               "sort": "desc"
             }
           },
-          "timeFrom": "26h"
+          "timeFrom": "7d"
         },
         {
           "id": 32,
           "type": "timeseries",
-          "title": "Regional service cost · previous UTC day (USD)",
-          "description": "Unblended cost for the previous UTC calendar day. Billing data can still be delayed or revised. Sparse six-hourly snapshots, shown at their original timestamps without filling gaps or carrying values forward. Separate 26h window for relative dashboard ranges; absolute selections keep their chosen range. Check last successful collection separately. Costs are account-wide, not attributed only to Boundary.",
+          "title": "Estimated service charges · month to date (USD)",
+          "description": "Native AWS/Billing EstimatedCharges, Maximum per six-hour bucket. Each point estimates month-to-date charges at that time; updates several times daily, resets monthly and can be revised. Covers worldwide spend visible to the datasource account, including other workloads. Separate 7d window for relative dashboard selections; absolute selections keep their chosen range. Sparse points are not summed or filled. Requires billing alerts enabled for the account or consolidated-billing payer; missing data does not mean zero spend. AWS cost service filter applies. Select a published Bedrock service to inspect its charges; provider or Marketplace charges may use other service names.",
           "datasource": {
             "type": "cloudwatch",
             "uid": "rosa-boundary-stage-cloudwatch"
@@ -2597,24 +2562,24 @@ data:
               "refId": "A",
               "queryMode": "Metrics",
               "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "RegionalCostLastCompleteDayUSD",
+              "namespace": "AWS/Billing",
+              "metricName": "EstimatedCharges",
               "dimensions": {
-                "BillingRegion": [
-                  "$billing_region"
+                "Currency": [
+                  "USD"
                 ],
-                "Service": [
+                "ServiceName": [
                   "$cost_service"
                 ]
               },
               "matchExact": true,
               "statistic": "Maximum",
-              "period": "60",
+              "period": "21600",
               "metricEditorMode": 0,
               "metricQueryType": 0,
               "id": "metric_a",
               "expression": "",
-              "label": "${PROP('Dim.BillingRegion')} · ${PROP('Dim.Service')}"
+              "label": "${PROP('Dim.ServiceName')}"
             }
           ],
           "fieldConfig": {
@@ -2646,165 +2611,7 @@ data:
               "sort": "desc"
             }
           },
-          "timeFrom": "26h"
-        },
-        {
-          "id": 33,
-          "type": "timeseries",
-          "title": "Amazon Bedrock cost · month to date (USD)",
-          "description": "Charged-region cost for the exact Cost Explorer service Amazon Bedrock. Includes all account callers. Marketplace/provider charges can use other service names; inspect the service-cost panels. AWS cost service filter does not apply. Sparse six-hourly snapshots, shown at their original timestamps without filling gaps or carrying values forward. Separate 26h window for relative dashboard ranges; absolute selections keep their chosen range. Check last successful collection separately. Costs are account-wide, not attributed only to Boundary.",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "rosa-boundary-stage-cloudwatch"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 0,
-            "y": 141
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "cloudwatch",
-                "uid": "rosa-boundary-stage-cloudwatch"
-              },
-              "refId": "A",
-              "queryMode": "Metrics",
-              "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "RegionalCostMonthToDateUSD",
-              "dimensions": {
-                "BillingRegion": [
-                  "$billing_region"
-                ],
-                "Service": [
-                  "Amazon Bedrock"
-                ]
-              },
-              "matchExact": true,
-              "statistic": "Maximum",
-              "period": "60",
-              "metricEditorMode": 0,
-              "metricQueryType": 0,
-              "id": "metric_a",
-              "expression": "",
-              "label": "${PROP('Dim.BillingRegion')} · Amazon Bedrock"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyUSD",
-              "noValue": "No samples",
-              "color": {
-                "mode": "palette-classic"
-              },
-              "custom": {
-                "drawStyle": "line",
-                "lineWidth": 0,
-                "fillOpacity": 0,
-                "showPoints": "always",
-                "pointSize": 4,
-                "spanNulls": false
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          },
-          "timeFrom": "26h"
-        },
-        {
-          "id": 34,
-          "type": "stat",
-          "title": "Last successful cost collection",
-          "description": "Latest published successful collection timestamp observed within this panel range, displayed relative to the current time. A separate 26h window applies to relative dashboard ranges; absolute selections keep their chosen range. Collection runs every six hours. This measures collector freshness, not whether AWS billing data is complete. No sample means not enabled, not published, or outside the selected window. All dashboard filters are ignored.",
-          "datasource": {
-            "type": "cloudwatch",
-            "uid": "rosa-boundary-stage-cloudwatch"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 12,
-            "y": 141
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "cloudwatch",
-                "uid": "rosa-boundary-stage-cloudwatch"
-              },
-              "refId": "A",
-              "queryMode": "Metrics",
-              "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "CostCollectionTimestampSeconds",
-              "dimensions": {},
-              "matchExact": true,
-              "statistic": "Maximum",
-              "period": "60",
-              "metricEditorMode": 0,
-              "metricQueryType": 0,
-              "id": "collection_timestamp",
-              "expression": "",
-              "label": "Collection timestamp (seconds)",
-              "hide": true
-            },
-            {
-              "datasource": {
-                "type": "cloudwatch",
-                "uid": "rosa-boundary-stage-cloudwatch"
-              },
-              "refId": "B",
-              "queryMode": "Metrics",
-              "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "",
-              "dimensions": {},
-              "matchExact": true,
-              "statistic": "Maximum",
-              "period": "60",
-              "metricEditorMode": 1,
-              "metricQueryType": 0,
-              "id": "collection_timestamp_ms",
-              "expression": "collection_timestamp * 1000",
-              "label": "Last successful collection"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "dateTimeFromNow",
-              "noValue": "No successful collection in range",
-              "color": {
-                "mode": "fixed",
-                "fixedColor": "blue"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "textMode": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "timeFrom": "26h"
+          "timeFrom": "7d"
         }
       ]
     }

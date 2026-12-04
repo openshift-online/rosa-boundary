@@ -64,7 +64,6 @@ module "shared_iam" {
   required_oidc_role             = var.required_oidc_role
 
   enable_metrics_read_role            = var.enable_metrics_read_role
-  enable_cost_metrics_role            = var.enable_cost_metrics_role
   metrics_read_trusted_principal_arns = var.metrics_read_trusted_principal_arns
   metrics_read_session_duration       = var.metrics_read_session_duration
 

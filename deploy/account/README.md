@@ -5,12 +5,6 @@ roles, trust policies, OIDC providers and common AWS-managed policy attachments.
 The account-wide Bedrock monthly budget and model agreements also belong here.
 This baseline adds no audit-reader role and does not manage organization access.
 
-The optional `enable_cost_metrics_role` (default `false`) creates a dedicated
-Lambda identity for regional cost export, without permission grants. Apply it
-before enabling `enable_cost_metrics` in the designated regional workspace.
-The regional state owns the collector and its Cost Explorer/logging grants;
-see [operations metrics](../../docs/configuration/operations-metrics.md#regional-cost-export).
-
 ## Staging Lambda image repository
 
 `enable_lambda_ecr_source` (off by default) manages the ordinary, private

@@ -667,8 +667,3 @@ variable "task_ephemeral_storage_gib" {
     error_message = "task_ephemeral_storage_gib must be an integer from 21 through 200."
   }
 }
-variable "enable_cost_metrics" {
-  description = "Deploy one account-wide regional cost collector in legacy_policy_region, after its account role exists."
-  type        = bool
-  default     = false
-}

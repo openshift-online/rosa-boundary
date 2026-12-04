@@ -157,6 +157,22 @@ variable "retention_days" {
   }
 }
 
+# ROSAENG-77141
+variable "disable_audit_default_retention" {
+  description = "Disposable personal dev deployments only: omit the audit bucket's Object Lock default retention rule. Object Lock stays enabled on the bucket, and versioning, audit writes and CloudWatch Logs retention (retention_days) are unchanged. This affects only the default retention applied to future writes; object versions already written keep the retention they were given and are not modified."
+  type        = bool
+  default     = false
+
+  # Rejected here so a staging or production plan fails before anything is
+  # rendered and reports the real reason. The Object Lock configuration in
+  # s3.tf carries a matching precondition as a backstop: the audit bucket's
+  # WORM guarantee is not optional outside a throwaway account.
+  validation {
+    condition     = !var.disable_audit_default_retention || var.stage == "dev"
+    error_message = "disable_audit_default_retention is only supported when stage is \"dev\": staging and production must keep the audit bucket's Object Lock default retention rule."
+  }
+}
+
 variable "container_image" {
   description = "Container image URI for rosa-boundary"
   type        = string

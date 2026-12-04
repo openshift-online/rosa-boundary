@@ -160,7 +160,7 @@ CLI path is direct Lambda SDK invocation, not a browser-facing API.
 | SSM Session Manager | Relays ECS Exec WebSocket between the CLI's `session-manager-plugin` and the container |
 | ECR | Stores the `rosa-boundary` container image (multi-arch manifest) |
 | CloudWatch Log Groups | `/ecs/rosa-boundary-dev` (container logs), `/ecs/rosa-boundary-dev/ssm-sessions` (session I/O) |
-| S3 Audit Bucket | Receives `/home/sre` sync on container exit; 90-day WORM retention; optional cross-account replication |
+| S3 Audit Bucket | Receives `/home/sre` sync on container exit; 90-day WORM retention by default (see `disable_audit_default_retention`); optional cross-account replication |
 
 ---
 
@@ -329,6 +329,7 @@ All Terraform variables are set in `deploy/regional/variables.tf`. Values withou
 | `container_memory` | `2048` | Fargate memory in MB |
 | `log_retention_days` | `7` | CloudWatch log retention for Lambda and ECS container logs |
 | `retention_days` | `90` | CloudWatch and S3 retention for session logs and audit data |
+| `disable_audit_default_retention` | `false` | Disposable personal dev (`stage = "dev"`) only: omit the audit bucket's Object Lock default retention rule. Affects only future writes; rejected in stage and prod |
 | `audit_replication_bucket_arn` | `""` | Cross-account S3 replication destination. Empty disables replication. |
 
 ### Lambda Environment Variables (set by Terraform, not editable at runtime)

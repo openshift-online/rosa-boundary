@@ -16,6 +16,10 @@ project         = "rosa-boundary"
 stage           = "dev"
 # Budget configuration now belongs to deploy/account, not this regional root.
 retention_days  = 90  # S3 WORM compliance retention period in days
+# Disposable personal dev accounts only (stage = "dev"); staging and production reject it.
+# Omits the audit bucket's Object Lock default retention rule for future writes only.
+# See docs/runbooks/personal-dev-bootstrap.md ("Audit retention in a throwaway account").
+# disable_audit_default_retention = true
 container_image = "YOUR_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com/rosa-boundary:latest"
 
 # Read-only approved model manifest: copy the account root's approved offer IDs.

@@ -37,6 +37,26 @@ Use a current ROSA Boundary checkout and **your own** AWS account with administr
 
 5. **Regional.** Copy `deploy/regional/terraform.tfvars.example` to `deploy/regional/terraform.tfvars`. Supply your account/region, `stage = "dev"`, the account root's `legacy_policy_region`/role prefix, VPC/private subnet IDs, pushed image URI, OIDC issuer/thumbprint/client, `required_groups`, and `abac_tag_key` matching the token's principal tag. In `us-east-1` with a 12-digit account ID and `stage = "dev"`, the `project` value must be at most **16 characters**: the Bedrock payload bucket appends `-bedrock-invocations` to the account/project/stage/region name, and S3 limits bucket names to 63 characters. `rosa-boundary-dev` fits as a *project-stage prefix* (`project = "rosa-boundary"`), but is too long as the `project` value itself. Use `enable_kube_proxy = false` if no working sidecar secret is configured. Leave Lambda packaging at the default `Zip` unless intentionally testing another mode. A gitignored root `.env` must include `KEYCLOAK_ISSUER_URL` for the regional Makefile; also set `TF_VAR_abac_tag_key` and `TF_VAR_enable_kube_proxy` to the intended values because that Makefile's fallbacks override tfvars. Inspect the Makefile and effective variable precedence **without printing secrets**. Run `make -C deploy/regional init`, `make -C deploy/regional validate`, and `make -C deploy/regional plan`; review the account guard, changes, cost, IAM/ABAC and audit effects before `make -C deploy/regional apply` (which builds Lambda dependencies). Do not run Terraform directly or use the targeted, auto-approved `lambda` target.
 
+   **Audit retention in a throwaway account.** The audit bucket applies a
+   COMPLIANCE Object Lock default retention of `retention_days` (90 by default)
+   to every object it receives, and those versions cannot be deleted until it
+   expires. For an account you intend to tear down, set
+   `disable_audit_default_retention = true` in `deploy/regional/terraform.tfvars`;
+   it is accepted only with `stage = "dev"` and is rejected in staging and
+   production. It omits only the bucket default retention, so **objects written
+   afterwards** carry no automatic retain-until date. Object Lock stays enabled
+   on the bucket, versioning and audit sync are unchanged, CloudWatch Logs
+   retention still follows `retention_days`, and **object versions already
+   written keep the retention they were given** — enabling this later does not
+   unlock existing audit evidence, so set it at **first** apply. Confirm the
+   plan shows only an in-place update to
+   `aws_s3_bucket_object_lock_configuration.audit` and no bucket replacement.
+   This setting alone does not make `destroy` succeed: the audit bucket has no
+   `force_destroy`, so you must still empty it yourself, which this setting
+   makes possible for the objects written after it is applied. A deployment
+   using it does not reproduce the immutability that staging and production
+   rely on, so do not use one to verify audit-retention behaviour.
+
    **Seed published-content fixtures manually before content tests.** A new
    content bucket has no sample skills, SOPs or notifications. Follow
    [manual personal-dev content seeding](seed-dev-content.md) to obtain upload

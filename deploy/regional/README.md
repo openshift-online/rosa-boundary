@@ -78,8 +78,7 @@ backfill old images. Keep a known-good rollback artifact available in each
 target Region, then verify the HCP run and deployed image after the pin change;
 a release, replication event, or merged PR alone does not prove deployment.
 For a deleted deployed image, use the separate [deleted-image recovery
-runbook](../../docs/runbooks/recover-deleted-lambda-image.md). Do not use the
-retired cache-seeding procedure in the [historical migration record](../../docs/runbooks/lambda-zip-to-image-migration.md).
+runbook](../../docs/runbooks/recover-deleted-lambda-image.md).
 
 ## Investigation and regional service references
 

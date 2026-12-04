@@ -183,6 +183,8 @@ EFS `CreateAccessPoint` succeeds, including `skip_task`. Workspace reuse and
 `AccessPointAlreadyExists` do not increment it. It measures successful creation
 API responses, before EFS readiness or task launch; later failures do not erase
 it. Retries, crashes and EMF delivery mean this is not an exact inventory.
+This signal covers the human create-investigation entrypoint; the PagerDuty
+creator does not attach this observer. It is not an inventory of all workspaces.
 The event includes `ActorUsername` from the authenticated creation path,
 `ClusterID`, `InvestigationID` and `AccessPointID` as log properties only.
 
@@ -251,9 +253,9 @@ for the attribution queries above.
 
 ## Investigation close graphs (PR #758)
 
-The close panels consume the contract from
-[PR #758](https://github.com/openshift-online/rosa-boundary/pull/758) without
-copying its implementation into this branch. They remain empty until that code
+The close panels consume the contract from merged
+[PR #758](https://github.com/openshift-online/rosa-boundary/pull/758).
+They remain empty until the producer
 is deployed and publishes the metrics in the datasource's account/region.
 Every close metric uses exactly
 `ECSCluster`, `Outcome`, `Phase`, `ReasonClass`, `Retryable` as dimensions. The
@@ -279,6 +281,32 @@ observations, not current backlog gauges: the default reaper cadence is eight
 hours, and no sample does not establish zero backlog. Marker deduplication does
 not guarantee exactly-once CloudWatch delivery; crashes can miss observations.
 Investigate status/receipts and preserved checkpoints before retrying cleanup.
+
+The reaper conditionally creates a zero-byte object under the existing
+service-only `_boundary-close/telemetry/failed/` audit prefix for each first
+observed failure. This prevents re-emission by later passes, including after
+cold starts. The object is subject to audit-bucket retention and is never read
+by the close workflow. This is best-effort operational telemetry, not exactly-once
+CloudWatch delivery: a crash between the status write, marker creation, and
+EMF publication can miss a sample; Logs delivery can also duplicate samples.
+There is no historical backfill. A gap event reports detected failures, not
+crashes in that window. The metric producer does not configure notification delivery.
+
+### Inspect an unsuccessful close
+
+1. Run `rosa-boundary investigation close <cluster-id> <investigation-id> --status`
+   to read the recorded outcome without submitting another request.
+2. In restricted reaper logs, filter on `request_token` and check the latest
+   `close_pass_finished` entries. For verified cleanup, correlate the original
+   `attempt_id`, failed stages, and recorded disposition with the verification
+   evidence and receipt. A task-definition failure can leave partial changes
+   even if the recorded count is zero. A missing access point alone is not proof
+   of completion or directory removal.
+3. Respect manual holds; obtain fresh consent after handover. For other
+   non-retryable outcomes, investigate identity, storage, or record integrity
+   before requesting close again. For retryable failures, compare age and
+   repeated passes with the reaper cadence. If verified recovery keeps failing,
+   inspect the stage without replacing the checkpoint or manually deleting data.
 
 ## Bedrock usage and alerts
 

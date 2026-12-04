@@ -7,7 +7,10 @@ metadata:
     build.appstudio.redhat.com/target_branch: '{{target_branch}}'
     pipelinesascode.tekton.dev/cancel-in-progress: "false"
     pipelinesascode.tekton.dev/max-keep-runs: "3"
-    pipelinesascode.tekton.dev/on-cel-expression: event == "push" && target_branch == "main" && ( "lambda/create-investigation/***".pathChanged() || ".tekton/create-investigation-lambda-push.yaml".pathChanged() )
+    pipelinesascode.tekton.dev/on-cel-expression: >-
+      event == "push" && target_branch == "main"
+      && ( "lambda/create-investigation/***".pathChanged() || "lambda/common/investigation_store.py".pathChanged()
+      || "lambda/.containerignore".pathChanged() || ".tekton/create-investigation-lambda-push.yaml".pathChanged() )
   labels:
     appstudio.openshift.io/application: rosa-boundary
     appstudio.openshift.io/component: create-investigation-lambda
@@ -23,9 +26,9 @@ spec:
   - name: output-image
     value: quay.io/redhat-user-workloads/rosa-tenant/create-investigation-lambda:{{revision}}
   - name: dockerfile
-    value: Containerfile
+    value: create-investigation/Containerfile
   - name: path-context
-    value: lambda/create-investigation
+    value: lambda
   pipelineSpec:
     description: |
       This pipeline is ideal for building container images from a Containerfile while maintaining trust after pipeline customization.

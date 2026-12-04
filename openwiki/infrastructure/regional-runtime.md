@@ -1,8 +1,11 @@
 ---
 type: infrastructure
 title: Boundary Regional Runtime Infrastructure
-description: Describes regional ECS, EFS, Lambda, audit/content S3, and Bedrock resources, their shared account-IAM ownership contract, and the constraints for safely running multiple regional states.
-tags: [terraform, aws, ecs, efs, iam, bedrock, s3]
+description: Describes regional ECS, EFS, Lambda, ECR image delivery, audit/content S3, and Bedrock resources, their shared account-IAM ownership contract, and the constraints for safely running multiple regional states.
+tags: [terraform, aws, ecs, efs, iam, bedrock, s3, ecr]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-12-03T16:03:06.462Z
 sources:
   - id: openwiki-source-7182e154441e0f90fda05986
     resource: repo://deploy/account/bedrock-model-agreements.tf
@@ -80,10 +83,7 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-02T17:19:14.078Z" }
-verified:
-  - by: openwiki/0.9.0
-    at: 2026-12-02T17:23:27.686Z
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 ---
 
 # Boundary Regional Runtime Infrastructure
@@ -92,9 +92,19 @@ verified:
 
 ## Image-first delivery and per-region artifacts
 
-The local Terraform default keeps `lambda_package_type = "Zip"`; the regional Makefile builds Lambda dependencies for local apply. The HCP L2 map declares `lambda_package_type = "Image"` and a separate `lambda_image_tag` for each regional Boundary workspace. Terraform forms the Lambda image URI from the target AWS account, Region, and ordinary ECR repository; the ECS task image is a distinct `container_image` input pointing to Quay. Changing one pin does not update the other artifact.
+The local Terraform default keeps `lambda_package_type = "Zip"`; the regional Makefile builds Lambda dependencies for local apply. The HCP L2 map declares `lambda_package_type = "Image"` and a separate `lambda_image_tag` for each regional Boundary workspace — confirmed current for every `rosa-boundary-*-regional*` workspace. Terraform forms the Lambda image URI from the target AWS account, Region, and ordinary ECR repository; the ECS task image is a distinct `container_image` input pointing to Quay (`quay.io/redhat-user-workloads/...`), and the two pins are set independently per workspace (staging and production currently pin different commit SHAs for each artifact). Changing one pin does not update the other artifact.
 
 Build and verify the intended image before changing its regional pin. Confirm its provenance, architecture, immutable tag or digest, and availability in each target account and Region. ECR replication, where configured, is asynchronous and does not backfill older images. A Git declaration, successful build, replication event, or merged pin PR does not prove that HCP applied the pin or that the deployed Lambda runs that image; check the live run and resolved image. Follow [staging image delivery](../../docs/staging-deployment.md#container-image-updates) rather than duplicating its procedure, and use the [deleted-image recovery runbook](../../docs/runbooks/recover-deleted-lambda-image.md) for recovery.
+
+### Lambda ECR source, destination repositories, and 90-day retention
+
+The Lambda image lives in an ordinary private ECR repository, never the Quay pull-through cache the ECS task image uses. `deploy/account/ecr-lambda.tf` owns the single **source** repository, `${project}/create-investigation-lambda`, gated by the opt-in `enable_lambda_ecr_source` flag and created in the account root's own provider Region — the staging account workspace currently enables it in `us-east-1`. The repository uses AES-256 encryption, `IMMUTABLE` tags, and scan-on-push, with `force_delete` disabled.
+
+`deploy/regional/ecr-lambda-destination.tf` owns a matching **destination** repository in replica Regions, gated by a nonempty `lambda_ecr_destination_source_region` input; a `lifecycle.precondition` requires `var.aws_region != var.lambda_ecr_destination_source_region`, so this resource can only exist outside the source Region, never inside it. In the checked-in HCP declarations only the replica regional workspaces (`rosa-boundary-stage-regional-us-west-2`, `rosa-boundary-prod-regional-us-west-2`) set `lambda_ecr_destination_source_region`, to that environment's `replication_topology.<stage|prod>.primary_region`; the primary regional workspaces (`rosa-boundary-stage-regional`, `rosa-boundary-prod-regional-us-east-1`) leave it unset, because the account root already owns the repository in that same Region. Creating the destination repository does not by itself change which repository the regional Lambda image URI resolves against — that URI is always `<this account>.dkr.ecr.<this Region>.amazonaws.com/${project}/create-investigation-lambda:${lambda_image_tag}` — so the destination repository exists only to receive replicated images that an in-Region Lambda can then reference by the same relative path.
+
+Both the source and every destination repository carry an identical `aws_ecr_lifecycle_policy` that expires tagged artifacts, including separately tagged `.sbom` and `.att` manifests, more than 90 days after push; this age-based rule does not check whether a Lambda function still references the expiring image or digest. Before applying a change to this policy, preview it in every Region it governs and stop if it would select a deployed or rollback digest or its required SBOM/attestation metadata — a clean preview is a point-in-time check, and an image still in use can age out later if it is not redeployed.
+
+Populating images across Regions is a separate, account-owned `aws_ecr_replication_configuration`: a single, **registry-wide** resource (not scoped to one repository) gated on `replication`/`lambda_ecr_replication_regions`, prefix-filtered to `${project}/create-investigation-lambda`. Because ECR replication configuration is a whole-registry singleton, review any other existing rules in that account before enabling or changing this one, or the apply can silently replace unrelated replication rules. Replication is asynchronous and never backfills images pushed before it was enabled, so bringing up a new replica Region requires both the matching `ecr-lambda-destination.tf` repository and a subsequent source push/replication event — the repository existing is not sufficient on its own.
 
 ## ECS, EFS, and task roles
 
@@ -117,6 +127,10 @@ Every regional root must use the same `account_role_name_prefix` and the same si
 Regional policy ownership does **not** make IAM roles regional: the shared identity receives the union of grants from all consuming regions. Keep each inline policy and each `(role, managed-policy ARN)` attachment under exactly one state owner; exclusive policy reconciliation would remove another region's grants. `deploy/regional/account-handoff.tf` is a one-way migration record: each `removed` block (with `lifecycle { destroy = false }`) names an object that used to live in regional state and now belongs to account state — every shared IAM role (`execution`, `task`, `sre_shared`, `lambda_invoker`, the Lambda roles, `bedrock_invocation_logging`), every Keycloak OIDC provider, the S3 replication role, and the Bedrock-specific singletons `aws_budgets_budget.bedrock` and `aws_bedrock_foundation_model_agreement.approved`. Inline policies are deliberately never listed here and remain in regional state. This file is a historical handoff manifest, not evidence that a particular live state transfer or apply succeeded. Coordinate teardown across all consumers before deleting account roles; see [HCP workspace integration](hcp-terraform-workspaces.md) for the six-workspace staging topology and apply gates.
 
 Trusted Actions' configuration declares a separate AWS footprint under `components/trusted-actions/terraform/{global,regional}`, outside this Boundary account/regional split; see [Trusted Actions deployment](trusted-actions-deployment.md) for that infrastructure.
+
+## Provider tagging and FinOps metadata
+
+Every regional (and account) provider block applies `var.default_tags` through the AWS provider's own `default_tags { tags = ... }` block and excludes `var.ignored_tag_keys` from Terraform's tag reconciliation via `ignore_tags { keys = ... }`; `default_tags` is documented as the organization-standard FinOps tag set applied to every resource this root creates, not a free-form tagging convenience. These two inputs are Git-managed per workspace in the HCP L2 map and are **not** uniform across environments: the staging workspaces currently declare a full FinOps set (`app-code`, `cost-center`, `managed_by_integration`, `owner`, `service-name`, `service-phase`) with a short `ignored_tag_keys` (`app`, `organization`), while the production workspaces declare a reduced `default_tags` (`owner`, `service-phase` only) and correspondingly widen `ignored_tag_keys` to also exclude `app-code`, `cost-center`, and `managed_by_integration` — those keys are deliberately left to another system of record in production rather than reconciled by Terraform. Because this is ordinary Git-managed workspace configuration, verify the live HCP workspace variables rather than assuming parity across environments or inferring FinOps coverage from one environment's declaration.
 
 ## Published content storage
 

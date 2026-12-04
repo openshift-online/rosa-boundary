@@ -94,6 +94,32 @@ func TestCloseStatusWaitIsReadOnly(t *testing.T) {
 	}
 }
 
+type disconnectedCloseWaiter struct {
+	*fakeCloseService
+	disconnect context.CancelFunc
+}
+
+func (f disconnectedCloseWaiter) CloseStatus(context.Context, string, lambda.CloseActionRequest) (*lambda.CloseStatusResponse, error) {
+	f.calls++
+	f.disconnect()
+	return &lambda.CloseStatusResponse{Status: lambda.CloseStatusVerifying, RequestToken: testRequest}, nil
+}
+
+func TestDisconnectedCloseWaiterLeavesRequestRecorded(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fake := &fakeCloseService{}
+	service := fake.service()
+	service.client = disconnectedCloseWaiter{fake, cancel}
+	status, err := waitForCloseStatus(ctx, service, "cluster", "inv", testRequest)
+	if status != nil || !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "does not cancel it") {
+		t.Fatalf("expected only a client cancellation, got status %v and error %v", status, err)
+	}
+	if fake.calls != 1 || len(fake.requests)+len(fake.intents)+len(fake.cancellation) != 0 {
+		t.Fatal("waiter performed more than a single read-only poll")
+	}
+}
+
 func TestCloseStatusWaitFlags(t *testing.T) {
 	for _, tc := range []struct {
 		flags    []string

@@ -2,14 +2,20 @@
 type: architecture
 title: Trusted Actions architecture
 description: Explains Trusted Actions' two-layer architecture (HTTP request handling vs. asynchronous action execution across both a Kubernetes/Backplane scope and an AWS scope), its Go module/CLI layout, its own container image, OpenAPI-first code generation, and the plugin model for adding new actions.
-tags: [trusted-actions, architecture, openapi, oapi-codegen, backplane, worker-pool, plugin, catalog, rta, containerfile, aws]
+tags: [trusted-actions, architecture, openapi, oapi-codegen, backplane, worker-pool, plugin, catalog, rta, containerfile, aws, lambda]
 sources:
+  - id: openwiki-source-25b2e4f996339ee2f142a23f
+    resource: repo://.tekton/rosa-trusted-actions-lambda-push.yaml
+  - id: openwiki-source-12238a6f88dc834f61553058
+    resource: repo://.tekton/rosa-trusted-actions-push.yaml
   - id: openwiki-source-3db1579fbd49f2551d63cdce
     resource: repo://components/trusted-actions/.goreleaser.yaml
   - id: openwiki-source-1907132ec84c53dc704aba84
     resource: repo://components/trusted-actions/ARCHITECTURE.md
   - id: openwiki-source-24686d7a4469971452a0c7ec
     resource: repo://components/trusted-actions/cmd/action-cli/README.md
+  - id: openwiki-source-5907db318f1d6b8f7aa0b1a9
+    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile
   - id: openwiki-source-11418ec52755ac005ca19730
     resource: repo://components/trusted-actions/cmd/server/main.go
   - id: openwiki-source-94aa552eeee5287e6a76ff19
@@ -48,10 +54,10 @@ sources:
     resource: repo://Containerfile
   - id: openwiki-source-f1bd1e0a9201f149b775a09c
     resource: repo://deploy/regional/ecs.tf
-generated: { by: "pi", at: "2026-12-02T17:48:28.535Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:48:28.535Z
+    at: 2026-12-03T16:03:06.462Z
 ---
 
 Trusted Actions is an OpenAPI-based HTTP API that executes a fixed catalog of
@@ -411,6 +417,41 @@ an interactive shell with a curated toolset. Anyone changing how Trusted
 Actions is built or deployed should edit
 `components/trusted-actions/Containerfile`; changes to the root
 `Containerfile` have no effect on the Trusted Actions image or vice versa.
+
+### A third, independent build: the `db-bootstrap-orchestrator` Lambda image
+
+A second Containerfile lives under the Trusted Actions component itself —
+[`components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile`](../../components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile) —
+and it is **not** an alternate build of the main server image. It packages a
+separate Go `main` (`cmd/db-bootstrap-orchestrator`) as an AWS Lambda
+container: a Lambda the account's Terraform apply invokes synchronously
+(`aws_lambda_invocation`) to bootstrap the Trusted Actions database (create
+the `trusted_actions_app` role, grant it `rds_iam`/`CREATEDB`, transfer
+ownership) using the RDS-managed master secret, because Terraform has no
+native "run this job and fail the apply if it fails" primitive. Its own
+header comment is explicit about the distinction: *"Separate from the
+component's main Containerfile: this is a Lambda runtime image, not the
+application server image."* It reuses the same builder/runtime base-image
+pattern as the server image — `FROM registry.access.redhat.com/hi/go:latest
+AS builder` running `CGO_ENABLED=0 go build -o bootstrap
+./cmd/db-bootstrap-orchestrator`, then `FROM
+registry.access.redhat.com/hi/core-runtime:latest@sha256:...` (the same pin
+as the main Containerfile) adding the RDS global CA bundle and running the
+static binary as `USER 65532` — but it is built, published, and released
+through an entirely separate Konflux pipeline
+(`.tekton/rosa-trusted-actions-lambda-*.yaml`, `path-context:
+components/trusted-actions`, `dockerfile:
+cmd/db-bootstrap-orchestrator/Containerfile`) into its own image repository,
+`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`,
+distinct from the main server pipeline's
+`.../rosa-trusted-actions` repository that builds from
+`components/trusted-actions/Containerfile`. Within one component there are
+therefore three independent container builds — Boundary's root
+`Containerfile`, Trusted Actions' server `Containerfile`, and this Lambda
+`Containerfile` — and a change to one never affects the artifact either of
+the other two produces. See
+[Trusted Actions deployment and infrastructure](../infrastructure/trusted-actions-deployment.md)
+for how the resulting image digest reaches the regional Terraform root.
 
 ## Related pages
 

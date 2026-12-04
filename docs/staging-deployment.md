@@ -75,8 +75,8 @@ Changes cascade downward via run triggers: a successful apply at L1 triggers L2,
 Merging to `main` has two different effects:
 
 - **Infrastructure:** HCP Terraform plans changes to affected workspaces. The
-  current Git-managed declarations set account and regional stacks in staging
-  and production to auto-apply except the staging `us-east-1` regional workspace; production networks and staging `us-west-2`
+  current Git-managed declarations set account stacks to auto-apply and require manual applies
+  in all four regional workload workspaces for the ZIP cutover. Production networks and staging `us-west-2`
   network are also declared auto-apply, while staging `us-east-1` network and
   both AWS-credentials workspaces are declared manual-apply. These are desired
   settings in Git, not confirmation of effective live HCP settings. Check the
@@ -103,8 +103,8 @@ The workload workspaces are VCS-connected to the `openshift-online/rosa-boundary
 3. **Review and merge** the PR through normal GitHub review.
 4. **VCS trigger fires** on merge to `main`, queuing a plan on the affected workspace(s).
 5. HCP applies or holds each plan according to the **effective live** workspace
-   settings. The Git declarations currently set account and regional workspaces
-   to auto-apply except staging east regional; the network and AWS-credentials exceptions are described
+   settings. The Git declarations currently set account workspaces to auto-apply and regional
+   workspaces to manual apply; the network and AWS-credentials exceptions are described
    above. Inspect the live workspace and resulting runs—do not infer an approval
    gate from the repository definition alone.
 
@@ -231,8 +231,7 @@ The regional root retains resource-scoped IAM policies; shared roles, OIDC
 providers, the Bedrock budget, and model agreements were released to the account
 workspace under ROSAENG-68790. The Git-managed regional
 `account_role_name_prefix` and `legacy_policy_region` declarations preserve the
-shared-role and policy-name contract. The committed definitions require manual applies in staging east and retain
-auto-apply for VCS and run-trigger plans in staging west;
+shared-role and policy-name contract. The committed definitions disable both auto-apply paths in all four regional workspaces;
 verify HCP's effective settings and run history before relying on that behavior.
 
 ### meta-rosa-rosa-boundary (L2)
@@ -350,8 +349,7 @@ Follow the [shared content handoff](../deploy/account/README.md#shared-replicati
 for activation order, approvals, policy references and live verification.
 In the Git-managed definitions, `rosa-boundary-stage-regional` and
 `rosa-boundary-prod-regional-us-east-1` each receive the three publisher ARNs
-for their own account; neither west replica receives publisher ARNs. The staging east
-regional source workspace requires manual apply; check the effective HCP settings and
+for their own account; neither west replica receives publisher ARNs. Both regional source workspaces require manual apply; check the effective HCP settings and
 applied policies before publishing.
 
 For destination review, the staging `ops-sop` prefix is

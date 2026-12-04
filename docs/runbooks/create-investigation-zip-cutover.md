@@ -1,6 +1,6 @@
 # Replace the create-investigation Image with a source-only ZIP
 
-**Scope: one approved staging Region at a time.** Adding ZIP support is not approval to replace a serving Lambda. Leave the other staging Region, production, ECR replication and image builds alone. Make workspace changes only by reviewed Git PR; never use the personal-dev Makefile, direct Lambda uploads or the workspace UI to switch staging.
+**Scope: staging and production in us-east-1 and us-west-2 in one rollout window.** Adding ZIP support is not approval to apply. Each workspace has independent state: review all four full plans before starting any replacement. Do not change unrelated images or ECR resources. Manage workspace configuration by reviewed Git PR only.
 
 ## Inspect source triggers separately from upload scope
 
@@ -11,7 +11,7 @@ rg -n 'rosa-boundary-(stage|prod)-regional|working_directory|trigger_patterns|tr
 git ls-files -- '*terraformignore*' 'lambda/create-investigation/handler.py' 'lambda/create-investigation/close_requests.py' 'lambda/common/investigation_store.py'
 ```
 
-All four regional declarations select Image and run from `deploy/regional`. The staging east declaration disables both auto-apply paths; verify HCP has reconciled both and inspect queued runs before merging the cutover. None of the three Python files are under that working directory. The workspace module call specifies no VCS file-trigger patterns or prefixes, and there is no tracked `.terraformignore`. `auto_apply_run_trigger` is not a VCS path filter. None of these facts establishes the effective trigger filters or which files a hosted worker receives.
+All four regional declarations select Image and run from `deploy/regional`. All four pin layer revision 44 and disable both auto-apply paths. Verify HCP has reconciled the pins and gates and inspect queued runs in every workspace before merging the cutover. None of the three Python files are under that working directory. The workspace module call specifies no VCS file-trigger patterns or prefixes, and there is no tracked `.terraformignore`. `auto_apply_run_trigger` is not a VCS path filter. None of these facts establishes the effective trigger filters or which files a hosted worker receives.
 
 Before cutover, have the workspace owner inspect the effective repository/branch, working directory, automatic VCS run settings, watched paths and apply policy. In an approved isolated HCP-backed ZIP workspace with the same delivery settings, test a change **only** to `lambda/create-investigation/handler.py`, then independently to `close_requests.py` and `lambda/common/investigation_store.py`. Each must queue a VCS plan for the expected commit without a manual run. Record the configuration version, run ID and changed code hash; verify all three archived members match the checkout. If any edit fails to trigger or any file is unavailable at plan time, stop. Have the workspace owner review any filter or upload-scope correction separately and repeat the checks.
 
@@ -33,7 +33,7 @@ With the layer mounted under `/opt` in a local amd64 Lambda Python 3.11 image (d
 
 - Inventory the latest applied revision and state addresses, canonical CLI-discovered name, Function URL and its consumers, resource and identity grants, immutable rollback image tag and resolved regional digest. Verify the rollback digest is retrievable and retained throughout the window. Back up state securely. Obtain change-specific approval for downtime, URL rotation and the exact deletions. Verify any required manual approval gate is effective **before** merging a change that queues an auto-apply.
 - Quiesce callers and drain in-flight requests. Image and ZIP are separate counted Terraform resources with the **same AWS name**. This is a replacement, not an in-place update or state move. Review full downstream regional plans, not just the workspace-variable plan. Require ordered retirement of old URL/permissions and Image before creating the canonical ZIP and restoring the IAM URL and grants. Use staged reviewed changes if necessary; a one-step toggle does not guarantee ordering or recreation of name-based permissions. Reject unrelated deletes or IAM drift. If the old URL must survive or downtime is unacceptable, do not switch.
-- Read the newly issued URL and update consumers; verify direct invocation, URL grants and denied calls before reopening traffic. Repeat the candidate's authenticated checks and monitor errors and audit evidence during the agreed soak. Obtain fresh approval before repeating in another Region.
+- Read the newly issued URL and update consumers; verify direct invocation, URL grants and denied calls before reopening traffic. Repeat the candidate's authenticated checks and monitor errors and audit evidence during the agreed soak. Record results for all four workspaces; stop on failures and document any partial rollout before resuming.
 
 ## Roll back
 

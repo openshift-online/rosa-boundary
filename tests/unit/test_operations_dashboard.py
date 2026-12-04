@@ -3,9 +3,10 @@
 import ast
 import json
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[2]
-DATASOURCE = {"type": "cloudwatch", "uid": "rosa-boundary-stage-cloudwatch"}
+DATASOURCE = {"type": "cloudwatch", "uid": "${datasource}"}
 
 
 def dashboard():
@@ -60,6 +61,8 @@ def test_native_queries_match_metric_names_dimensions_and_statistics():
 
 def test_dimension_selectors_use_the_native_metrics_only_api():
     for variable in dashboard()["templating"]["list"]:
+        if variable["type"] == "datasource":
+            continue
         assert variable["datasource"] == DATASOURCE
         assert variable["query"]["queryType"] == "dimensionValues"
         assert variable["query"]["region"] == "us-east-1"
@@ -69,6 +72,20 @@ def test_dimension_selectors_use_the_native_metrics_only_api():
         if variable["name"] in ("function", "ecs_cluster"):
             assert variable["regex"] == "/^rosa-boundary-.*/"
             assert not variable.get("allValue")  # All must retain the prefix restriction.
+
+
+def test_datasource_selector_supports_both_accounts_with_staging_as_default():
+    selector = dashboard()["templating"]["list"][0]
+    assert (selector["name"], selector["type"], selector["query"]) == (
+        "datasource", "datasource", "cloudwatch",
+    )
+    assert selector["current"]["value"] == "rosa-boundary-stage-cloudwatch"
+    assert not selector["multi"] and not selector["includeAll"]
+    pattern = selector["regex"].strip("/")
+    assert re.fullmatch(pattern, "AWS rosa-boundary-stage")
+    assert re.fullmatch(pattern, "AWS rosa-boundary-prod")
+    assert not re.fullmatch(pattern, "AWS unrelated-account")
+    assert "${datasource:text}" in dashboard()["panels"][0]["options"]["content"]
 
 
 def test_lifecycle_subsets_and_bedrock_rollups_remain_separate():

@@ -4,12 +4,16 @@
 [the ConfigMap](manifests/grafana-dashboard-rosa-boundary.configmap.yaml) is its
 generated deployment manifest.
 
-The dashboard queries **AWS rosa-boundary-stage** (type **CloudWatch**, UID
-`rosa-boundary-stage-cloudwatch`) directly. The datasource provisioned by
+The **AWS account** selector chooses a provisioned **CloudWatch** datasource
+whose name starts with `AWS rosa-boundary-`. It defaults to
+**AWS rosa-boundary-stage** (UID `rosa-boundary-stage-cloudwatch`). Every panel
+and dimension filter follows this selection, so a production datasource with
+the same naming prefix becomes selectable once provisioned in the same Grafana
+instance, without changing this JSON. The staging datasource provisioned by
 [app-interface !221924](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/221924)
 is limited to the staging account's `us-east-1` metrics. Queries and dimension
-filters use the native CloudWatch API with original bucket timestamps. A
-production or additional-region datasource needs separate onboarding.
+filters use the native CloudWatch API with original bucket timestamps. Queries
+remain in `us-east-1`; production needs metrics-read access in that region.
 
 Close-finalization panels consume the metrics from merged
 [PR #758](https://github.com/openshift-online/rosa-boundary/pull/758), once its

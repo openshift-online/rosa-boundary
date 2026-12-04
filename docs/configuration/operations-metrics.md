@@ -1,8 +1,8 @@
 # Boundary operations metrics and dashboard
 
 The dashboard covers task and investigation lifecycle, close finalization,
-Lambda health, Bedrock usage, and native AWS estimated charges. It queries the
-**AWS rosa-boundary-stage** CloudWatch datasource, UID
+Lambda health, Bedrock usage, and native AWS estimated charges. Its **AWS account**
+selector defaults to the **AWS rosa-boundary-stage** CloudWatch datasource, UID
 `rosa-boundary-stage-cloudwatch`, provisioned by
 [app-interface !221924](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/221924).
 That identity has `cloudwatch:ListMetrics` and `cloudwatch:GetMetricData` in
@@ -19,10 +19,18 @@ packages it for deployment.
 ## View the dashboard
 
 Open [ROSA Boundary in Grafana stage](https://grafana.stage.devshift.net/d/rosa-boundary).
-The dashboard uses **AWS rosa-boundary-stage**, type **CloudWatch**, fixed to
-staging in `us-east-1`. There is no environment or region selector that can
-request an unprovisioned account/region. Production and other operational
-regions require separately provisioned datasources and permissions.
+Use **AWS account** to select a provisioned CloudWatch datasource whose name
+starts with `AWS rosa-boundary-`. Staging is the default. When the production
+datasource is provisioned in the same Grafana instance with this naming prefix,
+it appears in the selector without changing the dashboard JSON; its UID need
+not follow a naming convention. Every panel and dimension selector uses the
+selected datasource, including billing. Switching accounts refreshes the
+dimension lists for that account. Only one datasource is selected at a time.
+
+Queries remain in `us-east-1`, matching the existing datasource permissions.
+Production requires its own datasource and metrics-read permissions in that
+region. Other operational regions require a separate dashboard change and
+appropriate datasource access.
 
 **Lambda function** filters the native Lambda panels. **ECS cluster** filters
 Boundary lifecycle and close metrics. Both lists are restricted to the existing
@@ -396,6 +404,10 @@ After an approved deployment:
 - In Grafana stage, confirm the provisioned dashboard, native dimension filters,
   original bucket timestamps and automatically selected periods. Inspect a
   known activity window; local JSON checks cannot prove query rendering.
+- When both datasources are provisioned, switch **AWS account** between staging
+  and production. Confirm every panel and dimension list uses the selected
+  account, the displayed datasource name changes, and no staging query remains
+  after selecting production.
 - Follow an approved task's RUNNING/STOPPED observations through the task-reaper
   log group and CloudWatch. Verify owner fields stay out of metric dimensions
   and stopped tasks without a start timestamp omit runtime. A STOPPED event

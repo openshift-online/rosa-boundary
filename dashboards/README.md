@@ -15,6 +15,11 @@ is limited to the staging account's `us-east-1` metrics. Queries and dimension
 filters use the native CloudWatch API with original bucket timestamps. Queries
 remain in `us-east-1`; production needs metrics-read access in that region.
 
+The opening view shows launch outcomes per minute, peak running ECS tasks,
+paired stacks for close-pass retries and stage errors, and Lambda p95/p99 execution time.
+Expand the diagnostic rows for traffic volumes, stop causes, close failure
+ages, and Bedrock token throughput and tail latency.
+
 Close-finalization panels consume the metrics from merged
 [PR #758](https://github.com/openshift-online/rosa-boundary/pull/758), once its
 producer is deployed. Cost panels use native `AWS/Billing` estimated charges

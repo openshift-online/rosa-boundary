@@ -144,33 +144,42 @@ is not an exact accounting or audit source.
 
 ## Read the charts
 
-Queries use CloudWatch `GetMetricData` directly at the original timestamps.
-Grafana selects the CloudWatch bucket period based on the time range and
-retention; the period grows for longer ranges. Sum panels show
-observed events per bucket as bars. Sparse task runtime and close-age measurements
-also use bars so a single observation is visible. Lambda duration and Bedrock
-latency use lines to show the named bucket average or maximum over time.
-Task-creation rates use lines, normalized to requests per minute as described
-above. Point markers are disabled throughout the time-series panels.
+The opening view follows the selected time range (24 hours by default). Read
+the four trends together, then expand the relevant diagnostic row.
 
-Event bars are deliberately narrow so a lone observation does not appear to
-cover hours. These metrics are sparse: event producers emit when an action
-occurs, and native Lambda metrics describe invocation activity. An idle interval
-can therefore have no datapoint. Lines connect successive returned observations
-as a visual aid; they do not add measurements between invocations. Explicit null
-samples remain gaps. Except for the task-creation rate's explicit zero-filled
-idle buckets, the dashboard does not fill missing values with zero or carry
-operational values into idle periods.
-The two Lambda summary stats show each function's last non-null bucket in the
-selected range. Those values can be from different times and do not prove
-current activity. Buckets at selection boundaries can extend beyond the exact
-chosen instants, and the newest buckets can still be incomplete or arrive late.
-A metric API response does not prove every producer event reached CloudWatch. Missing data remains unknown, not zero or a healthy workflow.
+| Signal | How to interpret it |
+|---|---|
+| Task launches | Compare successful, failed and blocked attempts per minute. A blocked handover is an HTTP 409. A successful launch records the API workflow returning. Check the ECS signal for tasks actually running. |
+| Running ECS tasks | Container Insights publishes `TaskCount` with the `ClusterName` dimension. Each point is the highest concurrent task count observed in that cluster during the interval, including maintenance tasks. An idle cluster can stop reporting. The ECS selector discovers clusters from recent task-creation metrics. |
+| Close passes | Each interval has two stacked bars of equal height for the selected clusters. The left bar shows retries or recoveries and other passes. The right shows passes with and without a reported stage error. A pass can both retry and fail. Either bar gives the total volume. Hover for the two percentages. Use **Close diagnostics** to check the oldest observed failure against the reaper cadence. |
+| Lambda execution time | CloudWatch computes p95 and p99 from duration samples for each function in each interval. In a quiet interval a single invocation can set both values. Compare a spike with that function's traffic and error percentage in **Lambda diagnostics**. |
 
-Use the panel query inspector to check the metric, exact dimension set,
-statistic and returned period. The dashboard deliberately keeps Bedrock
-`ModelId` series separate from dimensionless regional totals. Native Lambda
-errors count failed invocations, not every handled application error.
+The cluster gauge uses the [Container Insights metrics for ECS](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Container-Insights-metrics-ECS.html).
+Regional Terraform enables Container Insights on the Boundary ECS cluster.
+Lifecycle deliveries can be duplicated or arrive out of order, so subtracting
+observed stops from starts cannot establish concurrency.
+
+Grafana chooses the CloudWatch interval according to the time range and metric
+retention. Throughput divides a bucket's `Sum` by its duration, scaled to
+minutes for Lambda and Bedrock, or hours for ECS lifecycle deliveries.
+For example, 1,500 output tokens in five minutes appears as 300 tokens/min.
+The drill-downs keep counts per interval for rare events such as first failed
+closes and stops by cause. Use the query inspector to see the returned period,
+dimensions and statistic.
+
+**Lambda diagnostics** shows a percentage panel for each selected function.
+The execution error percentage is `100 × Errors / Invocations`. The throttle
+percentage is `100 × Throttles / (Invocations + Throttles)` because Lambda
+excludes throttles from invocations. With ten executions, one error and two
+throttles, the two percentages are 10% and 16.7%. A zero denominator leaves
+a gap. Handled application failures can return successfully at the Lambda level.
+
+Look for the timestamp of the last observation. Recent intervals can be partial.
+A blank chart can mean idle traffic, delayed publication or a missing producer.
+Only the task-launch chart explicitly fills missing intervals in discovered
+outcome series. Percentiles describe samples in individual intervals. Compare
+the corresponding traffic or stop volume before interpreting a tail in sparse
+data.
 
 Cost panels request native `AWS/Billing` `EstimatedCharges` with `Maximum`
 in six-hour buckets. Each point is a month-to-date estimate at that time,
@@ -225,7 +234,7 @@ for unrecognized codes. Maintenance tasks without the investigation/owner tag
 pair are excluded. Missing task metadata/tags raises an invocation error for
 retry; metadata can still expire before successful processing.
 
-`TaskRuntimeSeconds` (`Average`, `Maximum`, same dimensions) is emitted for
+`TaskRuntimeSeconds` (displayed as native p50 and p95, same dimensions) is emitted for
 STOPPED observations with valid `startedAt` and `stoppedAt`, using their
 difference. It excludes startup time, is not ECS Exec attachment time or billed
 duration, and is omitted for failed startup or missing timestamps.
@@ -338,8 +347,10 @@ crashes in that window. The metric producer does not configure notification deli
 
 The dashboard consumes native `AWS/Bedrock` `Sum` for `Invocations`,
 `InputTokenCount`, `OutputTokenCount`, `CacheReadInputTokenCount` and
-`CacheWriteInputTokenCount`, plus `Average`/`Maximum` for `InvocationLatency`
-(milliseconds), with exactly the `ModelId` dimension.
+`CacheWriteInputTokenCount`. The dashboard shows these as invocations or tokens
+per minute, using exactly the `ModelId` dimension. Native p95 and p99
+`InvocationLatency` measure time to the last token in milliseconds. Compare an
+increase with output token throughput and request volume for the same model.
 
 Query `InvocationClientErrors`, `InvocationServerErrors` and
 `InvocationThrottles` with **no dimensions** and `matchExact=true` for regional
@@ -371,7 +382,7 @@ no arbitrary dollar threshold or new email destination is introduced here.
 ## Native estimated charges
 
 The dashboard reads the existing AWS metric `AWS/Billing` / `EstimatedCharges`
-from `us-east-1`, through the same **AWS rosa-boundary-stage** datasource:
+from `us-east-1` through the selected account datasource.
 
 | Panel | Exact dimensions | Statistic |
 |---|---|---|

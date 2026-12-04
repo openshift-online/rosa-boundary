@@ -75,8 +75,8 @@ Changes cascade downward via run triggers: a successful apply at L1 triggers L2,
 Merging to `main` has two different effects:
 
 - **Infrastructure:** HCP Terraform plans changes to affected workspaces. The
-  current Git-managed declarations set account and regional stacks in staging
-  and production to auto-apply; production networks and staging `us-west-2`
+  current Git-managed declarations set account stacks to auto-apply and require manual applies
+  in all four regional workload workspaces for the ZIP cutover. Production networks and staging `us-west-2`
   network are also declared auto-apply, while staging `us-east-1` network and
   both AWS-credentials workspaces are declared manual-apply. These are desired
   settings in Git, not confirmation of effective live HCP settings. Check the
@@ -103,8 +103,8 @@ The workload workspaces are VCS-connected to the `openshift-online/rosa-boundary
 3. **Review and merge** the PR through normal GitHub review.
 4. **VCS trigger fires** on merge to `main`, queuing a plan on the affected workspace(s).
 5. HCP applies or holds each plan according to the **effective live** workspace
-   settings. The Git declarations currently set account and regional workspaces
-   to auto-apply; the network and AWS-credentials exceptions are described
+   settings. The Git declarations currently set account workspaces to auto-apply and regional
+   workspaces to manual apply; the network and AWS-credentials exceptions are described
    above. Inspect the live workspace and resulting runs—do not infer an approval
    gate from the repository definition alone.
 
@@ -221,7 +221,7 @@ against the current staging deployment.
 | Attribute | Value |
 |-----------|-------|
 | **Working directory** | `deploy/regional/` |
-| **Auto-apply / run-trigger auto-apply** | Yes / Yes |
+| **Auto-apply / run-trigger auto-apply** | No / No (ZIP cutover preparation) |
 | **Purpose** | Core infrastructure: ECS, EFS, Lambda, IAM, KMS, S3, CloudWatch |
 | **Variable sets** | `rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds` |
 
@@ -231,8 +231,7 @@ The regional root retains resource-scoped IAM policies; shared roles, OIDC
 providers, the Bedrock budget, and model agreements were released to the account
 workspace under ROSAENG-68790. The Git-managed regional
 `account_role_name_prefix` and `legacy_policy_region` declarations preserve the
-shared-role and policy-name contract. The committed definitions set both
-staging regional workspaces to auto-apply successful VCS and run-trigger plans;
+shared-role and policy-name contract. The committed definitions disable both auto-apply paths in all four regional workspaces;
 verify HCP's effective settings and run history before relying on that behavior.
 
 ### meta-rosa-rosa-boundary (L2)
@@ -350,8 +349,7 @@ Follow the [shared content handoff](../deploy/account/README.md#shared-replicati
 for activation order, approvals, policy references and live verification.
 In the Git-managed definitions, `rosa-boundary-stage-regional` and
 `rosa-boundary-prod-regional-us-east-1` each receive the three publisher ARNs
-for their own account; neither west replica receives publisher ARNs. Both
-source workspaces declare auto-apply; check the effective HCP settings and
+for their own account; neither west replica receives publisher ARNs. Both regional source workspaces require manual apply; check the effective HCP settings and
 applied policies before publishing.
 
 For destination review, the staging `ops-sop` prefix is
@@ -368,7 +366,7 @@ To change a variable for `rosa-boundary-stage-regional`:
 
 1. Update the matching entry in the `rosa-boundary-stage-regional.variables` list in [`hcp-terraform/rosa-boundary/main.tf`](../hcp-terraform/rosa-boundary/main.tf). Add an entry there when introducing a new workspace variable.
 2. Open, review, and merge a PR. The `meta-rosa-rosa-boundary` workspace applies the definition and reconciles the regional workspace through the HCP Terraform API.
-3. Review the meta-workspace speculative plan before merge and inspect the resulting regional run. The Git declaration currently sets staging regional workspaces to auto-apply, but verify the live setting. If the downstream AWS plan needs a human approval gate, establish and verify that gate before merging the resource change.
+3. Review the meta-workspace speculative plan before merge and inspect the resulting regional run. Verify the live settings for the specific region. If the downstream AWS plan needs a human approval gate, establish and verify that gate before merging the resource change.
 
 Do **not** create, edit, or delete Git-managed variables directly in the HCP Terraform UI, API, or Terraform HCP MCP tools. Such edits diverge from the desired Git declaration and may be overwritten by a later meta-workspace apply. Use HCP to inspect the effective live settings, variables, and runs; reconcile intentional changes through a PR, then verify that the meta-workspace applied them.
 
@@ -390,7 +388,7 @@ for an operational change.
 | `keycloak_thumbprint` | *(sensitive)* | SHA1 thumbprint of IdP TLS certificate |
 | `required_groups` | `["ai-sd-sre"]` | OIDC groups authorized to create investigations |
 | `abac_tag_key` | `uuid` | ECS task tag key for ABAC isolation |
-| `lambda_package_type` | `Image` | Container image packaging (required for HCP Terraform remote execution) |
+| `lambda_package_type` | `Image` | Current staging selection; see [ZIP cutover gates](runbooks/create-investigation-zip-cutover.md) before changing it |
 | `lambda_image_tag` | `<sha>` | Konflux-built Lambda image in ordinary regional ECR, pinned to full commit SHA |
 | `default_tags` | *(account-specific)* | Organization-standard FinOps tags applied via provider `default_tags`; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `ignored_tag_keys` | *(account-specific)* | Tag keys excluded from Terraform reconciliation; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
@@ -490,7 +488,7 @@ This pattern applies at every layer -- bootstrap workspaces, meta-workspaces, an
 | **State** | Local `.tfstate` or S3 backend | HCP Terraform remote state |
 | **Variables** | `.env` + `terraform.tfvars` (gitignored) | Defined as code in `hcp-terraform/rosa-boundary/main.tf` |
 | **AWS credentials** | Local AWS CLI profile or env vars | OIDC dynamic credentials via variable set |
-| **Lambda packaging** | ZIP (built locally by `make apply` via `build-lambda`) | Container image from ordinary ECR in the Lambda's account and Region (HCP Terraform cannot run local build scripts) |
+| **Lambda packaging** | Source-only ZIP assembled by Terraform | Container image from ordinary ECR in the Lambda's account and Region (current staging selection) |
 | **Apply gate** | Local apply runs when invoked | Effective HCP workspace settings control apply; the committed declaration is not proof of live settings |
 | **Backend config** | `cloud.tf` or local state | Set externally by meta-workspace; no `cloud.tf` in workload directories |
 | **ECS task image** | ECR (manually pushed) | Quay (Konflux-built, pinned by commit SHA) |

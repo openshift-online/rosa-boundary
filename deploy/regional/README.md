@@ -60,9 +60,9 @@ change.
 
 Local development continues to support ZIP-packaged `create-investigation`
 Lambda deployments (`lambda_package_type = "Zip"`, the Terraform default).
-The regional Makefile builds the Lambda dependencies before its `apply` target;
-see the [Lambda Makefile](../../lambda/create-investigation/Makefile) for the
-supported ZIP package. The checked-in HCP workspace declarations select Image
+Regional Terraform assembles `handler.py`, `close_requests.py`, and the shared `investigation_store.py` directly from
+the checkout. ZIP mode requires the pinned regional Powertools layer, not a
+local dependency build. See the [cutover and rollback gates](../../docs/runbooks/create-investigation-zip-cutover.md). The checked-in HCP workspace declarations select Image
 mode and a 40-character commit-SHA tag for remote execution; verify effective
 live workspace values before relying on that configuration. Use the staging
 guide for the Git-managed delivery path.
@@ -78,8 +78,7 @@ backfill old images. Keep a known-good rollback artifact available in each
 target Region, then verify the HCP run and deployed image after the pin change;
 a release, replication event, or merged PR alone does not prove deployment.
 For a deleted deployed image, use the separate [deleted-image recovery
-runbook](../../docs/runbooks/recover-deleted-lambda-image.md). Do not use the
-retired cache-seeding procedure in the [historical migration record](../../docs/runbooks/lambda-zip-to-image-migration.md).
+runbook](../../docs/runbooks/recover-deleted-lambda-image.md).
 
 ## Investigation and regional service references
 

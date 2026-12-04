@@ -38,6 +38,8 @@ override_resource {
 }
 
 variables {
+  lambda_package_type  = "Image"
+  lambda_image_tag     = "0123456789abcdef0123456789abcdef01234567"
   aws_account_id       = "123456789012"
   aws_region           = "us-east-1"
   legacy_policy_region = "us-east-1"

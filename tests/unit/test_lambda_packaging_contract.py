@@ -1,18 +1,8 @@
-"""Every module a Lambda imports must survive packaging.
+"""Local packaging contracts for Lambda images and ZIPs.
 
-Both delivery paths for `lambda/create-investigation` drop files on the floor
-by default, and each does it silently in a different way:
-
-* the container build uses a **whitelist** `.containerignore` (`*` then
-  `!file`), so a module the Containerfile `COPY`s but the whitelist omits
-  fails the build with "no items matching glob";
-* the ZIP path archives the whole source directory and relies on an
-  **exclude** list in Terraform, so a test file nobody excluded ships to
-  production.
-
-Adding `close_requests.py` to the Containerfile without adding it to
-`.containerignore` broke the Konflux image build, which is where this suite
-comes from. These tests read the build and archive configuration directly.
+The create-investigation image filters COPY sources through .containerignore.
+Its ZIP explicitly includes application modules; the reaper still archives
+a directory with exclusions.
 """
 
 import re
@@ -76,16 +66,15 @@ def test_the_whitelist_does_not_carry_files_the_build_no_longer_copies():
         'drifted apart')
 
 
-@pytest.mark.parametrize('module,image_source', [
-    ('close_requests.py', CREATE / 'close_requests.py'),
-    ('investigation_store.py', COMMON_STORE),
-])
-def test_modules_reach_both_human_delivery_paths(module, image_source):
-    assert (CREATE / module).samefile(image_source)
-    source = image_source.relative_to(LAMBDA).as_posix()
-    assert source in copied_context_files(CONTAINERFILE.read_text(encoding='utf-8'))
-    assert source in whitelisted(CONTAINERIGNORE.read_text(encoding='utf-8'))
-    assert module not in zip_excludes('lambda-create-investigation.tf')
+def test_create_investigation_zip_sources():
+    terraform = (REGIONAL / 'lambda-create-investigation.tf').read_text(encoding='utf-8')
+    archive = terraform.split('data "archive_file" "create_investigation_lambda" {')[1].split('\n}')[0]
+    sources = [CREATE / 'handler.py', CREATE / 'close_requests.py', COMMON_STORE]
+    assert sorted(re.findall(r'filename\s*=\s*"([^"]+)"', archive)) == sorted(src.name for src in sources)
+    for src in sources:
+        assert (CREATE / src.name).samefile(src)
+        assert src.relative_to(LAMBDA).as_posix() in copied_context_files(CONTAINERFILE.read_text(encoding='utf-8'))
+        assert f'file("${{path.module}}/../../{src.relative_to(ROOT).as_posix()}")' in archive
 
 
 def zip_excludes(terraform_file):
@@ -95,23 +84,10 @@ def zip_excludes(terraform_file):
     return set(re.findall(r'"([^"]+)"', excludes.group(1)))
 
 
-# Each Lambda's source directory and the Terraform root that archives it.
-BUNDLES = [
-    ('lambda-create-investigation.tf', 'create-investigation'),
-    ('lambda-reap-investigations.tf', 'reap-investigations'),
-]
-
-
-@pytest.mark.parametrize('terraform_file,source_dir', BUNDLES)
-def test_the_zip_excludes_every_test_file_and_keeps_every_runtime_module(terraform_file,
-                                                                         source_dir):
-    """Derived from the directory, not a hardcoded list.
-
-    `archive_file` takes `source_dir` wholesale, so a new module ships
-    automatically and a new test file ships to production unless somebody
-    remembers the exclude list. Reading the directory is what makes this test
-    notice a file nobody told it about.
-    """
+def test_reaper_zip_excludes_tests_and_keeps_runtime_modules():
+    """The reaper still archives its directory; new test files must be excluded."""
+    terraform_file = 'lambda-reap-investigations.tf'
+    source_dir = 'reap-investigations'
     excluded = zip_excludes(terraform_file)
     present = sorted(path.name for path in (LAMBDA / source_dir).glob('*.py'))
     assert present, f'no Python modules found for {source_dir}'
@@ -123,7 +99,7 @@ def test_the_zip_excludes_every_test_file_and_keeps_every_runtime_module(terrafo
 
 
 REAPER_MODULES = {
-    'boundary_close_records', 'investigation_sessions', 'close_finalization', 'workspace_verification',
+    'close_observability', 'boundary_close_records', 'investigation_sessions', 'close_finalization', 'workspace_verification',
 }
 
 

@@ -16,11 +16,11 @@ import time
 from typing import Dict, Any, Optional
 from datetime import datetime, timedelta
 from uuid import UUID
+from functools import lru_cache
 
 import boto3
-import jwt
-import requests
-from jwt import PyJWKClient
+from aws_lambda_powertools.utilities.auth.jwt import JWTVerifier
+from aws_lambda_powertools.utilities.auth.jwt.exceptions import InvalidTokenError, JWKSFetchError
 from botocore.exceptions import ClientError, BotoCoreError, WaiterError
 
 import close_requests
@@ -72,9 +72,9 @@ SHARED_ROLE_ARN = os.environ.get('SHARED_ROLE_ARN')
 REQUIRED_GROUPS = [g.strip() for g in os.environ.get('REQUIRED_GROUPS', '').split(',') if g.strip()]
 ABAC_TAG_KEY = os.environ.get('ABAC_TAG_KEY', 'username')
 TASK_TIMEOUT_MINIMUM = int(os.environ.get('TASK_TIMEOUT_MINIMUM', '30'))
-STAGE_KEYCLOAK_ISSUER_URL = os.environ.get('STAGE_KEYCLOAK_ISSUER_URL', '').rstrip('/')
+STAGE_KEYCLOAK_ISSUER_URL = os.environ.get('STAGE_KEYCLOAK_ISSUER_URL', '')
 STAGE_OIDC_CLIENT_ID = os.environ.get('STAGE_OIDC_CLIENT_ID', '')
-PROD_KEYCLOAK_ISSUER_URL = os.environ.get('PROD_KEYCLOAK_ISSUER_URL', '').rstrip('/')
+PROD_KEYCLOAK_ISSUER_URL = os.environ.get('PROD_KEYCLOAK_ISSUER_URL', '')
 PROD_OIDC_CLIENT_ID = os.environ.get('PROD_OIDC_CLIENT_ID', '')
 
 
@@ -178,7 +178,7 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
         # Validate OIDC token
         logger.info("Validating OIDC token")
-        claims = validate_oidc_token(token, KEYCLOAK_URL, KEYCLOAK_REALM, KEYCLOAK_CLIENT_ID)
+        claims = validate_oidc_token(token)
 
         if not claims:
             logger.warning("Token validation failed")
@@ -439,89 +439,30 @@ def validate_identifier(identifier: str, field_name: str) -> bool:
     return True
 
 
-def _validate_with_jwks(token: str, jwks_url: str, client_id: str) -> Optional[Dict[str, Any]]:
-    """
-    Validate a JWT against a specific JWKS endpoint and audience.
+@lru_cache(maxsize=1)
+def _oidc_verifier():
+    """Keep verifiers (and their JWKS caches) across warm invocations."""
+    providers = [
+        (f"{KEYCLOAK_URL.rstrip('/')}/realms/{KEYCLOAK_REALM}", KEYCLOAK_CLIENT_ID),
+        (STAGE_KEYCLOAK_ISSUER_URL, STAGE_OIDC_CLIENT_ID),
+        (PROD_KEYCLOAK_ISSUER_URL, PROD_OIDC_CLIENT_ID),
+    ]
+    return JWTVerifier.any_of(*(
+        JWTVerifier(issuer=issuer, audience=audience, algorithms=["RS256"],
+                    jwks_uri=f"{issuer.rstrip('/')}/protocol/openid-connect/certs",
+                    required_claims=["sub"], clock_skew_seconds=0)
+        for issuer, audience in dict.fromkeys(providers) if issuer
+    ))
 
-    Returns decoded claims on success, None on any validation failure.
-    """
+
+def validate_oidc_token(token: str) -> Optional[Dict[str, Any]]:
     try:
-        logger.info(f"Fetching JWKS from: {jwks_url}")
-        jwks_client = PyJWKClient(jwks_url)
-        signing_key = jwks_client.get_signing_key_from_jwt(token)
-        claims = jwt.decode(
-            token,
-            signing_key.key,
-            algorithms=["RS256"],
-            audience=client_id,
-            options={
-                "verify_signature": True,
-                "verify_exp": True,
-                "verify_aud": True
-            }
-        )
-        logger.info(f"Token validated successfully for subject: {claims.get('sub')}")
-        return claims
-    except jwt.ExpiredSignatureError:
-        logger.warning("Token has expired")
+        return _oidc_verifier().verify(token)
+    except JWKSFetchError:
+        logger.warning("OIDC signing keys unavailable")
         return None
-    except jwt.InvalidAudienceError:
-        logger.warning(f"Token audience does not match expected client_id: {client_id}")
-        return None
-    except jwt.InvalidTokenError as e:
-        logger.warning(f"Invalid token: {str(e)}")
-        return None
-    except requests.RequestException as e:
-        logger.error(f"Failed to fetch JWKS: {str(e)}")
-        return None
-    except Exception as e:
-        logger.error(f"Token validation error: {str(e)}", exc_info=True)
-        return None
-
-
-def validate_oidc_token(token: str, keycloak_url: str, realm: str, client_id: str) -> Optional[Dict[str, Any]]:
-    """
-    Validate OIDC token and extract claims.
-
-    Routes to the correct issuer by inspecting the unverified 'iss' claim, then
-    validates with full signature/audience verification against that issuer's JWKS.
-    Supports a primary Keycloak issuer and an optional stage OIDC provider
-    (configured via STAGE_KEYCLOAK_ISSUER_URL / STAGE_OIDC_CLIENT_ID env vars).
-
-    Args:
-        token: JWT token string
-        keycloak_url: Primary Keycloak server base URL
-        realm: Primary Keycloak realm name
-        client_id: Primary expected audience claim
-
-    Returns:
-        Decoded token claims or None if validation fails
-    """
-    # Peek at the 'iss' claim without verifying signature to route to the correct issuer.
-    try:
-        unverified = jwt.decode(token, options={"verify_signature": False})
-        token_iss = unverified.get('iss', '').rstrip('/')
-    except Exception as e:
-        logger.warning(f"Failed to decode token for issuer detection: {str(e)}")
-        return None
-
-    primary_iss = f"{keycloak_url.rstrip('/')}/realms/{realm}"
-    primary_jwks_url = f"{primary_iss}/protocol/openid-connect/certs"
-
-    if STAGE_KEYCLOAK_ISSUER_URL and token_iss == STAGE_KEYCLOAK_ISSUER_URL:
-        logger.info(f"Token issuer matches stage OIDC provider: {STAGE_KEYCLOAK_ISSUER_URL}")
-        stage_jwks_url = f"{STAGE_KEYCLOAK_ISSUER_URL}/protocol/openid-connect/certs"
-        return _validate_with_jwks(token, stage_jwks_url, STAGE_OIDC_CLIENT_ID)
-    elif PROD_KEYCLOAK_ISSUER_URL and token_iss == PROD_KEYCLOAK_ISSUER_URL:
-        logger.info(f"Token issuer matches prod OIDC provider: {PROD_KEYCLOAK_ISSUER_URL}")
-        prod_jwks_url = f"{PROD_KEYCLOAK_ISSUER_URL}/protocol/openid-connect/certs"
-        return _validate_with_jwks(token, prod_jwks_url, PROD_OIDC_CLIENT_ID)
-    elif token_iss == primary_iss:
-        return _validate_with_jwks(token, primary_jwks_url, client_id)
-    else:
-        logger.warning(f"Token issuer '{token_iss}' does not match any configured OIDC provider "
-                       f"(primary: '{primary_iss}', stage: '{STAGE_KEYCLOAK_ISSUER_URL or 'not configured'}', "
-                       f"prod: '{PROD_KEYCLOAK_ISSUER_URL or 'not configured'}')")
+    except InvalidTokenError:
+        logger.warning("OIDC token verification failed")
         return None
 
 

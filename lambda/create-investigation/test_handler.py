@@ -11,7 +11,11 @@ Tests cover:
 """
 
 import json
+import time
+
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from workspace_test_support import mock_ready_create
 from unittest.mock import Mock, patch, MagicMock
 from botocore.exceptions import ClientError, ReadTimeoutError, WaiterError
@@ -32,6 +36,166 @@ def mock_aws_client_construction(monkeypatch):
     with patch('boto3.client') as client:
         client.return_value.list_objects_v2.return_value = {'KeyCount': 0, 'IsTruncated': False}
         yield
+
+
+PRIMARY = 'https://primary.test/realms/test'
+STAGE = 'https://stage.test/'
+PROD = 'https://prod.test'
+
+
+@pytest.fixture(scope='module')
+def issuer_keys():
+    return {issuer: rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            for issuer in (PRIMARY, STAGE, PROD)}
+
+
+def key_set(key, kid='test'):
+    jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    return {'keys': [dict(jwk, kid=kid)]}
+
+
+def signed(key, *, issuer=PRIMARY, audience='primary', kid='test', algorithm='RS256',
+           omit=None, **claims):
+    payload = dict(iss=issuer, aud=audience, exp=int(time.time()) + 60, sub='user',
+                   preferred_username='alice', groups=['sre'])
+    payload.update(claims)
+    payload.pop(omit, None)
+    return jwt.encode(payload, key, algorithm=algorithm, headers={'kid': kid})
+
+
+@pytest.fixture
+def fetch_keys(monkeypatch, issuer_keys):
+    for name, value in {
+        'KEYCLOAK_URL': 'https://primary.test/', 'KEYCLOAK_REALM': 'test', 'KEYCLOAK_CLIENT_ID': 'primary',
+        'STAGE_KEYCLOAK_ISSUER_URL': STAGE, 'STAGE_OIDC_CLIENT_ID': 'stage',
+        'PROD_KEYCLOAK_ISSUER_URL': PROD, 'PROD_OIDC_CLIENT_ID': 'prod',
+    }.items():
+        monkeypatch.setattr(handler, name, value)
+    documents = {issuer.rstrip('/') + '/protocol/openid-connect/certs': key_set(key)
+                 for issuer, key in issuer_keys.items()}
+    handler._oidc_verifier.cache_clear()
+    with patch('aws_lambda_powertools.utilities.auth._internal.http.HTTPClient.json_request',
+               side_effect=lambda method, url, deadline: (200, documents[url])) as fetch:
+        yield fetch
+    handler._oidc_verifier.cache_clear()
+
+
+@pytest.mark.parametrize('issuer,audience', [(PRIMARY, 'primary'), (STAGE, 'stage'), (PROD, 'prod')])
+def test_signed_token_routes_and_reuses_trusted_keys(fetch_keys, issuer_keys, issuer, audience):
+    token = signed(issuer_keys[issuer], issuer=issuer, audience=audience)
+    for _ in range(2):
+        claims = handler.validate_oidc_token(token)
+        assert type(claims) is dict and claims['iss'] == issuer
+    fetch_keys.assert_called_once()
+    assert fetch_keys.call_args.args[:2] == ('GET', issuer.rstrip('/') + '/protocol/openid-connect/certs')
+
+
+@pytest.fixture
+def auth_request(monkeypatch):
+    for name, value in {
+        'ECS_CLUSTER': 'cluster', 'TASK_DEFINITION': 'task', 'SUBNETS': ['subnet'],
+        'SECURITY_GROUP': 'sg', 'EFS_FILESYSTEM_ID': 'fs', 'SHARED_ROLE_ARN': 'role',
+        'REQUIRED_GROUPS': ['sre'], 'ABAC_TAG_KEY': 'username',
+    }.items():
+        monkeypatch.setattr(handler, name, value)
+    create = Mock(return_value={'accessPointId': 'ap', 'taskArn': 'task'})
+    monkeypatch.setattr(handler, 'create_investigation_task', create)
+
+    def invoke(token):
+        return handler.lambda_handler({
+            'headers': {'x-oidc-token': token},
+            'body': json.dumps({'investigation_id': 'test', 'cluster_id': 'test'}),
+        }, None)
+
+    return invoke, create
+
+
+@pytest.mark.parametrize('key,options,fetch', [
+    (PRIMARY, {'issuer': 'https://untrusted.test'}, False),
+    (STAGE, {'issuer': STAGE.rstrip('/'), 'audience': 'stage'}, False),
+    (STAGE, {}, True),  # Same kid, but a different provider signed it.
+    (PRIMARY, {'audience': 'stage'}, True),
+    (PRIMARY, {'exp': 1}, True),
+    (PRIMARY, {'nbf': 2**40}, True),
+    (PRIMARY, {'omit': 'exp'}, True),
+    (PRIMARY, {'omit': 'sub'}, True),
+    (PRIMARY, {'sub': '  '}, True),
+    (PRIMARY, {'algorithm': 'RS512'}, False),
+    (PRIMARY, {'kid': 'unknown'}, True),
+])
+def test_invalid_signed_token_denied(auth_request, fetch_keys, issuer_keys, key, options, fetch):
+    invoke, create = auth_request
+    result = invoke(signed(issuer_keys[key], **options))
+    assert result['statusCode'] == 401
+    assert fetch_keys.called is fetch
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize('tag,claims,status,owner', [
+    ('username', {}, 200, 'alice'),
+    ('uuid', {'groups': [], 'realm_access': {'roles': ['sre']},
+              'https://aws.amazon.com/tags': {'principal_tags': {'uuid': ['employee']}}}, 200, 'employee'),
+    ('username', {'groups': ['other']}, 403, None),
+    ('uuid', {}, 403, None),
+])
+def test_verified_claims_authorize(auth_request, fetch_keys, issuer_keys, monkeypatch, tag, claims, status, owner):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'ABAC_TAG_KEY', tag)
+    assert invoke(signed(issuer_keys[PRIMARY], **claims))['statusCode'] == status
+    if status == 200:
+        assert create.call_args.kwargs['abac_tag_value'] == owner
+    else:
+        create.assert_not_called()
+
+
+@pytest.mark.parametrize('issuer,client,status', [
+    ('', '', 200), ('', 'unused', 200), (PRIMARY, 'primary', 200),
+    (PRIMARY, 'different', 500), (STAGE, '', 500),
+])
+def test_optional_provider_config(auth_request, fetch_keys, issuer_keys, monkeypatch, issuer, client, status):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'STAGE_KEYCLOAK_ISSUER_URL', issuer)
+    monkeypatch.setattr(handler, 'STAGE_OIDC_CLIENT_ID', client)
+    assert invoke(signed(issuer_keys[PRIMARY]))['statusCode'] == status
+    if status != 200:
+        fetch_keys.assert_not_called()
+        create.assert_not_called()
+
+
+def test_missing_primary_client_blocks_auth_but_not_discovery(auth_request, fetch_keys, issuer_keys, monkeypatch):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'KEYCLOAK_CLIENT_ID', '')
+    assert invoke(signed(issuer_keys[PRIMARY]))['statusCode'] == 500
+    assert handler.lambda_handler({'body': '{"action":"get_config"}'}, None)['statusCode'] == 200
+    assert handler._oidc_verifier.cache_info().misses == 0
+    fetch_keys.assert_not_called()
+    create.assert_not_called()
+
+
+def test_jwks_rotation_and_outage(auth_request, fetch_keys, issuer_keys, monkeypatch, caplog):
+    invoke, create = auth_request
+    old = signed(issuer_keys[PRIMARY])
+    new = signed(issuer_keys[STAGE], kid='rotated')
+    now = time.monotonic()
+    monkeypatch.setattr(time, 'monotonic', lambda: now)
+    assert invoke(old)['statusCode'] == 200
+    fetch_keys.side_effect = None
+    fetch_keys.return_value = 200, key_set(issuer_keys[STAGE], kid='rotated')
+    caplog.clear()
+    invalid = invoke(new)
+    assert invalid['statusCode'] == 401
+    assert 'OIDC token verification failed' in caplog.messages
+    fetch_keys.assert_called_once()  # Miss cooldown prevents attacker-controlled refresh.
+    now += 301
+    assert invoke(new)['statusCode'] == 200
+    assert invoke(old)['statusCode'] == 401
+    now += 301
+    fetch_keys.return_value = 503, {'message': 'private endpoint diagnostics'}
+    caplog.clear()
+    assert invoke(new) == invalid  # Neither outage nor key details reach the caller.
+    assert 'OIDC signing keys unavailable' in caplog.messages
+    assert new not in caplog.text and 'private endpoint diagnostics' not in caplog.text
+    assert create.call_count == 2
 
 
 def described_handover_task(arn, runtime='runtime-123', subject='previous-sub', owner='previous-user'):

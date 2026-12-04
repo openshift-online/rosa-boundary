@@ -93,6 +93,8 @@ func guideCredentialSession(cmd *cobra.Command, action string) error {
 	if !validOwnerSubject(subject) {
 		return fmt.Errorf("authenticated ID token lacks a valid subject")
 	}
+	progress := progressFor(cmd.Context())
+	progress.phase(2, "Finding eligible sessions")
 	tasks, err := listCredentialSessions(cmd.Context(), authResult, subject)
 	if err != nil {
 		// ECS errors can contain task identifiers; do not disclose unfiltered data.
@@ -110,6 +112,7 @@ func guideCredentialSession(cmd *cobra.Command, action string) error {
 			eligible = append(eligible, task)
 		}
 	}
+	progress.pause()
 	if len(eligible) == 0 {
 		if format, _ := commandOutput(cmd); format == "json" {
 			return output.JSONTo(cmd.OutOrStdout(), map[string]any{"profile": selectedProfile, "provider": "ocm", "action": action, "status": "selection_required", "eligible_count": 0, "credentials_changed": false})
@@ -164,9 +167,11 @@ func runCredentialsConfigureOCM(cmd *cobra.Command, args []string) error {
 		}
 	}
 	ecsClient := newCredentialECSClient(authResult)
+	progress := progressFor(cmd.Context())
 	if err := configureOCMForSession(cmd.Context(), ecsClient, authResult.Config.AWSRegion, authResult.Credentials, args[0], environment, flow); err != nil {
 		return err
 	}
+	progress.pause()
 	return credentialActionResult(cmd, "configured", args[0], environment.Name)
 }
 
@@ -176,6 +181,8 @@ func runCredentialsClearOCM(cmd *cobra.Command, args []string) error {
 	}
 	authResult := getAuthResult(cmd)
 	ecsClient := newCredentialECSClient(authResult)
+	progress := progressFor(cmd.Context())
+	progress.phase(1, "Checking session readiness")
 	if err := prepareCredentialSession(cmd.Context(), ecsClient, args[0]); err != nil {
 		return err
 	}
@@ -189,10 +196,12 @@ func runCredentialsClearOCM(cmd *cobra.Command, args []string) error {
 	if err := credentialDebugf("ECS Exec clear session established: %s", session.SessionID); err != nil {
 		return fmt.Errorf("debug output failed: %w", err)
 	}
+	progress.phase(3, "Clearing OCM credentials")
 	if err := newOCMCredentialTransfer().Clear(cmd.Context(), authResult.Config.AWSRegion, session, authResult.Credentials); err != nil {
 		return fmt.Errorf("could not clear OCM credentials; retry on the running session or stop the session to remove task-scoped credentials: %w", err)
 	}
 	output.Status("Cleared OCM credentials from session %s", args[0])
+	progress.pause()
 	return credentialActionResult(cmd, "cleared", args[0], "")
 }
 
@@ -214,13 +223,17 @@ func newCredentialECSClient(authResult *AuthResult) *awsclient.ECSClient {
 }
 
 func configureOCMForSession(ctx context.Context, ecsClient *awsclient.ECSClient, region string, credentials *awsclient.TemporaryCredentials, sessionID string, environment ocmcredentials.Environment, flow ocmcredentials.Flow) error {
+	progress := progressFor(ctx)
+	progress.phase(1, "Checking session readiness")
 	if err := prepareCredentialSession(ctx, ecsClient, sessionID); err != nil {
 		return err
 	}
+	progress.phase(2, "Waiting for OCM authorization")
 	token, err := acquireOCMToken(ctx, environment, flow)
 	if err != nil {
 		return err
 	}
+	progress.phase(3, "Installing OCM credentials")
 	return uploadOCMToken(ctx, ecsClient, region, credentials, sessionID, environment, token)
 }
 

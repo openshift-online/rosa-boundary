@@ -18,6 +18,8 @@ sources:
     resource: repo://deploy/regional/Makefile
   - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
     resource: repo://deploy/regional/variables.tf
+  - id: openwiki-source-1724e81afde1a8458f94c1d4
+    resource: repo://docs/runbooks/bedrock-model-access.md
   - id: openwiki-source-7f16d584a88188947188b888
     resource: repo://docs/runbooks/seed-dev-content.md
   - id: openwiki-source-527b127f4d59725c0085dfbf
@@ -32,12 +34,14 @@ sources:
     resource: repo://Makefile
   - id: openwiki-source-6c9f901a7d367d4339f0d8d1
     resource: repo://tests/shell/skill-sync.bats
+  - id: openwiki-source-f308bdb3354c19fc9e788969
+    resource: repo://utils/rosa-boundary-agent-defaults.py
   - id: openwiki-source-b0f7f81c1a17ef6effaafbe9
     resource: repo://utils/rosa-boundary-skill-sync.sh
-generated: { by: "pi", at: "2026-12-02T07:21:12.443Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T07:22:46.382Z
+    at: 2026-12-03T16:03:06.462Z
 ---
 
 # Container image and task runtime
@@ -78,10 +82,9 @@ The entrypoint's `main()` overrides `HOME=/root` for the privileged setup phase,
 
 If Bedrock is enabled (`CLAUDE_CODE_USE_BEDROCK`, default on), `main()` auto-detects `AWS_REGION` from the ECS task metadata's task ARN when `AWS_REGION` is unset, falling back to `us-east-1` if detection fails or times out (bounded by `METADATA_SECONDS`, 3s). `configure_agent_defaults` then seeds credential-free agent settings as `sre` via the bundled `rosa-boundary-agent-defaults.py` helper whenever Bedrock is selected (`BOUNDARY_AI_USE_BEDROCK`, defaulting to `CLAUDE_CODE_USE_BEDROCK`); a failure in this optional helper only warns and lets startup continue. `main()` also warns if no S3 audit destination is configured and prints an informational `TASK_TIMEOUT` notice (enforcement itself lives outside the entrypoint, in a periodic reaper Lambda). Finally, `main()` backgrounds the requested command (default `sleep infinity`) as `sre` via `runuser -u sre -- "${@:-sleep infinity}" &`, records its PID as `CHILD_PID`, and blocks on `wait "$CHILD_PID"` so the root shell stays alive to handle signals; when the child exits, `main()` calls `cleanup` with the workload's exit code.
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: a semicolon inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart TD
-    Start["main starts as root; HOME is root"]
+    Start["main starts as root, HOME is root"]
     TrapEarly["early signal trap during mount setup"]
     VerifyMounts["verify task-scoped credential mounts"]
     FailClosed["missing or EFS-backed mount: exit before workload"]
@@ -105,6 +108,22 @@ flowchart TD
     WaitChild -- normal exit or signal --> Cleanup --> AwaitWriters --> Watchdog --> SyncS3 --> Report --> ExitFinal
 ```
 *Entrypoint control flow: normal workload exit and trapped signals converge on the same bounded cleanup and explicitly unverified S3 sync.*
+
+The ECS task definition sets `AWS_REGION` directly for ECS Exec and supplies
+`ANTHROPIC_MODEL` from the shared Claude profile plus a separate
+`BOUNDARY_CODEX_BEDROCK_MODEL` for Codex. The initializer prefers `AWS_REGION`,
+then `AWS_DEFAULT_REGION`, then `us-east-1` (pi uses its AWS SDK region chain).
+It seeds missing pi and OpenCode settings from `ANTHROPIC_MODEL` and configures
+the native `amazon-bedrock-runtime` provider for Codex only when its separate
+Responses-compatible model is set. With `BOUNDARY_AI_USE_BEDROCK` unset or
+empty, seeding follows `CLAUDE_CODE_USE_BEDROCK` (default on); explicit `1`
+enables seeding independently of the Claude switch. The helper uses an atomic
+no-overwrite link from a mode-0600 temporary file, preserves existing settings
+including OpenCode JSONC, and warns on missing model settings or per-agent
+filesystem errors. These are credential-free startup defaults, not enforced
+providers or proof of a live Bedrock response. See the [Bedrock access guide](../../docs/runbooks/bedrock-model-access.md#reusing-an-existing-investigation-home)
+for using a persistent home and the [regional runtime reference](../infrastructure/regional-runtime.md#bedrock-access-and-approved-models)
+for access policy.
 
 ## Managed skill reconciliation
 

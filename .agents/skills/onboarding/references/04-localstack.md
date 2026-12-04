@@ -6,15 +6,12 @@ displaying secrets. Confirm the user completed LocalStack and HCP access request
 
 Inspect the current root Makefile startup/readiness recipes. Ask approval for
 the image download and local emulated resources and **halt until they respond**.
-Then follow [LocalStack startup](../../../../docs/runbooks/contributor-local-setup.md#2-request-localstack-access)
-using the uv-managed environment. On macOS include GNU coreutils on PATH for
-startup; unlike shell tests, startup does not supply GNU timeout itself.
-Use `uv run --group localstack make localstack-up` (with the documented macOS
-PATH adjustment), then `uv run --group localstack make localstack-ready`.
+Then guide the contributor through [LocalStack startup and readiness](../../../../docs/testing.md#start-check-inspect-and-stop-localstack).
+Choose the invocation for their platform and verify readiness before proceeding.
 
 Completion requires live HTTP and required-service readiness, not a tracker file
 or mere container existence. Retain failures privately. For license activation
 failure, tell the user to fix workspace entitlement/token privately and halt;
-do not retry with a longer timeout. Use [troubleshooting](../../../../tests/localstack/README.md#troubleshooting)
+do not retry with a longer timeout. Use [troubleshooting](../../../../docs/testing.md#troubleshooting)
 for engine/service failures. Never replace this with real AWS or a regional
 Terraform apply. Next: step 5.

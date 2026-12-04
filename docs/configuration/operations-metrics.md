@@ -1,10 +1,24 @@
-# Boundary operations metrics
+# Boundary operations metrics and dashboard
 
 The first metric for [ROSAENG-68823](https://redhat.atlassian.net/browse/ROSAENG-68823)
 measures task-creation workflow outcomes. Exporter onboarding and Grafana delivery
-are separate changes; emitting this metric does not prove Prometheus ingestion.
-Use the [operations dashboard](operations-dashboard.md) to view these metrics
-in Grafana.
+are separate from metric emission; a CloudWatch datapoint does not prove
+Prometheus ingestion. The [dashboard](#view-the-dashboard) shows task-creation
+outcomes, Lambda invocations, errors and duration, and exporter health.
+
+The [Lambda handler](../../lambda/create-investigation/handler.py) and
+[metric tests](../../lambda/create-investigation/test_handler.py) define what is
+emitted. The [dashboard JSON](../../dashboards/rosa-boundary.json) defines what
+Grafana queries and displays; the [manifest generator](../../scripts/generate_dashboard_manifest.py)
+packages it for deployment.
+
+## View the dashboard
+
+Open [ROSA Boundary in Grafana stage](https://grafana.stage.devshift.net/d/rosa-boundary).
+Choose `aws-resources-exporter-stage` or `aws-resources-exporter-production` in
+**Datasource** to select an environment. **Region** and **Lambda function** refresh
+with the datasource and default to All. Function filters apply to Lambda panels.
+Production metrics require production exporter onboarding.
 
 ## Task-creation contract
 
@@ -72,6 +86,20 @@ rollups are emitted. Custom metric storage, Logs ingestion, and exporter polling
 costs still require review. EMF delivery can duplicate samples and is not an
 exact accounting or audit source.
 
+## Read the charts
+
+CloudWatch panels use `offset 10m` for collection delay: at 12:10 the query
+looks back to 12:00 and shows the latest available sample as of that time, not
+necessarily the 12:00 bucket itself. Exporter health panels are not offset: they
+show current scrape and collection status. A healthy scrape and zero reported
+collection errors do not prove that datapoints are present or complete.
+
+The exporter requests 60-second buckets and is scraped every 120 seconds, so
+buckets can be missed or repeated. Charts show sampled bucket values, not totals
+for the selected range; gaps are not zeros. Read task-creation panels as
+[attempts, not readiness](#task-creation-contract). Lambda errors count failed
+invocations, not every handled application error.
+
 ## Exporter and dashboard semantics
 
 Configure the exporter to read namespace `ROSABoundary`, metric
@@ -119,6 +147,58 @@ the invocation logs and work counters. To diagnose a missed run, check
 target-delivery failures. A native error datapoint proves neither downstream
 ingestion nor notification delivery; verify those in the receiving system.
 
+## Investigation close outcomes
+
+The investigation reaper emits standalone JSON/CloudWatch EMF in `ROSABoundary`.
+The only dimensions are the deployment `ECSCluster`, `Outcome`, `Phase`,
+`ReasonClass`, and `Retryable`. The last four have bounded values; `unknown`
+means there was no classified observation. Request token, pass ID, and backup
+attempt ID are correlation fields in the reaper log group, not dimensions.
+The new events do not include user identities, tokens used for authentication,
+workspace contents, or raw errors.
+
+| Metric | Interpretation |
+|---|---|
+| `InvestigationCloseFailedRequests` | First observed, persisted `retained` or `cleanup_incomplete` for a distinct request, classified at that first failure. Sum for observed first failures in a period. Later retries and changes in reason do not increment it. |
+| `InvestigationCloseRetryAttempts` | Subsequent reaper passes for a previously observed failed request, or verified-checkpoint recovery passes. A retry may wait, fail again or succeed. This is not a count of failed requests. |
+| `InvestigationCloseRetryAgeSeconds` | Age since the first observed failure for a request still reporting retryable `retained`. Uses the durable marker time, not a mutable status timestamp. |
+| `InvestigationCloseRecoveryFailures` | Passes reporting incomplete verified cleanup or failing while preserving a verified checkpoint. Repeated rejections can increment this without a transition or a new failed request. |
+| `InvestigationCloseVerifiedCleanupAgeSeconds` | Age of the original verified attempt on an unsuccessful cleanup pass, from authenticated verification evidence or the original verified checkpoint timestamp. Omitted when that anchor is unavailable. |
+| `InvestigationCloseStatusTransitions`, `InvestigationClosePasses`, `InvestigationClosePassErrors`, `InvestigationCloseIntentCancellations` | Transition, actual pass, failed stage, and unactivated-intent cancellation signals. These are not unique-request counts. |
+| `InvestigationCloseAccountingGap` | An attempted telemetry accounting operation failed or was skipped near the runtime reserve. |
+
+Use `Maximum` for the age metrics. These are per-pass observations, not a
+backlog inventory: no sample does not mean zero, and the reaper's configured
+schedule (eight hours by default) limits freshness. Expected waits and normal
+completion (including directory retention) are not failure events. CLI refusal,
+poll errors, timeout, and disconnect are not reaper outcomes.
+
+The reaper conditionally creates a zero-byte object under the existing
+service-only `_boundary-close/telemetry/failed/` audit prefix for each first
+observed failure. This prevents re-emission by later passes, including after
+cold starts. The object is subject to audit-bucket retention and is never read
+by the close workflow. This is best-effort operational telemetry, not exactly-once
+CloudWatch delivery: a crash between the status write, marker creation, and
+EMF publication can miss a sample; Logs delivery can also duplicate samples.
+There is no historical backfill. A gap event reports detected failures, not
+crashes in that window. No dashboard or alert actions are provisioned here.
+
+### Inspect an unsuccessful close
+
+1. Run `rosa-boundary investigation close <cluster-id> <investigation-id> --status`
+   to read the recorded outcome without submitting another request.
+2. In restricted reaper logs, filter on `request_token` and check the latest
+   `close_pass_finished` entries. For verified cleanup, correlate the original
+   `attempt_id`, failed stages, and recorded disposition with the verification
+   evidence and receipt. A task-definition failure can leave partial changes
+   even if the recorded count is zero. A missing access point alone is not proof
+   of completion or directory removal.
+3. Respect manual holds; obtain fresh consent after handover. For other
+   non-retryable outcomes, investigate identity, storage, or record integrity
+   before requesting close again. For retryable failures, compare age and
+   repeated passes with the reaper cadence. If verified recovery keeps failing,
+   inspect the stage without replacing the checkpoint or manually deleting data.
+
 ## Remaining dashboard signals
 
 | Requested signal | Current evidence / remaining work |
@@ -137,14 +217,52 @@ Use the [Lambda troubleshooting log guidance](../runbooks/troubleshooting.md#3-l
 for per-invocation messages. `TaskCreationRequests` counts authorized workflow
 outcomes and is not a substitute for those log details or an exact audit count.
 
+## Update the dashboard
+
+Edit [rosa-boundary.json](../../dashboards/rosa-boundary.json), then regenerate
+its [deployment ConfigMap](../../dashboards/manifests/grafana-dashboard-rosa-boundary.configmap.yaml):
+
+```sh
+python3 scripts/generate_dashboard_manifest.py
+```
+
+Commit both files. CI can check that the manifest matches the JSON with:
+
+```sh
+python3 scripts/generate_dashboard_manifest.py --check
+```
+
+The check also runs through pre-commit when dashboard files or the generator
+change. To preview changes, import the JSON into Grafana stage. Keep changes in
+Git; provisioned dashboards can overwrite UI edits.
+
+## Delivery and ownership
+
+Boundary maintains the dashboard JSON, generated ConfigMap, and dashboard SaaS
+targets. App-SRE maintains Grafana, datasources, and metric collection.
+App-interface deploys `/dashboards/manifests` into the `ROSA Boundary` folder.
+Its configuration lives in:
+
+| Configuration | app-interface file |
+|---------------|--------------------|
+| Dashboard deployment | [saas-rosa-boundary-dashboards.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/data/services/observability/cicd/saas/saas-rosa-boundary-dashboards.yaml) |
+| Grafana folder provisioning | [grafana-dashboards.configmap.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/resources/observability/grafana/grafana-dashboards.configmap.yaml) |
+| Staging metric collection | [cloudwatch-exporter-config.configmap.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/resources/observability/cloudwatch-exporter/rosa-boundary-stage/cloudwatch-exporter-config.configmap.yaml) |
+
 ## Stage validation evidence
 
-After the approved deployment, record the deployed revision/artifact, account,
-region, ECS cluster, exporter configuration/owner, and query timestamps. For an
-approved task-creation attempt, verify the raw EMF log and CloudWatch
-`TaskCreationRequests` Sum with the expected dimensions. Verify a native Lambda
-metric and this custom metric at the exporter and through
-`aws-resources-exporter-stage`. Record the actual series names and account/region
-labels. Confirm no request/actor labels are exported and capture collector health
-and missing-data behavior. Resource creation and cleanup follow the approved
-staging workflow; local unit tests cannot establish this evidence.
+After an approved deployment:
+
+- Record the deployed revision/artifact, account, region, ECS cluster, exporter
+  configuration and owner, and query timestamps.
+- For an approved task-creation attempt, verify the standalone EMF log and
+  CloudWatch `TaskCreationRequests` Sum with the expected dimensions.
+- Follow a native Lambda metric and the custom metric through the exporter and
+  `aws-resources-exporter-stage`. Record actual series names and account/region
+  labels; confirm no request or actor labels are exported.
+- In Grafana stage, confirm the provisioned dashboard and datasource selection,
+  region and function filters, the ten-minute offset on CloudWatch panels, and
+  unshifted exporter health. Compare against the known attempt and capture
+  missing-data behavior without treating gaps as zero or scrapes as totals.
+- Create and clean up resources only through the approved staging workflow.
+  Local unit tests and manifest checks cannot establish this live evidence.

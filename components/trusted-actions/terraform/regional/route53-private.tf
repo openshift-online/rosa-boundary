@@ -10,7 +10,7 @@
 #   rosa-trusted-actions.internal.company.com  (same name everywhere)
 #   → resolves to the regional internal ALB      (different target per VPC)
 #
-# See docs/networking.md for architecture diagrams.
+# See docs/deployment.md#private-dns-and-certificate-ownership.
 
 resource "aws_route53_zone" "private" {
   count   = var.internal_fqdn != "" ? 1 : 0

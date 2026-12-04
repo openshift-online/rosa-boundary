@@ -44,10 +44,11 @@ run "staging_lambda_ecr_source_is_ordinary_and_immutable" {
       aws_ecr_repository.create_investigation_lambda_source[0].encryption_configuration[0].encryption_type == "AES256" &&
       aws_ecr_repository.create_investigation_lambda_source[0].image_scanning_configuration[0].scan_on_push == true &&
       length(aws_ecr_lifecycle_policy.create_investigation_lambda_source) == 1 &&
-      jsondecode(aws_ecr_lifecycle_policy.create_investigation_lambda_source[0].policy).rules[0].selection.countType == "imageCountMoreThan" &&
-      jsondecode(aws_ecr_lifecycle_policy.create_investigation_lambda_source[0].policy).rules[0].selection.countNumber == 25
+      jsondecode(aws_ecr_lifecycle_policy.create_investigation_lambda_source[0].policy).rules[0].selection.countType == "sinceImagePushed" &&
+      jsondecode(aws_ecr_lifecycle_policy.create_investigation_lambda_source[0].policy).rules[0].selection.countUnit == "days" &&
+      jsondecode(aws_ecr_lifecycle_policy.create_investigation_lambda_source[0].policy).rules[0].selection.countNumber == 90
     )
-    error_message = "Pilot must create only a non-cache, encrypted, immutable repository with rollback retention."
+    error_message = "Pilot must create only a non-cache, encrypted, immutable repository with 90-day tagged artifact expiration."
   }
 }
 
@@ -63,10 +64,10 @@ run "replication_is_source_owned_and_filtered" {
       length(aws_ecr_replication_configuration.create_investigation_lambda) == 1 &&
       aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].destination[0].region == "us-west-2" &&
       aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].destination[0].registry_id == "123456789012" &&
-      aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].repository_filter[0].filter == "rosa-boundary/create-investigation-lambda" &&
+      toset([for filter in aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].repository_filter : filter.filter]) == toset(["rosa-boundary/create-investigation-lambda", "rosa-trusted-actions/rosa-trusted-actions-lambda"]) &&
       aws_ecr_replication_configuration.create_investigation_lambda[0].replication_configuration[0].rule[0].repository_filter[0].filter_type == "PREFIX_MATCH"
     )
-    error_message = "The account root replicates only the Lambda repository prefix to the same account's destination Region."
+    error_message = "The account root replicates the Lambda repository prefixes (Boundary and Trusted Actions) to the same account's destination Region."
   }
 }
 

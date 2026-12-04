@@ -201,50 +201,7 @@ value is causing license activation failures. The image version is selected in
 [tests/localstack/compose.yml](../../tests/localstack/compose.yml), not by a globally
 installed LocalStack CLI.
 
-On macOS, initialize a Podman machine once if you do not already have one:
-
-```bash
-podman machine init
-podman machine start
-```
-
-On rootless Linux, enable the socket:
-
-```bash
-systemctl --user enable --now podman.socket
-```
-
-Start LocalStack from the repository root:
-
-```bash
-make localstack-up
-```
-
-On macOS, if GNU `timeout` is not on your shell's PATH, use this invocation
-instead (unlike `make test-shell`, startup does not adjust PATH automatically):
-
-```bash
-PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH" make localstack-up
-```
-
-Integration tests check live HTTP health and required-service readiness before
-running. You can assert readiness yourself with `make localstack-ready`; a stale
-tracker file cannot bypass the check. Missing/unhealthy LocalStack is a failure,
-not an accepted skip.
-
-The Compose wrapper discovers the active Podman engine's socket, including its
-path inside the macOS VM. Do not hardcode your user ID or globally change
-`XDG_RUNTIME_DIR`. For diagnosis:
-
-```bash
-make localstack-logs
-# Or bypass Compose entirely:
-podman logs --tail=100 localstack_localstack_1
-```
-
-Exit code 55 with "License activation failed" means you need to check the token
-and workspace entitlement; increasing the startup timeout will not fix it.
-See the [LocalStack guide](../../tests/localstack/README.md) for details.
+Follow [start, readiness, logs and shutdown](../testing.md#start-check-inspect-and-stop-localstack) to run LocalStack. See [troubleshooting](../testing.md#troubleshooting) if startup fails.
 
 ## 3. Arrange access for the full Terraform/build checks
 
@@ -344,9 +301,7 @@ Resolve failed or blocked gates and rerun to completion; never count skips as
 verified coverage. Review changes made by hooks before committing.
 
 For shorter loops use `make test` or `make check`; neither replaces the full run.
-After testing, follow the [LocalStack Quick Start](../../tests/localstack/README.md#quick-start)
-for shutdown without volume deletion. `make localstack-down` requests deletion
-of Compose-managed volumes; do not use it when preservation is intended.
+After testing, follow the [LocalStack shutdown instructions](../testing.md#start-check-inspect-and-stop-localstack).
 
 Local gates do not prove live AWS behavior. Continue with
 [personal-dev bootstrap](personal-dev-bootstrap.md) and separately approved live

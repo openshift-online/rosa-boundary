@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:fdee502cb77e498cea13dbb2287e93cc728b703cdd2ae145fbbc4e17cf296ebd",
+  "pageVersion": "sha256:c561bc3162f0b49412d6454bb004066bd7a267734a7b912118ed778b0fb7f232",
   "claims": [
     {
       "id": "claim_4191e613a2324557823afcf516dae80a",
@@ -70,15 +70,19 @@
     },
     {
       "id": "claim_71564172c6114a93aa67afae532a769e",
-      "statement": "Account Terraform owns explicit Bedrock model offer agreements; regional Terraform validates that the default inference profile maps to an approved foundation model and tests reject bare model IDs and unapproved mappings.",
+      "statement": "Account Terraform owns explicit Bedrock model offer agreements; regional Terraform requires a known Claude inference profile and validates that its mapped foundation model occurs in the approved manifest when that manifest is nonempty. Mocked plans reject bare model IDs and unapproved mappings.",
       "evidence": [
         {
           "resource": "repo://deploy/account/bedrock-model-agreements.tf#L1-L40",
           "version": "repo-lines-v1:sha256:8a1159ad634eb60c5a4f7bcd903f85e3feeb15a276ba3be96b37d3c7e6427d06:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5Zjg2NDg4N2U5OGNhODlmMmQwMmE1MGRkMzgzMGMyMDkyNzM2YzczOGE2NWM5OGY0ZWY5ZTk3YTNlNjUwM2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L94-L130",
-          "version": "repo-lines-v1:sha256:20a08d907ad72e696403bccd5a064e80dcdfd5bd091070480678d56032de053b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExNGY0NjRhMTk0MjU0ZjRmMWE0YzdjYzFlODg1ZDVkNjMwODRkZTFmNDVlY2Y2NGIxNzRmYmM4Njk0NGRiMzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2NjljMDMzYTkyOGYyNWNmOWQ1MzJiN2FmYTBmMzBhNzg2YThlNzRkOWI0MjQwZGY4NzYwZjY0NzM3M2U1ZTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFjNGE0MjU5N2E1MjQ0NzljNGUyMTkxNWJiMTFmNTFlZTdhZWUxY2E5MzBlMDMxYzg3MTg3YTI4OTllMzYwMTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA1YjBmOTk5M2Y5Mjc0ZTk5NzlmYjhjZTBkYTU2Y2I1ZDY1MzllMDE4MjNmMmI2NjAwYzNjZjdjODlkOTgzOGEifQ"
+          "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L111-L120",
+          "version": "repo-lines-v1:sha256:e7d185c88ef98892b42d25bca633593f93a2678f8c9cd86b19fb82da32dafbec:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYzMGE0YzI0ODRkMzJkODFiODNhNmU0NmQ2OTE0ZThkZWViODA0YjJkZWNiNTE1ZGY4YWE1ODhkZDk3YmRmMWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRlMzRkZDMyZGYwNjVlNTExMmJkNjhkMjE4MTYyNTIzMGM3ZTg3ODI5NjhlYjZkYzM4MDY4MThmMGJjN2MyNGQifQ"
+        },
+        {
+          "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L185-L197",
+          "version": "repo-lines-v1:sha256:54680336aa3a07e5fcdbb7524ccf377379a7038e72f01a885f7803dee491aca5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4YTAxZTZkMGQwOTY5YzI4NTAwZjFiZTA0YmM3NDBjZGViMWUzMTk2NzM1ZTBmZTYzZTE0MTQxMTUwNGYyNTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBmYzVkOGVjN2Q1M2E5MTkzMzI1NjYzZGMwZTdjYmZiZDgzZTg3ZGY3N2UxYzk2NmI2NjU3ZmU2NTc4NDBlMGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2NDY1MTJjYWRhODU3YzNiOWJjZWNkY2ZhZmQ3MzM5ODZkOThjYzIzMzQ3YTA0YWRlMTJmMTE2MjdmMTBmNWUifQ"
         },
         {
           "resource": "repo://deploy/regional/variables.tf#L60-L97",
@@ -207,7 +211,7 @@
           "version": "repo-lines-v1:sha256:e4bd723238a34a5cc3bef6b25331137fe0baa485937621a19dcaf83559fae0cb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyMjQ0Y2NmNzliNjkyM2U2ZDY0ZGJmYTMxZGQ4NTdhMzg2Y2NlNGY3ZDVhOThkYzJhOWUwMGQzY2Q2MGJjNWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjZjk1ZjJhMmZmNDU0NDJlMTM1ZDA0ZjY2ZmIyNTRiYTcwMTBlZTMyYmU4YjNhY2EwMDI3M2UxNzdkMDlmMjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L233-L243",
+          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L235-L245",
           "version": "repo-lines-v1:sha256:5e36e00ebc35295244deaea36e06e6c786500ed31b1e3081b58e53b55027f941:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyOWQ4MTRhOGQwMTM3MzBiOTZkYzQ0Y2FlY2RhYjk1NTI1NmFmYzA4MWRmMWFmMDFiYTVhMzhiMmU5NmE1MTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5M2ZjOTc4OTQxNDA2MjMwOTZjYTlkYjcxNTQ0MjJkNDA0NGNkZGJmYzk1YWQ0MGRhYTc4NWY5YjkzNDJjZmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA2ZDYzZTdmMDAwMWUzZDEyMDM2YjlhNjVhNzE2ZjBkZmRiOGYxM2Y2ZDhjODdjZDUxMmNjYjZkZTBiNmFiYTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFkNzMwZjhjZDA2MGNmNjA1YzJmYjA4YWJkY2IyMDJhN2MwZDQ0OWZjNjc2YmM4ZTFhODFhNzkyOGNjNjcwM2YifQ"
         }
       ]
@@ -377,20 +381,20 @@
           "version": "repo-lines-v1:sha256:97a66ae8820c34032041f89a940317b6514f5bf89412088124957ffb7fe396db:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmYzFlMmQ1ZjMzMjBiZTlmNDhkYjYxNTMyZjlhZDEwMWZiNjg4NGY4MWI1YmNiN2YzNzJmNDQzMDgyOWVmZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMxNGQ4NjcyZjg5M2E5ZTVkMGJmYzQ0YjgwYzIzMDFjOGU5OWY0N2RmYWMwOWVjM2ZhYzI4MzEzYjRiYjBkNTcifQ"
         },
         {
-          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L1168-L1175",
+          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L1173-L1180",
           "version": "repo-lines-v1:sha256:df8ee673aae82fe208b9dcb898637aab0cf63f2e016eb70e107828fce4463577:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODhlMmVkNTgyZTI2MzRhMWQ1MWZkNTQ2OGZlNTM3NTA0NTM0YjNmNzIzOGYxYmRlZDAzODA3OWYyYzg5Y2FkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU2ZjJhZjA0ZjE3ZTlkM2FjMTU5ZjY1N2RkZDU4YTk4MWRjNmVjMTY2NGQ3YzUxZTQ2MTI3N2M4YzI0YmRlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzlkMjdhZDZhYmJlY2ViNzMzYjgxNDZmNjQxNzBjNjQ2NDIxZjRkYTFjZjFiZDMxZWY0YzM0MzQwYmQ1NjMxOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcyZDY5MmNiZDg1NjY1OWIyMWQ0ODU3ZTNhYjc5MDY2Y2UyYjM0NTdhZDc0MzIyNTkzOTI1MDMzYmJlMGQzYSJ9"
         },
         {
-          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L1436-L1443",
+          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L1441-L1448",
           "version": "repo-lines-v1:sha256:df8ee673aae82fe208b9dcb898637aab0cf63f2e016eb70e107828fce4463577:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODhlMmVkNTgyZTI2MzRhMWQ1MWZkNTQ2OGZlNTM3NTA0NTM0YjNmNzIzOGYxYmRlZDAzODA3OWYyYzg5Y2FkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU2ZjJhZjA0ZjE3ZTlkM2FjMTU5ZjY1N2RkZDU4YTk4MWRjNmVjMTY2NGQ3YzUxZTQ2MTI3N2M4YzI0YmRlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWEyMzU3YTFhMmUzNTJlYTE3ZWZjY2EzMmJiNGQ3MWYxMmJhYmZhZTBkNjA0NjViNzZkNmQ3ZDYzM2NmODhlZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcyZDY5MmNiZDg1NjY1OWIyMWQ0ODU3ZTNhYjc5MDY2Y2UyYjM0NTdhZDc0MzIyNTkzOTI1MDMzYmJlMGQzYSJ9"
         },
         {
-          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L508-L515",
-          "version": "repo-lines-v1:sha256:df8ee673aae82fe208b9dcb898637aab0cf63f2e016eb70e107828fce4463577:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODhlMmVkNTgyZTI2MzRhMWQ1MWZkNTQ2OGZlNTM3NTA0NTM0YjNmNzIzOGYxYmRlZDAzODA3OWYyYzg5Y2FkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU2ZjJhZjA0ZjE3ZTlkM2FjMTU5ZjY1N2RkZDU4YTk4MWRjNmVjMTY2NGQ3YzUxZTQ2MTI3N2M4YzI0YmRlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODI5ODkxMTBiODRiMWQ5M2FmNWNjYmZkYjRlMTQ2ZGFhZjY5OGYxNTNkNWZkZjJhMDI3MDkyNjU3Zjk5NjNkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcyZDY5MmNiZDg1NjY1OWIyMWQ0ODU3ZTNhYjc5MDY2Y2UyYjM0NTdhZDc0MzIyNTkzOTI1MDMzYmJlMGQzYSJ9"
+          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L511-L518",
+          "version": "repo-lines-v1:sha256:3f3d11b2503584c29303b953f69f443a158877914c4ebc25046980da07e7a59b:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODhlMmVkNTgyZTI2MzRhMWQ1MWZkNTQ2OGZlNTM3NTA0NTM0YjNmNzIzOGYxYmRlZDAzODA3OWYyYzg5Y2FkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU2ZjJhZjA0ZjE3ZTlkM2FjMTU5ZjY1N2RkZDU4YTk4MWRjNmVjMTY2NGQ3YzUxZTQ2MTI3N2M4YzI0YmRlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODI5ODkxMTBiODRiMWQ5M2FmNWNjYmZkYjRlMTQ2ZGFhZjY5OGYxNTNkNWZkZjJhMDI3MDkyNjU3Zjk5NjNkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcyZDY5MmNiZDg1NjY1OWIyMWQ0ODU3ZTNhYjc5MDY2Y2UyYjM0NTdhZDc0MzIyNTkzOTI1MDMzYmJlMGQzYSJ9"
         },
         {
-          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L723-L730",
-          "version": "repo-lines-v1:sha256:df8ee673aae82fe208b9dcb898637aab0cf63f2e016eb70e107828fce4463577:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODhlMmVkNTgyZTI2MzRhMWQ1MWZkNTQ2OGZlNTM3NTA0NTM0YjNmNzIzOGYxYmRlZDAzODA3OWYyYzg5Y2FkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU2ZjJhZjA0ZjE3ZTlkM2FjMTU5ZjY1N2RkZDU4YTk4MWRjNmVjMTY2NGQ3YzUxZTQ2MTI3N2M4YzI0YmRlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODI5ODkxMTBiODRiMWQ5M2FmNWNjYmZkYjRlMTQ2ZGFhZjY5OGYxNTNkNWZkZjJhMDI3MDkyNjU3Zjk5NjNkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcyZDY5MmNiZDg1NjY1OWIyMWQ0ODU3ZTNhYjc5MDY2Y2UyYjM0NTdhZDc0MzIyNTkzOTI1MDMzYmJlMGQzYSJ9"
+          "resource": "repo://hcp-terraform/rosa-boundary/main.tf#L727-L734",
+          "version": "repo-lines-v1:sha256:3f3d11b2503584c29303b953f69f443a158877914c4ebc25046980da07e7a59b:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODhlMmVkNTgyZTI2MzRhMWQ1MWZkNTQ2OGZlNTM3NTA0NTM0YjNmNzIzOGYxYmRlZDAzODA3OWYyYzg5Y2FkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU2ZjJhZjA0ZjE3ZTlkM2FjMTU5ZjY1N2RkZDU4YTk4MWRjNmVjMTY2NGQ3YzUxZTQ2MTI3N2M4YzI0YmRlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODI5ODkxMTBiODRiMWQ5M2FmNWNjYmZkYjRlMTQ2ZGFhZjY5OGYxNTNkNWZkZjJhMDI3MDkyNjU3Zjk5NjNkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcyZDY5MmNiZDg1NjY1OWIyMWQ0ODU3ZTNhYjc5MDY2Y2UyYjM0NTdhZDc0MzIyNTkzOTI1MDMzYmJlMGQzYSJ9"
         }
       ]
     },
@@ -477,14 +481,46 @@
       "statement": "When a content publisher needs replication, the reviewed handoff requires account identities first, then source and destination regional storage and scoped publisher grants in the source only, then source replication, and finally a separately approved publisher run after reviewing effective policy attachment and plan results.",
       "evidence": [
         {
-          "resource": "repo://deploy/account/README.md#L116-L148",
+          "resource": "repo://deploy/account/README.md#L121-L153",
           "version": "repo-lines-v1:sha256:2aaaf62d7a72d5b80b7b223503f796da7e3beb4d38ef27b35de3a7db842a6adf:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1ZjE5MGJiOWNlMjI1ZWU1ZTBlYzU4ZjI4ODg0MWY2OGUyYmY0NDMxOTYwYzQ3ZDQzZWFlM2YxMzA0NGM1ZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlYTU2NDNiZTY2MDQxODBkODVlNzVmZDY5NmNmYzUwZmVmODEyMjA3ZGExOWJjMzE4MTRkMDU4N2EyYmRmMGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM3YWRmYTRkMzdkZDY2NGMzMmY3MTI4NjQ1YzJkNWZiZjNkNjE3NTk5YWVmMDExNTExNWJiOTVhN2M2NTI2MTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIxNWRmODExYjBmZGRjYjcxMDgxNjU3ODMyMTMzZTVlMTU0NmIxMzMyYjZiOTUwZTk2NmMzNGQzZWQzOWU2MTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b64851e22a624145b8a53ab9df9611bc",
+      "statement": "Codex has a separate Responses-compatible model input; the task IAM and endpoint policies grant InvokeModel on the exact source account and Region's default Bedrock project in addition to the model/profile grants, with the endpoint statement restricted to the task role.",
+      "evidence": [
+        {
+          "resource": "repo://deploy/regional/bedrock-endpoint.tf#L40-L63",
+          "version": "repo-lines-v1:sha256:0ec36f7faa92ddc6c6a5aa566191784c9ed9ebc0912baab64bb3238cc92596b6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4NTUwOTFmMmU5NjM5NTQ2MGIwMWFhMTExMzU1N2YyMjVkMGJkZjg3NjI2NDRhMDQ2MDAyM2UwZGYzMDhiYjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyMzUyNTg5YzM0ZDNjNjA2ODU5MzFiNmVjYzRkNTA5OTFhN2M1NmM4ZmJhMjg5NDExNDY1NzY5MDI3MmNhYzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcwMzFmODY2NTc2MjUwYWRiNDRmMTA0YTYyMjMwNDA0OGMxYTRhODg0OTc3MzRmMjRhNjY5YzVmYTIxMDkwMWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUxN2Y2OTUyODZiMzI5MjhhOTEwZGM0MGNmOGNiNjNhNzUwYmNlMjkzNWYwYzNiODBmZTBkZmQ2NzExNjIzMjIifQ"
+        },
+        {
+          "resource": "repo://deploy/regional/iam.tf#L109-L139",
+          "version": "repo-lines-v1:sha256:6a9b7b000bce36cc14946a67fd5ba5357d4aab9633afa794d86bd21756380ba0:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwMGVhMTBlNTE5ODBjMjg2NzI0MGI0MWQxZDc2NDAzMzM1ZmI3YmRmYTBjMmI5Mzk5MmU1YmVkMmY3YjNmN2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyMzUyNTg5YzM0ZDNjNjA2ODU5MzFiNmVjYzRkNTA5OTFhN2M1NmM4ZmJhMjg5NDExNDY1NzY5MDI3MmNhYzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBlZTRiZWJlZTFmN2YxYmYxMWVhYzY4YmRjODkzZTdkNGZjOTIyODQ0ZDkwODY0ODEyMGFkZjYxYmNhODIxMTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA4YTMwOTRiNzYyYmM5YzE4MTBiOGExMDQ3N2RlMzRhMDRhNDE1ZWRjMWVjMzhkNzg3Y2VlNWVmMWNkZDZhY2IifQ"
+        },
+        {
+          "resource": "repo://deploy/regional/variables.tf#L99-L108",
+          "version": "repo-lines-v1:sha256:bf86cc7e79f652e954ea975284cd08baf251ed4a8c667dfeaea0de2d8c7509bf:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4YzcwMDFkNGQxODE5MzllYmEwYzczMWZkMmM1YzEwNGIxZGVlNDA5MzYyZDhiNjFhMDUzNTE0NWUzNjU4NjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdlZWY0NzAwNjBjNzM4YTVlZWUyZGEyOTAxNmFhOWJhZmNhMWNmZDA2NjNhZWU3NzQzMDY1NzRiOTRkNWZkMzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_abce6e49f1344e61bf5d1ba3336d2635",
+      "statement": "The Bedrock agreement manifest is not an invocation allowlist, and the maintained access procedure requires separately verifying operator inference and real investigation-task inference.",
+      "evidence": [
+        {
+          "resource": "repo://docs/runbooks/bedrock-model-access.md#L118-L128",
+          "version": "repo-lines-v1:sha256:0a0885ee2e3f182fb8eab3f13b182aa1a5640988575241edd4840c0162d3502a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjZDk5MWQzZjkyY2RlODNhZjBlMGM5MzU0MDQ2YzJiM2M3YzYxZjU1NTZhNmU0Nzc2MzVlMTViYmIzZWEyNTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUyNGNmNmRmZjRmNzE4YTFhMWNkN2IzZTAxYWQ1ZjIxODU1Nzk0NWI4ZDQxMGVjOWU0ZWY4MzUxMzgyZDc2OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwMTc4ODU5ZjFjZWMwYjMwMTQ4ZGRmZDRjNWYxZjMwNDc5NjBiMzI4ZTEyNGU2NTQ2ZmU2MWVhZTcyYjhlMzgifQ"
+        },
+        {
+          "resource": "repo://docs/runbooks/bedrock-model-access.md#L193-L240",
+          "version": "repo-lines-v1:sha256:e120651807e009c94b52e4b7228b8e94532cf83a3494fcbd802f13a3793058c8:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyNTUzYzMyZDJkMTE3ZGU0MWQ4ZmM0MWIyOTRhZWQyYmNjNzU1MzQ1ZDc4OTgxNzRlODAyNTEyMTI0MjQ3OGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2YzFiOGM5ZjNjMTEyNjVhYTgyOGE2ZmY0ZTQzMTk2OWU0NTUzM2E3YWFlNDg4MDAzNTA3NDE2YmZhNWIzMzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiZGQ5MDIzZmI3MjE3ZDE4OWI2NWQwODEzNTYzNmZjM2JhYTNlZWNhOThmNTg5ZjQ0ODBjODM1OWE3YTI1YzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkZTA0ZjllZWUyNmE0ZjU2NGE4MGU1ODk2MmVhNDMxYWM2ODZiYWE3YWRlODZhOTM0NWIyNzdkODAxYWEyYTMifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T07:21:12.443Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

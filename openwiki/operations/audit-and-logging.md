@@ -32,6 +32,8 @@ sources:
     resource: repo://deploy/regional/s3.tf
   - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
     resource: repo://deploy/regional/variables.tf
+  - id: openwiki-source-327add65ab0a535ca004da6a
+    resource: repo://docs/configuration/operations-metrics.md
   - id: openwiki-source-96d2d2466918222634b57b14
     resource: repo://docs/runbooks/audit-log-access.md
   - id: openwiki-source-e9906b078522ed0a08c64ff1
@@ -40,6 +42,8 @@ sources:
     resource: repo://hcp-terraform/rosa-boundary/main.tf
   - id: openwiki-source-253b57ec87256e726a724093
     resource: repo://lambda/create-investigation/handler.py
+  - id: openwiki-source-dee88de5f65c3f85b9074174
+    resource: repo://lambda/create-investigation/test_handler.py
   - id: openwiki-source-695b5bbccdfdc4ce5aa3154a
     resource: repo://lambda/reap-investigations/boundary_close_records.py
   - id: openwiki-source-53ded000b5419d48efde6aba
@@ -54,10 +58,10 @@ sources:
     resource: repo://tests/localstack/integration/test_s3_audit.py
   - id: openwiki-source-b696734e098932f3853bbb51
     resource: repo://tests/shell/entrypoint.bats
-generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
+generated: { by: "pi", at: "2026-12-02T16:51:57.013Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:39:02.440Z
+    at: 2026-12-02T16:51:57.013Z
 ---
 
 # ROSA Boundary auditing and logging flows
@@ -145,7 +149,7 @@ The `rosa-boundary-prod-account` HCP Terraform workspace (`deploy/account`) sets
 - The Go CLI's OIDC token cache is operational credential state, not an audit trail. Similarly, Container Insights provides ECS telemetry/metrics and should not be mistaken for terminal or API audit records.
 - Shell (`bats`) and LocalStack integration tests exercise the shutdown-sync watchdog, correlation checks, and the S3 audit bucket's sync exclusion behavior — not real ECS Exec transcript delivery, production CloudTrail configuration, or Bedrock account-wide payload capture; those require deployed-environment checks.
 - The `rosa-boundary-prod-account` workspace pre-authorizes `us-east-1` and `us-west-2` as Bedrock logging source Regions, and both `rosa-boundary-prod-regional-us-east-1` and `rosa-boundary-prod-regional-us-west-2` workspaces now exist for the `deploy/regional` stack, each with its own CloudWatch/KMS Bedrock-invocation destination and large-payload bucket. All prod account, network, and regional workspaces set `execution_mode = "remote"` with `auto_apply = true` and `auto_apply_run_trigger = true` — only the one-time `rosa-boundary-prod-aws-creds` bootstrap workspace still requires a manually triggered and approved run. Treat auto-apply as "applies automatically once merged," not as "already applied": confirm each workspace's latest HCP Terraform run status before relying on either prod Region's ECS/Lambda/Bedrock audit pipeline as live.
-- The [task-creation EMF metric](../../docs/configuration/operations-metrics.md) (`ROSABoundary`/`TaskCreationRequests`, with an optional `ActorUUID` log property) is an operations/cost signal published from the create-investigation Lambda's own CloudWatch log stream. It is not an audit record: it carries no OIDC subject, request ID, investigation ID, cluster ID, task ARN, or error text, and a Lambda timeout or crash can suppress emission entirely. Use the create-investigation Lambda's audit-relevant log messages (identity, authorization outcome, resource lifecycle) from this page's evidence inventory for investigation, not the metric.
+- The [task-creation metric contract](../../docs/configuration/operations-metrics.md#task-creation-contract) describes `ROSABoundary`/`TaskCreationRequests`, an EMF count of authorized workflow attempts by `ECSCluster` and `Outcome`, not a readiness or closure signal. The optional `ActorUUID` is a log property, not a metric dimension or Prometheus label. The event has no OIDC subject, request ID, investigation ID, requested ROSA cluster ID, task ARN, or error text, and a Lambda timeout or crash can suppress emission. Use the Lambda's audit-relevant log messages in the evidence inventory for investigations, not metric counts. The same guide explains [how to read the sampled Grafana charts](../../docs/configuration/operations-metrics.md#read-the-charts).
 
 ## Reading close evidence
 

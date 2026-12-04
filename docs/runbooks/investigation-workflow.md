@@ -70,6 +70,15 @@ to handle approval prompts while the command runs.
 
 ### Measure session startup
 
+In an interactive terminal, longer CLI operations show a temporary status line
+with elapsed time, a crab, and a blue wave that moves right to left. The crab
+marks completed steps, not an ETA. Sign-in instructions and other messages
+appear above the line, including during OCM setup and Backplane login. The line
+clears for typed confirmations, interactive shells, and final results. When
+`session create` opens a shell, a `Session ready!` banner appears after ECS
+Exec is initialized.
+`--no-wait` skips the ECS wait.
+
 For an approved dev baseline, run `./bin/rosa-boundary --profile "$PROFILE" --verbose session create "$CLUSTER_ID" --with-credentials none --no-connect -o json` without `--no-wait`. Save `task_arn` and `startup_timings`, then close the session and investigation as usual. In verbose mode, the CLI reports:
 
 - `lambda_round_trip_ms`: client-observed time for the create Lambda call, including network and SDK overhead. This is not the Lambda runtime duration.
@@ -178,42 +187,9 @@ it neither stops the task nor confirms an upload.
 
 ### Verify Bedrock access from a fresh task
 
-After a regional Terraform change to the base ECS task definition, create a
-**new** investigation task: Lambda copies the base container environment into
-each per-investigation task definition, so a running task or an older
-per-investigation definition does not acquire new defaults. In the new task,
-use only a benign test prompt (Bedrock invocation logs can include the full
-prompt and response):
-
-```bash
-printf 'Region: %s\nModel: %s\n' "$AWS_REGION" "$ANTHROPIC_MODEL"
-claude "Reply with the word ready."
-```
-
-Check that `ANTHROPIC_MODEL` matches the intended region's `claude_default_model`
-without setting it manually.
-`claude --version` alone does not exercise inference. If invocation fails,
-compare the profile with `claude_default_model` and the explicit profile-to-
-foundation-model mapping in `deploy/regional/main.tf`. From **outside the
-task**, using an operator identity with Bedrock control-plane permissions,
-check the *foundation* model ID in the same account and Region:
-
-```bash
-aws bedrock get-foundation-model-availability \
-  --region '<region>' --model-id '<foundation-model-id>' \
-  --query '{agreement:agreementAvailability.status,authorization:authorizationStatus,entitlement:entitlementAvailability,region:regionAvailability}'
-```
-
-The task role is not granted this availability-check API or AWS Marketplace
-subscription permissions. For Anthropic models, first-time-use setup must
-also be complete. An unlisted model may fail because it is not enabled, but
-the agreement manifest is **not** an IAM allowlist: a model enabled elsewhere
-in the account may work, and AWS documents that a first invocation can
-temporarily succeed while subscription is attempted. Record the actual
-availability and invocation results rather than treating a single 403 or
-successful call as proof of model-allowlist enforcement. See the
-[Bedrock model access guide](../configuration/bedrock-model-agreements.md) and
-the [regional runtime reference](../../openwiki/infrastructure/regional-runtime.md#bedrock-access-and-approved-models).
+Follow the [Bedrock access and validation guide](bedrock-model-access.md#verify-inference-from-an-approved-fresh-task)
+for the approved fresh-task check. Operator or catalog success does not prove
+inference from the investigation task.
 
 ### Configure or clear OCM on an existing task
 

@@ -32,10 +32,10 @@ sources:
     resource: repo://components/trusted-actions/internal/ocm/authorization.go
   - id: openwiki-source-f710c4d6aa9327fd7bfc55c4
     resource: repo://components/trusted-actions/internal/openapi/api.go
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-02T17:48:28.535Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-02T17:48:28.535Z
 ---
 
 # Trusted Actions Authentication and Authorization
@@ -104,7 +104,7 @@ sequenceDiagram
 
 ### Roles
 
-The catalog (`internal/catalog/catalog.go`) defines three roles that `ActionDefinition.AllowedRoles` draws from: `SREP`, `ConfigurationAnomalyDetection`, and `ROSAAiAgent`. Every registered action but one allows all three roles (`get`, `patch`, `delete`, `describe-nodes`, `get-pull-secret-email`, `list-alerts`, `aws-get`, `aws-reboot`). `aws-terminate` is restricted to `SREP` alone, because terminating an EC2 instance is irreversible and the catalog deliberately keeps it out of reach of an automated caller such as `ROSAAiAgent` or `ConfigurationAnomalyDetection`.
+The catalog (`internal/catalog/catalog.go`) defines three roles that `ActionDefinition.AllowedRoles` draws from: `SREP`, `ConfigurationAnomalyDetection`, and `ROSAAiAgent`. Every registered action but one allows all three roles (`get`, `patch`, `delete`, `describe-nodes`, `get-pull-secret-email`, `list-alerts`, `aws-get`, `aws-reboot`). `aws-terminate` is restricted to `SREP` alone, because terminating an EC2 instance is irreversible and the catalog deliberately excludes both non-SREP roles from that action. These are authorization roles, not a list of deployed clients; the CAD role does not imply that CAD calls Trusted Actions.
 
 `AllowedRoles` is a property of the `ActionDefinition`, enforced entirely at the HTTP layer by `ActionAuthzMiddleware` before an execution is ever created — a caller whose role is not in the list never reaches the handler that would enqueue the action, regardless of what the action would otherwise do.
 

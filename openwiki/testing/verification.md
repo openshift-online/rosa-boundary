@@ -5,7 +5,7 @@ description: Guide to choosing among ROSA Boundary's Go unit tests, Lambda Pytho
 tags: [testing, terraform, tftest, localstack, go, bats, ci, mock-provider, lambda]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:39:02.440Z
+    at: 2026-12-03T16:03:06.462Z
 sources:
   - id: openwiki-source-7afccf6bb50a66b861c2b750
     resource: repo://deploy/account/Makefile
@@ -41,6 +41,8 @@ sources:
     resource: repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl
   - id: openwiki-source-1599d372a558b44029d5589b
     resource: repo://deploy/regional/tests/iam-ownership.tftest.hcl
+  - id: openwiki-source-bf27fb010957bd7d3b81f9b1
+    resource: repo://docs/testing.md
   - id: openwiki-source-ded3d190842e36f33354f2a1
     resource: repo://internal/lambda/client_test.go
   - id: openwiki-source-b00943adc752737c53d760e5
@@ -51,7 +53,11 @@ sources:
     resource: repo://lambda/reap-investigations/close_finalization.py
   - id: openwiki-source-13a9df7e50feb98129809599
     resource: repo://lambda/reap-investigations/test_close_finalization.py
-generated: { by: "pi", at: "2026-12-02T00:01:48.526Z" }
+  - id: openwiki-source-cc51d0899e030946c3f99112
+    resource: repo://tests/localstack/conftest.py
+  - id: openwiki-source-1c1c2de527c4db3ccc0cb677
+    resource: repo://tests/localstack/init-aws.sh
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 ---
 
 # Testing and verification
@@ -354,12 +360,15 @@ authorization.
 counterpart to the account root's **source** repository tested by
 `ecr-lambda.tftest.hcl`): repository and lifecycle policy are opt-in and
 absent by default; when configured, the destination mirrors source
-immutability, `force_delete`, `AES256` encryption, scan-on-push, and 25-image
-retention. Image mode resolves the ordinary account/Region ECR URI and wires
-the image Lambda to it, including when no destination repository is declared
-in this workspace. Additional runs reject non-SHA or mutable image tags, keep
-ZIP mode free of ECR image wiring, and reject a destination in the source
-Region. The suite does **not** assert a Quay pull-through cache rule.
+immutability, `force_delete`, `AES256` encryption, scan-on-push, and a 90-day
+tagged-image expiration lifecycle policy (`countType = sinceImagePushed`,
+`countUnit = days`, `countNumber = 90`) — the same retention window asserted
+for the account root's source repository in `ecr-lambda.tftest.hcl`. Image
+mode resolves the ordinary account/Region ECR URI and wires the image Lambda
+to it, including when no destination repository is declared in this
+workspace. Additional runs reject non-SHA or mutable image tags, keep ZIP
+mode free of ECR image wiring, and reject a destination in the source Region.
+The suite does **not** assert a Quay pull-through cache rule.
 
 ### Running the Terraform suites
 
@@ -390,38 +399,30 @@ emulated services. Markers: `@pytest.mark.integration` (all tests),
 `@pytest.mark.slow` (ECS task launches, >30s), `@pytest.mark.e2e` (end-to-end
 investigation workflows).
 
-```bash
-make localstack-up            # start LocalStack and its AWS initialization hook
-make test-localstack-fast     # skip @slow ECS task launches
-make test-localstack          # full selection; starts and tears down LocalStack
-make localstack-down          # tear down
-```
+Use the [maintained LocalStack procedure](../../docs/testing.md#start-check-inspect-and-stop-localstack)
+for licensing, startup, readiness, troubleshooting and shutdown. The Compose
+ready hook configures the test VPC, subnets, routes and security group and writes
+resource IDs to SSM. Fixtures check HTTP and required-service readiness before
+creating clients and before dependent tests; missing health is a failure.
+The CLI fixture builds with the `localstack` tag and uses an isolated synthetic
+identity. Named-profile close tests cover exact cluster targeting and invalid
+configuration rejection without using a contributor's SSO state.
 
-Requires a LocalStack Pro auth token (`tests/localstack/.env`,
-`LOCALSTACK_AUTH_TOKEN`) and Podman with its socket enabled. All Make
-integration entry points and `make test-all` assert live LocalStack health
-(`make localstack-ready` / `require_ready`) before running pytest; direct
-`pytest tests/localstack/integration/` runs also check readiness before
-session-client setup and before each dependent test. `ECS_EXECUTOR=local`
-intentionally skips task-container execution tests — a passing local run is
-not proof of live AWS/Fargate behavior, and a completely unskipped run may not
-be possible in that configuration.
+Coverage includes audit bucket versioning/Object Lock, IAM roles and tags,
+KMS session keys, EFS access points and policy, task lifecycle and timeout,
+investigation creation and directory cleanup, and multi-container task definitions.
+For the optional S3 Files API and executor-dependent mount coverage, see the
+[reviewed capability and skip boundaries](../../docs/testing.md#managed-s3-files-coverage).
+Local executor skips are not evidence of container execution.
 
 ### Local vs Prow CI
 
-`make test-localstack-ci` runs `tests/localstack/ci-run.sh`, the entrypoint
-Prow uses. Unlike the Compose-based local targets, it starts its own Podman API
-socket and LocalStack container, enables Docker-backed ECS tests, and writes
-JUnit results and diagnostic logs to `ARTIFACT_DIR`; it requires the prepared
-Linux nested-Podman CI environment, an exported `LOCALSTACK_AUTH_TOKEN`, and an
-existing writable `ARTIFACT_DIR`, and it does not load `tests/localstack/.env`.
-Prow's `localstack-integration-tests` presubmit job (`run_if_changed` covering
-`lambda/`, `deploy/regional/`, `tests/localstack/`, `cmd/`, `pkg/`,
-`internal/`, the root Go module files, and `Makefile`) runs exactly this script
-with an injected token; the script rejects an all-skipped run, but reading
-individual skip reasons still requires the JUnit report. This is still
-emulated AWS, never real Fargate/IAM — Prow running this suite is not evidence
-of deployed-environment behavior.
+The local targets use Compose; the [CI entrypoint](../../tests/localstack/ci-run.sh)
+starts its own Podman API socket and LocalStack, selects Docker-backed ECS
+execution and writes JUnit and logs. Its guard rejects missing, invalid or
+all-skipped results, not every partial skip. See [repository CI mechanics](../operations/ci-cd-and-quality-gates.md#local-tests-lint-and-pre-commit)
+and the [reviewed external job and selectors](../../docs/ci-cd.md#prow-localstack).
+Neither workflow exercises live Fargate or IAM.
 
 ## Shell / Bats suites
 
@@ -438,26 +439,14 @@ containers, AWS credentials, or AWS Region are needed; Lambda unit tests mock
 requires `bats`, and on macOS adds Homebrew's GNU coreutils/`gnu-sed` to `PATH`
 only for the test process (to match the Linux container's GNU command
 behavior) rather than changing the contributor's shell environment. This suite
-runs locally (via `make test`, `make check`, and `scripts/test_all.py`) only —
-it is not one of Prow's five generated presubmit jobs.
+is included by the local `make test`, `make check`, and `make test-all` targets.
 
 ## LocalStack vs Prow CI: coverage summary
 
-| Suite | Runs fully locally (LocalStack/mocks only) | Runs in Prow CI | Needs real AWS |
-| --- | --- | --- | --- |
-| Go unit tests | Yes (`make test-coverage`) | Yes — `coverage` presubmit (`make codecov`), marked optional, skips TA-only changes | No |
-| Lambda unit tests | Yes, all three (`make test-lambda`) | Partial — `lambda-unit-tests` presubmit runs only `make test-lambda-create-investigation`; the two reaper targets are not a Prow job | No |
-| Terraform `.tftest.hcl` suites | Yes (`terraform test`, or via `scripts/test_all.py`'s `terraform_checks`) | **No** — not run by any reviewed Prow presubmit or Konflux PipelineRun | No (mocked) |
-| `test_replication_topology.py` | Yes, invoked manually with `pytest` | No | No |
-| LocalStack integration tests | Yes (`make test-localstack*`) | Yes — `localstack-integration-tests` presubmit, path-filtered, via `tests/localstack/ci-run.sh` | No (LocalStack Pro emulation) |
-| Shell/Bats suites | Yes (`make test-shell`) | No dedicated presubmit | No |
-| `tests/unit/` offline tooling tests | Yes (`scripts/test_all.py`'s `python-unit` step) | No | No |
-
-This split means a green Prow run on a PR proves only Go-coverage upload,
-`create-investigation`'s Lambda suite, and the path-filtered LocalStack
-integration suite — it does **not** prove the Terraform test suites pass, the
-reaper Lambda suites pass, or the shell/bats suites pass; those remain
-local-only gates that `make check` / `make test-all` enforce but Prow does not.
+Use the [reviewed Prow evidence](../../docs/ci-cd.md#prow) to see which local
+suites the reviewed jobs selected. Check actual PR contexts and results; a
+coverage upload or a successful LocalStack job does not establish that the
+reaper, Terraform, or shell suites ran.
 
 ## Known test-boundary limitations
 

@@ -69,8 +69,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -81,9 +85,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -139,8 +140,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -151,9 +156,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -330,8 +332,12 @@ module "rosa_boundary" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -342,9 +348,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -458,7 +461,7 @@ module "rosa_boundary" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0bfe53fb42bc643abe86f2263cd22640c087b240"
           category = "terraform"
         },
         {
@@ -511,15 +514,19 @@ module "rosa_boundary" {
         },
         {
           key      = "lambda_image_tag"
-          value    = "5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "d80ae1f4747dbc6459ca9558c50753021c8f51d1"
           category = "terraform"
         },
         {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -530,9 +537,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -673,7 +677,7 @@ module "rosa_boundary" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0bfe53fb42bc643abe86f2263cd22640c087b240"
           category = "terraform"
         },
         {
@@ -726,15 +730,19 @@ module "rosa_boundary" {
         },
         {
           key      = "lambda_image_tag"
-          value    = "5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "d80ae1f4747dbc6459ca9558c50753021c8f51d1"
           category = "terraform"
         },
         {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-boundary"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -745,9 +753,6 @@ module "rosa_boundary" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT

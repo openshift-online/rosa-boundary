@@ -11,7 +11,7 @@
 # and wait for ACM to confirm ISSUED — which it will, because this CNAME already
 # exists before any regional apply runs.
 #
-# See docs/networking.md for the full shadow-zone pattern explanation.
+# See docs/deployment.md#private-dns-and-certificate-ownership.
 
 resource "aws_route53_zone" "main" {
   count = var.public_zone != "" ? 1 : 0

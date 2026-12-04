@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0c4157e3ed26018ee1ad402dab9bc01abb2409371a088f232a10f127248c5cb7",
+  "pageVersion": "sha256:a4aa7413aa4e4c84829716ff3387b0916031d03225d34665023a933622d41cd1",
   "claims": [
     {
       "id": "claim_4088cba25812498fa6bea3623690d8b6",
@@ -216,15 +216,15 @@
     },
     {
       "id": "claim_d4a54b0a97234c379ae28eead59c96b4",
-      "statement": "The account Terraform root owns the source Lambda image ECR repository; the regional root optionally creates a matching destination repository in another Region, while image-mode Lambda uses the same-account regional ECR URI. Image build, release, cross-Region replication and Terraform pinning are separate steps.",
+      "statement": "The account Terraform root owns the source Lambda image ECR repository; the regional root optionally creates a matching destination repository in another Region, while image-mode Lambda uses the same-account regional ECR URI. Both the source and any opt-in destination repository apply an aws_ecr_lifecycle_policy that expires tagged images more than 90 days after push, independent of whether Lambda still references the tag. Image build, release, cross-Region replication and Terraform pinning are separate steps.",
       "evidence": [
         {
           "resource": "repo://deploy/account/ecr-lambda.tf",
-          "version": "repo-file-v1:sha256:8247e7a4cec46d2041db2d8f18b688938a60c97f905554cd82b9bb51cd643e69"
+          "version": "repo-file-v1:sha256:60313d268cc02fbbd03637c1b0b35b71331a4409b86feee3fb20bbb32548e37c"
         },
         {
-          "resource": "repo://deploy/regional/ecr-lambda-destination.tf#L1-L41",
-          "version": "repo-lines-v1:sha256:1e64902426d626b06784d1a95021a4d390b21d166587c3a80aa2bd64829df346:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxOWQ1MDk0NTRjZjEyNjA5ZGE3YWJiMjkwMWIxMzE4ZGQxODQ4NTUzMjNiZGYyNzhhZGI4YjU0Yzk4NzZhMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwMTU0ODJjYzJkZjI1NmI1M2MxYTViOTIyZDkxMTdmMTA3YmZjZGI2NWVhZDk5MzExM2VkZjIwNTU2MDVjYzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNmNzQwOTViYzAyOWNjNTU3NTA5ZDE3ZTJmZjg1ZDZjYTU2YWI0OGVjMzE2MzE0Y2IzOGQxMzI4YzMyNjE3OTgifQ"
+          "resource": "repo://deploy/regional/ecr-lambda-destination.tf#L1-L47",
+          "version": "repo-lines-v1:sha256:0e23abe7e348a1a959307f07480692655d53fe93d40fbce7155611302ce8debb:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxOWQ1MDk0NTRjZjEyNjA5ZGE3YWJiMjkwMWIxMzE4ZGQxODQ4NTUzMjNiZGYyNzhhZGI4YjU0Yzk4NzZhMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
           "resource": "repo://deploy/regional/lambda-create-investigation.tf#L11-L23",
@@ -447,6 +447,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T07:21:12.443Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

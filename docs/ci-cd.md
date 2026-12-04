@@ -16,6 +16,51 @@ The reviewed [Boundary ci-operator config](https://github.com/openshift/release/
 
 The [postsubmit](https://github.com/openshift/release/blob/df694b879cb5470dd61e84ddddddb52e316daf1d/ci-operator/jobs/openshift-online/rosa-boundary/openshift-online-rosa-boundary-main-postsubmits.yaml) published root coverage after merge, excluding TA-only changes. The [OpenWiki config](https://github.com/openshift/release/blob/df694b879cb5470dd61e84ddddddb52e316daf1d/ci-operator/config/openshift-online/rosa-boundary/openshift-online-rosa-boundary-main__openwiki.yaml) scheduled Tuesday/Thursday [prepare/update/publish steps](https://github.com/openshift/release/tree/df694b879cb5470dd61e84ddddddb52e316daf1d/ci-operator/step-registry/rosa/boundary/openwiki) that opened a documentation PR, not a functional test. No nightly real-AWS Boundary E2E job appeared in the configs reviewed; that does not exclude jobs defined elsewhere.
 
+### Prow coverage and Codecov
+
+The pinned Prow config above runs `unset GOFLAGS; make codecov` from the
+`src` image for both `coverage` (optional presubmit; retrigger with
+`/test coverage`) and `publish-coverage` (main baseline). Both mount the
+`rosa-boundary/codecov-secret` collection/group at `/var/run/codecov-secret`.
+The older unconditional-trigger and nested-Podman coverage descriptions do
+not match this snapshot.
+
+The original rollout is recorded in [coverage targets and uploader #112](https://github.com/openshift-online/rosa-boundary/pull/112),
+[Codecov policy #170](https://github.com/openshift-online/rosa-boundary/pull/170),
+and [Prow jobs openshift/release#82021](https://github.com/openshift/release/pull/82021).
+The historical setup used App-SRE Enterprise Codecov and the `codecov-appsre`
+GitHub App for PR metadata, diff comments and commit statuses. The legacy
+[CI Vault](https://selfservice.vault.ci.openshift.org) record named
+`selfservice/openshift-online-rosa-boundary/codecov-secret` and a secretsync
+mapping to `ci/rosa-boundary-codecov`; do not assume that mapping still exists.
+Verify the active collection/backend and app permissions with CI/App-SRE
+administrators. Do not copy credentials into local environments or logs.
+
+The [Makefile](../Makefile) owns coverage generation; the
+[uploader](../scripts/codecov.sh) owns the pinned, checksum-verified CLI,
+Prow metadata, PR versus baseline arguments and expected mounted files
+(`CODECOV_TOKEN` and `CODECOV_ENTERPRISE_URL`). [Codecov policy](../codecov.yml)
+owns exclusions, flag/carryforward, thresholds and informational statuses.
+Check both base and head uploads when a diff comment is missing; confirm actual
+branch rules and app delivery rather than inferring them from the policy.
+
+### Prow LocalStack
+
+The pinned config runs `pull-ci-openshift-online-rosa-boundary-main-localstack-integration-tests`
+with nested Podman. It exports `LOCALSTACK_AUTH_TOKEN` from the mounted
+LocalStack secret; confirm live provisioning and key/mount mapping with CI
+administrators, not by changing onboarding secrets. The test image's
+[Python 3.11 directory install](../tests/localstack/pyproject.toml) reads the
+root dependency group through [the setup adapter](../tests/localstack/setup.py)
+and requires the full checkout (it does not install the Python 3.13 root
+project). Keep that contract until the external runner is migrated.
+
+The [CI entrypoint](../tests/localstack/ci-run.sh) needs an existing writable
+`ARTIFACT_DIR` and the exported token, not the local `.env`. See the
+[generated CI reference](../openwiki/operations/ci-cd-and-quality-gates.md#local-tests-lint-and-pre-commit)
+for the Podman executor, required-service readiness and separate JUnit guard.
+Check individual skips; an accepted CI report is not proof every case ran.
+
 ## Konflux release configuration
 
 The [Enterprise Contract integration scenarios for Boundary](https://gitlab.cee.redhat.com/releng/konflux-release-data/-/blob/06b5726f43e477e25cc25400da59332597a287b5/tenants-config/auto-generated/cluster/kflux-prd-rh02/tenants/rosa-tenant/appstudio.redhat.com_v1beta2_integrationtestscenario_rosa-boundary-main-enterprise-contract.yaml) and [TA](https://gitlab.cee.redhat.com/releng/konflux-release-data/-/blob/06b5726f43e477e25cc25400da59332597a287b5/tenants-config/auto-generated/cluster/kflux-prd-rh02/tenants/rosa-tenant/appstudio.redhat.com_v1beta2_integrationtestscenario_rosa-trusted-actions-main-enterprise-contract.yaml) were defined outside this repository. A configured scenario is not proof that a scan passed, blocked merge or accepted an image.

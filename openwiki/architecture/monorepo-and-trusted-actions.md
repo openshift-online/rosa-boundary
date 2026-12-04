@@ -6,10 +6,16 @@ tags: [monorepo, trusted-actions, boundary, ownership, tekton, konflux, hcp-terr
 sources:
   - id: openwiki-source-d320f8b3fcbaecb3666fe32e
     resource: repo://.tekton/OWNERS
+  - id: openwiki-source-c6f2d5ea8ce979df43729c48
+    resource: repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml
+  - id: openwiki-source-25b2e4f996339ee2f142a23f
+    resource: repo://.tekton/rosa-trusted-actions-lambda-push.yaml
   - id: openwiki-source-eebdf2baefd63a03b1cb3b5e
     resource: repo://.tekton/rosa-trusted-actions-pull-request.yaml
   - id: openwiki-source-12238a6f88dc834f61553058
     resource: repo://.tekton/rosa-trusted-actions-push.yaml
+  - id: openwiki-source-5907db318f1d6b8f7aa0b1a9
+    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile
   - id: openwiki-source-56c54c10348f1e72daffc214
     resource: repo://components/trusted-actions/go.mod
   - id: openwiki-source-4c833b02bf6d5fc7a2476dea
@@ -28,10 +34,10 @@ sources:
     resource: repo://hcp-terraform/rosa-trusted-actions/OWNERS
   - id: openwiki-source-b22643f9c083ba8127bcda92
     resource: repo://OWNERS
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T07:21:12.443Z
+    at: 2026-12-03T16:03:06.462Z
 ---
 
 ## Why this page exists
@@ -156,7 +162,14 @@ Consequences of this split:
   `cmd/rta` from the TA module source (`go.mod`/`go.sum`, `cmd/rta/`,
   `internal/`, `VERSION`) copied into that stage's own build context in
   this same checkout, producing a stripped, statically linked `/out/rta`
-  binary; no TA server code or dependency enters this stage. The
+  binary; no TA server code or dependency enters this stage. This stage
+  builds from its own pinned base image,
+  `registry.access.redhat.com/hi/go:1.27.4@sha256:63e198085e11fe79369901632d25fb422b6cf24940815bf1b5c5a1b99bf5525c`
+  — a digest the Containerfile records as checked 2026-11-19 and independent
+  of whatever base image(s) the component's own `components/trusted-actions/Containerfile`
+  pins for the TA server image. Treat this digest as a point-in-time value
+  that Renovate will advance; re-check the Containerfile rather than citing
+  this digest as a durable identifier. The
   [final image stage](../../Containerfile#L446) then copies only that
   binary in as `/usr/local/bin/rta` — a CLI client packaged into the SRE
   container, not a TA server process.
@@ -235,9 +248,12 @@ The Trusted Actions image PipelineRuns,
 and [`rosa-trusted-actions-push.yaml`](../../.tekton/rosa-trusted-actions-push.yaml),
 live in `.tekton/` and are adapted for the monorepo: their
 `build.appstudio.openshift.io/repo` annotation points at
-`openshift-online/rosa-boundary`, their build context targets
-`components/trusted-actions`, and their `pathChanged()` filters match the
-component directory and each pipeline's own file.
+`openshift-online/rosa-boundary`, their `path-context` is
+`components/trusted-actions`, their `dockerfile` param is `Containerfile`
+(the component's own, not Boundary's root `Containerfile`), and their
+`pathChanged()` filters match the component directory and each pipeline's
+own file. Both carry the `appstudio.openshift.io/component:
+rosa-trusted-actions` label.
 
 In the files as they exist today, the `pipelinesascode.tekton.dev/on-cel-expression`
 fields are **not** prefixed with a `false &&` hold — both pipelines'
@@ -259,6 +275,51 @@ configuration lives outside this repository, in
 and Prow job configuration lives in
 [`openshift/release`](https://github.com/openshift/release); neither is
 controlled by files in `rosa-boundary`.
+
+### A second, separate pair of pipelines: the bootstrap-orchestrator Lambda
+
+A second pair of PipelineRuns,
+[`rosa-trusted-actions-lambda-pull-request.yaml`](../../.tekton/rosa-trusted-actions-lambda-pull-request.yaml)
+and [`rosa-trusted-actions-lambda-push.yaml`](../../.tekton/rosa-trusted-actions-lambda-push.yaml),
+sit alongside the pair above in `.tekton/` but build a **different image from
+a different Containerfile under a different Konflux component and service
+account**. Do not conflate the two pairs:
+
+| | `rosa-trusted-actions-{pull-request,push}.yaml` | `rosa-trusted-actions-lambda-{pull-request,push}.yaml` |
+| --- | --- | --- |
+| Konflux component | `rosa-trusted-actions` | `rosa-trusted-actions-lambda` |
+| `path-context` | `components/trusted-actions` | `components/trusted-actions` |
+| `dockerfile` | `Containerfile` | `cmd/db-bootstrap-orchestrator/Containerfile` |
+| Output image | `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions` | `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda` |
+| What it builds | The TA API server/CLI application image | The `db-bootstrap-orchestrator` AWS Lambda runtime image |
+
+Both lambda pipelines share `path-context: components/trusted-actions` with
+the main pair (the build still runs from the component root so Go module
+resolution works) but point `dockerfile` at
+[`components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile`](../../components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile),
+a Lambda-specific Containerfile that compiles only the
+`db-bootstrap-orchestrator` function and layers it onto a separate
+Red Hat Hummingbird (`core-runtime`) base, not the component's main
+Containerfile's base image. A comment in both lambda PipelineRuns records
+that they require the `rosa-trusted-actions-lambda` Konflux Component
+(declared in `konflux-release-data`, outside this repository) to be
+reconciled first, because the pipeline runs as that component's own
+`build-pipeline-rosa-trusted-actions-lambda` service account and pushes to
+the Quay repository that Component provisions — a separate identity and
+image destination from the main Trusted Actions image pipeline's service
+account and repository. Their `pathChanged()` triggers are narrower and
+import-aware: besides `cmd/db-bootstrap-orchestrator/***`, `go.mod`, and
+`go.sum`, they also fire on `internal/masterdsn/***` and
+`internal/store/***` — the two `internal/` packages the orchestrator binary
+actually imports (DSN composition and the embedded bootstrap SQL) — but not
+on other `internal/` packages, which are server-only. The `db-bootstrap-orchestrator`
+function itself runs during Terraform apply (via `aws_lambda_invocation`) to
+bootstrap the Trusted Actions Aurora database role and ownership; see
+[Trusted Actions deployment](../infrastructure/trusted-actions-deployment.md)
+for how that fits into the apply sequence. The same `.tekton/OWNERS` filter
+for `^rosa-trusted-actions-.*\.yaml$` covers these lambda pipeline files
+too, since the pattern matches the `rosa-trusted-actions-lambda-` prefix —
+no separate ownership carve-out exists for them.
 
 ## HCP Terraform: workspace declarations and live state
 

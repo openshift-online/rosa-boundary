@@ -6,7 +6,7 @@ metadata:
   labels:
     grafana_dashboard: "true"
   annotations:
-    grafana-folder: /grafana-dashboard-definitions/ROSA Boundary
+    grafana-folder: /grafana-dashboard-definitions/ROSA-Boundary
 data:
   rosa-boundary.json: |-
     {

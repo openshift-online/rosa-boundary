@@ -15,7 +15,12 @@ Verify the HCP workspace settings and runs before relying on either.
 `us-east-1` is the declared workspace's `aws_region`, not an independent Lambda source-region variable: changing it also requires
 coordinated app-interface ECR registration and Konflux release-destination and
 credential changes. The repository uses AES256 encryption, immutable tags,
-scan-on-push and a 25-tagged-image retention policy; `force_delete` is disabled.
+and scan-on-push; `force_delete` is disabled. The source and replica each
+expire tagged artifacts more than 90 days after push, including separately
+tagged `.sbom` and `.att` manifests. The policy does not protect deployed or
+rollback digests. Before applying the change, preview the policy in both Regions
+and stop if it selects a deployed or rollback digest or its required metadata.
+A clean preview is a point-in-time check; an image still in use can age out later.
 Same-account publication relies on IAM permissions of the generated ECR
 credential's role; no cross-account repository policy is configured.
 
@@ -28,7 +33,12 @@ separate PR. Verify the destination's live HCP run and apply settings before
 enabling the source rule; workspace ordering is not guaranteed within a single
 meta-workspace change. See [Staging Deployment](../../docs/staging-deployment.md)
 for the distinction between Git declarations and effective HCP settings.
-The filter is a **prefix**, not an exact repository-name match. ECR replication
+The filters are **prefixes**, not exact repository-name matches, and cover both
+Lambda repositories in this account: Boundary's `create-investigation-lambda`
+and Trusted Actions' `rosa-trusted-actions-lambda` (created by
+`components/trusted-actions/terraform/global`, which owns no replication
+configuration of its own — the resource is a registry singleton and this root
+is its only owner). ECR replication
 configuration is a whole-registry singleton: before merging an enabling change,
 confirm its plan does not replace unrelated rules. If other rules already exist,
 import the existing configuration into this account state and model all rules

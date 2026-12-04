@@ -81,8 +81,12 @@ module "rosa_trusted_actions" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-trusted-actions"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -93,9 +97,6 @@ module "rosa_trusted_actions" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -160,7 +161,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:d51a737176307ee43f92c0667688a39d191dc656396bcaa3294dd9fbc649c331"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:bdb52d05456692a2b980ed050a9597751a31e28f353856e977793f3cd42e2990"
           category = "terraform"
         },
         {
@@ -204,8 +205,12 @@ module "rosa_trusted_actions" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-trusted-actions"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -216,9 +221,6 @@ module "rosa_trusted_actions" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT
@@ -286,7 +288,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:d51a737176307ee43f92c0667688a39d191dc656396bcaa3294dd9fbc649c331"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:bdb52d05456692a2b980ed050a9597751a31e28f353856e977793f3cd42e2990"
           category = "terraform"
         },
         {
@@ -330,8 +332,12 @@ module "rosa_trusted_actions" {
           key      = "default_tags"
           value    = <<-EOT
             {
-              owner         = "app-sre"
-              service-phase = "stage"
+              app-code               = "UNKNOWN"
+              cost-center            = "732"
+              managed_by_integration = "rosa-trusted-actions"
+              owner                  = "app-sre"
+              service-name           = "rosa-infra"
+              service-phase          = "stage"
             }
           EOT
           category = "terraform"
@@ -342,9 +348,6 @@ module "rosa_trusted_actions" {
           value    = <<-EOT
             [
               "app",
-              "app-code",
-              "cost-center",
-              "managed_by_integration",
               "organization",
             ]
           EOT

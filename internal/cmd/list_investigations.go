@@ -47,11 +47,14 @@ func runListInvestigations(cmd *cobra.Command, args []string) error {
 	credProvider := awsclient.StaticCredentialsProvider(authRes.Credentials)
 	efsClient := awsclient.NewEFSClient(authRes.Config.AWSRegion, authRes.Config.EFSFilesystemID, credProvider)
 
+	progress := progressFor(cmd.Context())
+	progress.phase(2, "Listing investigation workspaces")
 	investigations, err := efsClient.ListInvestigations(cmd.Context(), listInvClusterID)
 	if err != nil {
 		return fmt.Errorf("failed to list investigations; verify the selected profile's account, region, EFS filesystem and access permissions: %w", err)
 	}
 
+	progress.pause()
 	if listInvOutputFormat == "json" {
 		type jsonRow struct {
 			InvestigationID string `json:"investigation_id"`
@@ -80,14 +83,10 @@ func runListInvestigations(cmd *cobra.Command, args []string) error {
 	tbl := output.NewTable("INVESTIGATION", "CLUSTER", "CREATOR", "ACCESS POINT", "EFS STATE")
 	tbl.PrintHeader()
 	for _, inv := range investigations {
-		owner := inv.Tags["uuid"]
-		if owner == "" {
-			owner = inv.Tags["username"]
-		}
 		tbl.PrintRow(
 			inv.Tags["InvestigationID"],
 			inv.Tags["ClusterID"],
-			owner,
+			investigationCreatorLabel(inv.Tags),
 			inv.AccessPointID,
 			inv.LifeCycleState,
 		)
@@ -99,4 +98,14 @@ func runListInvestigations(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+func investigationCreatorLabel(tags map[string]string) string {
+	if incidentID := tags["PagerDutyIncidentID"]; incidentID != "" {
+		return "PagerDuty (" + incidentID + ")"
+	}
+	if owner := tags["uuid"]; owner != "" {
+		return owner
+	}
+	return tags["username"]
 }

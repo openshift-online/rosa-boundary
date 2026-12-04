@@ -423,11 +423,21 @@ The `default_tags` variable (`map(string)`, default `{}`) is passed to the AWS p
 
 Use this for tags where Terraform is the **authoritative source** — tags this deployment owns and should enforce on every apply.
 
+The four tags Red Hat's [resource tagging policy](https://source.redhat.com/departments/products_and_global_engineering/red_hat_public_cloud_services/public_cloud_services_wiki/resource_tagging_policy) requires — `app-code`, `cost-center`, `service-phase`, and `managed_by_integration` — belong here, together with `owner` and `service-name`. Their authoritative values are the `organization.tags` on the account's app-interface file (`data/aws/rosa-boundary-{stage,prod}/account.yml`); stage and prod differ, so copy each separately rather than assuming they match.
+
+Staging's `app-code` is currently `UNKNOWN`. That is the placeholder FinOps has assigned to the account, not a resolved attribution; declaring it keeps Terraform consistent with the account metadata until a real code is issued, at which point only the workspace variable changes.
+
+`managed_by_integration` is the ownership marker. It names the owning component (`rosa-boundary` or `rosa-trusted-actions`) so that AppSRE integrations — notably `aws-cloudwatch-log-retention` — can tell the resource is reconciled elsewhere.
+
+Provider default tags reach every resource type that exposes a `tags` attribute. Configuration sub-resources that have no tag surface of their own (`aws_s3_bucket_policy`, `aws_route_table_association`, `aws_iam_role_policy_attachment`, `aws_cloudwatch_log_stream` and similar) carry no tags and cannot be tagged.
+
 ### Ignored Tag Keys
 
 The `ignored_tag_keys` variable (`list(string)`, default `[]`) is passed to the AWS provider's `ignore_tags` block. Tag keys listed here are excluded from Terraform's reconciliation entirely — Terraform will not report drift for these tags and will not attempt to remove them.
 
-Use this for tags that are managed by external systems (FinOps integrations, app-interface, AWS Config rules) or tags that do not yet have an authoritative value in this deployment.
+Use this only for tags genuinely owned elsewhere — currently `app` and `organization`, which are applied at the AWS Organizations payer level (`organizationAccountTags` on `/aws/rhcontrol/account.yml`) rather than by this deployment.
+
+> **`ignore_tags` wins over `default_tags`.** A key listed in `ignored_tag_keys` is stripped from `tags_all` even when `default_tags` sets it, so Terraform never writes it. Listing a required policy tag here therefore does not merely hide drift — it makes the tag impossible to apply. Never list `app-code`, `cost-center`, `service-phase`, `service-name`, or `managed_by_integration`.
 
 ### Enforced Settings
 
@@ -439,8 +449,8 @@ These values are set as workspace variables in the meta-workspace alongside `def
 
 When onboarding a new AWS account or environment:
 
-1. Identify which tags the account's external integrations apply to resources.
-2. Determine which of those tags this deployment should own (`default_tags`) versus ignore (`ignored_tag_keys`).
+1. Copy the account's `organization.tags` from its app-interface file into `default_tags`, and add `managed_by_integration` for the owning component.
+2. Identify any further tags the account's external integrations apply, and add only those to `ignored_tag_keys` — never a required policy tag (see above).
 3. Check whether settings like log retention are enforced at values different from the Terraform defaults, and set workspace variables accordingly.
 4. After the meta-workspace applies the new variables, confirm the regional workspace plan shows no residual drift.
 

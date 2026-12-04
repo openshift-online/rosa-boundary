@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:d531341b9085a98cd111cad7b899671dce15f782ba5f640a4d6709a6bbc082c3",
+  "pageVersion": "sha256:f8fc6aa81643d40fb0f24561ea7b23a26642b8ec81e946f32ddeae59370128bb",
   "claims": [
     {
       "id": "claim_4275808ba78f45a3a7efb3aa5a6a2cfe",
@@ -22,7 +22,7 @@
       "evidence": [
         {
           "resource": "repo://Containerfile#L354-L383",
-          "version": "repo-lines-v1:sha256:d4eb3d6e011808cdd8b84319337a90b58fa40d0a358c121737878134f7a9df94:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyNzdkNjA3ZDdjN2UxMjdlZDc3YmY5MTE3ZTE3OTg5MGJkNjllZDlhYWYzZjU1ZjJmMzU4YTcxOWYwNWM4YTUifQ"
+          "version": "repo-lines-v1:sha256:92d4a2eac9fb61d9342cba853ac5c791bb7ba4a9bed18993ef389c6bf4493416:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyNzdkNjA3ZDdjN2UxMjdlZDc3YmY5MTE3ZTE3OTg5MGJkNjllZDlhYWYzZjU1ZjJmMzU4YTcxOWYwNWM4YTUifQ"
         },
         {
           "resource": "repo://deploy/regional/ecs.tf#L168-L179",
@@ -35,8 +35,8 @@
       "statement": "Trusted Actions splits its codebase into two layers meeting at a persisted execution row: a synchronous request-handling layer (router -> middleware -> handlers -> store) and an asynchronous action-execution layer (worker pool -> runner -> executor -> action -> backplane -> cluster/cloud provider).",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L31-L59",
-          "version": "repo-lines-v1:sha256:953abe3242680028073e413d539eb45c5ae03e75aca654d1a22ec67979064b1d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkZTRhYTM1ZDA5MTk2ZThjMGNkMTVlMjRhNjlmMGJlZDJmNzQ3MzA0YTZlNWRkMGJhN2Y2NDQxMDRmMGNiNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3YzA2YzU2MWQ1YzMyNzM0MzY4NTI2OGE0NmIzMzkxZjM5OThlZWU4OTBkMmJlNTFmMGQyMWNjNGE1M2FlNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY2MDYwM2FkOTUyODVhYmExMTdhNTdmYzllODY3YTdjNDM4ZjY4MWYzNjA1ZWQwMWRlYjkxMjViNmFkZGI1YWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwZjk4OWFlMWJlNWFiNjUyYTdlMDFjN2JhOTU4NzRjMGQ3OWYxNDk3NzU2N2I4ODhkYjBmNGM0N2YyMmVkNjIifQ"
+          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L9-L9",
+          "version": "repo-lines-v1:sha256:c177d9f831906bb8ec686b2793f75a1d0c81d0022d230c742c058c7705830a86:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzE3N2Q5ZjgzMTkwNmJiOGVjNjg2YjI3OTNmNzVhMWQwYzgxZDAwMjJkMjMwYzc0MmMwNThjNzcwNTgzMGE4NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzE3N2Q5ZjgzMTkwNmJiOGVjNjg2YjI3OTNmNzVhMWQwYzgxZDAwMjJkMjMwYzc0MmMwNThjNzcwNTgzMGE4NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTE4ZWY4YjE5NjU2NTQzZWYzMGI5ZDkyYzY3NmNkNDM3MmJkYTJmZDUxN2Q3YTRhYmU0OGFmNGIwNDFlZDY4ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmVlZmQwZmM1NjhlNWE5MTk5MjYwNmE5NGVhYTNlYjQwYTk1ZmM0ZDQ4OTQ4MzU0YTAyMWNmZWJkYzY5MDdlZCJ9"
         }
       ]
     },
@@ -59,8 +59,12 @@
       "statement": "The request-handling middleware stack applies, in order, custom logging, request-ID generation, panic recovery, real-IP resolution, a 60-second timeout, permissive CORS, and then (only on action routes) authentication, auditing, and authorization.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L100-L117",
-          "version": "repo-lines-v1:sha256:2120f24d4e22b784cf5ad03a857db99d61f86de5a7dcb49a7b7d1bc39bfd097e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmNzkxNmI5YTRlZWIzNzY5YjM5MWUxMzdiMDliZTdhMTg5ZmE3YjNmNTNmM2JlOGQyZDVhOWYyNjM5MzlmZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2ZThjYThlZTQ1YWNiZTc4YWRlOGM5NzY0N2IzN2IwNWRhN2E1YTJiYjFkNDAyOWY0ZmFhMjAwZjcyZGM0OWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcxYzY5NDllOTgwMmQ1NGRjYTcyY2IzZGRhNjA5NDk1MGYyZGE4YTliMzUwYjk4ZGU0MWQ3ZDQyNjE5YmJhMjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJjOGM0NjA4MjA1ODFjNTRjMzg4MGYzOWE0NDYzMzFhNGEzZWE0ZmY3NDgzNGIzMzY1MzY0ZmE5MmY5ZmFiMjIifQ"
+          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L11-L11",
+          "version": "repo-lines-v1:sha256:5e8a1ef3eda8df3e7bd5d71526ec8ea4808cdaf205442677617e0b935691ced7:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWU4YTFlZjNlZGE4ZGYzZTdiZDVkNzE1MjZlYzhlYTQ4MDhjZGFmMjA1NDQyNjc3NjE3ZTBiOTM1NjkxY2VkNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWU4YTFlZjNlZGE4ZGYzZTdiZDVkNzE1MjZlYzhlYTQ4MDhjZGFmMjA1NDQyNjc3NjE3ZTBiOTM1NjkxY2VkNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTI2OTZkOTY0NTkxZWZkNDkyYzBhOTNiYWMxZGI2Njc2YzhjZjRkYWVjMTY4OTQ1NzM5ZTBkZTQ0ODhkNmE1ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2MyOTg4MzUzZDE1YWJhMDlhNjA3M2Q0MmZjOTZkNmVkYTI4Zjg0ZDgwYjViZGQyOTYzMGRmMTRjZGMxMzM1MyJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L389-L426",
+          "version": "repo-lines-v1:sha256:2a19440c1512c123c5d9ac76ae061509ec2b52313f1bf595f429598b3218b41e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3NzA4MGI4YzBiZDFiOWZlNjMyYTEzNDkxYzNlMTczZThlYWM0OWE4OTlkOGNlZmU0ZDRmODVlODJjYWMzOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQyNzkyZTM5ZjNlNjEzMjNiZTM1NjJjNmVkZWIyYzYxMjc2MDhiOWU5NWQ2NDE1NzNiYjc4MzhlOWU5NzY2ZmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI0YTBkNTQ2ZWY1NjM3ZTJlNjc4MGIwNDJjYTA1NThlNjY4OTZhZDIxOWYxMzM0ODkyY2M1YWZjN2Q1MGViYTQifQ"
         },
         {
           "resource": "repo://components/trusted-actions/internal/middleware/middleware.go#L14-L56",
@@ -101,8 +105,12 @@
       "statement": "New actions are added by implementing the Action interface under internal/actions, self-registering a factory via RegisterActionFactory inside that file's init() (populating the package-level nameToActionFactory map), and adding a mandatory ActionDefinition to catalog.New() in internal/catalog/catalog.go; an action registered via RegisterActionFactory but absent from the catalog is inert because CreateExecution, Describe, and CheckActionAccess all resolve actions through the catalog, not through nameToActionFactory directly.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L66-L75",
-          "version": "repo-lines-v1:sha256:6b14285e6f3240a3930dd447c972d8762ca3a312ce15de7896dedf1719702f13:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzM2YwYWY5YTA2YzAyZTBkZTcwMWNiYWEwZmYxMTY0ZDZkZGNiYzYxMjM4Y2I2NjJiMTBhZjJjYWRmN2YyZjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwM2RkOTEyN2JkODc1YTRjZDlhNGQ4ODYwM2QwMzFlODQ1M2VjYTI2Y2E0YzdjY2FiOTA4NzM0ZjQ2YTcwODciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5ZTY1YTg3MTc5MzdkMmJlOWUyMmE0ZmY0NzkyOTAxN2UyZTAxMDFhOTU4ODViYTRmOThjYjFiZjkxM2VmYzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxZGI4ZTE3ZWIwMTkzMmQ1Njk4MzIxOTMzYmFmOWVlYWUxOGFiNjNmYWMzYzBkZGFiM2UyM2RjOGM2N2Q0OGQifQ"
+          "resource": "repo://components/trusted-actions/docs/adding-a-trusted-action.md#L109-L120",
+          "version": "repo-lines-v1:sha256:2aa803dd7adea8d4947ca0f07e2be96c201aa1eae4efa07a52dbc1a41b4d5256:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5MTliMWNkMzlkZDY2OWVlNDYyZTI5ZTU4MDg5MDA5OGJiMzA0OTYxNGQ3MzE0OGIxMjYxNzM1ZTk4OWZlNTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhY2NlNjdjNzBiMDFiNjMwZGEwNGI5MzFjNTc2MjM0ODJkODYzZmEwN2VmOThlM2U4Y2NlMjdlMzdhMmMyZWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNhMDY3ZWI2ODUzNjVkMWQ5OTAwYzQwM2FlNGYzNGViZjJmOTVhOGEwZWE4YzcxYjUxODMwMjMwZDUzMjBmMjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ5NWVlYjEwNjZjYjQ5N2MyZDg4MzY0NDVmYzkwYTIzZDI0NzE4NDEzMjdmOGYyOTk0NmNlOWY1ZDVhYjA1ZmIifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/docs/adding-a-trusted-action.md#L159-L164",
+          "version": "repo-lines-v1:sha256:cae43428d84d55111b129bb920f4c5e2329cd62afe0a58ebc0a0d3a6fe5c481b:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGQyYzJiMDhjZmQ2ZDk3M2RkYzJhMjc1ZWUzZGM3ZTg2ZGEzOTJhNmM2YzQ4MmQ5YTU0Mzk4Y2Y2YmRlOTVjZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjE2ZTVhMzg3NDZjYjQxOWY4YjAyNWQ3Mjc1ZTJjZjE2YzUyMDE1NjI5MDA2Mzg4M2U3ZWYyNDFmMjdiMGUwYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjg5YzFiZDMzMzk1MzI2ZjUyYzA2YmZjNzI3NDNjMzUzNDMzMGM3OWY3MDhkYWE2NmJjNDRjMWUyODE4ZTc5ZSJ9"
         },
         {
           "resource": "repo://components/trusted-actions/internal/actions/actions.go#L125-L145",
@@ -184,7 +192,7 @@
         },
         {
           "resource": "repo://components/trusted-actions/Containerfile",
-          "version": "repo-file-v1:sha256:b7c620c6c207ba048501d44bed06511beddd93460a925e883367563b3ab3b413"
+          "version": "repo-file-v1:sha256:2fc3f87bb9a0fbbb9c59dbb394581aa06c4f816ec13ea68b2b2856aec6af2645"
         }
       ]
     },
@@ -263,10 +271,28 @@
           "version": "repo-lines-v1:sha256:6b29d20c10f4438ded0e44b3099a3f0b2142741d6efcb08bd0d58dd0709ad289:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjN2RlMDVmMjNlOWVhOGY5NmNiMDQyNWY3YTRhOWZkNmU0MTJkOTZjN2U3NjY2ZWY1OTNiYjMxZDEyZmE4MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2MTE4ZDUyNzgxZDE3MGZjOTFiMDQ5MTY2ZTJmZmJiZDI3ZjRkYjViMjdkZTkzZjg0MzZkYWU0Zjk0M2IyZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyMjk0MmU2YTZhNzk2MGVkOGQ4NDgxZDNlNzkxYTFjOWY4NjNiNzkxYjU1NTFmOWM2OWZkMzg4MGEyMzZlNDAifQ"
         }
       ]
+    },
+    {
+      "id": "claim_516ee6573cdd480a831924850aca38ee",
+      "statement": "A separate Containerfile at components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile builds an AWS Lambda container image for the db-bootstrap-orchestrator function, independent from both the root Containerfile (Boundary image) and components/trusted-actions/Containerfile (TA server image); it is built and released through its own Konflux pipeline (.tekton/rosa-trusted-actions-lambda-*.yaml) into the separate quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda repository, distinct from the main server image repository built from components/trusted-actions/Containerfile.",
+      "evidence": [
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-lambda-push.yaml#L41-L48",
+          "version": "repo-lines-v1:sha256:d5ff9b3a8050527862bd1da962f926295fe417de06476dfe53b30be23eb19578:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzJjOGU2NWJiYmUwOGY0MmRhNTQ4MTQxYmMwOWI2ZTc3N2MwZDdjYWI1ZTE3MWJlY2ZhMGFiMzY0NDk5MTJhMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZjOGE0M2I5ZGFjNjUxMGQ4ZmUzZDNlYWY3ODdiMjU5Mjg2MTE3NzIyOGY5MGJiMDJmZDI5MDJhNzA2ODA3MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWUyNDNjZjBiNTFmNTkzMjc4N2FmMTJiYzAzZDU5MDZhYWMwMDE3MzI0Yzg0NDAzODI1MjI2NWU3MWJiY2ZhMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2JkMzY1MTExZGVjYTI4ZjFlNGVlMDZiOTkzYmU0Njg0MzVjY2EwMmFkMmY5ZWQxNzE0NDlkNTY4Nzc2ODcyZiJ9"
+        },
+        {
+          "resource": "repo://.tekton/rosa-trusted-actions-push.yaml#L26-L34",
+          "version": "repo-lines-v1:sha256:087427015cad4be93c839da2f34b8d6af4391807653677a84d2981cce2940182:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmQwMDdmMGYzZGQwYzAwNzQwYzA0MDJkMjg5NDM2YzVmZjUyNzk5NmJjMjhmMmYzYjY2ZmUzODA4MjNmNTlhOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2QzNGVkZTY5MjIxZmQzNmM5MWFjOGJjNTRkZDBlOGE0MWZhNDdhODJjOTA5ZGZjMjZjMGIwYzMxNjZkMTQwNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTFiNzk3ODllOTM5ZDMzOGI1NjcyMDVlMTdlNDBmMTJkNjdkMjczOGU0N2ZlZDljN2QzZTcxZmRkMzU1NjIxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2JkMzY1MTExZGVjYTI4ZjFlNGVlMDZiOTkzYmU0Njg0MzVjY2EwMmFkMmY5ZWQxNzE0NDlkNTY4Nzc2ODcyZiJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile#L1-L20",
+          "version": "repo-lines-v1:sha256:0b4ef0cc3766b912b40b080c7d7eca59ed6948b950ce155a7c26320a34e279bb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyYmVjZDE2NWNmYmExNGFiZTZjOTM3Nzc1MTUzMjAwOWU1N2JhODc2NTRhZDk0MjNhOTg0NjEwNDI2MDY0Y2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzY2M3OThjYWFmMmZlMTI3ZjczMGFhNWNlMmE3NzFjN2RkODk4OTg1ZjIzZTk1NTMwNzc3ZTk3OWRkNDViNWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVjNGE4MjZiNWI3ODk2NTI5ZjU5ZDM3ZWRmNTg4ZWI4Yjk1NzAzODQ5MGI4OTM5ZDAxN2RjZjFmMGU5ZTFjYTgifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T07:21:12.443Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

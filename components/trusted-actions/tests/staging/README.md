@@ -18,6 +18,10 @@ Write actions (`patch`, `delete`, `aws-reboot`, `aws-terminate`) are
 deliberately not exercised. Every step runs even if an earlier one fails; the
 script exits nonzero at the end if any step failed. Output is one line per
 step; a failing step includes rta's error line (status/reason/execution id).
+Two steps — `describe-nodes` and `aws-get ec2-instances` — also print a small
+sample (row count plus the first three node names / instance ids with state)
+so a passing run shows real data from the target cluster, not just exit
+codes.
 
 ## Classic vs HCP: run the AWS reads on both flavors
 
@@ -68,16 +72,25 @@ credential chain starts from, so create it against either target cluster:
 rosa-boundary --profile stage session create <stage-cluster-id>
 ```
 
-Then, inside the task shell (the image ships `jq` and `curl`):
+Then, inside the task shell (the image ships `jq` and `curl`, and `rta-smoke.sh`
+itself at `/usr/local/bin/rta-smoke.sh` — no need to paste or fetch anything
+once this change is in the deployed image):
 
 ```bash
-bash rta-smoke.sh <classic-cluster-id>                 # classic only (SKIPs HCP)
-bash rta-smoke.sh <classic-cluster-id> <hcp-cluster-id>   # both flavors
-bash rta-smoke.sh <classic-cluster-id> <hcp-cluster-id> TEAM-123
+rta-smoke.sh <classic-cluster-id>                                        # classic only (SKIPs HCP)
+rta-smoke.sh <classic-cluster-id> <hcp-cluster-id>                       # both flavors
+rta-smoke.sh <classic-cluster-id> <hcp-cluster-id> TEAM-123              # custom jira label
+make smoke-test-trustedactions CLUSTER=<classic-cluster-id>              # from a TA checkout
+bash rta-smoke.sh <classic-cluster-id> <hcp-cluster-id>                  # from a paste/checkout
 ```
 
+The make target takes the same inputs as variables —
+`make smoke-test-trustedactions CLUSTER=<id> HCP_CLUSTER=<id> JIRA=TEAM-123` —
+and prints usage when `CLUSTER` is missing.
+
 Get the script into the task however you transfer files today (e.g. paste it,
-or fetch it in your session). Each run submits fresh read-only executions and
+or fetch it in your session) — only needed on images predating the
+`rta-smoke.sh` ship. Each run submits fresh read-only executions and
 is safe to re-run. Clean up as usual: exit the shell, then
 `rosa-boundary --profile stage session close <session-id> --yes --wait` and
 close the investigation.

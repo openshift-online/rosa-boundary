@@ -36,6 +36,29 @@ run() {
     fi
 }
 
+# show <name> <jq-count> <jq-sample> <rta args...> — like run, but captures
+# the -o json result and prints a sample: the row count and up to three
+# values extracted by the jq filter, so a passing step shows real data from
+# the cluster instead of just an exit code.
+show() {
+    local name=$1 count=$2 sample=$3; shift 3
+    local out status n s
+    if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --jira "$jira" 2>"$TMP_ERR"); then
+        echo "FAIL: $name ($(tail -n 2 "$TMP_ERR" | tr '\n' ' '))"
+        fail=$((fail + 1))
+        return 1
+    fi
+    status=$(jq -r '.execution.status // empty' <<<"$out" 2>/dev/null)
+    if [[ "$status" != "succeeded" ]]; then
+        echo "FAIL: $name (execution status: ${status:-unparsable})"
+        fail=$((fail + 1))
+        return 1
+    fi
+    n=$(jq -r "$count" <<<"$out" 2>/dev/null)
+    s=$(jq -r "$sample" <<<"$out" 2>/dev/null | head -n 3 | paste -sd, -)
+    echo "ok: $name — $n rows: ${s:-<none>}"
+}
+
 # run_id <name> <jq-filter> <rta args...> — like run, but captures the -o json
 # result, applies the jq filter and leaves the match in $ID. Fails when the
 # command or the execution fails; a succeeded-but-empty listing is ok and
@@ -68,10 +91,13 @@ run_id() {
 
 aws_get_all() { # every aws-get resource for $CURRENT, incl. id-chained ones
     local r zone tg
-    for r in ec2-instances ec2-vpcs ec2-subnets ec2-route-tables ec2-security-groups ec2-dhcp-options \
+    for r in ec2-vpcs ec2-subnets ec2-route-tables ec2-security-groups ec2-dhcp-options \
              load-balancers load-balancers-classic cloudtrail-events; do
         run "aws-get/$r" aws-get --param "resource=$r"
     done
+    show aws-get/ec2-instances '.output.resources | length' \
+        '.output.resources[] | "\(.InstanceId) (\(.State.Name))"' \
+        aws-get --param resource=ec2-instances
     # These two are counted steps whose captured output also feeds the
     # id-required reads, so each runs once, not once for the report and once
     # for the probe.
@@ -99,7 +125,7 @@ rta action list >/dev/null && echo "ok: catalog" || { echo "FAIL: catalog"; fail
 echo "== kube reads (cluster $classic)"
 CURRENT=$classic
 run get/pods get --param resource=pods --param namespace=openshift-monitoring
-run describe-nodes describe-nodes
+show describe-nodes '.output.resources | length' '.output.resources[].name' describe-nodes
 run get-pull-secret-email get-pull-secret-email
 run list-alerts list-alerts
 

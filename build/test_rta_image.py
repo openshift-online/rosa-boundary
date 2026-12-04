@@ -271,6 +271,9 @@ def test_rta_native_builder_ships_only_the_static_cli():
     copies = re.findall(r'^COPY [^\n]*--from=rta-builder[^\n]*', source, re.M)
     assert len(copies) == 1
     assert copies[0].endswith(' /out/rta /usr/local/bin/rta')
+    # The staging smoke-test script ships beside the CLI it exercises.
+    assert 'COPY --chmod=0755 components/trusted-actions/tests/staging/rta-smoke.sh' \
+        ' /usr/local/bin/rta-smoke.sh' in source
     final = source.split(' AS final\n', 1)[1]
     assert 'org.opencontainers.image.revision="${RTA_COMMIT}"' in final
     assert '--rta-version-file /verify-src/components/trusted-actions/VERSION' in final
@@ -283,6 +286,7 @@ def test_boundary_pipeline_filters_include_rta_inputs(pipeline):
     patterns = [pattern.replace('\\\\', '\\')
                 for pattern in re.findall(r"x\.matches\('([^']+)'\)", source)]
     assert patterns
-    for path in ('cmd/rta/main.go', 'internal/rta/version.go', 'go.mod', 'go.sum', 'VERSION'):
+    for path in ('cmd/rta/main.go', 'internal/rta/version.go', 'go.mod', 'go.sum', 'VERSION',
+                 'tests/staging/rta-smoke.sh'):
         assert any(re.search(pattern, 'components/trusted-actions/' + path)
                    for pattern in patterns), path

@@ -52,7 +52,7 @@ func buildConfigCommand() *cobra.Command {
 	list := &cobra.Command{Use: "list-profiles", Short: "List saved profiles and the active profile", Args: commandArgs(cobra.NoArgs), RunE: runConfigList}
 	use := &cobra.Command{Use: "use-profile <name>", Short: "Set the active profile", Args: commandArgs(nonEmptyArgs(1)), RunE: runConfigUse}
 	get := &cobra.Command{Use: "get [key]", Short: "Read a saved profile or one key", Args: commandArgs(cobra.MaximumNArgs(1)), RunE: runConfigGet}
-	group.AddCommand(init, list, use, get)
+	group.AddCommand(init, list, use, get, buildConfigSyncCommand())
 	return group
 }
 
@@ -260,7 +260,7 @@ func runConfigList(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if len(file.Profiles) == 0 {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), "No profiles found. Run 'rosa-boundary config init --help' to create one.")
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), "No profiles found. Run 'rosa-boundary config sync-profiles --help' to import profiles or 'rosa-boundary config init --help' to create one.")
 		return err
 	}
 	names := make([]string, 0, len(file.Profiles))

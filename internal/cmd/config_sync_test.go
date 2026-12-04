@@ -1,0 +1,88 @@
+package cmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/openshift-online/rosa-boundary/internal/config"
+)
+
+func TestConfigSyncHTTPS(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	catalog, err := os.ReadFile("../config/testdata/catalog.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fixture-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/valid":
+			_, _ = w.Write(catalog)
+		case "/invalid":
+			_, _ = w.Write([]byte("<html>not YAML</html>"))
+		case "/redirect":
+			http.Redirect(w, r, "/valid", http.StatusFound)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	transport := http.DefaultTransport
+	http.DefaultTransport = server.Client().Transport
+	defer func() { http.DefaultTransport = transport }()
+
+	if err := saveTestProfile("stage-east", config.Config{Project: "local-collision"}, true, false); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "rosa-boundary", "config.yaml")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, route string
+		args        []string
+		wantStatus  int
+		wantJSON    map[string]any
+	}{
+		{"dry run", "/valid", []string{"--dry-run"}, 0, map[string]any{"blocked": true, "saved": false}},
+		{"conflict", "/valid", nil, 1, nil},
+		{"invalid response", "/invalid", nil, 1, nil},
+		{"redirect", "/redirect", nil, 1, nil},
+		{"approved import", "/valid", []string{"--overwrite"}, 0, map[string]any{"saved": true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := buildRootCommand()
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetIn(strings.NewReader("fixture-token\n"))
+			args := []string{"config", "sync-profiles", "--url", server.URL + tc.route, "--token-stdin", "--output=json"}
+			if status := executeRoot(root, append(args, tc.args...)...); status != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (stdout: %s)", status, tc.wantStatus, &out)
+			}
+			assertOneJSON(t, out.String(), tc.wantJSON)
+			if tc.wantStatus != 0 {
+				var result map[string]json.RawMessage
+				if err := json.Unmarshal(out.Bytes(), &result); err != nil || result["error"] == nil {
+					t.Fatalf("expected JSON error envelope; got %s (%v)", &out, err)
+				}
+			}
+			if tc.wantJSON["saved"] != true {
+				after, err := os.ReadFile(path)
+				if err != nil || !bytes.Equal(before, after) {
+					t.Fatalf("config changed without an approved import: %v", err)
+				}
+			}
+		})
+	}
+}

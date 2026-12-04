@@ -1,0 +1,17 @@
+version: 1
+profiles:
+  stage-east:
+    account_id: "123456789012"
+    environment: stage
+    project: rosa-boundary
+    aws_region: us-east-1
+    keycloak_url: https://sso.example.com/auth
+    keycloak_realm: Example
+    oidc_client_id: rosa-boundary-sre
+    oidc_use_device_code: false
+    ocm_url: https://api.stage.openshift.com
+    lambda_function_name: example-create
+    invoker_role_arn: arn:aws:iam::123456789012:role/example-invoker
+    sre_role_arn: arn:aws:iam::123456789012:role/example-sre
+    ecs_cluster_name: example-stage
+    efs_filesystem_id: fs-0123456789abcdef0

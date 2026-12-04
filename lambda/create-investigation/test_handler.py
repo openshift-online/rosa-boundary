@@ -206,6 +206,38 @@ def described_handover_task(arn, runtime='runtime-123', subject='previous-sub', 
     }]}
 
 
+class TestInvestigationCreationMetrics:
+    def test_new_workspace_counts_even_if_readiness_check_fails(self, capsys, monkeypatch):
+        monkeypatch.setattr(handler, 'ECS_CLUSTER', 'boundary-test')
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', side_effect=RuntimeError('not ready')):
+            efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+            with pytest.raises(RuntimeError):
+                handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice')
+        event = json.loads(capsys.readouterr().out)
+        assert event['InvestigationCreations'] == 1
+        assert event['ActorUsername'] == 'alice'
+        assert event['_aws']['CloudWatchMetrics'][0]['Dimensions'] == [['ECSCluster']]
+
+    def test_existing_concurrent_workspace_does_not_count(self, capsys):
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', return_value={'AccessPointId': 'fsap-existing'}):
+            efs.create_access_point.side_effect = ClientError({
+                'Error': {'Code': 'AccessPointAlreadyExists'}, 'AccessPointId': 'fsap-existing'},
+                'CreateAccessPoint')
+            assert handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice') == {
+                'AccessPointId': 'fsap-existing'}
+        assert capsys.readouterr().out == ''
+
+    def test_telemetry_failure_does_not_change_workspace_creation(self):
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', return_value={'AccessPointId': 'fsap-new'}), \
+                patch('builtins.print', side_effect=OSError('log unavailable')):
+            efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+            assert handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice') == {
+                'AccessPointId': 'fsap-new'}
+
+
 class TestTaskCreationMetrics:
     """Verify outcome semantics, log format, privacy, and telemetry isolation."""
 

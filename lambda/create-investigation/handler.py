@@ -368,9 +368,27 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
     }
     clients = {'ecs': ecs, 'efs': efs, 'ssm': ssm}
     try:
-        return response(200, close_requests.dispatch(action, body, {'sub': user_sub,
-                                                                    'username': username},
-                                                     config, clients))
+        result = close_requests.dispatch(action, body, {'sub': user_sub, 'username': username},
+                                         config, clients)
+        if action != 'close_status':
+            try:
+                event = {
+                    'event': 'close_action_accepted', 'Action': action,
+                    'ActorUsername': username, 'ECSCluster': ECS_CLUSTER,
+                    'ClusterID': body.get('cluster_id'),
+                    'InvestigationID': body.get('investigation_id'),
+                }
+                for key, field in (
+                    ('request_token', 'RequestToken'), ('task_id', 'TaskID'),
+                    ('status', 'Status'), ('duplicate', 'Duplicate'),
+                    ('registered', 'Registered'), ('cancelled', 'Cancelled'),
+                ):
+                    if key in result:
+                        event[field] = result[key]
+                print(json.dumps(event), flush=True)
+            except Exception:
+                logger.warning('Failed to log close action')
+        return response(200, result)
     except close_requests.CloseRequestError as error:
         logger.warning("Close action %s refused (%d): %s", action, error.status_code,
                        error.message)
@@ -488,6 +506,25 @@ def find_running_tasks_for_investigation(cluster: str, cluster_id: str, investig
     for page in paginator.paginate(cluster=cluster, startedBy=started_by):
         matching.extend(page.get('taskArns', []))
     return matching
+
+
+def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username):
+    """Keep human creation telemetry at EFS creation, before readiness checks."""
+    def on_created(access_point):
+        print(json.dumps({
+            '_aws': {'Timestamp': time.time_ns() // 1_000_000, 'CloudWatchMetrics': [{
+                'Namespace': 'ROSABoundary', 'Dimensions': [['ECSCluster']],
+                'Metrics': [{'Name': 'InvestigationCreations', 'Unit': 'Count'}],
+            }]},
+            'ECSCluster': ECS_CLUSTER, 'InvestigationCreations': 1,
+            'event': 'investigation_created', 'ActorUsername': username,
+            'ClusterID': cluster_id, 'InvestigationID': investigation_id,
+            'AccessPointID': access_point['AccessPointId'],
+        }), flush=True)
+
+    return create_investigation_access_point(
+        efs, efs_filesystem_id, cluster_id, investigation_id,
+        {'oidc_sub': oidc_sub, 'username': username}, on_created=on_created)
 
 
 def register_investigation_task_definition(
@@ -775,9 +812,8 @@ def create_investigation_task(
     if existing_ap is None:
         check_admission()
         # Creator tags record provenance; the task admission and handover checks authorize the SRE.
-        existing_ap = create_investigation_access_point(
-            efs, efs_filesystem_id, cluster_id, investigation_id,
-            {'oidc_sub': oidc_sub, 'username': username})
+        existing_ap = provision_workspace(
+            efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username)
         if existing_tasks:
             # A shell may have attached while EFS was provisioning. Check the
             # entire original handover set again before issuing the first stop.

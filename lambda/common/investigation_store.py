@@ -7,6 +7,7 @@ EFS and S3 checks are separate observations, not a lock across services.
 
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -147,11 +148,13 @@ def find_existing_access_point(efs, efs_filesystem_id: str, cluster_id: str, inv
     raise HandoverFailedError('Investigation access point is not ready; retry', status_code=503)
 
 
-def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, investigation_id, provenance):
+def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, investigation_id, provenance,
+                                      on_created=None):
     """Use the same EFS client token from both entrypoints, then verify the result.
 
     The token is not a cross-entrypoint lock. Do not delete the AP on failure:
-    another caller or the close finalizer may already be using it.
+    another caller or the close finalizer may already be using it. An optional
+    best-effort observer runs after successful creation, before readiness checks.
     """
     key = json.dumps([efs_filesystem_id, cluster_id, investigation_id], separators=(',', ':'))
     try:
@@ -181,6 +184,11 @@ def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, invest
             ]
         )
         expected_id = ap_response['AccessPointId']
+        if on_created is not None:
+            try:
+                on_created(ap_response)
+            except Exception:
+                logging.getLogger(__name__).warning('Failed to emit investigation-creation metric')
     except ClientError as error:
         if error.response['Error']['Code'] != 'AccessPointAlreadyExists':
             raise

@@ -198,7 +198,7 @@ test-lambda: test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-
 
 test-lambda-reap-tasks: ## Run reap-tasks Lambda unit tests
 	@echo "Running reap-tasks unit tests..."
-	cd lambda/reap-tasks && uv run --with boto3 python -m unittest test_handler -v
+	cd lambda/reap-tasks && uv run --with boto3 python -m unittest test_handler test_task_observability -v
 
 test-lambda-reap-investigations: ## Run reap-investigations Lambda unit tests
 	@echo "Running reap-investigations unit tests..."

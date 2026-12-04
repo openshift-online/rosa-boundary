@@ -40,15 +40,19 @@ Use a current ROSA Boundary checkout and **your own** AWS account with administr
    **Audit retention in a throwaway account.** The audit bucket applies a
    COMPLIANCE Object Lock default retention of `retention_days` (90 by default)
    to every object it receives, and those versions cannot be deleted until it
-   expires. For an account you intend to tear down, set
-   `disable_audit_default_retention = true` in `deploy/regional/terraform.tfvars`;
-   it is accepted only with `stage = "dev"` and is rejected in staging and
-   production. It omits only the bucket default retention, so **objects written
-   afterwards** carry no automatic retain-until date. Object Lock stays enabled
-   on the bucket, versioning and audit sync are unchanged, CloudWatch Logs
-   retention still follows `retention_days`, and **object versions already
-   written keep the retention they were given** — enabling this later does not
-   unlock existing audit evidence, so set it at **first** apply. Confirm the
+   expires. Because this runbook targets accounts you intend to tear down, the
+   example file already sets `disable_audit_default_retention = true`, so a
+   copy-as-is `deploy/regional/terraform.tfvars` starts with the rule omitted.
+   To keep the COMPLIANCE default retention instead, set it to false or delete
+   the line before your first apply. It is accepted only with `stage = "dev"`
+   and is rejected in staging and production, so remove it if you repurpose the
+   file for another stage. It omits only the bucket default retention, so
+   **objects written afterwards** carry no automatic retain-until date. Object
+   Lock stays enabled on the bucket, versioning and audit sync are unchanged,
+   CloudWatch Logs retention still follows `retention_days`, and **object
+   versions already written keep the retention they were given** — turning the
+   omission on after objects exist does not unlock existing audit evidence, so
+   decide before your first apply rather than later. Confirm the
    plan shows only an in-place update to
    `aws_s3_bucket_object_lock_configuration.audit` and no bucket replacement.
    This setting alone does not make `destroy` succeed: the audit bucket has no

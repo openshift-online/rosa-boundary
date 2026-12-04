@@ -95,6 +95,39 @@ is safe to re-run. Clean up as usual: exit the shell, then
 `rosa-boundary --profile stage session close <session-id> --yes --wait` and
 close the investigation.
 
+## Why the session is created manually
+
+The interactive Boundary session is deliberate, not leftover friction:
+
+- **The human approvals are the security model.** Creating a session involves
+  per-user, short-lived, audited approvals (Boundary OIDC, then OCM for the
+  injected credentials). An unattended variant would need static credential
+  material living inside the VPC, which Boundary's design forbids.
+- **The shell is the debugging story.** A failing step prints its execution
+  id; `rta execution get <id>` and `rta execution output <id>` run in the
+  same shell, right where the failure happened.
+- **You control the target.** The profile selects account and region; the
+  arguments select the clusters. Note that `RTA_SERVER` is the same URL in
+  every region — each regional deployment resolves it through its own private
+  DNS/VPC path, so per-region runs do exercise per-region networking.
+
+Working inside the session:
+
+- **Tweak the script on the fly**: copy the shipped one home first —
+  `cp /usr/local/bin/rta-smoke.sh ~/ && vim ~/rta-smoke.sh && bash ~/rta-smoke.sh`.
+  The investigation workspace persists across sessions within one
+  investigation, so scratch edits survive a re-join.
+- **Chase one flaky step** without re-running the suite: every FAIL line
+  names the execution id — follow up with `rta execution get` directly.
+- **Cover another region**: repeat with a different `--profile` (and that
+  region's cluster ids, if the clusters are not shared).
+
+If this ever grows into an automated e2e suite, the natural building block is
+a `rosa-boundary session exec` subcommand (non-interactive command execution
+inside a task, reusing the existing credential-transfer mechanism) — keeping
+the device-flow approvals as the gate. Until something needs scheduled runs,
+the manual session is the right shape.
+
 ## Troubleshooting
 
 - If every `action run` reports a nonzero CLI exit while health and catalog

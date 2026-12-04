@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/openshift-online/rosa-boundary/internal/config"
@@ -20,6 +21,13 @@ func TestConfigSyncHTTPS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	updated := strings.Replace(string(catalog), "example-stage\n", "example-stage-new\n", 1)
+	_, newProfile, ok := strings.Cut(string(catalog), "  stage-east:\n")
+	if !ok {
+		t.Fatal("catalog fixture is missing stage-east")
+	}
+	updated += "  stage-west:\n" + newProfile
+	var serveUpdate atomic.Bool
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer fixture-token" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -27,7 +35,11 @@ func TestConfigSyncHTTPS(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/valid":
-			_, _ = w.Write(catalog)
+			if serveUpdate.Load() {
+				_, _ = w.Write([]byte(updated))
+			} else {
+				_, _ = w.Write(catalog)
+			}
 		case "/invalid":
 			_, _ = w.Write([]byte("<html>not YAML</html>"))
 		case "/redirect":
@@ -85,4 +97,19 @@ func TestConfigSyncHTTPS(t *testing.T) {
 			}
 		})
 	}
+	t.Run("text preview names new and clean updates", func(t *testing.T) {
+		serveUpdate.Store(true)
+		root := buildRootCommand()
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetIn(strings.NewReader("fixture-token\n"))
+		if status := executeRoot(root, "config", "sync-profiles", "--url", server.URL+"/valid", "--token-stdin", "--dry-run"); status != 0 {
+			t.Fatalf("status = %d (stdout: %s)", status, &out)
+		}
+		for _, want := range []string{"  stage-east: update\n", "  stage-west: new\n"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("text preview missing %q: %s", want, &out)
+			}
+		}
+	})
 }

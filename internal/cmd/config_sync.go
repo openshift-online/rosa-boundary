@@ -64,11 +64,16 @@ func runConfigSync(cmd *cobra.Command, _ []string) error {
 		var plan strings.Builder
 		fmt.Fprintf(&plan, "Found %d new profiles and %d changes to existing profiles.\n", newCount, updated)
 		for _, change := range changes {
+			status := "update"
+			if change.New {
+				status = "new"
+			}
+			fmt.Fprintf(&plan, "  %s: %s\n", change.Name, status)
 			if len(change.Identity) > 0 {
-				fmt.Fprintf(&plan, "  %s: changes %s\n", change.Name, strings.Join(change.Identity, " and "))
+				fmt.Fprintf(&plan, "    changes %s\n", strings.Join(change.Identity, " and "))
 			}
 			if change.Approval != "" {
-				fmt.Fprintf(&plan, "  %s: %s (requires --overwrite)\n", change.Name, change.Approval)
+				fmt.Fprintf(&plan, "    %s (requires --overwrite)\n", change.Approval)
 			}
 		}
 		if _, err := io.WriteString(w, plan.String()); err != nil {

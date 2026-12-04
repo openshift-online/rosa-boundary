@@ -40,6 +40,11 @@ include all models. Variables use CloudWatch `dimensionValues` queries.
 CloudWatch discovery normally lists metrics published within the last two weeks;
 an empty selector can mean no recent metric identity.
 
+In metric queries, keep a variable dimension as a scalar string, for example
+`"FunctionName": "$function"`. Grafana's CloudWatch plugin expands that string
+into the selected values. An array such as `["$function"]` is treated as literal
+dimension values by Grafana 11.6 and silently returns no matching samples.
+
 **AWS cost service** filters the native estimated service charges. The account
 total ignores this filter. Costs cover worldwide charges visible to the
 datasource account; `us-east-1` is where AWS publishes billing metrics, not a

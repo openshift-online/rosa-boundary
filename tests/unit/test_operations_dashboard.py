@@ -88,6 +88,23 @@ def test_datasource_selector_supports_both_accounts_with_staging_as_default():
     assert "${datasource:text}" in dashboard()["panels"][0]["options"]["content"]
 
 
+def test_dimension_variables_are_scalars_for_grafana_interpolation():
+    # Grafana 11.6's CloudWatchRequest.convertDimensionFormat returns arrays
+    # unchanged. A variable inside ["$function"] would reach AWS literally;
+    # scalar "$function" expands into the selected values, including All.
+    variables = {v["name"] for v in dashboard()["templating"]["list"]}
+    referenced = set()
+    for panel in dashboard()["panels"]:
+        for query in panel.get("targets", []):
+            for value in query["dimensions"].values():
+                if isinstance(value, str):
+                    assert value.startswith("$") and value[1:] in variables
+                    referenced.add(value[1:])
+                else:
+                    assert all(not item.startswith("$") for item in value)
+    assert referenced == {"function", "ecs_cluster", "model", "cost_service"}
+
+
 def test_lifecycle_subsets_and_bedrock_rollups_remain_separate():
     panels = {p["id"]: p for p in dashboard()["panels"]}
     assert panels[12]["targets"][1]["dimensions"]["Outcome"] == ["completed"]
@@ -95,7 +112,7 @@ def test_lifecycle_subsets_and_bedrock_rollups_remain_separate():
         assert all(q["dimensions"]["State"] == ["STOPPED"] for q in panels[panel_id]["targets"])
     assert all(q["dimensions"] == {} for q in panels[28]["targets"])
     for panel_id in (25, 26, 27, 29):
-        assert all(q["dimensions"] == {"ModelId": ["$model"]} for q in panels[panel_id]["targets"])
+        assert all(q["dimensions"] == {"ModelId": "$model"} for q in panels[panel_id]["targets"])
 
 
 def test_billing_uses_native_estimates_with_distinct_total_and_service_dimensions():
@@ -111,7 +128,7 @@ def test_billing_uses_native_estimates_with_distinct_total_and_service_dimension
         assert not panel["fieldConfig"]["defaults"]["custom"]["spanNulls"]
         assert panel["fieldConfig"]["defaults"]["custom"]["showPoints"] == "always"
     assert panels[31]["targets"][0]["dimensions"] == {"Currency": ["USD"]}
-    assert panels[32]["targets"][0]["dimensions"] == {"Currency": ["USD"], "ServiceName": ["$cost_service"]}
+    assert panels[32]["targets"][0]["dimensions"] == {"Currency": ["USD"], "ServiceName": "$cost_service"}
     selectors = {v["name"]: v for v in dashboard()["templating"]["list"]}
     assert "billing_region" not in selectors
     query = selectors["cost_service"]["query"]

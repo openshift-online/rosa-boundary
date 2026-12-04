@@ -10,7 +10,7 @@
   "timezone": "utc",
   "editable": true,
   "schemaVersion": 39,
-  "version": 4,
+  "version": 5,
   "refresh": "2m",
   "time": {
     "from": "now-24h",
@@ -248,9 +248,7 @@
           "namespace": "AWS/Lambda",
           "metricName": "Invocations",
           "dimensions": {
-            "FunctionName": [
-              "$function"
-            ]
+            "FunctionName": "$function"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -313,9 +311,7 @@
           "namespace": "AWS/Lambda",
           "metricName": "Errors",
           "dimensions": {
-            "FunctionName": [
-              "$function"
-            ]
+            "FunctionName": "$function"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -378,9 +374,7 @@
           "namespace": "ROSABoundary",
           "metricName": "TaskCreationRequests",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ]
@@ -499,9 +493,7 @@
           "namespace": "AWS/Lambda",
           "metricName": "Invocations",
           "dimensions": {
-            "FunctionName": [
-              "$function"
-            ]
+            "FunctionName": "$function"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -571,9 +563,7 @@
           "namespace": "AWS/Lambda",
           "metricName": "Errors",
           "dimensions": {
-            "FunctionName": [
-              "$function"
-            ]
+            "FunctionName": "$function"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -643,9 +633,7 @@
           "namespace": "AWS/Lambda",
           "metricName": "Duration",
           "dimensions": {
-            "FunctionName": [
-              "$function"
-            ]
+            "FunctionName": "$function"
           },
           "matchExact": true,
           "statistic": "Average",
@@ -715,9 +703,7 @@
           "namespace": "AWS/Lambda",
           "metricName": "Duration",
           "dimensions": {
-            "FunctionName": [
-              "$function"
-            ]
+            "FunctionName": "$function"
           },
           "matchExact": true,
           "statistic": "Maximum",
@@ -787,9 +773,7 @@
           "namespace": "AWS/Lambda",
           "metricName": "Throttles",
           "dimensions": {
-            "FunctionName": [
-              "$function"
-            ]
+            "FunctionName": "$function"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -873,9 +857,7 @@
           "namespace": "ROSABoundary",
           "metricName": "TaskLifecycleEvents",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "State": [
               "*"
             ],
@@ -951,9 +933,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCreations",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ]
+            "ECSCluster": "$ecs_cluster"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -975,9 +955,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseStatusTransitions",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "completed"
             ],
@@ -1059,9 +1037,7 @@
           "namespace": "ROSABoundary",
           "metricName": "TaskRuntimeSeconds",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "State": [
               "STOPPED"
             ],
@@ -1089,9 +1065,7 @@
           "namespace": "ROSABoundary",
           "metricName": "TaskRuntimeSeconds",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "State": [
               "STOPPED"
             ],
@@ -1167,9 +1141,7 @@
           "namespace": "ROSABoundary",
           "metricName": "TaskLifecycleEvents",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "State": [
               "STOPPED"
             ],
@@ -1259,9 +1231,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseFailedRequests",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1343,9 +1313,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationClosePasses",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1379,9 +1347,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseRetryAttempts",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1463,9 +1429,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseStatusTransitions",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1547,9 +1511,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseRecoveryFailures",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1631,9 +1593,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseRetryAgeSeconds",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1715,9 +1675,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseVerifiedCleanupAgeSeconds",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1799,9 +1757,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationClosePassErrors",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1835,9 +1791,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseAccountingGap",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -1919,9 +1873,7 @@
           "namespace": "ROSABoundary",
           "metricName": "InvestigationCloseIntentCancellations",
           "dimensions": {
-            "ECSCluster": [
-              "$ecs_cluster"
-            ],
+            "ECSCluster": "$ecs_cluster",
             "Outcome": [
               "*"
             ],
@@ -2017,9 +1969,7 @@
           "namespace": "AWS/Bedrock",
           "metricName": "InputTokenCount",
           "dimensions": {
-            "ModelId": [
-              "$model"
-            ]
+            "ModelId": "$model"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -2041,9 +1991,7 @@
           "namespace": "AWS/Bedrock",
           "metricName": "OutputTokenCount",
           "dimensions": {
-            "ModelId": [
-              "$model"
-            ]
+            "ModelId": "$model"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -2113,9 +2061,7 @@
           "namespace": "AWS/Bedrock",
           "metricName": "CacheReadInputTokenCount",
           "dimensions": {
-            "ModelId": [
-              "$model"
-            ]
+            "ModelId": "$model"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -2137,9 +2083,7 @@
           "namespace": "AWS/Bedrock",
           "metricName": "CacheWriteInputTokenCount",
           "dimensions": {
-            "ModelId": [
-              "$model"
-            ]
+            "ModelId": "$model"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -2209,9 +2153,7 @@
           "namespace": "AWS/Bedrock",
           "metricName": "Invocations",
           "dimensions": {
-            "ModelId": [
-              "$model"
-            ]
+            "ModelId": "$model"
           },
           "matchExact": true,
           "statistic": "Sum",
@@ -2389,9 +2331,7 @@
           "namespace": "AWS/Bedrock",
           "metricName": "InvocationLatency",
           "dimensions": {
-            "ModelId": [
-              "$model"
-            ]
+            "ModelId": "$model"
           },
           "matchExact": true,
           "statistic": "Average",
@@ -2413,9 +2353,7 @@
           "namespace": "AWS/Bedrock",
           "metricName": "InvocationLatency",
           "dimensions": {
-            "ModelId": [
-              "$model"
-            ]
+            "ModelId": "$model"
           },
           "matchExact": true,
           "statistic": "Maximum",
@@ -2574,9 +2512,7 @@
             "Currency": [
               "USD"
             ],
-            "ServiceName": [
-              "$cost_service"
-            ]
+            "ServiceName": "$cost_service"
           },
           "matchExact": true,
           "statistic": "Maximum",

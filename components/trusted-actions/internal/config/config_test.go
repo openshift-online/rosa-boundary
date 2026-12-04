@@ -305,6 +305,7 @@ func clearLoadEnv(t *testing.T) {
 		"ROSA_TA_OCM_CLIENT_ID",
 		"ROSA_TA_OCM_CLIENT_SECRET",
 		"ROSA_TA_OCM_TOKEN",
+		"ROSA_TA_OCM_SCOPES",
 		"DATABASE_URL",
 		"ROSA_TA_WORKER_CONCURRENCY",
 		"ROSA_TA_WORKER_POLL_INTERVAL",
@@ -357,6 +358,10 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 	if cfg.OCMBaseURL != "https://api.openshift.com" {
 		t.Errorf("OCMBaseURL = %q, want %q", cfg.OCMBaseURL, "https://api.openshift.com")
+	}
+	wantScopes := []string{"api.ocm"}
+	if !slices.Equal(cfg.OCMScopes, wantScopes) {
+		t.Errorf("OCMScopes = %v, want %v", cfg.OCMScopes, wantScopes)
 	}
 	if cfg.WorkerConcurrency != 4 {
 		t.Errorf("WorkerConcurrency = %d, want 4", cfg.WorkerConcurrency)
@@ -790,6 +795,76 @@ func TestLoad_AWSAllowedOperationsFromFile(t *testing.T) {
 		if cfg.AWSAllowedOperations[i] != want[i] {
 			t.Errorf("AWSAllowedOperations[%d] = %q, want %q", i, cfg.AWSAllowedOperations[i], want[i])
 		}
+	}
+}
+
+// OCMScopes defaults to "ocm.api", is readable from the config file, and can
+// be overridden by the environment.
+func TestLoad_OCMScopesDefault(t *testing.T) {
+	clearLoadEnv(t)
+
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	want := []string{"api.ocm"}
+	if !slices.Equal(cfg.OCMScopes, want) {
+		t.Errorf("OCMScopes = %v, want %v", cfg.OCMScopes, want)
+	}
+}
+
+func TestLoad_OCMScopesFromFile(t *testing.T) {
+	clearLoadEnv(t)
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	content := "ocm:\n  scopes: [api.ocm, ocm.accounts]\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	want := []string{"api.ocm", "ocm.accounts"}
+	if !slices.Equal(cfg.OCMScopes, want) {
+		t.Errorf("OCMScopes = %v, want %v", cfg.OCMScopes, want)
+	}
+}
+
+func TestLoad_OCMScopesFromEnv(t *testing.T) {
+	clearLoadEnv(t)
+	t.Setenv("ROSA_TA_OCM_SCOPES", "api.ocm,ocm.custom")
+
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	want := []string{"api.ocm", "ocm.custom"}
+	if !slices.Equal(cfg.OCMScopes, want) {
+		t.Errorf("OCMScopes = %v, want %v", cfg.OCMScopes, want)
+	}
+}
+
+func TestLoad_OCMScopesEnvOverridesFile(t *testing.T) {
+	clearLoadEnv(t)
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	content := "ocm:\n  scopes: [api.ocm]\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	t.Setenv("ROSA_TA_OCM_SCOPES", "ocm.env")
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	want := []string{"ocm.env"}
+	if !slices.Equal(cfg.OCMScopes, want) {
+		t.Errorf("OCMScopes = %v, want env value %v", cfg.OCMScopes, want)
 	}
 }
 

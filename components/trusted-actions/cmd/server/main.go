@@ -161,6 +161,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 				ClientID:     cfg.OCMClientID,
 				ClientSecret: cfg.OCMClientSecret,
 				Tokens:       appendIfNotEmpty([]string{}, cfg.OCMToken),
+				Scopes:       cfg.OCMScopes,
 			})
 		} else {
 			defaultOcmConfig, err = ocmconfig.Load()
@@ -173,6 +174,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 						defaultOcmConfig.AccessToken),
 						defaultOcmConfig.RefreshToken,
 					),
+					Scopes: cfg.OCMScopes,
 				})
 			}
 		}
@@ -238,6 +240,9 @@ func runServer(cmd *cobra.Command, args []string) error {
 			logger.Fatalf("ROSA_TA_BACKPLANE_URL must use HTTPS: %s", cfg.BackplaneURL)
 		}
 		bpConnBuilder := sdk.NewConnectionBuilder()
+		if len(cfg.OCMScopes) > 0 {
+			bpConnBuilder = bpConnBuilder.Scopes(cfg.OCMScopes...)
+		}
 
 		switch cfg.AuthPolicy {
 		case config.EnabledAuthPolicy:

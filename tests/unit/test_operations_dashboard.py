@@ -105,6 +105,27 @@ def test_dimension_variables_are_scalars_for_grafana_interpolation():
     assert referenced == {"function", "ecs_cluster", "model", "cost_service"}
 
 
+def test_dynamic_labels_allow_grafanas_search_dimension_suffixes():
+    # With cloudWatchNewLabelParsing, Grafana appends one PROP expression per
+    # multi-value dimension, even when the custom label already names it.
+    # AWS permits six expressions total. Check the widest All selection.
+    multi = {"$" + v["name"] for v in dashboard()["templating"]["list"] if v.get("multi")}
+    for panel in dashboard()["panels"]:
+        for query in panel.get("targets", []):
+            suffixes = sum(
+                value in multi if isinstance(value, str) else len(value) > 1 or "*" in value
+                for value in query["dimensions"].values()
+            )
+            assert query["label"].count("${") + suffixes <= 6, query["metricName"]
+            if query["metricName"].startswith("InvestigationClose"):
+                assert any(
+                    override["matcher"] == {"id": "byFrameRefID", "options": query["refId"]}
+                    and any(prop["id"] == "displayName" and "${__field.labels.ReasonClass}" in prop["value"]
+                            for prop in override["properties"])
+                    for override in panel["fieldConfig"]["overrides"]
+                )
+
+
 def test_lifecycle_subsets_and_bedrock_rollups_remain_separate():
     panels = {p["id"]: p for p in dashboard()["panels"]}
     assert panels[12]["targets"][1]["dimensions"]["Outcome"] == ["completed"]

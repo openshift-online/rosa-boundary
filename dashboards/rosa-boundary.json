@@ -10,7 +10,7 @@
   "timezone": "utc",
   "editable": true,
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "refresh": "2m",
   "time": {
     "from": "now-24h",
@@ -976,7 +976,7 @@
           "metricQueryType": 0,
           "id": "metric_b",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · completed · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseStatusTransitions"
         }
       ],
       "fieldConfig": {
@@ -996,7 +996,20 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.ECSCluster} · completed · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1252,7 +1265,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseFailedRequests"
         }
       ],
       "fieldConfig": {
@@ -1272,7 +1285,20 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1334,7 +1360,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "pass · ${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationClosePasses"
         },
         {
           "datasource": {
@@ -1368,7 +1394,7 @@
           "metricQueryType": 0,
           "id": "metric_b",
           "expression": "",
-          "label": "retry · ${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseRetryAttempts"
         }
       ],
       "fieldConfig": {
@@ -1388,7 +1414,32 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "pass · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "retry · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1450,7 +1501,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseStatusTransitions"
         }
       ],
       "fieldConfig": {
@@ -1470,7 +1521,20 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1532,7 +1596,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseRecoveryFailures"
         }
       ],
       "fieldConfig": {
@@ -1552,7 +1616,20 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1614,7 +1691,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseRetryAgeSeconds"
         }
       ],
       "fieldConfig": {
@@ -1634,7 +1711,20 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1696,7 +1786,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseVerifiedCleanupAgeSeconds"
         }
       ],
       "fieldConfig": {
@@ -1716,7 +1806,20 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1778,7 +1881,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "pass error · ${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationClosePassErrors"
         },
         {
           "datasource": {
@@ -1812,7 +1915,7 @@
           "metricQueryType": 0,
           "id": "metric_b",
           "expression": "",
-          "label": "accounting gap · ${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseAccountingGap"
         }
       ],
       "fieldConfig": {
@@ -1832,7 +1935,32 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "pass error · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "accounting gap · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1894,7 +2022,7 @@
           "metricQueryType": 0,
           "id": "metric_a",
           "expression": "",
-          "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')} · ${PROP('Dim.Phase')} · ${PROP('Dim.ReasonClass')} · retryable=${PROP('Dim.Retryable')}"
+          "label": "InvestigationCloseIntentCancellations"
         }
       ],
       "fieldConfig": {
@@ -1914,7 +2042,20 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {

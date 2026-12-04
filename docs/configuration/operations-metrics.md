@@ -45,6 +45,11 @@ In metric queries, keep a variable dimension as a scalar string, for example
 into the selected values. An array such as `["$function"]` is treated as literal
 dimension values by Grafana 11.6 and silently returns no matching samples.
 
+Close panels format their legends with Grafana field display-name overrides.
+Keep their CloudWatch labels static: Grafana appends dimension expressions to
+search labels, and repeating all close dimensions there exceeds AWS's limit of
+six dynamic label expressions.
+
 **AWS cost service** filters the native estimated service charges. The account
 total ignores this filter. Costs cover worldwide charges visible to the
 datasource account; `us-east-1` is where AWS publishes billing metrics, not a

@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# RTA staging smoke test: every read-only action against real stage clusters.
+# Runs INSIDE a Boundary task (RTA_SERVER, rta and OCM creds are ambient there);
+# see README.md.
+#
+# Usage: rta-smoke.sh <classic-cluster-id> [hcp-cluster-id] [jira-ticket]
+#
+# The AWS reads must run against BOTH flavors: backplane-cli hands back
+# credentials through a different flow for HCP (local SRE assume-role chain)
+# than for classic (backplane API), so one flavor passing proves nothing
+# about the other. The kube reads run on the classic cluster only.
+set -uo pipefail
+
+: "${RTA_SERVER:?not set — this Boundary deployment has no rta_server_url configured}"
+[[ $# -ge 1 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [jira-ticket]" >&2; exit 2; }
+classic=$1
+hcp=${2:-}
+jira=${3:-ROSAENG-76793}
+
+TMP_ERR=$(mktemp)
+trap 'rm -f "$TMP_ERR"' EXIT
+fail=0
+CURRENT=""   # cluster the run helpers target; set before each block
+ID=""        # last value extracted by run_id
+
+# run <name> <rta args...> — run to completion against $CURRENT; print one
+# line. rta's resource output is discarded on success; on failure its last
+# stderr lines (Error: execution <id>: <status>: <reason>) are the detail.
+run() {
+    local name=$1; shift
+    if rta action run "$@" --cluster "$CURRENT" --jira "$jira" >/dev/null 2>"$TMP_ERR"; then
+        echo "ok: $name"
+    else
+        echo "FAIL: $name ($(tail -n 2 "$TMP_ERR" | tr '\n' ' '))"
+        fail=$((fail + 1))
+    fi
+}
+
+# run_id <name> <jq-filter> <rta args...> — like run, but captures the -o json
+# result, applies the jq filter and leaves the match in $ID. Fails when the
+# command or the execution fails; a succeeded-but-empty listing is ok and
+# leaves $ID empty, which skips (visibly) the dependent read.
+run_id() {
+    local name=$1 filter=$2; shift 2
+    local out status
+    ID=""
+    if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --jira "$jira" 2>/dev/null); then
+        echo "FAIL: $name (command failed)"
+        fail=$((fail + 1))
+        return 1
+    fi
+    status=$(jq -r '.execution.status // empty' <<<"$out" 2>/dev/null)
+    if [[ "$status" != "succeeded" ]]; then
+        echo "FAIL: $name (execution status: ${status:-unparsable})"
+        fail=$((fail + 1))
+        return 1
+    fi
+    # A succeeded listing with no rows is not a failure — the dependent read
+    # is skipped instead — but it is reported so the skip is explainable.
+    ID=$(jq -r "$filter" <<<"$out" 2>/dev/null)
+    if [[ -z "$ID" || "$ID" == "null" ]]; then
+        ID=""
+        echo "ok: $name (empty result)"
+        return 0
+    fi
+    echo "ok: $name"
+}
+
+aws_get_all() { # every aws-get resource for $CURRENT, incl. id-chained ones
+    local r zone tg
+    for r in ec2-instances ec2-vpcs ec2-subnets ec2-route-tables ec2-security-groups ec2-dhcp-options \
+             load-balancers load-balancers-classic cloudtrail-events; do
+        run "aws-get/$r" aws-get --param "resource=$r"
+    done
+    # These two are counted steps whose captured output also feeds the
+    # id-required reads, so each runs once, not once for the report and once
+    # for the probe.
+    run_id aws-get/route53-hosted-zones '.output.resources[0].Id // empty' \
+        aws-get --param resource=route53-hosted-zones
+    zone=$ID
+    run_id aws-get/target-groups '.output.resources[0].TargetGroupArn // empty' \
+        aws-get --param resource=target-groups
+    tg=$ID
+    if [[ -n "$zone" ]]; then
+        run aws-get/route53-record-sets aws-get --param resource=route53-record-sets --param "id=$zone"
+    else
+        echo "skip: aws-get/route53-record-sets (no hosted zone id)"
+    fi
+    if [[ -n "$tg" ]]; then
+        run aws-get/target-health aws-get --param resource=target-health --param "id=$tg"
+    else
+        echo "skip: aws-get/target-health (no target group arn)"
+    fi
+}
+
+curl -fsS "$RTA_SERVER/health" >/dev/null && echo "ok: health" || { echo "FAIL: health"; fail=1; }
+rta action list >/dev/null && echo "ok: catalog" || { echo "FAIL: catalog"; fail=$((fail + 1)); }
+
+echo "== kube reads (cluster $classic)"
+CURRENT=$classic
+run get/pods get --param resource=pods --param namespace=openshift-monitoring
+run describe-nodes describe-nodes
+run get-pull-secret-email get-pull-secret-email
+run list-alerts list-alerts
+
+echo "== aws reads, classic flow (cluster $classic)"
+CURRENT=$classic
+aws_get_all
+
+if [[ -n "$hcp" ]]; then
+    echo "== aws reads, HCP flow (cluster $hcp)"
+    CURRENT=$hcp
+    aws_get_all
+else
+    echo "SKIP: no HCP cluster given — AWS actions have a different access flow on HCP; pass an hcp-cluster-id to cover it"
+fi
+
+# negative: a param the resource rejects must fail, not return a wider result
+if rta action run aws-get --cluster "$classic" --jira "$jira" --param resource=route53-hosted-zones --param filters=x >/dev/null 2>&1; then
+    echo "FAIL: rejected param succeeded"; fail=$((fail + 1))
+else
+    echo "ok: rejected param"
+fi
+
+echo; (( fail == 0 )) && echo "ALL PASSED" || { echo "$fail FAILED"; exit 1; }

@@ -261,8 +261,7 @@ for configuring and using the client.
 
 ## Local container build problems (Linux)
 
-These affect the `container-build-both-architectures` and `lambda-container-build`
-gates of `make test-all`. **No Red Hat subscription or RHEL registration is
+These affect the `container-build-both-architectures` gate of `make test-all`. **No Red Hat subscription or RHEL registration is
 needed**; the images use free UBI repositories.
 
 **`Permission denied` on `/verify-src/...` during the image build (SELinux).** On a

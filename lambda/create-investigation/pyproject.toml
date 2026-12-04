@@ -8,7 +8,6 @@ dependencies = [
 ]
 
 [dependency-groups]
-image = ["awslambdaric==4.2.3"]
 dev = [
     "PyJWT>=2.15.1",
     "cryptography>=50.0.2",

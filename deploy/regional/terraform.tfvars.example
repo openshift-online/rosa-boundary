@@ -127,12 +127,8 @@ required_groups = ["ai-sd-sre"]
 # enable_oidc_group_enforcement = true
 # required_oidc_role            = "ai-sd-sre"
 
-# Lambda packaging (default: ZIP)
-# Set to "Image" for container image deployment (required for HCP Terraform remote execution).
-# The Lambda image must exist in this account and Region's ordinary
-# rosa-boundary/create-investigation-lambda ECR repository before apply.
-# lambda_package_type = "Image"
-# lambda_image_tag    = "0123456789abcdef0123456789abcdef01234567"  # Full immutable commit SHA
+# Required for create-investigation: set the approved layer revision for this region.
+# powertools_layer_revision = 44  # Example only; confirm approval before use.
 
 # Optional CloudWatch read grant for an external metrics collector.
 # Enable only in the legacy_policy_region workspace, and only after the account

@@ -288,7 +288,7 @@ resource "aws_iam_role_policy" "lambda_invoker" {
   # Direct SDK invocation preserves the original SCP-compliant path.
   policy = jsonencode({
     Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "lambda:InvokeFunction", Resource = local.create_investigation_function_arn }]
+    Statement = [{ Effect = "Allow", Action = "lambda:InvokeFunction", Resource = aws_lambda_function.create_investigation.arn }]
   })
 }
 

@@ -28,7 +28,7 @@ for tool installation.
 The [runner](../scripts/test_all.py) attempts independent gates even if one
 fails: unit and regression suites, lint/format and pre-commit, isolated
 Terraform validation and mocked AWS tests, full LocalStack integration, and
-both-architecture workspace-image and Lambda image builds. Findings validation
+workspace-image builds for both architectures. Findings validation
 and SARIF conversion only run if `adversary-findings.json` exists. Pre-commit
 may rewrite files; review the diff.
 

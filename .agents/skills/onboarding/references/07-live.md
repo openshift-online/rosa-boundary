@@ -43,8 +43,7 @@ remains canonical for configuration and full instructions.
 
 An ECS task image can use a reachable public registry; verify private-subnet
 egress and runtime pull access rather than assuming an ECR mirror is required.
-Lambda Image packaging has separate ECR/seeding requirements; the ECS task image
-is not a Lambda artifact. For ZIP packaging, review the source members,
+The ECS task image is not a Lambda artifact. For the regional Lambda ZIP, review the source members,
 archive hash and exact regional layer ARN in the plan. Verify the deployed code
 hash and attached layer against those approved values; no local build is needed.
 

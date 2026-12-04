@@ -189,25 +189,8 @@ variable "powertools_layer_revision" {
   }
 }
 
-variable "lambda_package_type" {
-  description = "Packaging type for create-investigation. Zip (default) archives the application modules and requires an approved powertools_layer_revision. Image uses the regional ECR image tag. See docs/runbooks/create-investigation-zip-cutover.md before switching a serving function."
-  type        = string
-  default     = "Zip"
-
-  validation {
-    condition     = contains(["Zip", "Image"], var.lambda_package_type)
-    error_message = "lambda_package_type must be either 'Zip' or 'Image'."
-  }
-}
-
-variable "lambda_image_tag" {
-  description = "Immutable commit SHA tag for the create-investigation Lambda image in ordinary same-account regional ECR. Required when lambda_package_type is 'Image'. Lambda resolves the tag to a digest at deploy time."
-  type        = string
-  default     = ""
-}
-
 variable "lambda_ecr_destination_source_region" {
-  description = "Source Region for the ordinary Lambda ECR image repository. When nonempty, create a matching destination repository in this Region; leave empty in the source Region, where the account root owns the repository. Does not switch the Lambda image URI."
+  description = "Source Region for the ordinary Lambda ECR image repository. When nonempty, create a matching destination repository in this Region; leave empty in the source Region, where the account root owns the repository."
   type        = string
   default     = ""
 

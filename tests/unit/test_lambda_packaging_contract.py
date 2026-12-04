@@ -1,9 +1,4 @@
-"""Local packaging contracts for Lambda images and ZIPs.
-
-The create-investigation image filters COPY sources through .containerignore.
-Its ZIP explicitly includes application modules; the reaper still archives
-a directory with exclusions.
-"""
+"""Local packaging contracts for Lambda ZIPs."""
 
 import re
 import sys
@@ -17,53 +12,7 @@ CREATE = LAMBDA / 'create-investigation'
 COMMON_STORE = LAMBDA / 'common' / 'investigation_store.py'
 PAGERDUTY = LAMBDA / 'pagerduty-create-investigation'
 REAPER = LAMBDA / 'reap-investigations'
-CONTAINERFILE = CREATE / 'Containerfile'
-CONTAINERIGNORE = LAMBDA / '.containerignore'
 REGIONAL = ROOT / 'deploy' / 'regional'
-
-# COPY [--flag ...] src... dest — with no --from, the sources are build-context
-# paths, which is what .containerignore filters.
-COPY_LINE = re.compile(r'^\s*COPY\s+(?P<rest>.+)$', re.MULTILINE)
-
-
-def copied_context_files(containerfile_text):
-    """Source paths a COPY takes from the build context, not another stage."""
-    sources = []
-    for match in COPY_LINE.finditer(containerfile_text):
-        tokens = match.group('rest').split()
-        flags = [token for token in tokens if token.startswith('--')]
-        if any(flag.startswith('--from=') for flag in flags):
-            continue
-        operands = [token for token in tokens if not token.startswith('--')]
-        # The last operand is the destination.
-        sources.extend(operands[:-1])
-    return sources
-
-
-def whitelisted(containerignore_text):
-    return {line[1:].strip() for line in containerignore_text.splitlines()
-            if line.startswith('!')}
-
-
-def test_every_file_the_containerfile_copies_is_whitelisted():
-    copied = copied_context_files(CONTAINERFILE.read_text(encoding='utf-8'))
-    assert copied, 'no context COPY found; the Containerfile layout changed'
-    ignore = CONTAINERIGNORE.read_text(encoding='utf-8')
-    assert '*' in ignore.splitlines(), '.containerignore must deny sources by default'
-    allowed = whitelisted(ignore)
-    missing = [source for source in copied if source not in allowed]
-    assert not missing, (
-        f'{missing} are COPYed by the Containerfile but filtered out by '
-        f'.containerignore; the image build fails with "no items matching glob"')
-
-
-def test_the_whitelist_does_not_carry_files_the_build_no_longer_copies():
-    """A stale whitelist entry is harmless but hides what the image contains."""
-    copied = set(copied_context_files(CONTAINERFILE.read_text(encoding='utf-8')))
-    allowed = whitelisted(CONTAINERIGNORE.read_text(encoding='utf-8'))
-    assert allowed == copied, (
-        'the .containerignore whitelist and the Containerfile COPY sources have '
-        'drifted apart')
 
 
 def test_create_investigation_zip_sources():
@@ -73,7 +22,6 @@ def test_create_investigation_zip_sources():
     assert sorted(re.findall(r'filename\s*=\s*"([^"]+)"', archive)) == sorted(src.name for src in sources)
     for src in sources:
         assert (CREATE / src.name).samefile(src)
-        assert src.relative_to(LAMBDA).as_posix() in copied_context_files(CONTAINERFILE.read_text(encoding='utf-8'))
         assert f'file("${{path.module}}/../../{src.relative_to(ROOT).as_posix()}")' in archive
 
 

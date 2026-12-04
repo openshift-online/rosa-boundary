@@ -17,7 +17,7 @@ reference and source evidence, use [OpenWiki](../openwiki/quickstart.md).
 
 Place design proposals in [`docs/design-proposals/`](design-proposals/). These documents describe possible future designs, may be out of date, and must not be treated as the current implementation or user-facing documentation. Check the current code and the relevant architecture docs or runbooks for actual behavior.
 
-- [**Regional Lambda Image Delivery**](design-proposals/lambda-image-regional-delivery.md) - Proposed Konflux-to-ECR publication and regional replication design
+- [**Regional Lambda Image Delivery**](design-proposals/lambda-image-regional-delivery.md) - Historical Konflux-to-ECR publication and regional replication design
 - [**Proposed `rosa-boundary` CLI contract**](design-proposals/rosa-boundary-cli-contract.md) - Proposed user-facing command interface
 - [**Trusted Actions CLI configuration**](design-proposals/trusted-actions-cli-configuration.md) - Endpoint configuration decision and remaining rollout/CLI-hardening work for the bundled `rta` CLI
 
@@ -47,7 +47,8 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Personal Dev Bootstrap**](runbooks/personal-dev-bootstrap.md) - Deploy and validate a contributor-owned dev environment
 - [**Seed Personal Dev Content**](runbooks/seed-dev-content.md) - Publish and clean up approved synthetic fixtures; verify mounted content and managed skill links, conflicts, and client discovery
 - [**Troubleshooting**](runbooks/troubleshooting.md) - Common issues and solutions
-- [**Recover a deleted Lambda image**](runbooks/recover-deleted-lambda-image.md) - Approved break-glass recovery when create-investigation loses its ECR image
+- [**Regional create-investigation ZIP rollout**](runbooks/create-investigation-zip-cutover.md) - Gate all four workspaces; verify each replacement and retain prior-revision recovery
+- [**Recover a deleted Lambda image**](runbooks/recover-deleted-lambda-image.md) - Approved break-glass recovery for a legacy Image function only
 - [**Staging deployment**](staging-deployment.md) - Git and HCP Terraform delivery, workspace variables, and access
 - [**Regional Terraform**](../deploy/regional/README.md) - Regional deployment requirements and configuration
 

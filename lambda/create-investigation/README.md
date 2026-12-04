@@ -41,8 +41,7 @@ Regional Terraform owns the deployment ZIP: only `handler.py`, `close_requests.p
 `investigation_store.py`, at the archive root. The versioned Powertools layer supplies
 JWT verification; the managed Python runtime supplies boto3, botocore and
 urllib3. Recheck imports, runtime versions and HTTPS key retrieval after runtime
-updates. Do not vendor packages into this directory. Image builds use the
-Containerfile and locked dependencies, including the image runtime client;
+updates. Do not vendor packages into this directory. The function is ZIP-only;
 unit and LocalStack workflow tests do not validate the deployed ZIP or layer.
 To inspect and byte-compare the real archive locally (requires Terraform and
 provider downloads or cache), run from the repository root:
@@ -53,7 +52,5 @@ uv run --group localstack pytest -q tests/terraform/test_create_investigation_ar
 
 ## Deployment and recovery
 
-Use the [regional deployment guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety)
-for packaging and image safety, and [staging deployment](../../docs/staging-deployment.md#container-image-updates)
-for Git-managed delivery. For an unavailable deployed image, follow the
-[approved deleted-image recovery runbook](../../docs/runbooks/recover-deleted-lambda-image.md).
+See the [regional deployment guide](../../deploy/regional/README.md) for packaging and the
+[ZIP cutover runbook](../../docs/runbooks/create-investigation-zip-cutover.md) for rollout and recovery.

@@ -514,16 +514,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          key      = "lambda_package_type"
-          value    = "Image"
-          category = "terraform"
-        },
-        {
-          key      = "lambda_image_tag"
-          value    = "d80ae1f4747dbc6459ca9558c50753021c8f51d1"
-          category = "terraform"
-        },
-        {
           key      = "default_tags"
           value    = <<-EOT
             {
@@ -733,16 +723,6 @@ module "rosa_boundary" {
         {
           key      = "required_oidc_role"
           value    = "ai-sd-sre"
-          category = "terraform"
-        },
-        {
-          key      = "lambda_package_type"
-          value    = "Image"
-          category = "terraform"
-        },
-        {
-          key      = "lambda_image_tag"
-          value    = "d80ae1f4747dbc6459ca9558c50753021c8f51d1"
           category = "terraform"
         },
         {
@@ -1187,17 +1167,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          # Image packaging is required for HCP Terraform remote execution.
-          key      = "lambda_package_type"
-          value    = "Image"
-          category = "terraform"
-        },
-        {
-          key      = "lambda_image_tag"
-          value    = "5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
-          category = "terraform"
-        },
-        {
           key      = "default_tags"
           value    = <<-EOT
             {
@@ -1457,18 +1426,6 @@ module "rosa_boundary" {
         {
           key      = "required_oidc_role"
           value    = "ai-sd-sre"
-          category = "terraform"
-        },
-        {
-          # Production uses the Quay ECR pull-through cache; ECR destination
-          # replication is not enabled.
-          key      = "lambda_package_type"
-          value    = "Image"
-          category = "terraform"
-        },
-        {
-          key      = "lambda_image_tag"
-          value    = "5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
           category = "terraform"
         },
         {

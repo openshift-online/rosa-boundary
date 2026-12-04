@@ -4,7 +4,7 @@
 # PRs; Boundary pipelines and this shared OWNERS file do not add labels.
 
 filters:
-  '^(rosa-boundary-|create-investigation-lambda-).*\.yaml$|^OWNERS$':
+  '^rosa-boundary-.*\.yaml$|^OWNERS$':
     approvers:
       - tiwillia
       - jhjaggars

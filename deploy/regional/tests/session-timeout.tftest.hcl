@@ -24,7 +24,7 @@ variables {
 run "eight_hours_is_valid" {
   command = plan
   plan_options {
-    target = [aws_lambda_function.create_investigation_zip]
+    target = [aws_lambda_function.create_investigation]
   }
   variables {
     task_timeout_default = 28800
@@ -35,7 +35,7 @@ run "eight_hours_is_valid" {
 run "above_eight_hours_is_invalid" {
   command = plan
   plan_options {
-    target = [aws_lambda_function.create_investigation_zip]
+    target = [aws_lambda_function.create_investigation]
   }
   variables {
     task_timeout_default = 28801

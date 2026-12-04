@@ -58,27 +58,9 @@ change.
 
 ## Lambda packaging and image safety
 
-Local development continues to support ZIP-packaged `create-investigation`
-Lambda deployments (`lambda_package_type = "Zip"`, the Terraform default).
-Regional Terraform assembles `handler.py`, `close_requests.py`, and the shared `investigation_store.py` directly from
-the checkout. ZIP mode requires the pinned regional Powertools layer, not a
-local dependency build. See the [cutover and rollback gates](../../docs/runbooks/create-investigation-zip-cutover.md). The checked-in HCP workspace declarations select Image
-mode and a 40-character commit-SHA tag for remote execution; verify effective
-live workspace values before relying on that configuration. Use the staging
-guide for the Git-managed delivery path.
+Regional Terraform packages `create-investigation` only as a ZIP: `handler.py`, `close_requests.py`, and `investigation_store.py` at the archive root, with a pinned regional Powertools layer. No Lambda image build, pin or packaging selector is required. This applies to personal dev and both staging and production in `us-east-1` and `us-west-2`. ECS image delivery is separate.
 
-Like the source, the regional replica of `rosa-boundary/create-investigation-lambda`
-expires tagged artifacts more than 90 days after push, even if Lambda still
-references the digest. See the [account README](../account/README.md) for rollout checks.
-
-Before selecting or changing an image pin, verify that the intended artifact
-was built and released, has the expected architecture, and is present in every
-target account and Region. ECR replication is asynchronous and does not
-backfill old images. Keep a known-good rollback artifact available in each
-target Region, then verify the HCP run and deployed image after the pin change;
-a release, replication event, or merged PR alone does not prove deployment.
-For a deleted deployed image, use the separate [deleted-image recovery
-runbook](../../docs/runbooks/recover-deleted-lambda-image.md).
+Follow the [four-workspace cutover and rollback gates](../../docs/runbooks/create-investigation-zip-cutover.md) before replacing a serving Image. Preserve the specific regional rollback digests and prior image-capable revision; do not delete live repositories as part of cutover.
 
 ## Investigation and regional service references
 

@@ -60,6 +60,7 @@ type Config struct {
 	OCMClientID     string
 	OCMClientSecret string
 	OCMToken        string
+	OCMScopes       []string
 
 	// Database Configuration (environment variables)
 	// DatabaseURL is the legacy password-DSN path (expand phase): a
@@ -162,8 +163,9 @@ type configFile struct {
 	} `yaml:"aws"`
 
 	OCM struct {
-		BaseURL  string `yaml:"base_url"`
-		ClientID string `yaml:"client_id"`
+		BaseURL  string   `yaml:"base_url"`
+		ClientID string   `yaml:"client_id"`
+		Scopes   []string `yaml:"scopes"`
 	} `yaml:"ocm"`
 
 	Backplane struct {
@@ -266,6 +268,8 @@ func Load(configFilePath string) (*Config, error) {
 		OCMClientID:     getEnv("ROSA_TA_OCM_CLIENT_ID", configFile.OCM.ClientID),
 		OCMClientSecret: getEnv("ROSA_TA_OCM_CLIENT_SECRET", ""),
 		OCMToken:        getEnv("ROSA_TA_OCM_TOKEN", ""),
+		// OCMScopes: env > config file > built-in default of "api.ocm"
+		OCMScopes: defaultStringSlice(getStringSliceEnv("ROSA_TA_OCM_SCOPES", configFile.OCM.Scopes), []string{"api.ocm"}),
 
 		// Database Configuration
 		DatabaseURL:       getEnv("DATABASE_URL", ""),
@@ -322,6 +326,15 @@ func getEnv(key, defaultValue string) string {
 // file key in front of a built-in default.
 func defaultString(value, defaultValue string) string {
 	if value != "" {
+		return value
+	}
+	return defaultValue
+}
+
+// defaultStringSlice returns the first non-empty slice, for chaining a config
+// file key in front of a built-in default.
+func defaultStringSlice(value, defaultValue []string) []string {
+	if len(value) > 0 {
 		return value
 	}
 	return defaultValue

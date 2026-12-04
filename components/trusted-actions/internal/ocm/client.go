@@ -35,6 +35,7 @@ type Config struct {
 	ClientID     string
 	ClientSecret string
 	Tokens       []string
+	Scopes       []string
 	Debug        bool
 }
 
@@ -130,6 +131,10 @@ func (c *Client) buildDefaultConnection() (*sdkClient.Connection, error) {
 		Logger(c.logger).
 		URL(c.config.BaseURL).
 		MetricsSubsystem("api_outbound")
+
+	if len(c.config.Scopes) > 0 {
+		builder = builder.Scopes(c.config.Scopes...)
+	}
 
 	if c.config.ClientID != "" || c.config.ClientSecret != "" {
 		builder = builder.Client(c.config.ClientID, c.config.ClientSecret)

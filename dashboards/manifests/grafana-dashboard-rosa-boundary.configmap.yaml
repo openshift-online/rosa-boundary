@@ -21,7 +21,7 @@ data:
       "timezone": "utc",
       "editable": true,
       "schemaVersion": 39,
-      "version": 11,
+      "version": 12,
       "refresh": "2m",
       "time": {
         "from": "now-24h",
@@ -104,12 +104,12 @@ data:
               "refId": "ecs_cluster",
               "queryType": "dimensionValues",
               "region": "us-east-1",
-              "namespace": "ROSABoundary",
-              "metricName": "TaskCreationRequests",
-              "dimensionKey": "ECSCluster",
+              "namespace": "AWS/Lambda",
+              "metricName": "Invocations",
+              "dimensionKey": "FunctionName",
               "dimensionFilters": {}
             },
-            "description": "Deployment ECS cluster; applies to lifecycle and close panels.",
+            "description": "Deployment ECS clusters discovered from their scheduled task reapers, including clusters with no recent task launches.",
             "refresh": 2,
             "sort": 1,
             "multi": true,
@@ -124,7 +124,7 @@ data:
               ]
             },
             "options": [],
-            "regex": "/^rosa-boundary-.*/"
+            "regex": "/^(rosa-boundary-.+)-reap-tasks$/"
           },
           {
             "name": "model",

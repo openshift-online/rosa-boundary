@@ -10,11 +10,17 @@ That identity has `cloudwatch:ListMetrics` and `cloudwatch:GetMetricData` in
 Close panels depend on the emitting code from
 [PR #758](https://github.com/openshift-online/rosa-boundary/pull/758).
 
-The [Lambda handler](../../lambda/create-investigation/handler.py) and
-[metric tests](../../lambda/create-investigation/test_handler.py) define what is
-emitted. The [dashboard JSON](../../dashboards/rosa-boundary.json) defines what
-Grafana queries and displays; the [manifest generator](../../scripts/generate_dashboard_manifest.py)
-packages it for deployment.
+Three producers publish the custom metrics. The create handler records human
+workspace creations and task-launch outcomes, the task reaper observes ECS
+state changes, and the investigation reaper records close finalization.
+[Create handler](../../lambda/create-investigation/handler.py) ·
+[Creation metric tests](../../lambda/create-investigation/test_handler.py) ·
+[Task observer](../../lambda/reap-tasks/task_observability.py) ·
+[Close observer](../../lambda/reap-investigations/close_observability.py)
+
+The dashboard JSON defines the Grafana queries and the generator packages it
+for deployment. [Dashboard JSON](../../dashboards/rosa-boundary.json) ·
+[Manifest generator](../../scripts/generate_dashboard_manifest.py)
 
 ## View the dashboard
 
@@ -33,8 +39,12 @@ region. Other operational regions require a separate dashboard change and
 appropriate datasource access.
 
 **Lambda function** filters the native Lambda panels. **ECS cluster** filters
-Boundary lifecycle and close metrics. Both lists are restricted to the existing
-`rosa-boundary-` naming prefix; All expands their discovered values.
+Boundary lifecycle, close and running-task metrics. Grafana discovers each
+deployment from the `AWS/Lambda` `Invocations` series for its scheduled
+`<cluster>-reap-tasks` function and removes the suffix to get the ECS cluster
+name. A deployment with only workspace creations or close activity appears
+after its first reaper invocation becomes discoverable. Both selectors use the
+`rosa-boundary-` prefix. **All** expands to their discovered values.
 **Bedrock model** filters model usage/latency, while regional errors and throttles
 include all models. Variables use CloudWatch `dimensionValues` queries.
 CloudWatch discovery normally lists metrics published within the last two weeks;
@@ -45,10 +55,11 @@ In metric queries, keep a variable dimension as a scalar string, for example
 into the selected values. An array such as `["$function"]` is treated as literal
 dimension values by Grafana 11.6 and silently returns no matching samples.
 
-Close panels format their legends with Grafana field display-name overrides.
-Keep their CloudWatch labels static: Grafana appends dimension expressions to
-search labels, and repeating all close dimensions there exceeds AWS's limit of
-six dynamic label expressions.
+The close-pass overview names each stack segment in its metric-math query.
+The close diagnostic panels use Grafana field display-name overrides to show
+dimensions such as phase and reason. Keep the underlying CloudWatch search
+labels static. Grafana appends dimension expressions to them, and repeating all
+close dimensions there exceeds AWS's limit of six dynamic label expressions.
 
 **AWS cost service** filters the native estimated service charges. The account
 total ignores this filter. Costs cover worldwide charges visible to the
@@ -72,9 +83,11 @@ exactly two dimensions:
 `success` means `create_investigation_task` returned after access-point setup,
 task-definition registration, ECS RunTask, and task tagging. It does not mean
 the task reached RUNNING, became ready for ECS Exec, or completed audit sync.
-`failure` means that workflow raised an exception, including AWS errors during
-handover, setup, launch, or tagging. `blocked` means handover was rejected with
-HTTP 409, for example because the caller already owns a task or an existing task has an active session.
+`blocked` means the creation workflow returned HTTP 409. This includes active
+session or ownership conflicts during handover, an existing durable close
+record, and conflicting EFS access-point metadata. The response gives the
+specific reason. Other exceptions during this workflow count as `failure`,
+including AWS errors during setup, launch, or tagging.
 
 The task-creation panel shows **requests per minute**, separately for each ECS
 cluster and outcome. It divides each CloudWatch `Sum` by the automatically
@@ -149,9 +162,9 @@ the four trends together, then expand the relevant diagnostic row.
 
 | Signal | How to interpret it |
 |---|---|
-| Task launches | Compare successful, failed and blocked attempts per minute. A blocked handover is an HTTP 409. A successful launch records the API workflow returning. Check the ECS signal for tasks actually running. |
-| Running ECS tasks | Container Insights publishes `TaskCount` with the `ClusterName` dimension. Each point is the highest concurrent task count observed in that cluster during the interval, including maintenance tasks. An idle cluster can stop reporting. The ECS selector discovers clusters from recent task-creation metrics. |
-| Close passes | Each interval has two stacked bars of equal height for the selected clusters. The left bar shows retries or recoveries and other passes. The right shows passes with and without a reported stage error. A pass can both retry and fail. Either bar gives the total volume. Hover for the two percentages. Use **Close diagnostics** to check the oldest observed failure against the reaper cadence. |
+| Task launches | Compare successful, failed and blocked attempts per minute. A blocked launch is an HTTP 409 from the creation workflow. A successful launch records the API workflow returning. Check the ECS signal for tasks actually running. |
+| Running ECS tasks | Container Insights publishes `TaskCount` with the `ClusterName` dimension. Each point is the highest concurrent task count observed in that cluster during the interval, including maintenance tasks. An idle cluster can stop reporting even while its scheduled reaper keeps it visible in the selector. |
+| Close passes | Each interval with reported passes has two stacked bars of equal height for the selected clusters. The left bar shows retries or recoveries and other passes. The right shows passes with and without a reported stage error. A pass can both retry and fail. Either bar gives the total volume. Hover for the two percentages. Use **Close diagnostics** to check the oldest observed failure against the reaper cadence. |
 | Lambda execution time | CloudWatch computes p95 and p99 from duration samples for each function in each interval. In a quiet interval a single invocation can set both values. Compare a spike with that function's traffic and error percentage in **Lambda diagnostics**. |
 
 The cluster gauge uses the [Container Insights metrics for ECS](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Container-Insights-metrics-ECS.html).
@@ -230,28 +243,40 @@ the task and emits `TaskLifecycleEvents` (`Sum`) with exactly `ECSCluster`,
 reaping path. It covers manual stop, handover, reaping, container exit and failed
 startup, rather than counting only successful StopTask API requests.
 `StopCode` is a bounded ECS classification, with `none` on RUNNING and `unknown`
-for unrecognized codes. Maintenance tasks without the investigation/owner tag
-pair are excluded. Missing task metadata/tags raises an invocation error for
-retry; metadata can still expire before successful processing.
+for unrecognized codes. A task with both `investigation_id` and `oidc_sub` is
+counted, including older sessions. If either tag is missing, the observer
+retries a task marked `BoundaryResource=session` or carrying the launcher's
+36-character hexadecimal `startedBy` identifier. A missing task description
+also triggers a retry. Standalone tasks without these session markers are
+skipped, including untagged maintenance tasks.
 
-`TaskRuntimeSeconds` (displayed as native p50 and p95, same dimensions) is emitted for
-STOPPED observations with valid `startedAt` and `stoppedAt`, using their
-difference. It excludes startup time, is not ECS Exec attachment time or billed
-duration, and is omitted for failed startup or missing timestamps.
+`TaskRuntimeSeconds` measures elapsed time from `startedAt` to `stoppedAt`
+for observed STOPPED events. The panel shows native p50 and p95 by cluster and
+stop code. A stop still counts when either timestamp is missing or invalid, or
+the difference is negative. In those cases it contributes no runtime sample.
+Runtime excludes startup time. ECS Exec attachment time and billed duration
+are separate measurements.
 
 Events can be replayed, delivered late/out of order, or contain more than one
-observation of the same task state. These graphs show delivered observations,
-not unique task starts/stops. `EventID`, `TaskID`, `TaskVersion`, `EventTime`,
+observation of the same task state. The observer timestamps the metric when it
+emits it and preserves the original ECS event time in the log. Each delivery
+can contribute to the plotted rate. `EventID`, `TaskID`, `TaskVersion`, `EventTime`,
 `ClusterID` and `InvestigationID` remain log properties. `OwnerUUID` is parsed
 from the task's UUID tag; `OwnerUsername` is included when a username tag exists.
 Neither is a metric label. These identify the tagged task owner, who may differ
 from the person or service that stopped the task. Do not substitute OIDC `sub`
 for a corporate UUID.
 
-Successful close mutations also log `close_action_accepted` with verified
-`ActorUsername`, `Action`, investigation/cluster IDs and the returned
-`RequestToken`. Status polling emits no such event. Accepted requests may reuse
-an existing request and do not prove task stop or investigation closure.
+The creator logs `close_action_accepted` for each successfully handled close
+action except status polls. It records the verified actor, action, deployment,
+cluster and investigation. Read the result fields to determine what happened.
+
+| Action | Result fields |
+|---|---|
+| `request_close` | `RequestToken`, `Status` and `Duplicate`. A duplicate returns the previously recorded token. |
+| `close_session` | `TaskID` and `Status=stop_requested`. Check for the subsequent ECS STOPPED observation. |
+| `register_auto_close` | `TaskID` and `Registered=true` identify the recorded intent. |
+| `cancel_auto_close` | `TaskID` and `Cancelled`. False means no matching intent existed. True means the handler wrote the cancellation. |
 
 ### Find who opened or closed an investigation
 
@@ -260,7 +285,7 @@ For the create-investigation log group:
 
 ```text
 filter event in ["investigation_created", "close_action_accepted"]
-| fields @timestamp, event, ActorUsername, Action, ClusterID, InvestigationID, RequestToken
+| fields @timestamp, event, ActorUsername, Action, ClusterID, InvestigationID, TaskID, RequestToken, Status, Duplicate, Registered, Cancelled
 | sort @timestamp desc
 ```
 
@@ -422,14 +447,16 @@ its [deployment ConfigMap](../../dashboards/manifests/grafana-dashboard-rosa-bou
 python3 scripts/generate_dashboard_manifest.py
 ```
 
-Commit both files. CI can check that the manifest matches the JSON with:
+Commit both files. From the repository root, check the generated manifest and
+run the dashboard query and panel tests (no AWS credentials required).
 
 ```sh
 python3 scripts/generate_dashboard_manifest.py --check
+uv run --group localstack pytest -q tests/unit/test_operations_dashboard.py
 ```
 
-The check also runs through pre-commit when dashboard files or the generator
-change. To preview changes, import the JSON into Grafana stage. Keep changes in
+The manifest check also runs through pre-commit when dashboard files or the
+generator change. To preview changes, import the JSON into Grafana stage. Keep changes in
 Git; provisioned dashboards can overwrite UI edits.
 
 ## Delivery and ownership

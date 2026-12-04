@@ -72,16 +72,43 @@ class TestTaskObservability(unittest.TestCase):
         self.assertNotIn('OwnerUsername', event)
 
     def test_unavailable_metadata_retries(self):
-        for response in ({'tasks': []}, {'tasks': [dict(self.task, tags=[])]},
+        for response in ({'tasks': []}, {'tasks': [dict(self.task, taskArn='other-task')]},
                          {'tasks': [self.task], 'failures': [{'reason': 'MISSING'}]}):
             with self.subTest(response=response):
                 self.ecs.describe_tasks.return_value = response
                 with self.assertRaises(RuntimeError):
                     self.observe()
 
-    def test_maintenance_task_is_ignored(self):
-        self.task['tags'] = [{'key': 'Purpose', 'value': 'maintenance'}]
-        self.assertEqual(self.observe(), ({'observed': 0}, None))
+    def test_marked_session_retries_until_both_identity_tags_are_visible(self):
+        complete_tags = self.task['tags']
+        for missing in ('investigation_id', 'oidc_sub'):
+            with self.subTest(missing=missing):
+                self.task['tags'] = [{'key': 'BoundaryResource', 'value': 'session'}] + [
+                    tag for tag in complete_tags if tag['key'] != missing
+                ]
+                with self.assertRaisesRegex(RuntimeError, 'tags unavailable'):
+                    self.observe()
+        self.task['tags'] = complete_tags
+        result, event = self.observe()
+        self.assertEqual(result, {'observed': 1})
+        self.assertEqual(event['InvestigationID'], 'investigation-1')
+
+    def test_session_launch_marker_retries_even_before_custom_tags_are_visible(self):
+        for source in (self.task, self.event['detail']):
+            for tags in ([], [{'key': 'aws:ecs:clusterName', 'value': 'test-cluster'}]):
+                with self.subTest(source='task' if source is self.task else 'event', tags=tags):
+                    source['startedBy'] = '0123456789abcdef0123456789abcdef0123'
+                    self.task['tags'] = tags
+                    with self.assertRaisesRegex(RuntimeError, 'tags unavailable'):
+                        self.observe()
+                    del source['startedBy']
+
+    def test_standalone_and_maintenance_tasks_are_ignored(self):
+        for tags, started_by in (([], ''), ([{'key': 'Purpose', 'value': 'maintenance'}], 'maintenance')):
+            with self.subTest(started_by=started_by):
+                self.task['tags'] = tags
+                self.task['startedBy'] = started_by
+                self.assertEqual(self.observe(), ({'observed': 0}, None))
 
     def test_other_sources_clusters_and_states_are_ignored(self):
         original = deepcopy(self.event)

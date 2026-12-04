@@ -81,9 +81,31 @@ def test_dimension_selectors_use_the_native_metrics_only_api():
         assert variable["query"]["metricName"]
         assert variable["query"]["dimensionKey"]
         assert ":regex}" not in json.dumps(variable)
-        if variable["name"] in ("function", "ecs_cluster"):
+        if variable["name"] == "function":
             assert variable["regex"] == "/^rosa-boundary-.*/"
+        if variable["name"] in ("function", "ecs_cluster"):
             assert not variable.get("allValue")  # All must retain the prefix restriction.
+
+
+def test_cluster_selector_includes_deployments_without_recent_launches():
+    selector = next(v for v in dashboard()["templating"]["list"] if v["name"] == "ecs_cluster")
+    query = selector["query"]
+    assert selector["multi"] and selector["includeAll"]
+    # Both task reapers run on a schedule. Only one deployment launched a task.
+    metric_dimensions = {
+        ("ROSABoundary", "TaskCreationRequests", "ECSCluster"): ["rosa-boundary-active"],
+        ("AWS/Lambda", "Invocations", "FunctionName"): [
+            "rosa-boundary-active-reap-tasks", "rosa-boundary-workspace-only-reap-tasks",
+            "rosa-boundary-active-create-investigation", "rosa-boundary-active-reap-tasks-helper",
+            "unrelated-rosa-boundary-workspace-only-reap-tasks",
+        ],
+    }
+    values = metric_dimensions[query["namespace"], query["metricName"], query["dimensionKey"]]
+    # Grafana uses the first capture group as the dropdown value.
+    pattern = re.compile(selector["regex"].strip("/"))
+    assert [m[1] for value in values if (m := pattern.search(value))] == [
+        "rosa-boundary-active", "rosa-boundary-workspace-only",
+    ]
 
 
 def test_datasource_selector_supports_both_accounts_with_staging_as_default():

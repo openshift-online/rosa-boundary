@@ -11,9 +11,17 @@ resource "aws_cloudwatch_log_group" "reap_tasks_lambda" {
 # Include the lifecycle observer; boto3 is provided by the Lambda runtime.
 data "archive_file" "reap_tasks_lambda" {
   type        = "zip"
-  source_dir  = "${path.module}/../../lambda/reap-tasks"
   output_path = "${path.module}/.terraform/lambda/reap-tasks.zip"
-  excludes    = ["test_handler.py", "test_task_observability.py", "__pycache__", ".pytest_cache"]
+
+  source {
+    filename = "handler.py"
+    content  = file("${path.module}/../../lambda/reap-tasks/handler.py")
+  }
+
+  source {
+    filename = "task_observability.py"
+    content  = file("${path.module}/../../lambda/reap-tasks/task_observability.py")
+  }
 }
 
 # Native ECS events cover stops from all callers, startup failures and exits.

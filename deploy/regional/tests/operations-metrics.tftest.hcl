@@ -1,4 +1,4 @@
-# Render scoped telemetry resources with mocks; no AWS calls or state changes.
+# Exercise the local ZIP provider and mock AWS resources.
 mock_provider "aws" {
   mock_data "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::123456789012:role/rosa-boundary-dev-reap-tasks" }
@@ -19,7 +19,6 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:events:us-east-1:123456789012:rule/rosa-boundary-dev-task-lifecycle" }
   }
 }
-mock_provider "archive" {}
 
 variables {
   aws_account_id       = "123456789012"
@@ -49,10 +48,18 @@ run "task_event_source_and_invoke_permission_are_scoped" {
       } &&
       aws_cloudwatch_event_target.task_lifecycle.arn == aws_lambda_function.reap_tasks.arn &&
       aws_lambda_permission.task_lifecycle.source_arn == aws_cloudwatch_event_rule.task_lifecycle.arn &&
-      aws_lambda_permission.task_lifecycle.principal == "events.amazonaws.com" &&
-      data.archive_file.reap_tasks_lambda.source_dir == "${path.module}/../../lambda/reap-tasks" &&
-      contains(data.archive_file.reap_tasks_lambda.excludes, "test_task_observability.py")
+      aws_lambda_permission.task_lifecycle.principal == "events.amazonaws.com"
     )
-    error_message = "Only this deployment's native ECS lifecycle events may reach the packaged observation route."
+    error_message = "Only this deployment's native ECS lifecycle events may reach the task reaper."
+  }
+  assert {
+    condition = (
+      { for entry in data.archive_file.reap_tasks_lambda.source : entry.filename => entry.content } == {
+        "handler.py"            = file("${path.module}/../../lambda/reap-tasks/handler.py")
+        "task_observability.py" = file("${path.module}/../../lambda/reap-tasks/task_observability.py")
+      } &&
+      aws_lambda_function.reap_tasks.source_code_hash == filebase64sha256(data.archive_file.reap_tasks_lambda.output_path)
+    )
+    error_message = "The deployed reaper hash must match the ZIP built from the two runtime modules."
   }
 }

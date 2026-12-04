@@ -665,7 +665,7 @@ def handle_register_auto_close(body, identity, config, clients):
     cluster_id = body['cluster_id']
     investigation_id = body['investigation_id']
     task_id = body.get('task_id', '')
-    if not isinstance(task_id, str) or not TASK_ID_PATTERN.match(task_id):
+    if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
         raise CloseRequestError(400, 'task_id must be an ECS task identifier')
     stop_scope = body.get('stop_scope', STOP_SESSION_TASK)
     if stop_scope not in (STOP_SESSION_TASK, STOP_INVESTIGATION):
@@ -715,12 +715,12 @@ def handle_cancel_auto_close(body, identity, config, clients):
     cluster_id = body['cluster_id']
     investigation_id = body['investigation_id']
     task_id = body.get('task_id', '')
-    if not isinstance(task_id, str) or not TASK_ID_PATTERN.match(task_id):
+    if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
         raise CloseRequestError(400, 'task_id must be an ECS task identifier')
     key = intent_key(cluster_id, investigation_id, task_id)
     existing = _get_json(clients['s3'], config['audit_bucket'], key, config['account_id'])
     if not existing or existing.get('kind') != KIND_INTENT:
-        return {'action': 'cancel_auto_close', 'cancelled': False,
+        return {'action': 'cancel_auto_close', 'cancelled': False, 'task_id': task_id,
                 'message': 'No auto-close intent is recorded for this task.'}
     if existing.get('requester_sub') != identity['sub']:
         raise CloseRequestError(403, 'only the SRE that recorded an auto-close intent '

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import json
+import re
 import time
 from uuid import UUID
 
@@ -28,13 +29,15 @@ def observe(event, ecs, cluster):
     tasks = response.get('tasks', [])
     if response.get('failures') or len(tasks) != 1 or tasks[0].get('taskArn') != task_arn:
         raise RuntimeError('Lifecycle task metadata unavailable')
-    tags = {tag['key']: tag.get('value', '') for tag in tasks[0].get('tags', [])}
-    if not tags:
-        # Tag propagation can lag RunTask. Retry rather than recording an
-        # investigation task without identity or silently losing its event.
-        raise RuntimeError('Lifecycle task tags unavailable')
+    task = tasks[0]
+    tags = {tag['key']: tag.get('value', '') for tag in task.get('tags', [])}
     if not (tags.get('investigation_id') and tags.get('oidc_sub')):
-        return {'observed': 0}  # Maintenance tasks are outside this metric.
+        # RunTask sets the investigation's 36-hex startedBy digest at launch.
+        # It can identify a pending tag read even when only ECS-managed tags are visible.
+        started_by = task.get('startedBy') or detail.get('startedBy') or ''
+        if tags.get('BoundaryResource') == 'session' or re.fullmatch(r'[0-9a-f]{36}', started_by):
+            raise RuntimeError('Lifecycle task tags unavailable')
+        return {'observed': 0}
 
     stop_code = 'none' if state == 'RUNNING' else detail.get('stopCode')
     if stop_code != 'none' and stop_code not in STOP_CODES:

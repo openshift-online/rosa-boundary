@@ -372,13 +372,20 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
                                          config, clients)
         if action != 'close_status':
             try:
-                print(json.dumps({
+                event = {
                     'event': 'close_action_accepted', 'Action': action,
                     'ActorUsername': username, 'ECSCluster': ECS_CLUSTER,
                     'ClusterID': body.get('cluster_id'),
                     'InvestigationID': body.get('investigation_id'),
-                    'RequestToken': result.get('request_token'),
-                }), flush=True)
+                }
+                for key, field in (
+                    ('request_token', 'RequestToken'), ('task_id', 'TaskID'),
+                    ('status', 'Status'), ('duplicate', 'Duplicate'),
+                    ('registered', 'Registered'), ('cancelled', 'Cancelled'),
+                ):
+                    if key in result:
+                        event[field] = result[key]
+                print(json.dumps(event), flush=True)
             except Exception:
                 logger.warning('Failed to log close action')
         return response(200, result)

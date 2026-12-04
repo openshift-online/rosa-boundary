@@ -336,18 +336,6 @@ module "rosa_trusted_actions" {
           hcl      = true
         },
         {
-          key       = "ocm_client_secret"
-          value     = var.ocm_client_secret
-          category  = "terraform"
-          sensitive = true
-        },
-        {
-          key       = "backplane_client_secret"
-          value     = var.backplane_client_secret
-          category  = "terraform"
-          sensitive = true
-        },
-        {
           key         = "db_engine_version"
           value       = "16.15"
           category    = "terraform"
@@ -630,18 +618,6 @@ module "rosa_trusted_actions" {
           category    = "terraform"
           description = "Same HCP apply role as the us-east-1 regional; grants lambda:InvokeFunction on this region's db-bootstrap-orchestrator for aws_lambda_invocation from HCP applies."
         },
-        {
-          key       = "ocm_client_secret"
-          value     = var.ocm_client_secret
-          category  = "terraform"
-          sensitive = true
-        },
-        {
-          key       = "backplane_client_secret"
-          value     = var.backplane_client_secret
-          category  = "terraform"
-          sensitive = true
-        }
       ]
     }
 

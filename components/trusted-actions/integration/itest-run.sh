@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CLUSTER_NAME=${ROSA_TA_KIND_CLUSTER_NAME:-"rosa-ta"}
 KUBECONFIG_PATH="$SCRIPT_DIR/.kind-kubeconfig"
-DB_PATH="$SCRIPT_DIR/.trusted_actions.db"
+DB_ENV_FILE="$REPO_ROOT/.env.localstack-db"
 SERVER_LOG="$SCRIPT_DIR/.server.log"
 BOUNDARY_SERVER_LOG="$SCRIPT_DIR/.server-boundary.log"
 # ACTIVE_SERVER_LOG is the log of the process currently listening on :8080.
@@ -21,10 +21,11 @@ SERVER_BIN="$SCRIPT_DIR/.server-bin"
 SERVER_URL="http://localhost:8080"
 API_BASE="$SERVER_URL/api/v0/trusted-actions"
 WAIT_TIMEOUT=${ROSA_TA_ITEST_WAIT_TIMEOUT:-60}
-LOCALSTACK_CONTAINER="rosa-ta-localstack"
-# 127.0.0.1 rather than localhost: localstack binds IPv4 only, and on hosts where
-# localhost resolves to ::1 first the connection is refused.
-LOCALSTACK_URL="http://127.0.0.1:4566"
+LOCALSTACK_CONTAINER="rosa-ta-localstack-db"
+# 127.0.0.1 rather than localhost: the licensed stack binds its API port on
+# IPv4 only, and on hosts where localhost resolves to ::1 first the
+# connection is refused.
+LOCALSTACK_URL="http://127.0.0.1:4567"
 AWS_TEST_REGION="us-east-1"
 AWS_TEST_TAG="rosa-ta-itest"
 
@@ -41,9 +42,36 @@ fail() {
     exit 1
 }
 
-for bin in kind go curl jq podman; do
+for bin in kind go curl jq; do
     command -v "$bin" >/dev/null 2>&1 || fail "'$bin' is required but not found on PATH"
 done
+
+# Container runtime: same selection as scripts/localstack-db.sh (honor the
+# caller's COMPOSE, default podman-with-compose-backend else docker) so the
+# seeding below talks to whichever runtime hosts the LocalStack container.
+if [ -n "${COMPOSE:-}" ]; then
+    case "$COMPOSE" in
+        podman*) RUNTIME="podman" ;;
+        docker*) RUNTIME="docker" ;;
+        *) fail "unsupported COMPOSE value: $COMPOSE" ;;
+    esac
+elif command -v podman >/dev/null 2>&1; then
+    RUNTIME="podman"
+elif command -v docker >/dev/null 2>&1; then
+    RUNTIME="docker"
+else
+    fail "neither podman nor docker is on PATH"
+fi
+runtime_exec() {
+    if [ "$RUNTIME" = "podman" ]; then podman exec "$@"; else docker exec "$@"; fi
+}
+runtime_container_exists() {
+    if [ "$RUNTIME" = "podman" ]; then
+        podman container exists "$LOCALSTACK_CONTAINER" 2>/dev/null
+    else
+        [ -n "$(docker ps -aq --filter name="^${LOCALSTACK_CONTAINER}$" 2>/dev/null)" ]
+    fi
+}
 
 # --- Helper: run an action and wait for completion ---
 # Usage: run_action <action-name> <json-body>
@@ -128,19 +156,25 @@ umask "$old_umask"
 chmod 0600 "$KUBECONFIG_PATH"
 ok "kubeconfig retrieved: $KUBECONFIG_PATH"
 
-# --- 2. Automatically set the env variables ---
-export ROSA_TA_AUTH=disabled
+# --- 2. Set the server environment ---
+# The database env file from `make localstack-db` carries the full runtime
+# contract: IAM-token database coordinates (no password anywhere), AWS
+# traffic pinned to the licensed LocalStack stack that hosts both the RDS
+# instance and the seeded fixtures, mock auth, and the loopback listen
+# address. Source it, then layer the kubeconfig on top — the server refuses
+# to start with auth disabled and no kubeconfig, and the itest is the
+# documented consumer of that guard.
+[ -f "$DB_ENV_FILE" ] ||
+    fail "$DB_ENV_FILE not found — run 'make localstack-db' first (or 'make itest-up', which provisions it)"
+set -a
+# shellcheck source=/dev/null
+. "$DB_ENV_FILE"
+set +a
 export ROSA_TA_KUBECONFIG="$KUBECONFIG_PATH"
-export DATABASE_URL="$DB_PATH"
 
-# Mock auth grants every unauthenticated caller the SREP role, so the server refuses
-# to start unless AWS traffic is pinned to the local emulator. The credentials are
-# placeholders localstack accepts and ignores — without them the SDK would fall back
-# to its default chain and hang on instance metadata.
-export ROSA_TA_AWS_ENDPOINT_URL="$LOCALSTACK_URL"
+# Explicit AWS_REGION for the region-allowlist assertions below: the
+# StaticProvider resolves every cluster to this region.
 export AWS_REGION="$AWS_TEST_REGION"
-export AWS_ACCESS_KEY_ID=test
-export AWS_SECRET_ACCESS_KEY=test
 
 # --- Server lifecycle ---
 # start_server/stop_server so the cluster-region check at the end can restart
@@ -271,17 +305,17 @@ ok "list-alerts (severity=critical) succeeded: $critical_only critical, $warning
 # that depends on it. Re-running the script simply adds another instance, which the
 # tag filter ignores.
 log "Seeding an EC2 instance in localstack"
-podman inspect "$LOCALSTACK_CONTAINER" >/dev/null 2>&1 ||
+runtime_container_exists ||
     fail "localstack container '$LOCALSTACK_CONTAINER' not found — run 'make itest-up' first"
 
 # localstack ships its own AMIs; ask for one rather than hardcoding an id that may
 # change between image versions.
-ami_id=$(podman exec "$LOCALSTACK_CONTAINER" awslocal ec2 describe-images \
+ami_id=$(runtime_exec "$LOCALSTACK_CONTAINER" awslocal ec2 describe-images \
     --query 'Images[0].ImageId' --output text 2>/dev/null) ||
     fail "failed to list AMIs in localstack"
 [ -n "$ami_id" ] && [ "$ami_id" != "None" ] || fail "no AMI available in localstack"
 
-instance_id=$(podman exec "$LOCALSTACK_CONTAINER" awslocal ec2 run-instances \
+instance_id=$(runtime_exec "$LOCALSTACK_CONTAINER" awslocal ec2 run-instances \
     --image-id "$ami_id" --count 1 --instance-type m5.large \
     --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$AWS_TEST_TAG}]" \
     --query 'Instances[0].InstanceId' --output text 2>/dev/null) ||
@@ -332,7 +366,7 @@ done
 # seeded here. Re-running the script adds another of each, which is harmless:
 # the assertions only require at least one.
 log "Seeding a DHCP options set in localstack"
-dhcp_id=$(podman exec "$LOCALSTACK_CONTAINER" awslocal ec2 create-dhcp-options \
+dhcp_id=$(runtime_exec "$LOCALSTACK_CONTAINER" awslocal ec2 create-dhcp-options \
     --dhcp-configurations 'Key=domain-name-servers,Values=[10.0.0.2]' \
     --tag-specifications "ResourceType=dhcp-options,Tags=[{Key=Name,Value=$AWS_TEST_TAG}]" \
     --query 'DhcpOptions.DhcpOptionsId' --output text 2>/dev/null) ||
@@ -341,7 +375,7 @@ assert_aws_get ec2-dhcp-options "" \
     "any(.resources[]; .DhcpOptionsId == \"$dhcp_id\")"
 
 log "Seeding a Route 53 hosted zone in localstack"
-zone_id=$(podman exec "$LOCALSTACK_CONTAINER" awslocal route53 create-hosted-zone \
+zone_id=$(runtime_exec "$LOCALSTACK_CONTAINER" awslocal route53 create-hosted-zone \
     --name "$AWS_TEST_TAG.example.com" --caller-reference "$AWS_TEST_TAG-$$" \
     --query 'HostedZone.Id' --output text 2>/dev/null) ||
     fail "failed to seed a hosted zone in localstack"

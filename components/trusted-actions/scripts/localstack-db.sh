@@ -160,6 +160,45 @@ done
 curl -sf "$ENDPOINT/_localstack/health" >/dev/null 2>&1 || fail "LocalStack did not become healthy"
 ok "LocalStack is healthy"
 
+# --- 1b. Pin pgdg to the archive repo (postgis 3.6 availability) ---
+# LocalStack's RDS installer pins postgresql-16-postgis-3=3.6.*, but the live
+# pgdg repo has moved on to 3.7 — a fresh container can no longer install it
+# and every RDS creation fails with an apt exit 100. The pgdg archive repo
+# keeps every historical version, so point the container's source at it.
+#
+# Pristine image caveat: the LocalStack image ships /etc/apt/sources.list.d/pgdg.list
+# pointing at the live repo with signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc,
+# but that keyring is NOT in the image — LocalStack's own RDS installer fetches it on
+# first use. On a fresh container the keyring is absent, so fetch it ourselves before
+# rewriting the source (python3 urllib: the image has neither curl nor wget). The image's
+# own pgdg.list keeps the live repo line too; ours replaces the file wholesale.
+#
+# Runtime-installed packages live on the container filesystem (lost on
+# recreate); the volume persists /var/lib/localstack, which is where apt
+# caches and postgres land — but the source list and keyring are on the
+# container FS, so re-pin on every run (idempotent: key fetch is cheap, the
+# apt update is skipped once the archive source is already present).
+if ! runtime_exec "$CONTAINER" grep -qs "apt-archive.postgresql.org" /etc/apt/sources.list.d/pgdg.list 2>/dev/null; then
+    log "Pinning pgdg apt source to the archive repo (postgis 3.6)"
+    PGDG_KEYRING=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+    if ! runtime_exec "$CONTAINER" test -f "$PGDG_KEYRING"; then
+        log "Fetching the pgdg signing key (absent from a pristine image)"
+        runtime_exec "$CONTAINER" mkdir -p "$(dirname "$PGDG_KEYRING")" ||
+            fail "could not create the pgdg keyring directory in the container"
+        runtime_exec "$CONTAINER" python3 -c \
+            "import urllib.request; urllib.request.urlretrieve('https://www.postgresql.org/media/keys/ACCC4CF8.asc', '$PGDG_KEYRING')" ||
+            fail "could not fetch the pgdg signing key into the container"
+        ok "pgdg signing key fetched"
+    fi
+    runtime_exec "$CONTAINER" sh -c \
+        "echo 'deb [signed-by=$PGDG_KEYRING] https://apt-archive.postgresql.org/pub/repos/apt trixie-pgdg-archive main' > /etc/apt/sources.list.d/pgdg.list" ||
+        fail "could not rewrite the pgdg apt source in the container"
+    runtime_exec "$CONTAINER" sh -c \
+        "rm -rf /var/lib/apt/lists/* && apt-get -o dir::cache=/var/lib/localstack/cache/apt update" >/dev/null ||
+        fail "apt update against the archive repo failed"
+    ok "pgdg source pinned to trixie-pgdg-archive"
+fi
+
 # --- 2. Create (or replace) the RDS PostgreSQL instance ---
 # Dynamic port: LocalStack assigns a random host port for the DB instance;
 # it is discovered from the describe output and written to the env file.

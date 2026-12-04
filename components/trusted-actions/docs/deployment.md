@@ -6,8 +6,8 @@ Infrastructure is split into two Terraform roots that must be applied in order:
 
 | Root         | Path                  | Scope                                                                                                      | Apply cadence    |
 |--------------|-----------------------|------------------------------------------------------------------------------------------------------------|------------------|
-| **global**   | `terraform/global/`   | Account-wide: IAM, Secrets Manager, ACM validation CNAME                                                   | Once per account |
-| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, ALB, ECS, EC2, EBS, S3 bucket, CloudWatch, Route 53 PHZ, regional ACM certificate | Once per region  |
+| **global**   | `terraform/global/`   | Account-wide: IAM (task execution role, audit-log roles), Secrets Manager app secret, ACM validation CNAME | Once per account |
+| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, ALB, ECS Fargate, Aurora PostgreSQL, S3 bucket, CloudWatch, Route 53 PHZ, regional ACM certificate | Once per region  |
 
 The regional root reads IAM ARNs, the Secrets Manager ARN, and the public
 hosted zone ID directly from the global workspace's Terraform state via
@@ -22,8 +22,8 @@ the bucket.
 flowchart LR
     subgraph GLOBAL["terraform/global — apply ONCE per AWS account"]
         direction TB
-        IAM["IAM roles & policies<br/>ecs_instance, task, task_execution,<br/>cwl_to_firehose, firehose_audit_logs<br/><i>(task_app / firehose policies grant S3 access<br/>via wildcard ARN ACCOUNT-ENV-SUFFIX-*)</i>"]
-        SECRETS["Secrets Manager secret<br/>ocm_client_secret, ocm_token,<br/>backplane_client_secret"]
+        IAM["IAM roles & policies<br/>task_execution, cwl_to_firehose,<br/>firehose_audit_logs<br/><i>(read_secrets: app secret only;<br/>firehose policy grants S3 access<br/>via wildcard ARN ACCOUNT-ENV-SUFFIX-*)</i>"]
+        SECRETS["Secrets Manager app secret<br/>ocm_client_secret, ocm_token,<br/>backplane_client_secret"]
         DNSG["ACM validation CNAME<br/>(public hosted zone, optional)"]
     end
     style GLOBAL fill:#e8f0fe,stroke:#4285f4
@@ -32,7 +32,7 @@ flowchart LR
         direction TB
         NET1["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB1["ALB + listeners + target group"]
-        ECS1["ECS cluster, EC2 host + EBS volume,<br/>task definition, service"]
+        ECS1["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
         S31["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-us-east-1"]
         AUDIT1["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS1["Private Hosted Zone +<br/>regional ACM certificate"]
@@ -43,7 +43,7 @@ flowchart LR
         direction TB
         NET2["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB2["ALB + listeners + target group"]
-        ECS2["ECS cluster, EC2 host + EBS volume,<br/>task definition, service"]
+        ECS2["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
         S32["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-eu-central-1"]
         AUDIT2["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS2["Private Hosted Zone +<br/>regional ACM certificate"]
@@ -60,14 +60,17 @@ flowchart LR
     IAM -. "wildcard ARN covers<br/>every region's bucket" .-> S32
 ```
 
-- **Blue (global)** — created once, shared by every region: IAM roles/policies,
-  the app secret, and (optionally) the ACM validation CNAME.
-- **Green (regional)** — created per region: networking, ALB, ECS compute, the
-  region's own S3 bucket, the Firehose audit-log pipeline, and DNS/TLS.
+- **Blue (global)** — created once, shared by every region: the task
+  execution role, audit-log roles/policies, the app secret, and (optionally)
+  the ACM validation CNAME.
+- **Green (regional)** — created per region: networking, ALB, ECS Fargate
+  compute, the region's Aurora cluster and task role, the region's own S3
+  bucket, the Firehose audit-log pipeline, and DNS/TLS.
 - **Yellow** — adding region N+1 only touches `terraform/regional`: a new
-  tfvars file / HCP Terraform workspace. `global` is never re-applied — its
-  IAM wildcard ARN (`ACCOUNT-ENVIRONMENT-SUFFIX-*`) already covers any
-  region's bucket by construction.
+  tfvars file / HCP Terraform workspace. `global` is never re-applied — the
+  firehose policy's S3 wildcard ARN (`ACCOUNT-ENVIRONMENT-SUFFIX-*`) already
+  covers any region's bucket by construction, and each region creates its own
+  task role and Aurora cluster.
 
 ## Private DNS and certificate ownership
 
@@ -87,9 +90,10 @@ See [generated deployment reference](../../../openwiki/infrastructure/trusted-ac
 ## Table of Contents
 
 1. [HCP Terraform (CI/CD)](#hcp-terraform-cicd)
-2. [Local Testing](#local-testing)
-3. [Verification](#verification)
-4. [Adding a New Region](#adding-a-new-region)
+2. [Database (Aurora + IAM authentication)](#database-aurora--iam-authentication)
+3. [Local Testing](#local-testing)
+4. [Verification](#verification)
+5. [Adding a New Region](#adding-a-new-region)
 
 ---
 
@@ -143,6 +147,206 @@ workspace owns its own S3 bucket.
 
 ---
 
+## Database (Aurora + IAM authentication)
+
+Each regional root provisions an Aurora PostgreSQL cluster
+(`terraform/regional/rds.tf`) with IAM database authentication enabled. The
+service runs on Fargate and connects as the `trusted_actions_app` database
+user, authenticating with a 15-minute RDS IAM token minted per connection —
+**no database password exists anywhere in the application's runtime**. TLS is
+mandatory (`sslmode=verify-full`) and verifies the Aurora certificate against
+the RDS CA bundle baked into the image at `/etc/ssl/certs/rds-global-bundle.pem`.
+
+### Roles and secrets
+
+| Principal | What it holds |
+|---|---|
+| `APP_NAME-task-REGION` (regional task role) | Runtime grants (S3, CloudWatch, ECS Exec) plus an inline `rds-db:connect` policy scoped to `dbuser:<this cluster's resource ID>/trusted_actions_app` only — structural cross-region isolation |
+| `APP_NAME-db-bootstrap-orchestrator-REGION` (Lambda role) | Runtime grants (logs, VPC networking) plus the sole read of this cluster's exact master-secret ARN and the bootstrap lock table; nothing else |
+| `trusted_actions` (Aurora master user) | Password fully RDS-managed (`manage_master_user_password = true`): RDS creates the secret, rotates it every 7 days, and deletes it with the cluster. Reserved for bootstrap and break-glass |
+| `trusted_actions_app` (application user) | Created by the bootstrap; owns the database and schema, holds `rds_iam` and `CREATEDB` |
+
+The master password never enters Terraform state, any task definition or
+function configuration, or any
+log: its only runtime consumer is the db-bootstrap-orchestrator Lambda, which
+fetches it per invocation into memory, uses it for one connection, and never
+logs or returns it.
+
+**Never create `aws_secretsmanager_secret_rotation` with `rotation_enabled =
+false`** for the master secret. The documented disable path is a parking
+resource with a known gotcha: if it is ever introduced, it must
+`depends_on` the cluster *instance* or AWS silently re-enables rotation after
+the instance provisions. RDS-managed rotation is the design; there is nothing
+to park.
+
+### `rds:ModifyDBCluster` caveat
+
+Anyone holding `rds:ModifyDBCluster` (plus `secretsmanager:RotateSecret`) can
+force an immediate master-secret rotation out of band. That is harmless to
+the service — it never uses the master secret — but it rotates the credential
+break-glass would use. Watch CloudTrail for `ModifyDBCluster` events touching
+`APP_NAME` clusters outside planned applies if that matters to your threat
+model.
+
+### `db_*` variables
+
+`db_engine_version`, `db_instance_class`, `db_instance_count`, `db_username`,
+`db_name`, `db_backup_retention_period`, `db_preferred_backup_window`,
+`db_deletion_protection`, `db_skip_final_snapshot`,
+`db_performance_insights_enabled`, `db_kms_key_id` configure the cluster
+(defaults in `terraform/regional/variables.tf`; the stage workspace sets
+`db_engine_version`, `db_instance_class`, and `db_bootstrap_enabled`). There
+is deliberately **no `db_password` variable**.
+
+### `db_bootstrap_enabled` and the bootstrap gate
+
+### Lambda image delivery: quay → ECR
+
+AWS Lambda pulls container images from **ECR in the function's own account
+and region only** — it cannot pull from quay. The Konflux pipeline
+(`.tekton/rosa-trusted-actions-lambda-push.yaml`) publishes the image to
+`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`;
+an approved Konflux release (ReleasePlanAdmission
+`rosa-trusted-actions-lambda-ecr` in konflux-release-data) pushes it into
+the account's ECR:
+
+- **us-east-1:** the release pushes directly to
+  `150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda`
+  (repository created by `terraform/global/ecr-lambda.tf`).
+- **us-west-2:** there is no release destination in this region; the image
+  arrives via ECR cross-region replication configured in the Boundary
+  account root (`deploy/account/ecr-lambda.tf`). The repository and the
+  replication rule must exist before the first release — replication is
+  asynchronous and does not backfill.
+
+The release pushes the same digest the Konflux build attested, so the
+pinned digest stays verifiable against the build's attestation. After a
+release, pin the digest in `db_bootstrap_lambda_image` through a PR on
+`hcp-terraform/rosa-trusted-actions/main.tf`, verifying the image landed
+in both regions first:
+
+```bash
+aws ecr describe-images --repository-name rosa-trusted-actions/rosa-trusted-actions-lambda \
+  --image-ids imageDigest=sha256:<digest> --region us-east-1   # and us-west-2
+```
+
+The regional root's variable validation rejects any non-ECR image URI at
+plan time — a quay reference fails the apply before reaching AWS.
+
+The bootstrap (`terraform/regional/bootstrap.tf`) applies the idempotent
+bootstrap SQL directly from the **db-bootstrap-orchestrator Lambda**
+(`cmd/db-bootstrap-orchestrator`), invoked from Terraform through
+`aws_lambda_invocation`: it creates `trusted_actions_app`, grants it
+`rds_iam` and `CREATEDB`, and transfers database/schema ownership. The SQL
+is idempotent — re-running is a no-op. The SQL runs inside the Lambda
+because Terraform's only synchronous, error-propagating call into the
+account is `aws_lambda_invocation` (there is no native one-off-job
+resource, and an apply machine cannot be assumed to have the AWS CLI);
+the function runs in-account with a least-privilege role. It fetches the
+RDS-managed master secret itself (the sole reader of that exact ARN),
+composes the master DSN in Go, and connects
+to Aurora through its VPC attachment with `sslmode=verify-full`. The secret
+never passes through Terraform, the invocation payload, or any log: it
+exists only in the function's memory for one connection.
+
+The gate is off by default (`db_bootstrap_enabled = false`). Two applies
+are the normal workflow:
+
+1. **Bootstrap apply.** Set `db_bootstrap_enabled = true` (and
+   `db_bootstrap_lambda_image` to the pipeline-published orchestrator
+   digest). The apply invokes the Lambda, which applies the bootstrap SQL
+   and fails loudly on any error. While the gate is on, the ECS
+   service's desired count is `db_bootstrap_desired_count` and the service
+   depends on the successful invocation — a fresh deployment can hold at
+   zero tasks until the bootstrap is verified by setting that variable to
+   0.
+2. **Steady state.** Set `db_bootstrap_enabled = false`. The service
+   returns to `service_desired_count` and no invocation resource exists.
+
+The invocation's triggers (cluster resource ID, username, db name, image)
+deliberately exclude the master-secret ARN so RDS's 7-day rotation never
+re-triggers a bootstrap run. A post-rotation bootstrap run succeeds anyway
+— the function reads the current secret value and every statement is
+idempotent. A **rebuilt database** produces a new cluster resource ID,
+which changes the trigger and re-runs the bootstrap before the service can
+start against the rebuilt cluster.
+
+**Migration for an existing deployment:** the defaults preserve a running
+service. `db_bootstrap_desired_count` defaults to the steady-state count,
+so flipping `db_bootstrap_enabled` to `true` does not stop the service; the
+bootstrap simply runs during the apply. Only set
+`db_bootstrap_desired_count = 0` when you want a fresh deployment held at
+zero until the bootstrap is verified.
+
+**Concurrency and recovery.** The Lambda holds a single-run lock (a
+conditional DynamoDB `PutItem` in `APP_NAME-db-bootstrap-locks-REGION`,
+TTL 1 hour) so retried or interrupted applies cannot run overlapping
+bootstraps. Confirmed outcomes release the lock automatically. An
+uncertain outcome — the invocation timed out mid-run, or the Lambda
+itself died — leaves the lock held so the next apply fails loudly instead
+of running concurrently. Resolve it with the operator runbook in
+`cmd/db-bootstrap-orchestrator/README.md`: check the function's logs,
+delete the lock item, re-apply.
+
+**Rollback.** To roll back the gate itself, set `db_bootstrap_enabled =
+false` and apply: the invocation resource is destroyed (the lock table and
+Lambda remain — they are inert without an invocation) and the service
+returns to `service_desired_count`. The database keeps whatever the last
+successful bootstrap applied; there is nothing to undo, the SQL is
+idempotent. Rolling back the orchestrator code means setting
+`db_bootstrap_lambda_image` back to the previous digest reference.
+
+**HCP Terraform.** The Git-managed workspace definition
+(`hcp-terraform/rosa-trusted-actions/main.tf`) supplies
+`db_bootstrap_enabled`, `db_bootstrap_lambda_image`, and
+`db_bootstrap_desired_count` as stage workspace variables — change them
+through a PR, never the HCP UI. `db_bootstrap_lambda_image` is required in
+**every** apply, not just the bootstrap one: Terraform manages the
+orchestrator function even with the gate off, and an unset image fails the
+apply. When the apply runs from HCP, the
+workspace's dynamic-credential role needs `lambda:InvokeFunction` on the
+orchestrator; set `hcp_apply_role_arn` (regional variable) to that role's
+ARN and Terraform grants exactly that permission via a resource-based
+Lambda policy. Review the effective `auto_apply` settings before rolling
+out: with auto-apply on, flipping `db_bootstrap_enabled` in a PR runs the
+bootstrap unattended on merge.
+
+### Break-glass runbook
+
+When the application user path is broken and master-level database access is
+needed, fetch the master secret and connect with `psql`. The secret is
+readable only by the db-bootstrap-orchestrator Lambda role's policy — an
+admin with `secretsmanager:GetSecretValue` on the ARN, or an assume-role
+into it:
+
+```bash
+# 1. Fetch the master secret. Get the exact ARN from the cluster:
+SECRET_ARN="$(aws rds describe-db-clusters --db-cluster-identifier rosa-trusted-actions \
+  --query 'DBClusters[0].MasterUserSecret[0].SecretArn' --output text)"
+SECRET="$(aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" \
+  --query SecretString --output text)"
+MASTER_USER="$(echo "$SECRET" | jq -r .username)"
+MASTER_PASSWORD="$(echo "$SECRET" | jq -r .password)"
+
+# 2. Connect with verify-full and the image's CA bundle (adjust host from
+#    describe-db-clusters Endpoint):
+psql "postgres://${MASTER_USER}:${MASTER_PASSWORD}@<cluster-endpoint>:5432/trusted_actions?sslmode=verify-full&sslrootcert=/etc/ssl/certs/rds-global-bundle.pem"
+```
+
+The `psql` client is not part of the deployed image; run it from an operator
+environment with VPC reachability to the cluster endpoint (the Aurora SG
+admits 5432 from the Fargate task SG only, so this requires a bastion, SSM
+session, or a temporary SG rule — an audited, deliberate act). The master
+user is *not* a permanent member of `trusted_actions_app`: the bootstrap
+grants that membership only for its own ownership transfers and revokes it
+at the end, because RDS forces IAM-token authentication on every `rds_iam`
+member (directly or through a role chain) and a lasting membership would
+break the master's password login. If break-glass needs the application
+role's privileges, grant it for the session and revoke it afterwards
+(`GRANT trusted_actions_app TO trusted_actions; SET ROLE …; …; REVOKE`).
+
+---
+
 ## Local Testing
 
 For testing against an AWS account directly (without HCP Terraform), each root
@@ -152,6 +356,14 @@ Terraform remote backend by default. Terraform's **override file** feature
 solves this without touching any source file: a gitignored
 `local_override.tf` placed in `terraform/regional/` replaces the remote
 backend with a local one that reads from the global state file on disk.
+
+Caveat for local testing: `jwk_cert_url` must point at a URL the task can
+fetch without credentials. A presigned S3 URL works for a one-off probe but
+embeds the signing session's token and expires within days — after that,
+every new task logs `Can't load keys from URL` and all authenticated
+requests return 401. For anything longer-lived, publish the JWKS at a
+stable unauthenticated endpoint (the default is the IdP's
+`openid-connect/certs` URL, which needs no signing at all).
 
 ### Step 1 — apply global
 

@@ -1,0 +1,260 @@
+# Database bootstrap gating, invocation semantics, and least privilege.
+#
+# Mocked applies render configuration without touching AWS or live state.
+# These assertions prove what Terraform renders: gating, reinvocation
+# triggers, invocation payload shape, and IAM scope. They prove nothing
+# about real Fargate execution, Lambda behavior, or HCP applies — those are
+# covered by the Go unit tests (cmd/db-bootstrap-orchestrator) and deferred
+# live validation.
+
+mock_provider "aws" {
+  mock_resource "aws_ecs_cluster" {
+    defaults = { arn = "arn:aws:ecs:us-east-1:123456789012:cluster/rosa-trusted-actions", name = "rosa-trusted-actions" }
+  }
+  mock_resource "aws_rds_cluster" {
+    defaults = {
+      cluster_resource_id = "cluster-RRRRRRRRRRRRRRRRRRRRRRRRRRR"
+      endpoint            = "rosa-trusted-actions.cluster.us-east-1.rds.amazonaws.com"
+      port                = 5432
+      master_user_secret  = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-RRRRRRRRRRRRRRRRRRRRRRRRRRR-AAAAAA" }]
+    }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:us-east-1:123456789012:log-group:/aws/ecs/rosa-trusted-actions" }
+  }
+  mock_resource "aws_lambda_function" {
+    defaults = { arn = "arn:aws:lambda:us-east-1:123456789012:function:rosa-trusted-actions-db-bootstrap-orchestrator-us-east-1" }
+  }
+  mock_resource "aws_dynamodb_table" {
+    defaults = { arn = "arn:aws:dynamodb:us-east-1:123456789012:table/rosa-trusted-actions-db-bootstrap-locks-us-east-1" }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task" }
+  }
+  mock_resource "aws_s3_bucket" {
+    defaults = { arn = "arn:aws:s3:::123456789012-stage-rosa-trusted-actions-us-east-1" }
+  }
+  mock_resource "aws_lb" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/rosa-trusted-actions/abc", dns_name = "internal-rosa-trusted-actions.us-east-1.elb.amazonaws.com" }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/rosa-trusted-actions/def" }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = { arn = "arn:aws:ecs:us-east-1:123456789012:task-definition/rosa-trusted-actions:1" }
+  }
+  mock_resource "aws_kinesis_firehose_delivery_stream" {
+    defaults = { arn = "arn:aws:firehose:us-east-1:123456789012:deliverystream/rosa-trusted-actions-audit-logs" }
+  }
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ecs-tasks.amazonaws.com\"}}]}" }
+  }
+  mock_data "aws_vpc" {
+    defaults = {
+      id                   = "vpc-00000000000000000"
+      cidr_block           = "10.0.0.0/16"
+      enable_dns_support   = true
+      enable_dns_hostnames = true
+    }
+  }
+  mock_data "aws_availability_zones" {
+    defaults = { names = ["us-east-1a", "us-east-1b"] }
+  }
+  mock_data "terraform_remote_state" {
+    defaults = {
+      outputs = {
+        secretsmanager_secret_arn        = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rosa-trusted-actions-app-AAAAAA"
+        iam_role_task_execution_arn      = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task-execution"
+        iam_role_cwl_to_firehose_arn     = "arn:aws:iam::123456789012:role/rosa-trusted-actions-cwl-to-firehose"
+        iam_role_firehose_audit_logs_arn = "arn:aws:iam::123456789012:role/rosa-trusted-actions-firehose-audit-logs"
+        internal_fqdn                    = ""
+        public_zone_id                   = ""
+        public_zone_name_servers         = []
+      }
+    }
+  }
+}
+
+variables {
+  aws_region         = "us-east-1"
+  environment        = "stage"
+  vpc_id             = "vpc-00000000000000000"
+  private_subnet_ids = ["subnet-00000000000000000", "subnet-11111111111111111"]
+  public_subnet_ids  = ["subnet-22222222222222222", "subnet-33333333333333333"]
+  container_image    = "quay.io/example/rosa-trusted-actions@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+
+  db_bootstrap_enabled      = false
+  db_bootstrap_lambda_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+}
+
+# ── Gate off (steady state, and the default for existing deployments) ───────
+
+run "disabled_means_no_invocation" {
+  command = apply
+
+  assert {
+    condition     = length(aws_lambda_invocation.db_bootstrap) == 0
+    error_message = "db_bootstrap_enabled = false must not create an invocation."
+  }
+
+  assert {
+    condition     = aws_ecs_service.app.desired_count == 2
+    error_message = "With the gate off, the service uses the steady-state count."
+  }
+}
+
+# ── Gate on: invocation exists, service gated, ordering holds ────────────────
+
+run "enabled_invokes_and_gates_service" {
+  command = apply
+
+  variables {
+    db_bootstrap_enabled       = true
+    db_bootstrap_desired_count = 0
+  }
+
+  assert {
+    condition     = length(aws_lambda_invocation.db_bootstrap) == 1
+    error_message = "db_bootstrap_enabled = true must create the invocation."
+  }
+
+  assert {
+    condition     = aws_ecs_service.app.desired_count == 0
+    error_message = "With the gate on and db_bootstrap_desired_count = 0, the service must hold at zero tasks."
+  }
+
+  # depends_on is not an assertable attribute in terraform test; the
+  # desired-count gate and the input assertion carry the gating contract.
+  # The service's depends_on on the invocation is enforced by ecs.tf source.
+
+  # The invocation input carries only identifiers and coordinates — never
+  # the master secret value. The secret ARN is an identifier the function
+  # resolves at runtime with its own role.
+  assert {
+    condition = jsondecode(aws_lambda_invocation.db_bootstrap[0].input) == {
+      cluster_name      = "rosa-trusted-actions"
+      master_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-RRRRRRRRRRRRRRRRRRRRRRRRRRR-AAAAAA"
+      lock_table_name   = "rosa-trusted-actions-db-bootstrap-locks-us-east-1"
+      db_host           = "rosa-trusted-actions.cluster.us-east-1.rds.amazonaws.com"
+      db_port           = "5432"
+      db_name           = "trusted_actions"
+      ssl_rootcert_path = "/etc/ssl/certs/rds-global-bundle.pem"
+    }
+    error_message = "The invocation input must carry exactly cluster, secret ARN, coordinates, CA path, and lock table."
+  }
+
+  # Reinvocation triggers: cluster resource ID, username, db name, image —
+  # and nothing that rotates with the master secret.
+  assert {
+    condition = alltrue([
+      aws_lambda_invocation.db_bootstrap[0].triggers.master_username == "trusted_actions",
+      aws_lambda_invocation.db_bootstrap[0].triggers.db_name == "trusted_actions",
+      aws_lambda_invocation.db_bootstrap[0].triggers.bootstrap_image == "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      !contains(keys(aws_lambda_invocation.db_bootstrap[0].triggers), "master_secret_arn"),
+    ])
+    error_message = "Triggers must cover username, db name, image — and exclude the secret ARN."
+  }
+}
+
+
+# ── Migration safety: enabling the gate with default counts never stops a
+# running service; only an explicit db_bootstrap_desired_count = 0 does ────
+
+run "enabled_with_default_counts_keeps_service_running" {
+  command = apply
+
+  variables {
+    db_bootstrap_enabled = true
+  }
+
+  assert {
+    condition     = aws_ecs_service.app.desired_count == 2
+    error_message = "Enabling the gate must not stop an already-running service by default."
+  }
+}
+
+
+# ── Lambda artifact must be a digest reference in every apply ────────────────
+
+run "non_digest_image_is_rejected" {
+  command = plan
+
+  variables {
+    db_bootstrap_lambda_image = "quay.io/example/lambda:latest"
+  }
+
+  expect_failures = [var.db_bootstrap_lambda_image]
+}
+
+run "quay_image_is_rejected" {
+  command = plan
+
+  variables {
+    db_bootstrap_lambda_image = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  }
+
+  # Lambda pulls container images from ECR only; a quay digest is a valid
+  # digest but not a deployable URI.
+  expect_failures = [var.db_bootstrap_lambda_image]
+}
+
+run "disabled_without_image_is_rejected" {
+  command = plan
+
+  variables {
+    db_bootstrap_enabled      = false
+    db_bootstrap_lambda_image = ""
+  }
+
+  # The function is managed even with the gate off; an empty image would
+  # make UpdateFunctionCode fail with a ValidationException mid-apply.
+  expect_failures = [var.db_bootstrap_lambda_image]
+}
+
+# ── Least privilege ──────────────────────────────────────────────────────────
+
+run "orchestrator_role_is_least_privilege" {
+  command = apply
+
+  variables {
+    db_bootstrap_enabled = true
+    hcp_apply_role_arn   = "arn:aws:iam::123456789012:role/hcp-tfc-rosa-trusted-actions-stage"
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run.policy).Statement[0].Resource[0] == "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-RRRRRRRRRRRRRRRRRRRRRRRRRRR-AAAAAA" &&
+      jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run.policy).Statement[0].Action == ["secretsmanager:GetSecretValue"]
+    )
+    error_message = "The master-secret read must be scoped to exactly this cluster's secret ARN."
+  }
+
+  # No ECS permissions remain: the function no longer launches tasks.
+  assert {
+    condition = !anytrue([
+      for stmt in jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run.policy).Statement :
+      contains(stmt.Action, "ecs:RunTask") || contains(stmt.Action, "ecs:DescribeTasks") || contains(stmt.Action, "iam:PassRole")
+    ])
+    error_message = "The orchestrator must hold no ECS task-launch or PassRole permissions."
+  }
+
+  assert {
+    condition     = length(aws_lambda_permission.db_bootstrap_orchestrator_hcp) == 1
+    error_message = "The HCP apply role must be granted invoke on the orchestrator."
+  }
+}
+
+# ── HCP permission absent when the variable is unset (local CLI applies) ─────
+
+run "no_hcp_permission_by_default" {
+  command = apply
+
+  variables {
+    db_bootstrap_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_lambda_permission.db_bootstrap_orchestrator_hcp) == 0
+    error_message = "Without hcp_apply_role_arn there is no resource-based grant to add."
+  }
+}

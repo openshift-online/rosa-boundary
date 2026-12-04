@@ -228,17 +228,41 @@ module "rosa_trusted_actions" {
           hcl      = true
         },
         {
-          key       = "ocm_client_secret"
-          value     = var.ocm_client_secret
-          category  = "terraform"
-          sensitive = true
+          key         = "db_engine_version"
+          value       = "16.15"
+          category    = "terraform"
+          description = "Aurora PostgreSQL engine version, pinned. Must match a version the regional root's default db_instance_class supports."
         },
         {
-          key       = "backplane_client_secret"
-          value     = var.backplane_client_secret
-          category  = "terraform"
-          sensitive = true
-        }
+          key         = "db_instance_class"
+          value       = "db.t4g.medium"
+          category    = "terraform"
+          description = "Aurora instance class for each cluster instance."
+        },
+        {
+          key         = "db_bootstrap_enabled"
+          value       = "true"
+          category    = "terraform"
+          description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which fetches the RDS-managed master secret itself, applies the idempotent bootstrap SQL against Aurora, and fails the apply unless it succeeds. TRUE FOR THE CUTOVER: the first apply that creates the Aurora cluster must also run the bootstrap or the app role trusted_actions_app never exists and the service crash-loops. Flip to false in the apply-after (the SQL is idempotent, so a re-run is safe) — steady state must leave it false so rotation of the RDS-managed master secret never triggers bootstrap runs. While true, the ECS service desired count is db_bootstrap_desired_count."
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          category    = "terraform"
+          description = "ECR digest reference of the db-bootstrap-orchestrator Lambda image. Lambda pulls container images from ECR in this account/region only: the approved Konflux release (admission rosa-trusted-actions-lambda-ecr, see components/trusted-actions/docs/deployment.md) pushes the image into this account's ECR — pin the released digest here. The placeholder intentionally fails variable validation — this PR must not merge before the real digest replaces it. Must be a @sha256:… reference in every apply (the function is managed even with db_bootstrap_enabled = false); update it whenever the orchestrator changes."
+        },
+        {
+          key         = "db_bootstrap_desired_count"
+          value       = "2"
+          category    = "terraform"
+          description = "ECS service desired count while db_bootstrap_enabled = true. Defaults to the steady-state count so enabling the bootstrap never stops a running service; set 0 only for a greenfield deployment that must hold at zero tasks until the bootstrap is verified."
+        },
+        {
+          key         = "hcp_apply_role_arn"
+          value       = "arn:aws:iam::150100906299:role/hcp-tf-rosa-trusted-actions-apply"
+          category    = "terraform"
+          description = "The HCP dynamic-credential apply role for this workspace (created by hcp-terraform/aws-creds/rosa-boundary-stage). Grants the resource-based lambda:InvokeFunction permission on the db-bootstrap-orchestrator function so aws_lambda_invocation can run from HCP applies. It carries AdministratorAccess (module default), so the grant is documentation-of-intent more than a gate; keep it pinned to the exact role."
+        },
       ]
     }
 
@@ -355,17 +379,35 @@ module "rosa_trusted_actions" {
           hcl      = true
         },
         {
-          key       = "ocm_client_secret"
-          value     = var.ocm_client_secret
-          category  = "terraform"
-          sensitive = true
+          key         = "lambda_ecr_destination_source_region"
+          value       = "us-east-1"
+          category    = "terraform"
+          description = "Opt in to Terraform management of this region's Lambda ECR destination repository. The replication rule (Boundary account root, us-east-1 source) already auto-created rosa-trusted-actions/rosa-trusted-actions-lambda here via the default template (MUTABLE, no lifecycle, no scanning) on the first replicated push; setting this variable lets the apply adopt it into the managed shape: IMMUTABLE, scan-on-push, 25-image retention. The import block in ecr-lambda-destination.tf handles the existing repository; leave empty in the source region (us-east-1 regional owns nothing there — the global root does)."
         },
         {
-          key       = "backplane_client_secret"
-          value     = var.backplane_client_secret
-          category  = "terraform"
-          sensitive = true
-        }
+          key         = "db_bootstrap_enabled"
+          value       = "true"
+          category    = "terraform"
+          description = "Same cutover contract as the us-east-1 regional: the first apply that creates this region's Aurora cluster must also run the bootstrap. Flip to false in the apply-after; steady state is false."
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "150100906299.dkr.ecr.us-west-2.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          category    = "terraform"
+          description = "ECR digest reference for this region's function. There is no release destination in this region: the image arrives via cross-region replication from the us-east-1 repository (Boundary account root's replication rule) — asynchronous, no backfill, so allow a delay after the us-east-1 release. Pin the replicated digest here; the placeholder intentionally fails variable validation until replaced."
+        },
+        {
+          key         = "db_bootstrap_desired_count"
+          value       = "2"
+          category    = "terraform"
+          description = "ECS service desired count while the bootstrap gate is on; matches the steady-state count so enabling the gate never stops a running service."
+        },
+        {
+          key         = "hcp_apply_role_arn"
+          value       = "arn:aws:iam::150100906299:role/hcp-tf-rosa-trusted-actions-apply"
+          category    = "terraform"
+          description = "Same HCP apply role as the us-east-1 regional; grants lambda:InvokeFunction on this region's db-bootstrap-orchestrator for aws_lambda_invocation from HCP applies."
+        },
       ]
     }
   }

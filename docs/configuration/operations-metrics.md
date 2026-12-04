@@ -128,15 +128,18 @@ is not an exact accounting or audit source.
 Queries use CloudWatch `GetMetricData` directly at the original timestamps.
 Grafana selects the CloudWatch bucket period based on the time range and
 retention; the period grows for longer ranges. Sum panels show
-observed events per bucket as bars. Duration, latency and observed-age panels
-use lines with visible observations; averages and maxima use the named statistic.
+observed events per bucket as bars. Sparse task runtime and close-age measurements
+also use bars so a single observation is visible. Lambda duration and Bedrock
+latency use lines to show the named bucket average or maximum over time.
+Point markers are disabled throughout the time-series panels.
+
 Event bars are deliberately narrow so a lone observation does not appear to
 cover hours. These metrics are sparse: event producers emit when an action
 occurs, and native Lambda metrics describe invocation activity. An idle interval
 can therefore have no datapoint. Lines connect successive returned observations
-as a visual aid; they do not add measurements between invocations. Explicit null samples remain gaps. The
-dashboard does not fill missing values with zero or carry operational values
-into idle periods.
+as a visual aid; they do not add measurements between invocations. Explicit null
+samples remain gaps. The dashboard does not fill missing values with zero or
+carry operational values into idle periods.
 The two Lambda summary stats show each function's last non-null bucket in the
 selected range. Those values can be from different times and do not prove
 current activity. Buckets at selection boundaries can extend beyond the exact
@@ -151,9 +154,10 @@ errors count failed invocations, not every handled application error.
 Cost panels request native `AWS/Billing` `EstimatedCharges` with `Maximum`
 in six-hour buckets. Each point is a month-to-date estimate at that time,
 not spend during the bucket. Values reset monthly and can be revised.
-The dashboard uses a stepped line between available billing buckets, with
-markers visible at sparse observations. Explicit null samples remain gaps;
-snapshots are neither filled with zero nor summed into spend.
+The dashboard shows six-hour billing estimates as bars. Service bars stack the
+selected services to show their contributions at each timestamp. Each bar is a
+month-to-date estimate, not six-hour spend. Explicit null samples remain gaps;
+estimates from different timestamps are neither summed nor filled with zero.
 
 ## Reaper invocation errors
 

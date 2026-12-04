@@ -10,7 +10,7 @@
   "timezone": "utc",
   "editable": true,
   "schemaVersion": 39,
-  "version": 7,
+  "version": 8,
   "refresh": "2m",
   "time": {
     "from": "now-24h",
@@ -218,7 +218,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Datasource:** ${datasource:text} (CloudWatch) · **AWS region:** us-east-1\n\nQueries read CloudWatch directly at the original bucket timestamps. Bars show event/token counts per CloudWatch bucket; duration and latency use lines, and billing uses steps. Empty periods can be expected for event-driven metrics. Recent buckets can be incomplete or arrive late. No data can mean idle traffic, an undeployed producer, or missing telemetry; query errors are shown on the affected panel.\n\nTask-creation `success` means the launch workflow returned, not task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. Lifecycle graphs count delivered observations, including replay; owner IDs/usernames stay in restricted logs. Close panels require the [#758 producer](https://github.com/openshift-online/rosa-boundary/pull/758).\n\nBedrock includes all callers in this account/region. Billing panels read native `AWS/Billing` estimated month-to-date charges in USD, covering all regions. Use **AWS cost service** to inspect individual services, including Bedrock where published. Billing updates several times daily and can be delayed or revised. Billing alerts must be enabled for the account, or its payer under consolidated billing. No data is not zero spend."
+        "content": "**Datasource:** ${datasource:text} (CloudWatch) · **AWS region:** us-east-1\n\nQueries read CloudWatch directly at the original bucket timestamps. Bars show event/token counts, lifecycle measurements and billing estimates per CloudWatch bucket; duration and latency use lines. Empty periods can be expected for event-driven metrics. Recent buckets can be incomplete or arrive late. No data can mean idle traffic, an undeployed producer, or missing telemetry; query errors are shown on the affected panel.\n\nTask-creation `success` means the launch workflow returned, not task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. Lifecycle graphs count delivered observations, including replay; owner IDs/usernames stay in restricted logs. Close panels require the [#758 producer](https://github.com/openshift-online/rosa-boundary/pull/758).\n\nBedrock includes all callers in this account/region. Billing panels read native `AWS/Billing` estimated month-to-date charges in USD, covering all regions. Use **AWS cost service** to inspect individual services, including Bedrock where published. Billing updates several times daily and can be delayed or revised. Billing alerts must be enabled for the account, or its payer under consolidated billing. No data is not zero spend."
       }
     },
     {
@@ -402,7 +402,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -520,7 +519,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -592,7 +590,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -661,10 +658,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
+            "showPoints": "never",
             "spanNulls": false
           }
         },
@@ -731,10 +727,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
+            "showPoints": "never",
             "spanNulls": false
           }
         },
@@ -804,7 +799,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -896,7 +890,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -1002,7 +995,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -1117,12 +1109,13 @@
             "mode": "palette-classic"
           },
           "custom": {
-            "drawStyle": "line",
+            "drawStyle": "bars",
             "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
-            "spanNulls": false
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": false,
+            "barAlignment": 0,
+            "barWidthFactor": 0.01
           }
         },
         "overrides": []
@@ -1197,7 +1190,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -1295,7 +1287,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -1426,7 +1417,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -1535,7 +1525,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -1632,7 +1621,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -1725,12 +1713,13 @@
             "mode": "palette-classic"
           },
           "custom": {
-            "drawStyle": "line",
+            "drawStyle": "bars",
             "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
-            "spanNulls": false
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": false,
+            "barAlignment": 0,
+            "barWidthFactor": 0.01
           }
         },
         "overrides": [
@@ -1820,12 +1809,13 @@
             "mode": "palette-classic"
           },
           "custom": {
-            "drawStyle": "line",
+            "drawStyle": "bars",
             "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
-            "spanNulls": false
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": false,
+            "barAlignment": 0,
+            "barWidthFactor": 0.01
           }
         },
         "overrides": [
@@ -1953,7 +1943,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -2062,7 +2051,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -2183,7 +2171,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -2277,7 +2264,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -2349,7 +2335,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -2459,7 +2444,6 @@
             "lineWidth": 1,
             "fillOpacity": 60,
             "showPoints": "never",
-            "pointSize": 3,
             "spanNulls": false,
             "barAlignment": 0,
             "barWidthFactor": 0.01
@@ -2550,10 +2534,9 @@
           },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
+            "showPoints": "never",
             "spanNulls": false
           }
         },
@@ -2634,13 +2617,13 @@
             "mode": "palette-classic"
           },
           "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 70,
+            "showPoints": "never",
             "spanNulls": false,
-            "lineInterpolation": "stepAfter"
+            "barAlignment": 0,
+            "barWidthFactor": 0.75
           }
         },
         "overrides": []
@@ -2708,13 +2691,17 @@
             "mode": "palette-classic"
           },
           "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 3,
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 70,
+            "showPoints": "never",
             "spanNulls": false,
-            "lineInterpolation": "stepAfter"
+            "barAlignment": 0,
+            "barWidthFactor": 0.75,
+            "stacking": {
+              "mode": "normal",
+              "group": "cost-services"
+            }
           }
         },
         "overrides": []

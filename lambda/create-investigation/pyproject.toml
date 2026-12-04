@@ -1,17 +1,17 @@
 [project]
 name = "create-investigation"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<4"
 dependencies = [
-    "PyJWT>=2.15.1",
-    "cryptography>=50.0.2",
-    "requests>=2.34.2",
+    "aws-lambda-powertools[jwt]==3.41.0",
     "boto3>=1.43.118",
-    "awslambdaric==4.2.3",
 ]
 
 [dependency-groups]
+image = ["awslambdaric==4.2.3"]
 dev = [
+    "PyJWT>=2.15.1",
+    "cryptography>=50.0.2",
     "moto[ecs,efs,iam,kms,s3,sts]>=5.2.4",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",

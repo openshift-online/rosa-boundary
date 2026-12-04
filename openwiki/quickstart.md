@@ -5,7 +5,7 @@ description: Routes readers to maintained Boundary and Trusted Actions documenta
 tags: [navigation, quickstart, rosa-boundary, trusted-actions]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-04T19:05:26.727Z
 sources:
   - id: openwiki-source-ae5593482b4a82dcf59c4964
     resource: repo://.github/workflows/pr-lifecycle.yml
@@ -35,7 +35,7 @@ sources:
     resource: repo://lambda/create-investigation/handler.py
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
-generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
+generated: { by: "pi", at: "2026-12-04T19:05:26.727Z" }
 ---
 
 # OpenWiki quickstart
@@ -47,7 +47,7 @@ This repository contains two separately owned components: **ROSA Boundary** and 
 - **Access and CLI setup:** start with the [user access guide](../docs/runbooks/user-access-guide.md). For a contributor-owned development deployment, follow [personal dev bootstrap](../docs/runbooks/personal-dev-bootstrap.md); Boundary uses an approved external identity provider and does not deploy Keycloak.
 - **Investigation workflow:** use the [investigation workflow](../docs/runbooks/investigation-workflow.md) to authenticate, create or join a task, stop it, verify audit evidence, and close or retain its workspace. The [investigation lifecycle](workflows/investigation-lifecycle.md) and [verified closure](workflows/verified-closure.md) pages explain the service boundary and receipt assurance. Request audit-reader access using the [audit log access guide](../docs/runbooks/audit-log-access.md).
 - **Deployment and ownership:** use [staging deployment](../docs/staging-deployment.md) for the Git-managed HCP Terraform workflow. The [regional Terraform guide](../deploy/regional/README.md) is an ownership and operations reference, not a standalone deployment procedure.
-- **Lambda image delivery and recovery:** consult the regional guide's [Lambda packaging and image-safety section](../deploy/regional/README.md#lambda-packaging-and-image-safety), the [staging container-image procedure](../docs/staging-deployment.md#container-image-updates), and the [deleted-image recovery runbook](../docs/runbooks/recover-deleted-lambda-image.md). The former ZIP-to-image migration document is dated history, not an active procedure.
+- **Lambda packaging and recovery:** use the [regional packaging guide](../deploy/regional/README.md#lambda-packaging-and-image-safety) and [ZIP cutover runbook](../docs/runbooks/create-investigation-zip-cutover.md). For image delivery or recovery, use the [staging container-image procedure](../docs/staging-deployment.md#container-image-updates) or [deleted-image recovery runbook](../docs/runbooks/recover-deleted-lambda-image.md).
 - **Bedrock model access and coding agents:** use the [Bedrock access and validation guide](../docs/runbooks/bedrock-model-access.md) for account agreement lifecycle, approved routing, and separate operator and task inference checks. See the [regional runtime](infrastructure/regional-runtime.md#bedrock-access-and-approved-models) and [container startup](runtime/container-image.md#container-startup-and-workload) for implementation.
 - **Architecture and tests:** the [system overview](architecture/system-overview.md), [identity and access](architecture/identity-and-access.md), [regional runtime](infrastructure/regional-runtime.md), and [HCP Terraform workspaces](infrastructure/hcp-terraform-workspaces.md) cover implementation boundaries. [Testing and verification](testing/verification.md) routes to Boundary's supported local checks and states their limits.
 

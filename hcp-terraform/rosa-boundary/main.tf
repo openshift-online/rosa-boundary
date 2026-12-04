@@ -362,10 +362,16 @@ module "rosa_boundary" {
       working_directory      = "deploy/regional"
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
-      auto_apply             = true
-      auto_apply_run_trigger = true
+      auto_apply             = false
+      auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds"]
       variables = [
+        {
+          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          key      = "powertools_layer_revision"
+          value    = "44"
+          category = "terraform"
+        },
         {
           # Inactive until destination bucket/key/prefix outputs are reviewed.
           key      = "replication"
@@ -580,10 +586,16 @@ module "rosa_boundary" {
       working_directory      = "deploy/regional"
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
-      auto_apply             = true
-      auto_apply_run_trigger = true
+      auto_apply             = false
+      auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds"]
       variables = [
+        {
+          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          key      = "powertools_layer_revision"
+          value    = "44"
+          category = "terraform"
+        },
         {
           key      = "replication"
           value    = jsonencode(local.replication_topology.stage)
@@ -1030,10 +1042,16 @@ module "rosa_boundary" {
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
       execution_mode         = "remote"
-      auto_apply             = true
-      auto_apply_run_trigger = true
+      auto_apply             = false
+      auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-prod-default-aws-dynamic-creds"]
       variables = [
+        {
+          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          key      = "powertools_layer_revision"
+          value    = "44"
+          category = "terraform"
+        },
         {
           # Inactive until destination bucket/key/prefix outputs are reviewed.
           key      = "replication"
@@ -1303,10 +1321,16 @@ module "rosa_boundary" {
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
       execution_mode         = "remote"
-      auto_apply             = true
-      auto_apply_run_trigger = true
+      auto_apply             = false
+      auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-prod-default-aws-dynamic-creds"]
       variables = [
+        {
+          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          key      = "powertools_layer_revision"
+          value    = "44"
+          category = "terraform"
+        },
         {
           key      = "replication"
           value    = jsonencode(local.replication_topology.prod)

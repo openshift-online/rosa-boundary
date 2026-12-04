@@ -68,4 +68,3 @@ resource "aws_ecr_lifecycle_policy" "lambda_source" {
     }]
   })
 }
-

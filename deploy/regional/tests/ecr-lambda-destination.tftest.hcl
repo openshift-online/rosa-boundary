@@ -35,6 +35,8 @@ override_resource {
 }
 
 variables {
+  powertools_layer_revision = 1 # Mock pin only.
+
   aws_account_id           = "123456789012"
   aws_region               = "us-west-2"
   legacy_policy_region     = "us-east-1"
@@ -140,6 +142,20 @@ run "zip_does_not_use_ecr_image" {
   assert {
     condition     = local.lambda_ecr_image_uri == "" && length(aws_lambda_function.create_investigation_image) == 0
     error_message = "ZIP packaging must not build an image URI or create an image Lambda."
+  }
+  assert {
+    condition     = one(aws_lambda_function.create_investigation_zip[0].layers) == "arn:aws:lambda:us-west-2:017000801446:layer:AWSLambdaPowertoolsPythonV3-python311-x86_64:1"
+    error_message = "The ZIP layer must use the selected revision from the AWS publisher in the deployment region."
+  }
+}
+
+run "reapers_do_not_require_create_investigation_layer_approval" {
+  command = plan
+  plan_options {
+    target = [aws_lambda_function.reap_tasks, aws_lambda_function.reap_investigations]
+  }
+  variables {
+    powertools_layer_revision = null
   }
 }
 

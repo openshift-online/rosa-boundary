@@ -157,13 +157,40 @@ variable "retention_days" {
   }
 }
 
+# ROSAENG-77141
+variable "disable_audit_default_retention" {
+  description = "Disposable personal dev deployments only: omit the audit bucket's Object Lock default retention rule. Object Lock stays enabled on the bucket, and versioning, audit writes and CloudWatch Logs retention (retention_days) are unchanged. This affects only the default retention applied to future writes; object versions already written keep the retention they were given and are not modified."
+  type        = bool
+  default     = false
+
+  # Rejected here so a staging or production plan fails before anything is
+  # rendered and reports the real reason. The Object Lock configuration in
+  # s3.tf carries a matching precondition as a backstop: the audit bucket's
+  # WORM guarantee is not optional outside a throwaway account.
+  validation {
+    condition     = !var.disable_audit_default_retention || var.stage == "dev"
+    error_message = "disable_audit_default_retention is only supported when stage is \"dev\": staging and production must keep the audit bucket's Object Lock default retention rule."
+  }
+}
+
 variable "container_image" {
   description = "Container image URI for rosa-boundary"
   type        = string
 }
 
+variable "powertools_layer_revision" {
+  description = "Approved AWS Powertools Python 3.11 x86_64 layer revision for create-investigation ZIP in this region. Null means no approval."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.powertools_layer_revision == null ? true : (var.powertools_layer_revision > 0 && floor(var.powertools_layer_revision) == var.powertools_layer_revision)
+    error_message = "Powertools layer revision must be a positive integer or null."
+  }
+}
+
 variable "lambda_package_type" {
-  description = "Packaging type for the create-investigation Lambda. Use 'Zip' for local deployment (default), 'Image' for HCP Terraform remote execution. See lambda/create-investigation/Makefile for supported ZIP packaging and docs/staging-deployment.md for Git-managed image delivery."
+  description = "Packaging type for create-investigation. Zip (default) archives the application modules and requires an approved powertools_layer_revision. Image uses the regional ECR image tag. See docs/runbooks/create-investigation-zip-cutover.md before switching a serving function."
   type        = string
   default     = "Zip"
 

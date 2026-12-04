@@ -4,7 +4,8 @@ This is the contributor checklist for changing Boundary's image, shell runtime, 
 
 ## Builds and deployments
 
-- Use root Makefile targets for image and Go builds, Lambda tests, and LocalStack. Build Lambda dependencies for local Terraform via the [regional Makefile](../deploy/regional/Makefile); use its `init`, `validate`, `plan`, and `apply` targets rather than invoking Terraform directly. Build images through `make`, not direct `podman build`.
+- Prefer a managed runtime over maintaining a container image when it meets the workload's requirements. For Boundary Lambdas, use ZIP packaging by default; before introducing an image, document the specific requirement a ZIP on the managed runtime cannot meet. The existing `create-investigation` image is a compatibility and rollback path, not a template for new functions. Retire it only after the [ZIP cutover](runbooks/create-investigation-zip-cutover.md) is verified in every serving region and the image is no longer needed for rollback.
+- Use root Makefile targets for image and Go builds, Lambda tests, and LocalStack. Use the [regional Makefile](../deploy/regional/Makefile) for local Terraform; its ZIP path needs no Python dependency build. Use its `init`, `validate`, `plan`, and `apply` targets rather than invoking Terraform directly. Build images through `make`, not direct `podman build`.
 - The staging delivery path is Git/PR → HCP Terraform, **not** the dev Makefile. Follow [staging deployment](staging-deployment.md) and check `hcp-terraform/rosa-boundary/main.tf` for the current regional variable list and apply settings. Do not mutate HCP-managed regional workspace variables outside Git.
 - Keep environment-specific values in approved configuration. For local dev, check the root `.env` for variables lacking defaults in `deploy/regional/variables.tf`, then ask for missing inputs; never expose or commit secrets. Do not copy local values into staging code.
 

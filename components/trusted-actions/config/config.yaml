@@ -51,6 +51,10 @@ roles:
 #   # stays environment-only (Secrets Manager in deployments).
 #   base_url: ""
 #   client_id: ""
+#   # OAuth2 scopes requested when authenticating with OCM. Defaults to
+#   # ["api.ocm"] for standard API access. Can be overridden by
+#   # ROSA_TA_OCM_SCOPES (comma-separated).
+#   scopes: ["api.ocm"]
 
 # backplane:
 #   # The payer-account role the AWS assume-role chain starts from. Normally

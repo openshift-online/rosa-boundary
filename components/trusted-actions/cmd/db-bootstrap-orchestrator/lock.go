@@ -103,4 +103,3 @@ func (l *lockHandle) release(ctx context.Context) {
 		log.Printf("released bootstrap lock for cluster %s", l.key)
 	}
 }
-

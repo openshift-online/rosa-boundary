@@ -1,11 +1,12 @@
-# Add these metric rules to the App-SRE Boundary CloudWatch exporter config.
+# Optional Prometheus alerting path: add to the Boundary CloudWatch exporter.
+# The Grafana dashboard queries its CloudWatch datasource directly.
 # This is a reviewed handoff fragment, NOT a deployed collector configuration.
 # Preserve its account/role/region, relabeling and existing metric rules.
 # Match exact dimension sets; never export actor/owner/request/UUID labels.
-# 60s buckets match the existing dashboard contract. A 120s scrape misses buckets;
+# 60s buckets match the Prometheus alert handoff. A 120s scrape misses buckets;
 # these are sampled values, not counters or exact event totals.
 # Cost snapshots are published every 6h ONLY in legacy_policy_region.
-# Keep their original CloudWatch timestamp; dashboard lookback is 26h.
+# Keep their original CloudWatch timestamp; alert lookback is 26h.
 metrics:
   - aws_namespace: ROSABoundary
     aws_metric_name: InvestigationCreations

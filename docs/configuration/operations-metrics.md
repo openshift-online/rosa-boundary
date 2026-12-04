@@ -1,13 +1,16 @@
 # Boundary operations metrics and dashboard
 
 The dashboard covers task and investigation lifecycle, close finalization,
-Lambda health, Bedrock usage, and regional account costs. Exporter onboarding and
-Grafana delivery are separate from metric emission; a CloudWatch datapoint does not prove
-Prometheus ingestion. New signals require the
-[exporter handoff](../../dashboards/cloudwatch-exporter-metrics.yaml) as well as
-the emitting code. Close panels depend on
-[PR #758](https://github.com/openshift-online/rosa-boundary/pull/758), which was
-still open when these panels were added (reviewed head `316ea311`).
+Lambda health, Bedrock usage, and regional account costs. It queries the native
+**AWS rosa-boundary-stage** CloudWatch datasource, UID
+`rosa-boundary-stage-cloudwatch`, provisioned by
+[app-interface !221924](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/221924).
+That identity has `cloudwatch:ListMetrics` and `cloudwatch:GetMetricData` in
+`us-east-1` only. Dashboard queries do not depend on exporter onboarding or
+Prometheus ingestion. The [exporter handoff](../../dashboards/cloudwatch-exporter-metrics.yaml)
+and Prometheus alert rules remain a separate delivery path.
+Close panels depend on the emitting code from
+[PR #758](https://github.com/openshift-online/rosa-boundary/pull/758).
 
 The [Lambda handler](../../lambda/create-investigation/handler.py) and
 [metric tests](../../lambda/create-investigation/test_handler.py) define what is
@@ -18,14 +21,26 @@ packages it for deployment.
 ## View the dashboard
 
 Open [ROSA Boundary in Grafana stage](https://grafana.stage.devshift.net/d/rosa-boundary).
-Choose `aws-resources-exporter-stage` or `aws-resources-exporter-production` in
-**Datasource** to select an environment. **Region** and **Lambda function** refresh
-with the datasource and default to All. Function filters apply to Lambda panels.
-Production metrics require production exporter onboarding. **ECS cluster** filters
-Boundary custom metrics; **Bedrock model** filters model usage/latency.
-**Billing region** and **AWS cost service** select charged-region costs independently
-of **Region**, which selects operational telemetry. The cost collector runs in
-one region but exports charges for all billing regions.
+The dashboard uses **AWS rosa-boundary-stage**, type **CloudWatch**, fixed to
+staging in `us-east-1`. There is no environment or region selector that can
+request an unprovisioned account/region. Production and other operational
+regions require separately provisioned datasources and permissions.
+
+**Lambda function** filters the native Lambda panels. **ECS cluster** filters
+Boundary lifecycle and close metrics. Both lists are restricted to the existing
+`rosa-boundary-` naming prefix; All expands their discovered values.
+**Bedrock model** filters model usage/latency, while regional errors and throttles
+include all models. Variables use CloudWatch `dimensionValues` queries rather
+than Prometheus labels. CloudWatch discovery normally lists metrics published
+within the last two weeks; an empty selector can mean no recent metric identity.
+
+**Billing region** and **AWS cost service** select charged-region costs. The
+optional cost collector runs in `us-east-1` but publishes charges for all billing
+regions. Billing panels use a separate 26-hour window for relative dashboard
+ranges, so a short operational selection still shows six-hourly snapshots.
+Grafana keeps explicitly selected absolute ranges. The last successful collection
+stat displays the latest published timestamp in that panel range relative to
+current time; it measures collector freshness, not AWS billing completeness.
 
 ## Task-creation contract
 
@@ -89,46 +104,47 @@ is logged with a fixed message and does not change the creation response.
 
 TaskCreationRequests has at most three custom metric identities per ECS cluster,
 account and region, plus one small log event per completed attempt. No additional dimension
-rollups are emitted. Custom metric storage, Logs ingestion, and exporter polling
-costs still require review. EMF delivery can duplicate samples and is not an
-exact accounting or audit source.
+rollups are emitted. Custom metric storage, Logs ingestion, and metric queries
+still incur charges that require review. EMF delivery can duplicate samples and
+is not an exact accounting or audit source.
 
 ## Read the charts
 
-CloudWatch panels use `offset 10m` for collection delay: at 12:10 the query
-looks back to 12:00 and shows the latest available sample as of that time, not
-necessarily the 12:00 bucket itself. Exporter health panels are not offset: they
-show current scrape and collection status. A healthy scrape and zero reported
-collection errors do not prove that datapoints are present or complete.
+Queries use CloudWatch `GetMetricData` directly, without a ten-minute offset or
+exporter sampling. Grafana selects the CloudWatch bucket period based on the
+time range and retention; the period grows for longer ranges. Sum panels show
+observed events per bucket, while averages and maxima use the named statistic.
+The two Lambda summary stats show each function's last non-null bucket in the
+selected range. Those values can be from different times and do not prove
+current activity. Buckets at selection boundaries can extend beyond the exact
+chosen instants, and the newest buckets can still be incomplete or arrive late.
+A metric API response does not prove every producer event reached CloudWatch. Missing data remains unknown, not zero or a healthy workflow.
 
-The exporter requests 60-second buckets and is scraped every 120 seconds, so
-buckets can be missed or repeated. Charts show sampled bucket values, not totals
-for the selected range; gaps are not zeros. Read task-creation panels as
-[attempts, not readiness](#task-creation-contract). Lambda errors count failed
-invocations, not every handled application error.
+Use the panel query inspector to check the metric, exact dimension set,
+statistic and returned period. The dashboard deliberately keeps Bedrock
+`ModelId` series separate from dimensionless regional totals. Native Lambda
+errors count failed invocations, not every handled application error.
 
-## Exporter and dashboard semantics
+Cost panels request `Maximum` in 60-second buckets over their separate window.
+They show actual sparse snapshots without filling gaps, interpolating values,
+or carrying old snapshots forward. Negative billing adjustments are valid.
+The collection timestamp is converted from Unix seconds to milliseconds for
+Grafana's relative-time formatter and reduced to its last non-null value; it is
+not a dollar amount or proof that billing data is complete.
 
-Configure the exporter to read namespace `ROSABoundary`, metric
-`TaskCreationRequests`, dimensions **exactly** `ECSCluster` and `Outcome`, and
-statistic `Sum`. Select the intended ECS cluster and region explicitly. Confirm
-the actual exported Prometheus name and dimension labels for the chosen exporter
-version before writing dashboard queries.
+## Optional exporter and Prometheus semantics
 
-The metric is published at standard 60-second resolution, which is its storage
-granularity, not a required request period. Match the requested period to the
-scrape interval: exporters commonly publish only the **most recent** datapoint
-of the requested window, so a 60-second period scraped every 300 seconds
-silently discards four of every five minutes. Either request a 300-second
-period, or enable the exporter's export-all-datapoints behaviour and confirm the
-metrics store accepts out-of-order timestamps. Add a delay so the requested
-window is closed; CloudWatch publication lags, and the newest bucket is
-incomplete.
+The [exporter handoff](../../dashboards/cloudwatch-exporter-metrics.yaml) supports
+separately deployed Prometheus alerting. For example, `TaskCreationRequests`
+requires namespace `ROSABoundary`, dimensions exactly `ECSCluster` and `Outcome`,
+and statistic `Sum`. Preserve the original CloudWatch timestamps and verify the
+actual Prometheus metric/label names for the deployed exporter version.
 
-This is a CloudWatch period count, not a process-lifetime Prometheus counter;
-do not apply `rate()` or `increase()` to it. Summing repeated scrapes of the same
-CloudWatch period will also overcount. Choose timestamp, lookback, delay, and
-scrape settings together and verify them against known attempts.
+That separate exporter requests 60-second buckets, with a ten-minute delay,
+and is scraped every 120 seconds. It can miss or repeat buckets. Its queries
+need the corresponding `offset 10m`; these settings do not apply to the direct
+CloudWatch dashboard. These are period gauges, not process-lifetime counters:
+never apply `rate()` or `increase()`, or sum repeated scrapes as event totals.
 
 A candidate workflow-success ratio is `success / (success + failure)`, excluding
 `blocked`. Report blocked attempts separately. An absent outcome series may mean
@@ -228,16 +244,18 @@ completed close can retain the directory. For stops outside the authenticated
 close workflow, use CloudTrail StopTask caller evidence; the task owner and
 `UserInitiated` stop code do not establish who issued the stop.
 
-The provisioned Grafana dashboard uses a Prometheus datasource. It cannot query
-these log fields or attach them as series labels; no CloudWatch Logs datasource
-or expanded log-reader permissions are provisioned by this change.
+The provisioned CloudWatch datasource has metrics-only permissions. It cannot
+query these log fields or attach them as series labels; direct metric access
+does not grant CloudWatch Logs Insights access. Use the restricted log reader
+for the attribution queries above.
 
 ## Investigation close graphs (PR #758)
 
 The close panels consume the contract from
 [PR #758](https://github.com/openshift-online/rosa-boundary/pull/758) without
 copying its implementation into this branch. They remain empty until that code
-is deployed and the exporter rules are applied. Every close metric uses exactly
+is deployed and publishes the metrics in the datasource's account/region.
+Every close metric uses exactly
 `ECSCluster`, `Outcome`, `Phase`, `ReasonClass`, `Retryable` as dimensions. The
 last four are bounded by the producer; correlation IDs remain in restricted logs.
 
@@ -269,9 +287,10 @@ The dashboard consumes native `AWS/Bedrock` `Sum` for `Invocations`,
 `CacheWriteInputTokenCount`, plus `Average`/`Maximum` for `InvocationLatency`
 (milliseconds), with exactly the `ModelId` dimension.
 
-Export `InvocationClientErrors`, `InvocationServerErrors`, `InvocationThrottles`
-and `Invocations` **also without dimensions**. Regional error/throttle panels
-and rules select `model_id=""` and deliberately ignore the model filter:
+Query `InvocationClientErrors`, `InvocationServerErrors` and
+`InvocationThrottles` with **no dimensions** and `matchExact=true` for regional
+totals. Those panels deliberately ignore the model filter. The optional exporter
+also collects dimensionless `Invocations`; its alert rules select `model_id=""`:
 AWS publishes some errors before resolving a model ID. Never add model rollups
 to dimensionless totals, which would double-count. Throttled requests are not
 included in Invocations/client/server errors. Quota rejections can appear as
@@ -314,7 +333,7 @@ Explorer in `us-east-1` and emits the following `ROSABoundary` snapshots:
 | `RegionalCostLastCompleteDayUSD` | `BillingRegion`, `Service`; unblended cost for the previous UTC calendar day |
 | `CostCollectionTimestampSeconds` | No dimensions; Unix time of the last fully queried and published collection |
 
-Export all three with `Maximum` and original CloudWatch timestamps. Costs are
+Read all three with `Maximum` and original CloudWatch timestamps. Costs are
 snapshots, not counters; negative adjustments are valid. The collector filters
 `LINKED_ACCOUNT` to its own account even if its identity has payer access,
 paginates both queries before publication, and normalizes an empty AWS billing
@@ -326,13 +345,16 @@ not establish a complete bill. `CostDataThrough` in logs is the exclusive end
 date; `BillingMonth` identifies the MTD period.
 
 One collector runs four times daily in `legacy_policy_region` and exports **all**
-charged regions/services. Billing panels intentionally do not filter on the
-collector's scrape `region`; use **Billing region** instead. The dashboard uses
-`last_over_time(...[26h] offset 10m)` to retain sparse snapshots between runs and
-shows collector age separately. It may show yesterday's snapshot during an
-outage; stale collection is not a flat cost trend. No snapshot does not mean
-zero spend. Billing data can lag a day or more, so use native usage metrics for
-operational response and budget notifications for delayed dollar thresholds.
+charged regions/services. Dashboard billing queries stay in the singleton's
+hosting region, `us-east-1`; use **Billing region** for charged-region selection.
+The dashboard shows the original sparse datapoints in a separate 26-hour window
+for relative selections, without carrying snapshots forward. Check the last
+successful collection stat alongside those points: a snapshot observed in the
+window can be old, and no snapshot does not mean zero spend. For the separate
+exporter-based alert path, the freshness rule uses
+`last_over_time(...[26h] offset 10m)`; it does not affect the dashboard. Billing
+data can lag a day or more, so use native usage metrics for operational response
+and budget notifications for delayed dollar thresholds.
 
 The Bedrock-specific cost panel selects the exact `Amazon Bedrock` service name,
 matching the current budget. Inspect **AWS cost service** for provider or
@@ -359,16 +381,17 @@ Boundary-only attribution or a complete Bedrock invoice across those services.
    queries per run (eight requests/day before pagination), two metric identities
    per observed region/service pair, plus one freshness identity. API calls,
    custom metrics, logs, Lambda, exporter polling and query costs are additional.
-5. Merge the [exporter metric fragment](../../dashboards/cloudwatch-exporter-metrics.yaml)
-   into App-SRE's configuration, preserving the existing identity, account/region
-   labels and metric rules. Collect costs from the singleton's hosting region;
-   do not create another collector per charged region. The fragment is not a
-   deployed exporter config. Keep its ten-minute delay, 60-second buckets and
-   original timestamps aligned with the existing scraper, or update queries
-   and bucket descriptions together.
-6. Verify actual metric/label names, query a known billing snapshot, test missing
-   and stale data, then enable the separately routed alert rules. No local test
-   or dashboard import proves live billing permissions or notification delivery.
+5. Query the metrics directly through **AWS rosa-boundary-stage** in `us-east-1`.
+   The optional exporter is not needed to populate this dashboard. For the
+   separate Prometheus alert path, merge the
+   [exporter metric fragment](../../dashboards/cloudwatch-exporter-metrics.yaml)
+   into App-SRE's configuration, preserving its existing identity and metric
+   rules. Collect costs from the singleton's hosting region; do not create
+   another collector per charged region.
+6. Verify actual CloudWatch dimension sets and a known billing snapshot. Test
+   missing data and the last-collection stat separately from billing delay,
+   then enable separately routed alert rules. No local test or dashboard import
+   proves live billing permissions or notification delivery.
 
 ## Update the dashboard
 
@@ -392,7 +415,7 @@ Git; provisioned dashboards can overwrite UI edits.
 ## Delivery and ownership
 
 Boundary maintains the dashboard JSON, generated ConfigMap, and dashboard SaaS
-targets. App-SRE maintains Grafana, datasources, and metric collection.
+targets. App-SRE maintains Grafana, datasources, and optional exporter collection.
 App-interface deploys `/dashboards/manifests` into the `ROSA Boundary` folder.
 Its configuration lives in:
 
@@ -400,33 +423,34 @@ Its configuration lives in:
 |---------------|--------------------|
 | Dashboard deployment | [saas-rosa-boundary-dashboards.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/data/services/osd-operators/cicd/saas/saas-rosa-boundary-dashboards.yaml) |
 | Grafana folder provisioning | [grafana-dashboards.configmap.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/resources/observability/grafana/grafana-dashboards.configmap.yaml) |
-| Staging metric collection | [cloudwatch-exporter-config.configmap.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/resources/observability/cloudwatch-exporter/rosa-boundary-stage/cloudwatch-exporter-config.configmap.yaml) |
+| CloudWatch datasource | [datasource provisioning (!221924)](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/221924) |
+| Optional staging exporter | [cloudwatch-exporter-config.configmap.yaml](https://gitlab.cee.redhat.com/service/app-interface/-/blob/master/resources/observability/cloudwatch-exporter/rosa-boundary-stage/cloudwatch-exporter-config.configmap.yaml) |
 
 ## Stage validation evidence
 
 After an approved deployment:
 
-- Record the deployed revision/artifact, account, region, ECS cluster, exporter
-  configuration and owner, and query timestamps.
+- Record the deployed revision/artifact, staging account, `us-east-1`, ECS
+  cluster, datasource UID and query timestamps.
 - For an approved task-creation attempt, verify the standalone EMF log and
   CloudWatch `TaskCreationRequests` Sum with the expected dimensions.
-- Follow a native Lambda metric and the custom metric through the exporter and
-  `aws-resources-exporter-stage`. Record actual series names and account/region
-  labels; confirm no request or actor labels are exported.
-- In Grafana stage, confirm the provisioned dashboard and datasource selection,
-  region and function filters, the ten-minute offset on CloudWatch panels, and
-  unshifted exporter health. Compare against the known attempt and capture
-  missing-data behavior without treating gaps as zero or scrapes as totals.
+- Query a native Lambda metric and a custom `ROSABoundary` metric through
+  **AWS rosa-boundary-stage**, UID `rosa-boundary-stage-cloudwatch`. Confirm
+  query errors and no-data behavior without treating gaps as zero. Check that
+  no actor/request dimensions are queried.
+- In Grafana stage, confirm the provisioned dashboard, native dimension filters,
+  original bucket timestamps and automatically selected periods. Inspect a
+  known activity window; local JSON checks cannot prove query rendering.
 - Follow an approved task's RUNNING/STOPPED observations through the task-reaper
-  log group, CloudWatch and exporter. Verify owner fields stay out of metric
-  dimensions and that stopped tasks without a start timestamp omit runtime.
-  A STOPPED event alone does not prove successful audit sync.
+  log group and CloudWatch. Verify owner fields stay out of metric dimensions
+  and stopped tasks without a start timestamp omit runtime. A STOPPED event
+  alone does not prove successful audit sync.
 - After #758 is deployed, compare known failed requests, retries and completed
   transitions with close status/receipt records; check age gaps against the
   actual reaper cadence, without claiming the charts inventory the backlog.
 - When billing is enabled, compare a snapshot with Cost Explorer for the same
   linked account, dates, charged region and service. Check sparse snapshots and
-  stale-collector behavior separately from billing delay. Verify notification
+  last-collection display separately from billing delay. Verify notification
   routing with App-SRE; a passing rule syntax check does not prove delivery.
 - Create and clean up resources only through the approved staging workflow.
   Local unit tests and manifest checks cannot establish this live evidence.

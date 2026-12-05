@@ -27,6 +27,8 @@ repos:
     rev: v2.15.0
     hooks:
       - id: golangci-lint
+        # Use the project Go on PATH instead of a separately cached toolchain.
+        language_version: system
         # Boundary and Trusted Actions have separate Go modules and lint configs.
         exclude: ^components/trusted-actions/
   - repo: https://github.com/gitleaks/gitleaks

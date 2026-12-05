@@ -41,7 +41,7 @@ Keep the target cluster untouched: do not log in to it or submit a Trusted Actio
 
 ## Run one in-session command through a PTY
 
-Use Linux and Python 3 (standard library only). After configuring OCM for B, run each command separately against the saved B task ID:
+Use Linux or macOS with Python 3 (standard library only). After configuring OCM for B, run each command separately against the saved B task ID:
 
 ```sh
 python3 <skill-directory>/scripts/session-command.py --profile "$PROFILE" --session "$SESSION_B" --timeout 60 -- rta version -o json

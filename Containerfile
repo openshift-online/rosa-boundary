@@ -442,8 +442,11 @@ COPY --from=search-builder /opt/search/fd /opt/search/rg /usr/local/bin/
 # tmux built from source (not in UBI9 repos)
 COPY --from=tmux-builder /build/out/usr/bin/tmux /usr/bin/tmux
 
-# Same-checkout Trusted Actions CLI: a stripped, static executable only.
+# Same-checkout Trusted Actions CLI: a stripped, static executable only, plus
+# the staging smoke-test script that exercises it from inside a task (see
+# components/trusted-actions/tests/staging/README.md).
 COPY --chmod=0755 --from=rta-builder /out/rta /usr/local/bin/rta
+COPY --chmod=0755 components/trusted-actions/tests/staging/rta-smoke.sh /usr/local/bin/rta-smoke.sh
 
 # Register the verified AWS distribution with alternatives.
 RUN alternatives --install /usr/local/bin/aws aws /usr/local/aws-cli/v2/current/aws 20 \

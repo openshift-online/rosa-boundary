@@ -45,6 +45,11 @@ components/trusted-actions/cmd/rta/**
 !components/trusted-actions/internal/
 !components/trusted-actions/internal/**
 
+# The staging smoke-test script ships in the image beside the rta binary
+# (Containerfile: /usr/local/bin/rta-smoke.sh). Only that file: the README and
+# everything else under tests/ stay out of the build context.
+!components/trusted-actions/tests/staging/rta-smoke.sh
+
 # Python virtual environments
 .venv/
 __pycache__/

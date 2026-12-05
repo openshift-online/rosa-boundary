@@ -207,6 +207,15 @@ itest-run: ## Start the server against the kind cluster and smoke test the 'get'
 itest-down: ## Tear down the kind cluster and ministack, removing generated artifacts
 	./integration/itest-down.sh
 
+.PHONY: smoke-test-trustedactions
+smoke-test-trustedactions: ## Run staging rta smoke tests from inside a Boundary task (tests/staging/README.md)
+	@if [ -z "$(CLUSTER)" ]; then \
+		echo "usage: make smoke-test-trustedactions CLUSTER=<classic-cluster-id> [HCP_CLUSTER=<hcp-cluster-id>] [JIRA=<ticket>]"; \
+		echo "       Run from inside a Boundary task on the stage deployment — see tests/staging/README.md."; \
+		exit 2; \
+	fi
+	./tests/staging/rta-smoke.sh "$(CLUSTER)" "$(HCP_CLUSTER)" "$(JIRA)"
+
 .PHONY: test-api
 test-api: ## Test API endpoints (requires server to be running)
 	@echo "Testing API endpoints..."

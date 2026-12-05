@@ -74,7 +74,7 @@ Changes cascade downward via run triggers: a successful apply at L1 triggers L2,
 
 Merging to `main` has two different effects:
 
-- **Infrastructure:** HCP Terraform plans changes to affected workspaces. All four regional workspaces must hold both VCS and run-trigger applies during the ZIP rollout. These are desired
+- **Infrastructure:** HCP Terraform plans changes to affected workspaces. All four regional workspaces declare automatic VCS and run-trigger applies after the ZIP cutover. These are desired
   settings in Git, not confirmation of effective live HCP settings. Check the
   actual workspace settings, queued runs, and last-applied run before relying
   on an approval gate or claiming a change is live.
@@ -170,7 +170,7 @@ against the current staging deployment.
 | Attribute | Value |
 |-----------|-------|
 | **Working directory** | `deploy/regional/` |
-| **Auto-apply / run-trigger auto-apply** | No / No (ZIP cutover preparation) |
+| **Auto-apply / run-trigger auto-apply** | Yes / Yes |
 | **Purpose** | Core infrastructure: ECS, EFS, Lambda, IAM, KMS, S3, CloudWatch |
 | **Variable sets** | `rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds` |
 
@@ -180,7 +180,7 @@ The regional root retains resource-scoped IAM policies; shared roles, OIDC
 providers, the Bedrock budget, and model agreements were released to the account
 workspace under ROSAENG-68790. The Git-managed regional
 `account_role_name_prefix` and `legacy_policy_region` declarations preserve the
-shared-role and policy-name contract. Keep both auto-apply paths disabled across all four regional workspaces during cutover. Verify effective settings and queued runs.
+shared-role and policy-name contract. Both auto-apply paths are restored across all four regional workspaces after cutover verification. Check effective settings and queued runs.
 
 ### meta-rosa-rosa-boundary (L2)
 
@@ -297,8 +297,7 @@ Follow the [shared content handoff](../deploy/account/README.md#shared-replicati
 for activation order, approvals, policy references and live verification.
 In the Git-managed definitions, `rosa-boundary-stage-regional` and
 `rosa-boundary-prod-regional-us-east-1` each receive the three publisher ARNs
-for their own account; neither west replica receives publisher ARNs. The staging east
-regional source workspace requires manual apply; check the effective HCP settings and
+for their own account; neither west replica receives publisher ARNs. Both regional source workspaces declare auto-apply; check the effective HCP settings and
 applied policies before publishing.
 
 For destination review, the staging `ops-sop` prefix is

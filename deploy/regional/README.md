@@ -62,6 +62,31 @@ Regional Terraform packages `create-investigation` only as a ZIP: `handler.py`, 
 
 Follow the [four-workspace cutover and rollback gates](../../docs/runbooks/create-investigation-zip-cutover.md) before replacing a serving Image. Preserve the specific regional rollback digests and prior image-capable revision; do not delete live repositories as part of cutover.
 
+## PagerDuty dead-letter recovery
+
+For an enabled intake, set `pagerduty_intake.redrive_operator_role_arn` to an
+approved **existing** operations role in the intake account. Do not use the
+Boundary session role, either Lambda execution role, or a Terraform apply role.
+With no role configured, the intake queue accepts only the EventBridge rule
+and native replay remains blocked.
+
+Verify that the role already has the following permissions, or have its IAM
+owner grant them. The queue policy does not grant them to the role.
+
+| Queue | Required for replay |
+| --- | --- |
+| Named PagerDuty intake DLQ | `sqs:StartMessageMoveTask`, `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:GetQueueAttributes` |
+| Paired PagerDuty intake queue | `sqs:SendMessage` (the queue policy still blocks direct sends) |
+
+Keep the role's move-task permission scoped to this DLQ. Inspect failures and
+fix the underlying issue before replay. The DLQ also receives EventBridge
+target delivery failures, which have no original SQS queue. SQS native redrive
+cannot filter individual messages: don't start a bulk move on an unreviewed
+backlog. When replaying a reviewed backlog to intake, specify the paired intake
+queue as the destination and start at a low velocity. Replayed events use
+today's allowlist and routes; confirm the route before replaying an incident
+that might already have a workspace in a different region.
+
 ## Investigation and regional service references
 
 Use the reviewed [investigation workflow](../../docs/runbooks/investigation-workflow.md)

@@ -34,8 +34,9 @@ type Profile struct {
 
 // ProfilesFile is the named-profile YAML document.
 type ProfilesFile struct {
-	ActiveProfile string             `yaml:"active_profile,omitempty"`
-	Profiles      map[string]Profile `yaml:"profiles"`
+	ActiveProfile   string                    `yaml:"active_profile,omitempty"`
+	Profiles        map[string]Profile        `yaml:"profiles"`
+	ManagedProfiles map[string]ManagedProfile `yaml:"managed_profiles,omitempty"`
 }
 
 var profileNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
@@ -135,6 +136,11 @@ func (f *ProfilesFile) validate() error {
 	for name := range f.Profiles {
 		if !profileNamePattern.MatchString(name) {
 			return fmt.Errorf("invalid profile name %q (use letters, digits, dots, underscores or hyphens)", name)
+		}
+	}
+	for name, managed := range f.ManagedProfiles {
+		if _, ok := f.Profiles[name]; !ok || !digestPattern.MatchString(managed.Source) || !digestPattern.MatchString(managed.Baseline) {
+			return fmt.Errorf("invalid catalog tracking for profile %q", name)
 		}
 	}
 	if f.ActiveProfile != "" {

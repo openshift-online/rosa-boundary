@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -46,6 +47,16 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func healthHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"status":     "healthy",
+		"version":    version,
+		"build_date": buildDate,
+		"git_commit": gitCommit,
+	})
 }
 
 func newRootCmd() *cobra.Command {
@@ -409,11 +420,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 	}))
 
 	// Health check endpoint (no auth required)
-	router.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, `{"status":"healthy","version":"%s","build_date":"%s","git_commit":"%s"}`, version, buildDate, gitCommit)
-	})
+	router.Get("/health", healthHandler)
 
 	// API routes — authn and authz applied as chi middleware so the entire
 	// sub-tree is protected. HandlerWithOptions registers directly on r via

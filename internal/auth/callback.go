@@ -3,7 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
-	"html"
+	"html/template"
 	"net"
 	"net/http"
 	"time"
@@ -18,11 +18,12 @@ type callbackResult struct {
 	err   error
 }
 
-// writeHTML writes an HTML response to the http.ResponseWriter, ignoring write errors
-// (the connection may already be closing).
-func writeHTML(w http.ResponseWriter, body string) {
+var callbackPage = template.Must(template.New("callback").Parse(`<html><body>{{if .}}<h2>Authentication failed</h2><p>{{.}}</p><p>You may close this tab.</p>{{else}}<h2>Authentication successful</h2><p>You may close this tab and return to the terminal.</p>{{end}}</body></html>`))
+
+func writeCallbackPage(w http.ResponseWriter, failure string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(body))
+	// The connection may already be closing.
+	_ = callbackPage.Execute(w, failure)
 }
 
 // sanitizeOAuthParam strips ASCII control characters (< 0x20, including ESC) and
@@ -57,7 +58,7 @@ func startCallbackServer(ctx context.Context, expectedState string) (string, err
 			safeMsg := sanitizeOAuthParam(errMsg)
 			safeDesc := sanitizeOAuthParam(desc)
 			resultCh <- callbackResult{err: fmt.Errorf("auth error: %s: %s", safeMsg, safeDesc)}
-			writeHTML(w, "<html><body><h2>Authentication failed</h2><p>"+html.EscapeString(safeMsg)+": "+html.EscapeString(safeDesc)+"</p><p>You may close this tab.</p></body></html>")
+			writeCallbackPage(w, safeMsg+": "+safeDesc)
 			return
 		}
 
@@ -66,18 +67,18 @@ func startCallbackServer(ctx context.Context, expectedState string) (string, err
 
 		if code == "" {
 			resultCh <- callbackResult{err: fmt.Errorf("no authorization code in callback")}
-			writeHTML(w, "<html><body><h2>Authentication failed</h2><p>No code received.</p><p>You may close this tab.</p></body></html>")
+			writeCallbackPage(w, "No code received.")
 			return
 		}
 
 		if state != expectedState {
 			resultCh <- callbackResult{err: fmt.Errorf("state mismatch (possible CSRF)")}
-			writeHTML(w, "<html><body><h2>Authentication failed</h2><p>State mismatch.</p><p>You may close this tab.</p></body></html>")
+			writeCallbackPage(w, "State mismatch.")
 			return
 		}
 
 		resultCh <- callbackResult{code: code, state: state}
-		writeHTML(w, "<html><body><h2>Authentication successful</h2><p>You may close this tab and return to the terminal.</p></body></html>")
+		writeCallbackPage(w, "")
 	})
 
 	server := &http.Server{

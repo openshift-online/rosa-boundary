@@ -707,11 +707,6 @@ module "rosa_trusted_actions" {
           hcl      = true
         },
         {
-          key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:REPLACE_WITH_PROD_IMAGE_DIGEST"
-          category = "terraform"
-        },
-        {
           key         = "app_config"
           value       = <<-YAML
             actions:

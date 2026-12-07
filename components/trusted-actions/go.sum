@@ -63,6 +63,8 @@ github.com/aws/aws-sdk-go-v2/service/signin v1.14.3 h1:iWgA/aDj99JAb3VO5PWw9iF5w
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.3/go.mod h1:7YfGlRtvWLx6EfPOM89plg0AcIyuFqOHhfK2iMCOI34=
 github.com/aws/aws-sdk-go-v2/service/ssm v1.81.1 h1:izvfCnolnP05bP/To+lSTUHEFZpyXBx4BUH/1nxH73g=
 github.com/aws/aws-sdk-go-v2/service/ssm v1.81.1/go.mod h1:z5Gm1inYUfvFTAz82OARi7T4iROwp0VzWpYh9a7P5+s=
+github.com/aws/aws-sdk-go-v2/service/ssm v1.84.1 h1:dVEWQQ6Yju23P5lu6R1kAUO0B0A8VVU8JOcgHR6SGy8=
+github.com/aws/aws-sdk-go-v2/service/ssm v1.84.1/go.mod h1:FioQwsYCjkOtp/0W6eFAM1BuAJxcI5W/pDCmdqq68WI=
 github.com/aws/aws-sdk-go-v2/service/sso v1.39.8 h1:0fKFg9h8VR5qEHNgDn7CRMvYSsZHl0sBsMyeWsF6YXc=
 github.com/aws/aws-sdk-go-v2/service/sso v1.39.8/go.mod h1:0zVH+3FrAkRJ7da4EBDyfEGKTsvXK3sgyjw7FnohF3g=
 github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.8 h1:SDuU4vlszzKfTlvNejSjcP1bye5vcrgZF6Ru3hybNsU=
@@ -289,6 +291,8 @@ github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3 h1:FWIJuM0
 github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3/go.mod h1:vaZiDBgd3AS1/VynlGB044ZtizV7dGSRA19zOARId9o=
 github.com/openshift/backplane-cli v1.1.0 h1:u4QQx9kplbZHzpiTmsBfq+zsSag7iFz6DEA/k/yVk+I=
 github.com/openshift/backplane-cli v1.1.0/go.mod h1:WZD1eIAv+iTA9bQuWKpSPOP7bmUg4otpaDKfdaQKBX0=
+github.com/openshift/backplane-cli v1.1.1 h1:LF80QQRDtTZi+MjU0M4+5KLIQHvUBVUsy3DVa4fTCUM=
+github.com/openshift/backplane-cli v1.1.1/go.mod h1:G0lcIh/pEGOrk54/CZglPHAEAXRUSVXuNm+KmjLaT2w=
 github.com/pelletier/go-toml/v2 v2.2.4 h1:mye9XuhQ6gvn5h28+VilKrrPoQVanw5PMw/TB0t5Ec4=
 github.com/pelletier/go-toml/v2 v2.2.4/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/peterbourgon/diskv v2.0.1+incompatible h1:UBdAOUP5p4RWqPBg048CAvpKN+vxiaj6gdUUzhl4XmI=

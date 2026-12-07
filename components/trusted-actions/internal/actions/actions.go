@@ -35,6 +35,9 @@ func (ResourceTarget) isTarget() {}
 type KubeClients struct {
 	Dynamic     dynamic.Interface
 	PodExecutor backplane.PodExecutor
+	// PodLogs is set only for actions that implement PodLogAction and return
+	// true from UsesPodLogs.
+	PodLogs backplane.PodLogReader
 }
 
 type KubeActionRequest struct {
@@ -85,6 +88,16 @@ type KubeAction interface {
 	RequiredRBAC(target ResourceTarget) []backplane.RBACRule
 	UsesPodExec() bool
 	Execute(ctx context.Context, clients KubeClients, req KubeActionRequest) (*ActionResult, error)
+}
+
+// PodLogAction is an optional extension of KubeAction for actions that read
+// container logs through the pods/log subresource. It is separate from
+// KubeAction so that existing actions do not have to declare it; the Kube
+// scope builds a PodLogReader only for actions that implement it and return
+// true.
+type PodLogAction interface {
+	KubeAction
+	UsesPodLogs() bool
 }
 
 // AWSAction is implemented by actions that run against the AWS API.

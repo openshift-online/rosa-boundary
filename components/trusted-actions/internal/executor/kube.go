@@ -100,6 +100,18 @@ func (s *KubeScope) Run(ctx context.Context, req Request) (*actions.ActionResult
 		clients.PodExecutor = podExec
 	}
 
+	if logAction, ok := action.(actions.PodLogAction); ok && logAction.UsesPodLogs() {
+		logProvider, ok := s.backplane.(backplane.PodLogProvider)
+		if !ok {
+			return nil, &Failure{Message: "failed to get pod log reader", Cause: fmt.Errorf("client provider %T cannot read pod logs", s.backplane)}
+		}
+		logs, logErr := logProvider.GetPodLogReader(ctx, req.ClusterID, req.Action.Name(), rbacRules)
+		if logErr != nil {
+			return nil, &Failure{Message: "failed to get pod log reader", Cause: logErr}
+		}
+		clients.PodLogs = logs
+	}
+
 	output, err := action.Execute(ctx, clients, actions.KubeActionRequest{
 		Target:         target,
 		ClusterVersion: req.ClusterVersion,

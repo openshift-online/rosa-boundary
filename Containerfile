@@ -76,7 +76,7 @@ RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py ocm \
         --version "${OCM_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)" --validate-installed
 
 # renovate: datasource=github-releases depName=openshift/backplane-cli
-ARG BACKPLANE_CLI_VERSION="v1.1.0"
+ARG BACKPLANE_CLI_VERSION="v1.1.1"
 RUN --mount=type=secret,id=GITHUB_TOKEN \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_ID \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_PEM \

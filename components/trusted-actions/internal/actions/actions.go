@@ -118,6 +118,14 @@ type NamespacedDefaultAction interface {
 	DefaultNamespace() string
 }
 
+// FixedTargetAction marks a KubeAction that always acts on the same
+// Kubernetes object. DeriveTarget returns that target for authorization so the
+// secret allowlist is enforced against the real resource, not an empty one.
+type FixedTargetAction interface {
+	KubeAction
+	FixedTarget() ResourceTarget
+}
+
 // AWSAction is implemented by actions that run against the AWS API.
 // RequiredServices is the least-privilege counterpart of KubeAction's
 // RequiredRBAC: only the clients it names are built for the execution.

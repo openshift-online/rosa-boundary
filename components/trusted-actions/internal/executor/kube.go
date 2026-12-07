@@ -42,6 +42,9 @@ func (s *KubeScope) Supports(action actions.Action) bool {
 //     action's default namespace when none is supplied, so authorization sees
 //     the real namespace rather than an empty one.
 func (s *KubeScope) DeriveTarget(_ context.Context, req Request) (actions.Target, error) {
+	if a, ok := req.Action.(actions.FixedTargetAction); ok {
+		return a.FixedTarget(), nil
+	}
 	params := req.Params
 	ns := params["namespace"]
 	clusterScoped := false

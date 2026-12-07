@@ -48,6 +48,12 @@ for arg in "$classic" "$hcp" "$jira"; do
     [[ -z "$arg" || "$arg" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid argument: $arg" >&2; exit 2; }
 done
 
+# Fail fast before any session work: identical cluster ids would only re-run
+# the classic AWS flow in the smoke script.
+if [[ -n "$hcp" && "$hcp" == "$classic" ]]; then
+    echo "classic and hcp cluster ids are identical — pass an HCP cluster or omit HCP_CLUSTER" >&2
+    exit 2
+fi
 here=$(cd "$(dirname "$0")" && pwd)
 smoke="$here/rta-smoke.sh"
 [[ -f "$smoke" ]] || { echo "missing $smoke" >&2; exit 1; }
@@ -62,80 +68,24 @@ fi
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 
-# keep_line — sed filter that drops known CLI/plugin chatter but always
-# keeps auth challenges (OCM authorization URL, callback and token notices).
-# Applied to CLI stderr and to join captures; bypassed by SMOKE_VERBOSE=1.
+# keep_line — output filter for join captures and CLI stderr. Whitelist,
+# not a chatter blacklist: the runner owns the smoke output's vocabulary, so
+# exactly those lines plus the auth challenges the run blocks on are kept.
+# Any CLI/plugin chatter pattern cannot leak through, whatever its spacing.
+# SMOKE_VERBOSE=1 bypasses the filter entirely.
 keep_line() {
-    if [[ "$verbose" == 1 ]]; then
+    if [[ "$verbose" == 1 || -n "${RAW:-}" ]]; then
         cat
         return
     fi
-    # Always keep: auth challenges and their URL (continuation line), and
-    # the join result JSON is dropped as infrastructure too.
-    sed -e '/Open this URL/b' \
-        -e '/Waiting for OCM authorization callback/b' \
-        -e '/token acquired/b' \
-        -e '/^https:\/\/sso\./b' \
-        -e '/^=== Authorizing OCM/d' \
-        -e '/^Requesting a fresh OCM/d' \
-        -e '/^Session:     /d' \
-        -e '/^Session:         /d' \
-        -e '/^stop requested/d' \
-        -e '/^Check progress with/d' \
-        -e '/^Generated investigation ID:/d' \
-        -e '/^=== Step/d' \
-        -e '/^Cluster:        /d' \
-        -e '/^Investigation:  /d' \
-        -e '/^Session lifetime:/d' \
-        -e '/^Session launched:/d' \
-        -e '/^Role: arn:/d' \
-        -e '/^Role assumed successfully/d' \
-        -e '/^Session is RUNNING/d' \
-        -e '/^Uploading OCM access token/d' \
-        -e '/^Configured OCM credentials/d' \
-        -e '/^ECS Cluster: /d' \
-        -e '/^Checking session status/d' \
-        -e '/^Session status:/d' \
-        -e '/^Waiting for container exec agent/d' \
-        -e '/^Connecting to session/d' \
-        -e '/^Starting session with SessionId:/d' \
-        -e '/^This session is encrypted/d' \
-        -e '/^Exiting session with sessionId:/d' \
-        -e '/^Profile: /d' \
-        -e '/^Account: /d' \
-        -e '/^Region: /d' \
-        -e '/^Session ID: /d' \
-        -e '/^Owner: /d' \
-        -e '/^Closing this session/d' \
-        -e '/^Stopping session/d' \
-        -e '/^  Session: /d' \
-        -e '/^  ECS Cluster: /d' \
-        -e '/^  Reason: /d' \
-        -e '/^Session stop initiated/d' \
-        -e '/^Waiting for session to reach/d' \
-        -e '/^Session stopped$/d' \
-        -e '/^The container entrypoint/d' \
-        -e '/^  [0-9]\. /d' \
-        -e '/^ECS: /d' \
-        -e '/^Running tasks the service/d' \
-        -e '/^Tasks already stopping/d' \
-        -e '/^Visible stopped tasks/d' \
-        -e '/^Task definitions the service/d' \
-        -e '/^Finalization blocked/d' \
-        -e '/^Close requested for/d' \
-        -e '/^Request: /d' \
-        -e '/^Status: accepted/d' \
-        -e '/^Accepted is not closed/d' \
-        -e '/^The EFS directory is retained/d' \
-        -e '/^The shared EFS directory is retained/d' \
-        -e '/^make: /d' \
-        -e '/^\s*"/d' \
-        -e '/^[{}]/d' \
-        -e '/^\s*$/d'
+    # Whitelist: the runner owns the smoke output's vocabulary, so exactly
+    # those lines plus the auth challenges the run blocks on are kept. CLI
+    # and plugin chatter cannot leak through, whatever its spacing.
+    grep -E '^(ok: |FAIL: |skip: |== |ALL PASSED|[0-9]+ FAILED|SMOKE FAILED|classic and hcp|usage: |Error: |reason: |Open this URL|https://sso\.|Waiting for OCM authorization|token acquired|Fresh OCM)' \
+        || true
 }
 
 session_id=""
-investigation_id=""
 cleanup() {
     if [[ -n "$session_id" && "${SMOKE_KEEP:-0}" != 1 ]]; then
         echo "==> Cleaning up session $session_id" >&2
@@ -201,7 +151,7 @@ echo "==> Session ready (id $session_id, investigation $investigation_id)"
 # Probe that join commands actually execute and their output is captured:
 # join exits 0 even when the command never ran, so exit codes alone prove
 # nothing. A failed probe dumps the raw capture for diagnosis.
-probe=$(run_join 5m --command "$(shell 'printf PROBE-OK-7f3a9')" 2>/dev/null)
+probe=$(RAW=1 run_join 5m --command "$(shell 'printf PROBE-OK-7f3a9')" 2>/dev/null)
 if ! grep -q 'PROBE-OK-7f3a9' <<<"$probe"; then
     echo "probe: a join command did not produce observable output" >&2
     echo "----- raw join capture (first 2000 bytes) -----" >&2
@@ -230,7 +180,7 @@ done
 # Verify the task-side byte count before decoding: a truncated upload must
 # fail here rather than run a corrupted script. On mismatch, dump the raw
 # capture and the task-side file listing for diagnosis.
-verify_out=$(run_join 5m --command "$(shell 'wc -c < /tmp/rta-smoke.sh.b64; echo MARK-END; ls -l /tmp/rta-smoke.sh.b64')" 2>/dev/null)
+verify_out=$(RAW=1 run_join 5m --command "$(shell 'wc -c < /tmp/rta-smoke.sh.b64; echo MARK-END; ls -l /tmp/rta-smoke.sh.b64')" 2>/dev/null)
 verify=$(grep -oE '^[0-9]+' <<<"$verify_out" | head -n 1)
 if [[ -z "$verify" || "$verify" != "${#payload}" ]]; then
     echo "upload: byte count mismatch (task has '${verify:-nothing}', expected ${#payload})" >&2

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
 )
 
@@ -302,5 +305,21 @@ func TestLogsAction_Execute_ReadError(t *testing.T) {
 	}
 	if !reader.closed {
 		t.Error("log stream was not closed after a read error")
+	}
+}
+
+func TestLogsAction_Execute_KubeletDebugHandlersDisabled(t *testing.T) {
+	// The API server's response checker turns the kubelet's 405
+	// ("Debug endpoints are disabled.") into this generic error.
+	reader := &fakePodLogReader{err: apierrors.NewGenericServerResponse(
+		405, "get", schema.GroupResource{Resource: "pods"}, "prometheus-k8s-0",
+		"Debug endpoints are disabled.", 0, false)}
+
+	_, err := NewLogsAction().Execute(context.Background(), KubeClients{PodLogs: reader}, logsRequest(nil))
+	if err == nil || !strings.Contains(err.Error(), "debugging handlers are disabled") {
+		t.Fatalf("Execute() error = %v, want the kubelet debug-handlers explanation", err)
+	}
+	if !apierrors.IsMethodNotSupported(err) {
+		t.Error("the API error must stay wrapped so callers can still check its reason")
 	}
 }

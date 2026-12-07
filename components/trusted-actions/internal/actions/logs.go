@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
@@ -85,6 +86,14 @@ func (a *LogsAction) Execute(ctx context.Context, clients KubeClients, req KubeA
 	namespace, pod := req.Target.Namespace, req.Target.Name
 	stream, err := clients.PodLogs.StreamLogs(ctx, namespace, pod, opts)
 	if err != nil {
+		if apierrors.IsMethodNotSupported(err) {
+			// The API server allows GET on pods/log, so a 405 comes from the
+			// kubelet: its debugging handlers (enableDebuggingHandlers) are
+			// disabled on the pod's node. The API server drops the kubelet's
+			// own explanation, so say what it means instead of leaving a
+			// message that reads like an RBAC or verb problem.
+			return nil, fmt.Errorf("cannot read logs for pod %s/%s: the kubelet on its node refused the request, most likely because kubelet debugging handlers are disabled on this cluster; use the cluster's log forwarding instead: %w", namespace, pod, err)
+		}
 		return nil, fmt.Errorf("failed to get logs for pod %s/%s: %w", namespace, pod, err)
 	}
 	defer stream.Close()

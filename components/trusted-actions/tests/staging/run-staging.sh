@@ -6,7 +6,8 @@
 # Usage: run-staging.sh <classic-cluster-id> [hcp-cluster-id] [jira-ticket]
 # Env:   PROFILE (default stage), ROSA_BOUNDARY (CLI path; default: repo
 #        bin/rosa-boundary, then PATH), SMOKE_KEEP=1 (leave the session and
-#        investigation open for debugging).
+#        investigation open for debugging), SMOKE_VERBOSE=1 (show Boundary
+#        CLI session setup/teardown chatter).
 #
 # Mechanics, shaped by observed Boundary CLI / ECS Exec behavior:
 #  - Every `session join` ends by prompting "Close investigation? [y/N]" on
@@ -28,11 +29,19 @@
 #    The task-side byte count is verified before running.
 #  - The smoke script's exit status is not propagated by the session, so the
 #    runner reads its final ALL PASSED line from the captured output.
+#
+# Output policy: one line per runner phase plus the smoke test's own one
+# line per step. The Boundary CLI's session setup/teardown chatter (step
+# banners, role assumptions, plugin banners, close-service reports) is
+# hidden unless SMOKE_VERBOSE=1 — it is infrastructure, not results. Auth
+# challenges are always shown: they are the human-in-the-loop approvals,
+# and hiding them would hang the run.
 set -euo pipefail
 
 [[ $# -ge 1 && $# -le 3 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [jira-ticket]" >&2; exit 2; }
 classic=$1 hcp=${2:-} jira=${3:-ROSAENG-76793}
 profile=${PROFILE:-stage}
+verbose=${SMOKE_VERBOSE:-0}
 
 # Arguments end up inside an sh -c '...' string, so they must be inert.
 for arg in "$classic" "$hcp" "$jira"; do
@@ -53,18 +62,88 @@ fi
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 
+# keep_line — sed filter that drops known CLI/plugin chatter but always
+# keeps auth challenges (OCM authorization URL, callback and token notices).
+# Applied to CLI stderr and to join captures; bypassed by SMOKE_VERBOSE=1.
+keep_line() {
+    if [[ "$verbose" == 1 ]]; then
+        cat
+        return
+    fi
+    # Always keep: auth challenges and their URL (continuation line), and
+    # the join result JSON is dropped as infrastructure too.
+    sed -e '/Open this URL/b' \
+        -e '/Waiting for OCM authorization callback/b' \
+        -e '/token acquired/b' \
+        -e '/^https:\/\/sso\./b' \
+        -e '/^=== Authorizing OCM/d' \
+        -e '/^Requesting a fresh OCM/d' \
+        -e '/^Session:     /d' \
+        -e '/^Session:         /d' \
+        -e '/^stop requested/d' \
+        -e '/^Check progress with/d' \
+        -e '/^Generated investigation ID:/d' \
+        -e '/^=== Step/d' \
+        -e '/^Cluster:        /d' \
+        -e '/^Investigation:  /d' \
+        -e '/^Session lifetime:/d' \
+        -e '/^Session launched:/d' \
+        -e '/^Role: arn:/d' \
+        -e '/^Role assumed successfully/d' \
+        -e '/^Session is RUNNING/d' \
+        -e '/^Uploading OCM access token/d' \
+        -e '/^Configured OCM credentials/d' \
+        -e '/^ECS Cluster: /d' \
+        -e '/^Checking session status/d' \
+        -e '/^Session status:/d' \
+        -e '/^Waiting for container exec agent/d' \
+        -e '/^Connecting to session/d' \
+        -e '/^Starting session with SessionId:/d' \
+        -e '/^This session is encrypted/d' \
+        -e '/^Exiting session with sessionId:/d' \
+        -e '/^Profile: /d' \
+        -e '/^Account: /d' \
+        -e '/^Region: /d' \
+        -e '/^Session ID: /d' \
+        -e '/^Owner: /d' \
+        -e '/^Closing this session/d' \
+        -e '/^Stopping session/d' \
+        -e '/^  Session: /d' \
+        -e '/^  ECS Cluster: /d' \
+        -e '/^  Reason: /d' \
+        -e '/^Session stop initiated/d' \
+        -e '/^Waiting for session to reach/d' \
+        -e '/^Session stopped$/d' \
+        -e '/^The container entrypoint/d' \
+        -e '/^  [0-9]\. /d' \
+        -e '/^ECS: /d' \
+        -e '/^Running tasks the service/d' \
+        -e '/^Tasks already stopping/d' \
+        -e '/^Visible stopped tasks/d' \
+        -e '/^Task definitions the service/d' \
+        -e '/^Finalization blocked/d' \
+        -e '/^Close requested for/d' \
+        -e '/^Request: /d' \
+        -e '/^Status: accepted/d' \
+        -e '/^Accepted is not closed/d' \
+        -e '/^The EFS directory is retained/d' \
+        -e '/^The shared EFS directory is retained/d' \
+        -e '/^make: /d' \
+        -e '/^\s*"/d' \
+        -e '/^[{}]/d' \
+        -e '/^\s*$/d'
+}
+
 session_id=""
 investigation_id=""
 cleanup() {
     if [[ -n "$session_id" && "${SMOKE_KEEP:-0}" != 1 ]]; then
-        echo >&2
-        echo "==> Closing session $session_id" >&2
-        "$rb" --profile "$profile" session close "$session_id" --yes --wait >&2 || true
+        echo "==> Cleaning up session $session_id" >&2
+        "$rb" --profile "$profile" session close "$session_id" --yes --wait 2>&1 | keep_line >&2 || true
         if [[ -n "$investigation_id" ]]; then
-            "$rb" --profile "$profile" investigation close "$classic" "$investigation_id" --yes >&2 || true
+            "$rb" --profile "$profile" investigation close "$classic" "$investigation_id" --yes 2>&1 | keep_line >&2 || true
         fi
     elif [[ -n "$session_id" ]]; then
-        echo >&2
         echo "Session kept: re-enter with  $rb --profile $profile session join $session_id" >&2
         echo "close later with  $rb --profile $profile session close $session_id --yes --wait" >&2
     fi
@@ -79,11 +158,12 @@ shell() {
 }
 
 # run_join <timeout> <join args...> — run one `session join` under a pty and
-# capture its output on stdout. The pty becomes the child's controlling
-# terminal, which is what the CLI's /dev/tty handoff needs.
+# capture its output on stdout, chatter filtered. The pty becomes the
+# child's controlling terminal, which is what the CLI's /dev/tty handoff
+# needs; the CLI's own stderr is merged into the same capture.
 run_join() {
     local timeout=$1; shift
-    python3 - "$rb" --profile "$profile" --timeout "$timeout" session join "$session_id" -o json "$@" <<'PYEOF'
+    python3 - "$rb" --profile "$profile" --timeout "$timeout" session join "$session_id" -o json "$@" <<'PYEOF' | keep_line
 import os, pty, select, sys
 
 pid, master = pty.fork()
@@ -111,12 +191,12 @@ PYEOF
 
 echo "==> Creating session on $classic (profile $profile)"
 echo "    Approve the Boundary/OCM challenges as they appear."
-result=$("$rb" --profile "$profile" --timeout 20m session create "$classic" --no-connect -o json)
+result=$("$rb" --profile "$profile" --timeout 20m session create "$classic" --no-connect -o json 2> >(keep_line >&2)) || exit 1
 session_id=$(jq -r '.session_id // empty' <<<"$result")
 investigation_id=$(jq -r '.investigation_id // empty' <<<"$result")
 [[ -n "$session_id" && "$session_id" != null ]] || { echo "no session_id in create result: $result" >&2; exit 1; }
 jq -r '.warnings[]?' <<<"$result" | sed 's/^/    warning: /' >&2 || true
-echo "==> Session $session_id RUNNING (investigation $investigation_id), OCM credentials injected"
+echo "==> Session ready (id $session_id, investigation $investigation_id)"
 
 # Probe that join commands actually execute and their output is captured:
 # join exits 0 even when the command never ran, so exit codes alone prove
@@ -130,12 +210,11 @@ if ! grep -q 'PROBE-OK-7f3a9' <<<"$probe"; then
     echo "-------------------------------------------------" >&2
     exit 1
 fi
-echo "==> Probe OK: join commands execute and output is captured"
 
 payload=$(gzip -c "$smoke" | base64 | tr -d '\n')
 chunk_size=512
 chunk_count=$(( (${#payload} + chunk_size - 1) / chunk_size ))
-echo "==> Uploading rta-smoke.sh to the session ($chunk_count chunks)"
+echo "==> Uploading rta-smoke.sh ($chunk_count chunks)"
 if ! run_join 5m --command "$(shell 'rm -f /tmp/rta-smoke.sh.b64')" >/dev/null 2>&1; then
     echo "upload: could not start (first join failed)" >&2
     exit 1
@@ -161,10 +240,9 @@ if [[ -z "$verify" || "$verify" != "${#payload}" ]]; then
     echo "--------------------------------------------------" >&2
     exit 1
 fi
-echo "==> Upload verified ($verify bytes)"
 
 inner="base64 -d /tmp/rta-smoke.sh.b64 | gunzip > /tmp/rta-smoke.sh && runuser --user=sre -- bash /tmp/rta-smoke.sh $classic $hcp $jira"
-echo "==> Running smoke test in the session (output below)"
+echo "==> Running smoke test in the session"
 echo
 # The session does not carry the script's exit status back, so the runner
 # reads its final verdict line from the captured pty output.

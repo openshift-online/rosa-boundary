@@ -78,11 +78,15 @@ tests/staging/run-staging.sh <classic-cluster-id> [hcp-cluster-id] [jira-ticket]
 ```
 
 `run-staging.sh` needs the `rosa-boundary` CLI (the repo's `bin/rosa-boundary`
-or one on `PATH`; override with `ROSA_BOUNDARY=...`) and `jq`. Because the
-interactive session does not carry exit statuses back, the runner decides
-success from the script's final `ALL PASSED` line and exits nonzero when any
-step failed. Set `SMOKE_KEEP=1` to leave the session and investigation open
-for debugging (the runner prints the join command).
+or one on `PATH`; override with `ROSA_BOUNDARY=...`) and `jq`. Output is one
+line per runner phase plus the smoke test's one line per step; the Boundary
+CLI's session setup/teardown chatter is hidden (`SMOKE_VERBOSE=1` shows it)
+while auth challenges always stay visible — they are the approvals the run
+waits for. Because the interactive session does not carry exit statuses
+back, the runner decides success from the script's final `ALL PASSED` line
+and exits nonzero when any step failed. Set `SMOKE_KEEP=1` to leave the
+session and investigation open for debugging (the runner prints the join
+command).
 
 Two notes on what "run in the session" means here:
 
@@ -159,7 +163,13 @@ the manual session is the right shape.
   credential chain: the server's egress IP must be inside OCM's trusted
   ranges (or reach AWS through the configured proxy) for the
   payer-account assume-role chain to be granted credentials.
-- `get-pull-secret-email` requires `openshift-config/pull-secret` in the
-  server's `ROSA_TA_ALLOWED_SECRETS`.
-- `get` targets `openshift-monitoring`; if the stage server's
+- Known stage findings (2026-12, reasons surfaced by the smoke output):
+  `describe-nodes` fails because the kube executor deliberately treats every
+  target as namespaced and nodes are cluster-scoped; `get-pull-secret-email`
+  needs `openshift-config/pull-secret` in `allowed_secrets` (stage sets it
+  empty); `list-alerts` defaults to `openshift-monitoring`, which the stage
+  namespace allowlist does not include (only `openshift-customer-monitoring`).
+  These are Trusted Actions server findings, not smoke-test bugs — the
+  suite working as intended.
+- `get` targets `openshift-monitoring`; if a deployment's
   `ROSA_TA_ALLOWED_NAMESPACES` differs, change it (e.g. to `kube-system`).

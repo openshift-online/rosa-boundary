@@ -16,7 +16,10 @@ set -uo pipefail
 classic=$1
 hcp=${2:-}
 jira=${3:-ROSAENG-76793}
-
+[[ -n "$hcp" && "$hcp" == "$classic" ]] && {
+    echo "classic and hcp cluster ids are identical — pass an HCP cluster or omit the argument" >&2
+    exit 2
+}
 TMP_ERR=$(mktemp)
 TMP_OUT=$(mktemp)
 trap 'rm -f "$TMP_ERR" "$TMP_OUT"' EXIT

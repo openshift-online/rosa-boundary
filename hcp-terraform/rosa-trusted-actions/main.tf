@@ -663,8 +663,7 @@ module "rosa_trusted_actions" {
     # terraform_remote_state can read IAM ARNs and the Secrets Manager ARN.
     rosa-trusted-actions-prod-us-east-1 = {
       terraform_version = "1.16.0"
-      # Manual apply gate until prod network inputs are finalized (placeholders
-      # in public_subnet_ids/container_image) and prod DNS is ready.
+      # Manual apply gate until prod DNS is ready and container_image digest is pinned.
       auto_apply             = false
       auto_apply_run_trigger = false
       working_directory      = "components/trusted-actions/terraform/regional"
@@ -702,12 +701,6 @@ module "rosa_trusted_actions" {
           category = "terraform"
         },
         {
-          key      = "public_subnet_ids"
-          value    = jsonencode(["REPLACE_WITH_PROD_PUBLIC_SUBNET_A", "REPLACE_WITH_PROD_PUBLIC_SUBNET_B"])
-          category = "terraform"
-          hcl      = true
-        },
-        {
           key      = "private_subnet_ids"
           value    = jsonencode(["subnet-07b28f6e5fb8d80c6", "subnet-0af708edfc074a605"])
           category = "terraform"
@@ -722,8 +715,119 @@ module "rosa_trusted_actions" {
           key         = "app_config"
           value       = <<-YAML
             actions:
-              aws_allowed_regions: [us-east-1]
-              allowed_namespaces: []
+              # allowed_cluster_regions is deliberately unset: actions reach
+              # clusters in every region, as they did before the setting
+              # existed. Add it (e.g. [${var.aws_region}]) only as a decision
+              # to confine this deployment.
+              allowed_namespaces:
+                - default
+                - kube-node-lease
+                - kube-public
+                - kube-system
+                - openshift
+                - openshift-addon-operator
+                - openshift-apiserver
+                - openshift-apiserver-operator
+                - openshift-aqua
+                - openshift-authentication
+                - openshift-authentication-operator
+                - openshift-backplane
+                - openshift-backplane-ai-agent
+                - openshift-backplane-cee
+                - openshift-backplane-csa
+                - openshift-backplane-cse
+                - openshift-backplane-csm
+                - openshift-backplane-managed-scripts
+                - openshift-backplane-mcs-tier-two
+                - openshift-backplane-mobb
+                - openshift-backplane-rta
+                - openshift-backplane-sdcicd
+                - openshift-backplane-srep
+                - openshift-backplane-srep-ro
+                - openshift-backplane-tam
+                - openshift-catalogd
+                - openshift-cloud-controller-manager
+                - openshift-cloud-controller-manager-operator
+                - openshift-cloud-credential-operator
+                - openshift-cloud-ingress-operator
+                - openshift-cloud-network-config-controller
+                - openshift-cloud-platform-infra
+                - openshift-cluster-csi-drivers
+                - openshift-cluster-machine-approver
+                - openshift-cluster-node-tuning-operator
+                - openshift-cluster-olm-operator
+                - openshift-cluster-samples-operator
+                - openshift-cluster-storage-operator
+                - openshift-cluster-version
+                - openshift-codeready-workspaces
+                - openshift-config
+                - openshift-config-managed
+                - openshift-config-operator
+                - openshift-console
+                - openshift-console-operator
+                - openshift-console-user-settings
+                - openshift-controller-manager
+                - openshift-controller-manager-operator
+                - openshift-customer-monitoring
+                - openshift-deployment-validation-operator
+                - openshift-dns
+                - openshift-dns-operator
+                - openshift-etcd
+                - openshift-etcd-operator
+                - openshift-host-network
+                - openshift-image-registry
+                - openshift-infra
+                - openshift-ingress
+                - openshift-ingress-canary
+                - openshift-ingress-operator
+                - openshift-insights
+                - openshift-kni-infra
+                - openshift-kube-apiserver
+                - openshift-kube-apiserver-operator
+                - openshift-kube-controller-manager
+                - openshift-kube-controller-manager-operator
+                - openshift-kube-scheduler
+                - openshift-kube-scheduler-operator
+                - openshift-kube-storage-version-migrator
+                - openshift-kube-storage-version-migrator-operator
+                - openshift-logging
+                - openshift-machine-api
+                - openshift-machine-config-operator
+                - openshift-managed-node-metadata-operator
+                - openshift-managed-upgrade-operator
+                - openshift-marketplace
+                - openshift-monitoring
+                - openshift-multus
+                - openshift-must-gather-operator
+                - openshift-network-console
+                - openshift-network-diagnostics
+                - openshift-network-node-identity
+                - openshift-network-operator
+                - openshift-node
+                - openshift-nutanix-infra
+                - openshift-oauth-apiserver
+                - openshift-observability-operator
+                - openshift-ocm-agent-operator
+                - openshift-openstack-infra
+                - openshift-operator-controller
+                - openshift-operator-lifecycle-manager
+                - openshift-operators
+                - openshift-operators-redhat
+                - openshift-osd-metrics
+                - openshift-ovirt-infra
+                - openshift-ovn-kubernetes
+                - openshift-package-operator
+                - openshift-rbac-permissions
+                - openshift-route-controller-manager
+                - openshift-route-monitor-operator
+                - openshift-security
+                - openshift-service-ca
+                - openshift-service-ca-operator
+                - openshift-splunk-forwarder-operator
+                - openshift-user-workload-monitoring
+                - openshift-validation-webhook
+                - openshift-velero
+                - openshift-vsphere-infra
               allowed_secrets: []
             ocm:
               base_url: https://api.openshift.com

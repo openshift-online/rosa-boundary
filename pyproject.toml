@@ -14,11 +14,12 @@ dependencies = [
 [dependency-groups]
 localstack = [
     "pytest==9.2.0",
-    "boto3==1.44.18",
+    "boto3==1.44.13",
     "requests==2.34.2",
     "PyJWT==2.15.1",
-    "cryptography==51.0.1",
+    "cryptography==50.0.2",
 ]
 
 [tool.uv]
 package = false
+exclude-newer = "7 days"

@@ -282,7 +282,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 				logger.WithError(err).Error("Failed to close backplane OCM connection")
 			}
 		}()
-		bp, err = backplane.NewBackplaneProvider(logger, cfg.BackplaneURL, func(ctx context.Context) (string, error) {
+		bp, err = backplane.NewBackplaneProvider(logger, cfg.BackplaneURL, cfg.BackplaneProxyURL, func(ctx context.Context) (string, error) {
 			accessToken, _, err := bpConn.TokensContext(ctx)
 			return accessToken, err
 		})

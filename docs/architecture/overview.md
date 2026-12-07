@@ -313,7 +313,6 @@ All Terraform variables are set in `deploy/regional/variables.tf`. Values withou
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `keycloak_issuer_url` | Primary Keycloak OIDC issuer URL | `https://sso.example.com/realms/EmployeeIDP` |
-| `keycloak_thumbprint` | SHA1 of Keycloak TLS cert (for IAM OIDC Provider) | `aabbcc...` (40 hex chars) |
 | `container_image` | Container image URI (ECR or other registry) | `123456789.dkr.ecr.us-east-1.amazonaws.com/rosa-boundary:latest` |
 | `vpc_id` | VPC where Fargate tasks run | `vpc-0abc123` |
 | `subnet_ids` | List of private subnet IDs for tasks and EFS mount targets | `["subnet-0abc", "subnet-0def"]` |
@@ -327,7 +326,6 @@ All Terraform variables are set in `deploy/regional/variables.tf`. Values withou
 | `abac_tag_key` | `uuid` | ECS tag key for ABAC isolation. Must match `principal_tags` key in OIDC JWT. Red Hat EmployeeIDP uses `uuid` (= `rhatUUID`) |
 | `task_timeout_default` | `28800` (8h) | Lambda fallback when request omits timeout; CLI explicitly sends its own 1h default. See [timeout matrix](session-lifecycle.md#timeout-matrix). |
 | `task_timeout_minimum` | `30` | Minimum timeout a caller may request; lower values are rejected by the Lambda |
-| `oidc_session_duration` | `3600` | Max session duration for the sre-shared role |
 | `reaper_schedule_minutes` | `15` | How often the reap-tasks Lambda runs (1–1440) |
 | `stage_keycloak_issuer_url` | `""` | Optional second OIDC provider (e.g., Red Hat EmployeeIDP stage). Leave empty to skip. |
 | `prod_keycloak_issuer_url` | `""` | Optional third OIDC provider (e.g., Red Hat EmployeeIDP production). Leave empty to skip. |

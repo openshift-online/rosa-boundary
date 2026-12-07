@@ -100,6 +100,24 @@ type PodLogAction interface {
 	UsesPodLogs() bool
 }
 
+// ClusterScopedAction marks a KubeAction whose target is cluster-scoped and
+// therefore does not participate in namespace allowlisting. The decision comes
+// from code, not from a caller-supplied param, so it cannot be used to bypass
+// the allowlist.
+type ClusterScopedAction interface {
+	KubeAction
+	IsClusterScoped() bool
+}
+
+// NamespacedDefaultAction marks a KubeAction that has a fixed target namespace
+// it falls back to when the request omits one. The value comes from code, not
+// from the caller, so authorization is judged against the default rather than an
+// empty namespace.
+type NamespacedDefaultAction interface {
+	KubeAction
+	DefaultNamespace() string
+}
+
 // AWSAction is implemented by actions that run against the AWS API.
 // RequiredServices is the least-privilege counterpart of KubeAction's
 // RequiredRBAC: only the clients it names are built for the execution.

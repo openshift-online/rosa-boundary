@@ -27,6 +27,8 @@ const (
 	pullSecretRegistry  = "cloud.openshift.com"
 )
 
+var _ NamespacedDefaultAction = (*GetPullSecretEmailAction)(nil)
+
 type GetPullSecretEmailAction struct{}
 
 func NewGetPullSecretEmailAction() *GetPullSecretEmailAction {
@@ -35,6 +37,7 @@ func NewGetPullSecretEmailAction() *GetPullSecretEmailAction {
 
 func (g *GetPullSecretEmailAction) Name() string      { return "get-pull-secret-email" }
 func (g *GetPullSecretEmailAction) UsesPodExec() bool { return false }
+func (g *GetPullSecretEmailAction) DefaultNamespace() string { return pullSecretNamespace }
 
 func (g *GetPullSecretEmailAction) RequiredRBAC(_ ResourceTarget) []backplane.RBACRule {
 	return []backplane.RBACRule{

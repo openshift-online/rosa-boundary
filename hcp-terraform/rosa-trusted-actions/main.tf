@@ -618,14 +618,14 @@ module "rosa_trusted_actions" {
           category = "terraform"
         },
         {
-          key         = "public_zone"
-          value       = ""
-          category    = "terraform"
-          description = "Prod public hosted zone apex — set once the prod zone exists (or use public_zone_id to adopt an existing zone)."
+          key         = "public_zone",
+          value       = "rosav1.devshift.net",
+          category    = "terraform",
+          description = "The public hosted zone to create for certificate creation"
         },
         {
           key         = "internal_fqdn"
-          value       = ""
+          value       = "rosa-trusted-actions.rosav1.devshift.net"
           category    = "terraform"
           description = "Prod internal FQDN (Private Hosted Zone name). Must match rosa-trusted-actions-prod-us-east-1. Leave empty until DNS is ready."
         },

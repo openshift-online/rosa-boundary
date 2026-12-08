@@ -103,6 +103,12 @@ module "rosa_trusted_actions" {
           category = "terraform"
           hcl      = true
         },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          category    = "terraform"
+          description = "ECR digest reference of the db-bootstrap-orchestrator Lambda image. Lambda pulls container images from ECR in this account/region only: the approved Konflux release (admission rosa-trusted-actions-lambda-ecr, see components/trusted-actions/docs/deployment.md) pushes the image into this account's ECR — pin the released digest here. The placeholder intentionally fails variable validation — this PR must not merge before the real digest replaces it. Must be a @sha256:… reference in every apply (the function is managed even with db_bootstrap_enabled = false); update it whenever the orchestrator changes."
+        },
         # public_zone_id: add when the public apex zone is available.
         # {
         #   key      = "public_zone_id"

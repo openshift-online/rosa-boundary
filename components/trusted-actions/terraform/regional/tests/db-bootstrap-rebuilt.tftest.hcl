@@ -60,11 +60,20 @@ mock_provider "aws" {
   mock_data "aws_availability_zones" {
     defaults = { names = ["us-east-1a", "us-east-1b"] }
   }
+}
+
+# data.terraform_remote_state is built-in (the terraform provider namespace),
+# not an AWS data source: the mock must live in mock_provider "terraform" —
+# inside mock_provider "aws" it is silently ignored and the test reads the
+# real HCP backend instead.
+mock_provider "terraform" {
   mock_data "terraform_remote_state" {
     defaults = {
       outputs = {
         secretsmanager_secret_arn        = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rosa-trusted-actions-app-AAAAAA"
         iam_role_task_execution_arn      = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task-execution"
+        iam_role_task_arn                = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task"
+        iam_instance_profile_name        = "arn:aws:iam::123456789012:instance-profile/rosa-trusted-actions-ec2"
         iam_role_cwl_to_firehose_arn     = "arn:aws:iam::123456789012:role/rosa-trusted-actions-cwl-to-firehose"
         iam_role_firehose_audit_logs_arn = "arn:aws:iam::123456789012:role/rosa-trusted-actions-firehose-audit-logs"
         internal_fqdn                    = ""
@@ -83,6 +92,7 @@ variables {
   public_subnet_ids  = ["subnet-22222222222222222", "subnet-33333333333333333"]
   container_image    = "quay.io/example/rosa-trusted-actions@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
+  enable_aurora              = true
   db_bootstrap_enabled       = true
   db_bootstrap_lambda_image  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
   db_bootstrap_desired_count = 0

@@ -357,8 +357,8 @@ variable "db_bootstrap_lambda_image" {
   default     = ""
 
   validation {
-    condition     = var.db_bootstrap_lambda_image == "" || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
-    error_message = "db_bootstrap_lambda_image must be empty (prod/defaults to SQLite) or an ECR digest reference (<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…) — Lambda cannot pull from quay or other registries."
+    condition     = !var.enable_aurora || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
+    error_message = "db_bootstrap_lambda_image is required whenever enable_aurora = true (the function is managed even with db_bootstrap_enabled = false) and must be an ECR digest reference (<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…) — Lambda cannot pull from quay or other registries."
   }
 }
 

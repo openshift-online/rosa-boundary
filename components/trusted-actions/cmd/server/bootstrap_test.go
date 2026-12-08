@@ -17,9 +17,9 @@ var testCoords = masterdsn.Coordinates{
 
 // The --dsn flag wins over the environment; neither set is a loud error.
 func TestResolveBootstrapDSN(t *testing.T) {
-	flagDSN := "postgres://master:pw-flag@db:5432/app?sslmode=disable" // #nosec G101
-	envDSN := "postgres://master:pw-env@db:5432/app?sslmode=disable"   // #nosec G101
-	secretJSON := `{"username":"trusted_actions","password":"pw-secret"}`
+	flagDSN := "postgres://master:pw-flag@db:5432/app?sslmode=disable"    // #nosec G101
+	envDSN := "postgres://master:pw-env@db:5432/app?sslmode=disable"      // #nosec G101
+	secretJSON := `{"username":"trusted_actions","password":"pw-secret"}` // #nosec G101
 
 	for _, tc := range []struct {
 		name    string
@@ -59,7 +59,7 @@ func TestResolveBootstrapDSN(t *testing.T) {
 // covered by internal/masterdsn's own tests; this keeps the subcommand's
 // precedence contract pinned.
 func TestResolveBootstrapDSNSecretFallbackUsesSharedBuilder(t *testing.T) {
-	secretJSON := `{"username":"u","password":"qu'ote \\ space"}`
+	secretJSON := `{"username":"u","password":"qu'ote \\ space"}` // #nosec G101
 	got, err := resolveBootstrapDSN("", "", secretJSON, masterdsn.Coordinates{
 		Host: "h", Port: "1", DBName: "d",
 	})

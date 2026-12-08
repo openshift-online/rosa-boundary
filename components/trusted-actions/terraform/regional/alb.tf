@@ -12,7 +12,15 @@ resource "aws_lb" "main" {
 }
 
 resource "aws_lb_target_group" "app" {
-  name        = var.app_name
+  # Generated name + create_before_destroy instead of a fixed name: the
+  # target_type flip (ip for Fargate vs instance for EC2) forces replacement
+  # when enable_aurora changes, and ELBv2 target-group names are unique per
+  # account. With a fixed name the destroy cannot free the name while the
+  # listener still forwards to it (ResourceInUse deadlock). A unique suffix
+  # lets the replacement be created first, the listener/service re-pointed,
+  # and the old group destroyed last. Provider rule: name_prefix is capped
+  # at 6 chars, so the suffix is built into name instead.
+  name        = "${var.app_name}-${substr(sha256(var.enable_aurora ? "ip" : "instance"), 0, 6)}"
   port        = 8080
   protocol    = "HTTP"
   vpc_id      = local.vpc_id
@@ -29,6 +37,10 @@ resource "aws_lb_target_group" "app" {
   }
 
   tags = { Environment = var.environment }
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_lb_listener" "http" {

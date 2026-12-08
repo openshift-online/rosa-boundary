@@ -161,7 +161,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:8e968ebf81236a1ed45ac46b4a9d493d998d12a34afce27700c6cbabc3e05f53"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:dd617a2011eb6b863cebb608da27f341765b56de26dc537f1b29e58618ef6755"
           category = "terraform"
         },
         {
@@ -396,7 +396,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:8e968ebf81236a1ed45ac46b4a9d493d998d12a34afce27700c6cbabc3e05f53"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:dd617a2011eb6b863cebb608da27f341765b56de26dc537f1b29e58618ef6755"
           category = "terraform"
         },
         {
@@ -618,14 +618,14 @@ module "rosa_trusted_actions" {
           category = "terraform"
         },
         {
-          key         = "public_zone"
-          value       = ""
-          category    = "terraform"
-          description = "Prod public hosted zone apex — set once the prod zone exists (or use public_zone_id to adopt an existing zone)."
+          key         = "public_zone",
+          value       = "rosav1.devshift.net",
+          category    = "terraform",
+          description = "The public hosted zone to create for certificate creation"
         },
         {
           key         = "internal_fqdn"
-          value       = ""
+          value       = "rosa-trusted-actions.rosav1.devshift.net"
           category    = "terraform"
           description = "Prod internal FQDN (Private Hosted Zone name). Must match rosa-trusted-actions-prod-us-east-1. Leave empty until DNS is ready."
         },
@@ -847,7 +847,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "internal_fqdn"
-          value       = ""
+          value       = "rosa-trusted-actions.rosav1.devshift.net"
           category    = "terraform"
           description = "Prod Private Hosted Zone FQDN — must match rosa-trusted-actions-prod-global. Leave empty until DNS is ready."
         },

@@ -440,16 +440,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          key      = "bedrock_monthly_budget_usd"
-          value    = "2500"
-          category = "terraform"
-        },
-        {
-          key      = "bedrock_budget_notification_email"
-          value    = "rosa-boundary-access@redhat.com"
-          category = "terraform"
-        },
-        {
           key      = "vpc_id"
           value    = "vpc-008ef33919b443f10"
           category = "terraform"
@@ -476,12 +466,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          key       = "keycloak_thumbprint"
-          value     = "6541cf7958127d300fe86fd7ff324e836c75b53b"
-          category  = "terraform"
-          sensitive = true
-        },
-        {
           key      = "required_groups"
           value    = "[\"ai-sd-sre\"]"
           category = "terraform"
@@ -490,27 +474,6 @@ module "rosa_boundary" {
         {
           key      = "abac_tag_key"
           value    = "uuid"
-          category = "terraform"
-        },
-        {
-          key      = "allowed_uuids"
-          value    = "[\"7b5e6e92-0d75-11e7-851d-28d244ea5a6d\", \"a97b94a0-4b53-11ec-abc9-0a58ac14e8ca\", \"1e750c90-503c-11ec-bc06-0a58ac147a77\", \"9f1c4a70-a139-11e9-97cb-001a4a0a0044\"]"
-          category = "terraform"
-          hcl      = true
-        },
-        {
-          key      = "enable_uuid_allowlist"
-          value    = "false"
-          category = "terraform"
-        },
-        {
-          key      = "enable_oidc_group_enforcement"
-          value    = "true"
-          category = "terraform"
-        },
-        {
-          key      = "required_oidc_role"
-          value    = "ai-sd-sre"
           category = "terraform"
         },
         {
@@ -650,16 +613,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          key      = "bedrock_monthly_budget_usd"
-          value    = "2500"
-          category = "terraform"
-        },
-        {
-          key      = "bedrock_budget_notification_email"
-          value    = "rosa-boundary-access@redhat.com"
-          category = "terraform"
-        },
-        {
           # Network B (T2-PR2) deployed VPC in us-west-2.
           key      = "vpc_id"
           value    = "vpc-0542b778bebc15361"
@@ -688,12 +641,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          key       = "keycloak_thumbprint"
-          value     = "6541cf7958127d300fe86fd7ff324e836c75b53b"
-          category  = "terraform"
-          sensitive = true
-        },
-        {
           key      = "required_groups"
           value    = "[\"ai-sd-sre\"]"
           category = "terraform"
@@ -702,27 +649,6 @@ module "rosa_boundary" {
         {
           key      = "abac_tag_key"
           value    = "uuid"
-          category = "terraform"
-        },
-        {
-          key      = "allowed_uuids"
-          value    = "[\"7b5e6e92-0d75-11e7-851d-28d244ea5a6d\", \"a97b94a0-4b53-11ec-abc9-0a58ac14e8ca\", \"1e750c90-503c-11ec-bc06-0a58ac147a77\", \"9f1c4a70-a139-11e9-97cb-001a4a0a0044\"]"
-          category = "terraform"
-          hcl      = true
-        },
-        {
-          key      = "enable_uuid_allowlist"
-          value    = "false"
-          category = "terraform"
-        },
-        {
-          key      = "enable_oidc_group_enforcement"
-          value    = "true"
-          category = "terraform"
-        },
-        {
-          key      = "required_oidc_role"
-          value    = "ai-sd-sre"
           category = "terraform"
         },
         {
@@ -1133,12 +1059,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          key       = "keycloak_thumbprint"
-          value     = "6541cf7958127d300fe86fd7ff324e836c75b53b"
-          category  = "terraform"
-          sensitive = true
-        },
-        {
           key      = "required_groups"
           value    = "[\"ai-sd-sre\"]"
           category = "terraform"
@@ -1147,23 +1067,6 @@ module "rosa_boundary" {
         {
           key      = "abac_tag_key"
           value    = "uuid"
-          category = "terraform"
-        },
-        {
-          # allowed_uuids intentionally unset: the allowlist is disabled, so no
-          # UUID values are carried into production.
-          key      = "enable_uuid_allowlist"
-          value    = "false"
-          category = "terraform"
-        },
-        {
-          key      = "enable_oidc_group_enforcement"
-          value    = "true"
-          category = "terraform"
-        },
-        {
-          key      = "required_oidc_role"
-          value    = "ai-sd-sre"
           category = "terraform"
         },
         {
@@ -1395,12 +1298,6 @@ module "rosa_boundary" {
           category = "terraform"
         },
         {
-          key       = "keycloak_thumbprint"
-          value     = "6541cf7958127d300fe86fd7ff324e836c75b53b"
-          category  = "terraform"
-          sensitive = true
-        },
-        {
           key      = "required_groups"
           value    = "[\"ai-sd-sre\"]"
           category = "terraform"
@@ -1409,23 +1306,6 @@ module "rosa_boundary" {
         {
           key      = "abac_tag_key"
           value    = "uuid"
-          category = "terraform"
-        },
-        {
-          # allowed_uuids intentionally unset: the allowlist is disabled, so no
-          # UUID values are carried into production.
-          key      = "enable_uuid_allowlist"
-          value    = "false"
-          category = "terraform"
-        },
-        {
-          key      = "enable_oidc_group_enforcement"
-          value    = "true"
-          category = "terraform"
-        },
-        {
-          key      = "required_oidc_role"
-          value    = "ai-sd-sre"
           category = "terraform"
         },
         {

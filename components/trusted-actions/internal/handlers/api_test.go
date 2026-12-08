@@ -109,10 +109,11 @@ func TestAPIHandler_Describe(t *testing.T) {
 
 func TestAPIHandler_CreateExecution(t *testing.T) {
 	handler := newTestHandler(t)
+	const incidentURL = "https://example.pagerduty.com/incidents/PABC123"
 
 	requestBody := `{
 		"target_cluster": "test-cluster",
-		"jira": "ROSAENG-1234",
+		"audit_reference_link": "` + incidentURL + `",
 		"params": {"namespace": "default"},
 		"dry_run": true
 	}`
@@ -143,6 +144,28 @@ func TestAPIHandler_CreateExecution(t *testing.T) {
 	if execution.TargetCluster != "test-cluster" {
 		t.Errorf("Expected target cluster 'test-cluster', got %s", execution.TargetCluster)
 	}
+	if execution.AuditReferenceLink == nil || *execution.AuditReferenceLink != incidentURL {
+		t.Errorf("audit reference did not round-trip: %s", w.Body.String())
+	}
+}
+
+func TestAPIHandler_CreateExecution_RequiresAuditReferenceLink(t *testing.T) {
+	for name, body := range map[string]string{
+		"missing": `{"target_cluster":"test-cluster"}`,
+		"blank":   `{"target_cluster":"test-cluster","audit_reference_link":"  "}`,
+		"legacy":  `{"target_cluster":"test-cluster","jira":"ROSAENG-1234"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler := newTestHandler(t)
+			req := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(body))
+			w := httptest.NewRecorder()
+			handler.CreateExecution(w, req, "get")
+
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "audit_reference_link is required") {
+				t.Errorf("expected missing audit reference error, got %d: %s", w.Code, w.Body.String())
+			}
+		})
+	}
 }
 
 func TestAPIHandler_CreateExecution_NotifiesWorker(t *testing.T) {
@@ -152,7 +175,7 @@ func TestAPIHandler_CreateExecution_NotifiesWorker(t *testing.T) {
 		t.Fatalf("expected notifier to be *fakeNotifier, got %T", handler.notifier)
 	}
 
-	requestBody := `{"target_cluster": "test-cluster", "jira": "ROSAENG-1234"}`
+	requestBody := `{"target_cluster": "test-cluster", "audit_reference_link": "ROSAENG-1234"}`
 	req := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(requestBody))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -178,7 +201,7 @@ func TestAPIHandler_CreateExecution_DoesNotNotifyOnStoreError(t *testing.T) {
 	notifier := &fakeNotifier{}
 	handler := NewAPIHandler(logrus.New(), catalog.New(), s, notifier)
 
-	requestBody := `{"target_cluster": "test-cluster", "jira": "ROSAENG-1234"}`
+	requestBody := `{"target_cluster": "test-cluster", "audit_reference_link": "ROSAENG-1234"}`
 	req := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(requestBody))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -237,7 +260,7 @@ func TestAPIHandler_GetExecution_Found(t *testing.T) {
 
 	requestBody := `{
 		"target_cluster": "test-cluster",
-		"jira": "ROSAENG-1234"
+		"audit_reference_link": "ROSAENG-1234"
 	}`
 	createReq := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(requestBody))
 	createReq.Header.Set("Content-Type", "application/json")
@@ -294,7 +317,7 @@ func TestAPIHandler_GetExecutionOutput_Found(t *testing.T) {
 
 	requestBody := `{
 		"target_cluster": "test-cluster",
-		"jira": "ROSAENG-1234"
+		"audit_reference_link": "ROSAENG-1234"
 	}`
 	createReq := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(requestBody))
 	createReq.Header.Set("Content-Type", "application/json")
@@ -366,7 +389,7 @@ func TestAPIHandler_ListExecutions_WithResults(t *testing.T) {
 	handler := newTestHandler(t)
 
 	for _, cluster := range []string{"cluster-1", "cluster-2"} {
-		body := `{"target_cluster": "` + cluster + `", "jira": "ROSAENG-1234"}`
+		body := `{"target_cluster": "` + cluster + `", "audit_reference_link": "ROSAENG-1234"}`
 		req := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -401,7 +424,7 @@ func TestAPIHandler_ListExecutions_Pagination(t *testing.T) {
 	handler := newTestHandler(t)
 
 	for i := 0; i < 3; i++ {
-		body := `{"target_cluster": "cluster", "jira": "ROSAENG-1234"}`
+		body := `{"target_cluster": "cluster", "audit_reference_link": "ROSAENG-1234"}`
 		req := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -470,7 +493,7 @@ func TestAPIHandler_ListExecutions_PageWithoutLimit(t *testing.T) {
 
 	// Create 3 executions
 	for i := 0; i < 3; i++ {
-		body := `{"target_cluster": "cluster", "jira": "ROSAENG-1234"}`
+		body := `{"target_cluster": "cluster", "audit_reference_link": "ROSAENG-1234"}`
 		req := httptest.NewRequestWithContext(t.Context(), "POST", "/api/v0/trusted-actions/get/run", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()

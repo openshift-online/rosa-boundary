@@ -40,7 +40,7 @@ server delegates credential acquisition to backplane-cli's
 Run the script with one cluster of each flavor to cover both flows:
 
 ```bash
-bash rta-smoke.sh <classic-cluster-id> <hcp-cluster-id> [jira-ticket]
+bash rta-smoke.sh <classic-cluster-id> <hcp-cluster-id> [audit-reference]
 ```
 
 Without an HCP cluster id the AWS reads run against the classic cluster only
@@ -53,7 +53,7 @@ The staging server (`RTA_SERVER`) is VPC-private: it only resolves and answers
 from inside Boundary task VPCs. Every Boundary task on a deployment with
 `rta_server_url` configured already has:
 
-- `rta` at `/usr/local/bin/rta` (built from this repository),
+- `rta` at `/usr/local/bin/rta` (use a build matching the server's API),
 - `RTA_SERVER` in the environment (task definition),
 - fresh OCM credentials in `~/.config/ocm` when the session was created with
   the default OCM credential injection — `rta` picks them up automatically.
@@ -71,10 +71,10 @@ Exec session, runs it with output streaming to your terminal, and closes the
 session and investigation afterwards:
 
 ```bash
-make smoke-test-trustedactions CLUSTER=<classic-cluster-id> [HCP_CLUSTER=<hcp-cluster-id>] [JIRA=<ticket>] [PROFILE=stage]
+make smoke-test-trustedactions CLUSTER=<classic-cluster-id> [HCP_CLUSTER=<hcp-cluster-id>] [AUDIT_REFERENCE_LINK=<reference>] [PROFILE=stage]
 
 # or directly (from components/trusted-actions/):
-tests/staging/run-staging.sh <classic-cluster-id> [hcp-cluster-id] [jira-ticket]
+tests/staging/run-staging.sh <classic-cluster-id> [hcp-cluster-id] [audit-reference]
 ```
 
 `run-staging.sh` needs the `rosa-boundary` CLI (the repo's `bin/rosa-boundary`
@@ -111,7 +111,7 @@ rosa-boundary --profile stage session create <stage-cluster-id>
 cat > ~/rta-smoke.sh <<'EOF'
 <contents of tests/staging/rta-smoke.sh>
 EOF
-bash ~/rta-smoke.sh <classic-cluster-id> <hcp-cluster-id> [jira-ticket]
+bash ~/rta-smoke.sh <classic-cluster-id> <hcp-cluster-id> [audit-reference]
 ```
 
 Then clean up: exit the shell, `rosa-boundary --profile stage session close

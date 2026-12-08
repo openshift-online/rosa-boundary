@@ -32,6 +32,8 @@ var (
 
 const kubeNodeLeaseNamespace = "kube-node-lease"
 
+var _ ClusterScopedAction = (*DescribeNodesAction)(nil)
+
 type DescribeNodesAction struct{}
 
 func NewDescribeNodesAction() *DescribeNodesAction {
@@ -40,6 +42,7 @@ func NewDescribeNodesAction() *DescribeNodesAction {
 
 func (d *DescribeNodesAction) Name() string      { return "describe-nodes" }
 func (d *DescribeNodesAction) UsesPodExec() bool { return false }
+func (d *DescribeNodesAction) IsClusterScoped() bool { return true }
 
 func (d *DescribeNodesAction) RequiredRBAC(target ResourceTarget) []backplane.RBACRule {
 	nodesRule := backplane.RBACRule{

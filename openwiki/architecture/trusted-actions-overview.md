@@ -103,8 +103,8 @@ Both execution scopes are implemented today. The `actions` package defines a
 `KubeAction` interface (actions that reach a cluster's Kubernetes API through
 Backplane) and an `AWSAction`/`AWSWriteAction` interface (actions that reach
 AWS directly), and the catalog registers actions of both kinds: `get`,
-`patch`, `delete`, `describe-nodes`, `get-pull-secret-email`, and
-`list-alerts` use `Scope: openapi.KubeApi`, while `aws-get` (read) and
+`patch`, `delete`, `describe-nodes`, `get-pull-secret-email`, `list-alerts`,
+and `logs` use `Scope: openapi.KubeApi`, while `aws-get` (read) and
 `aws-reboot`/`aws-terminate` (write, EC2-instance-scoped) use
 `Scope: openapi.AwsApi`. The executor dispatches each action to whichever of
 its two `executor.Scope` implementations — `KubeScope` or `AWSScope` — claims
@@ -355,7 +355,7 @@ plugin mechanism in `internal/actions`:
    `internal/catalog/catalog.go` (`Catalog.New()`), giving it a `Name`,
    `Description`, `Type` (`openapi.Read`/`openapi.Write`), `Scope`
    (`openapi.KubeApi` for `get`, `patch`, `delete`, `describe-nodes`,
-   `get-pull-secret-email`, and `list-alerts`; `openapi.AwsApi` for `aws-get`,
+   `get-pull-secret-email`, `list-alerts`, and `logs`; `openapi.AwsApi` for `aws-get`,
    `aws-reboot`, and `aws-terminate`), `AllowedRoles`, and its
    `ParamDefinition`s. Optional fields (`DryRunAction`, `WriteCooldownSeconds`,
    `Approval`) support dry-run pairing, rate limiting, and an approval

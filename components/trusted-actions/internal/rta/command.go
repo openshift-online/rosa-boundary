@@ -25,7 +25,7 @@ func NewCommand() *cobra.Command {
 		Long:  "Client for the ROSA Trusted Actions API. List, describe, and execute trusted actions on ROSA clusters.",
 		Example: `  rta action list
   rta action describe get
-  rta action run get --cluster 1234 --jira OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
+  rta action run get --cluster 1234 --audit-reference-link OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
   rta execution list
   rta version`,
 		Args:          rejectUnknownArgsAndSuggestSimilar,

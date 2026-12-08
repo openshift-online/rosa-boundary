@@ -76,7 +76,7 @@ RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py ocm \
         --version "${OCM_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)" --validate-installed
 
 # renovate: datasource=github-releases depName=openshift/backplane-cli
-ARG BACKPLANE_CLI_VERSION="v1.1.0"
+ARG BACKPLANE_CLI_VERSION="v1.1.1"
 RUN --mount=type=secret,id=GITHUB_TOKEN \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_ID \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_PEM \
@@ -130,7 +130,7 @@ RUN python3 /usr/local/share/sre-tools/verify_sre_tools.py combine /opt/inventor
 FROM tools-base AS claude-builder
 
 # renovate: datasource=github-releases depName=anthropics/claude-code
-ENV CLAUDE_CODE_VERSION="2.1.336"
+ENV CLAUDE_CODE_VERSION="2.1.337"
 ENV CLAUDE_CODE_URL_SLUG="anthropics/claude-code"
 ENV CLAUDE_CODE_URL="https://api.github.com/repos/${CLAUDE_CODE_URL_SLUG}/releases/tags/v${CLAUDE_CODE_VERSION}"
 ENV CLAUDE_CODE_CHECKSUM_FILE="SHASUMS256.txt"
@@ -355,7 +355,7 @@ RUN curl --silent --location --fail \
 # Build only the CLI from the nested module in this exact source context.
 # The compiler, source and module cache never enter the final image.
 # Go version and multi-arch manifest digest checked 2026-11-19.
-FROM registry.access.redhat.com/hi/go:1.27.4@sha256:3ef26f53f0f56788f9da89d4637c300c0abce373c1003fcded53f7718df9e128 AS rta-builder
+FROM registry.access.redhat.com/hi/go:1.27.4@sha256:0a300e5bd6ebfc1ec94d7a277926df78c39aa406e47f8a73edabc0ea41ae0f30 AS rta-builder
 
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/trusted-actions

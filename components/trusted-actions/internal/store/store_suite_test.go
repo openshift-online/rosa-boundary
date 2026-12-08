@@ -23,17 +23,17 @@ func testExecution(action, target string) *models.Execution {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	approvalState := "not_required"
 	username := "test-user"
-	jira := "ROSAENG-1234"
+	auditReferenceLink := "https://example.pagerduty.com/incidents/PABC123"
 	return &models.Execution{
-		ID:            uuid.New(),
-		Action:        action,
-		Status:        "pending",
-		ApprovalState: &approvalState,
-		Username:      &username,
-		TargetCluster: target,
-		Jira:          &jira,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:                 uuid.New(),
+		Action:             action,
+		Status:             "pending",
+		ApprovalState:      &approvalState,
+		Username:           &username,
+		TargetCluster:      target,
+		AuditReferenceLink: &auditReferenceLink,
+		CreatedAt:          now,
+		UpdatedAt:          now,
 	}
 }
 
@@ -84,6 +84,9 @@ func testCreateExecution(t *testing.T, s Store) {
 	}
 	if got.ID != exec.ID {
 		t.Errorf("ID: got %v, want %v", got.ID, exec.ID)
+	}
+	if got.AuditReferenceLink == nil || *got.AuditReferenceLink != *exec.AuditReferenceLink {
+		t.Errorf("audit reference did not round-trip: %v", got.AuditReferenceLink)
 	}
 	if got.Action != exec.Action {
 		t.Errorf("Action: got %v, want %v", got.Action, exec.Action)
@@ -412,12 +415,13 @@ func testCreateAuditEntry(t *testing.T, s Store) {
 	ctx := context.Background()
 
 	entry := &models.AuditEntry{
-		ID:         uuid.New(),
-		Timestamp:  time.Now().UTC().Truncate(time.Microsecond),
-		Method:     "POST",
-		Path:       "/api/v0/trusted-actions/cluster-info/run",
-		Username:   "test-user",
-		StatusCode: 202,
+		ID:                 uuid.New(),
+		Timestamp:          time.Now().UTC().Truncate(time.Microsecond),
+		Method:             "POST",
+		Path:               "/api/v0/trusted-actions/cluster-info/run",
+		Username:           "test-user",
+		StatusCode:         202,
+		AuditReferenceLink: new("https://example.pagerduty.com/incidents/PABC123"),
 	}
 	if err := s.CreateAuditEntry(ctx, entry); err != nil {
 		t.Fatalf("CreateAuditEntry failed: %v", err)
@@ -435,6 +439,9 @@ func testCreateAuditEntry(t *testing.T, s Store) {
 	}
 	if result.Items[0].Method != "POST" {
 		t.Errorf("Method: got %s, want POST", result.Items[0].Method)
+	}
+	if got := result.Items[0].AuditReferenceLink; got == nil || *got != *entry.AuditReferenceLink {
+		t.Errorf("audit reference did not round-trip: %v", got)
 	}
 }
 

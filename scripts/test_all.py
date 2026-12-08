@@ -11,7 +11,8 @@ import subprocess
 import sys
 import tempfile
 import time
-import xml.etree.ElementTree as ET
+
+from defusedxml import DefusedXmlException, ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests/localstack"))
@@ -28,7 +29,7 @@ def source_files(root=ROOT):
 
 def junit_status(path):
     """Distinguish test failures from incomplete execution, independently of policy."""
-    cases = ET.parse(path).getroot().findall(".//testcase")
+    cases = ET.parse(path, forbid_dtd=True).getroot().findall(".//testcase")
     skipped = sum(case.find("skipped") is not None for case in cases)
     failed = sum(case.find("failure") is not None or case.find("error") is not None for case in cases)
     if not cases:
@@ -194,7 +195,7 @@ def localstack_check(runner):
     try:
         status, message = junit_status(report)
         runner.report("localstack-coverage", status, message)
-    except (OSError, ET.ParseError):
+    except (OSError, ET.ParseError, DefusedXmlException):
         runner.problem("localstack-coverage", "missing or invalid JUnit report")
 
 
@@ -215,7 +216,7 @@ def main():
     try:
         status, message = junit_status(unit_report)
         runner.report("python-unit-coverage", status, message)
-    except (OSError, ET.ParseError):
+    except (OSError, ET.ParseError, DefusedXmlException):
         runner.problem("python-unit-coverage", "missing or invalid JUnit report")
     runner.run("live-tooling-unit", [sys.executable, "-m", "unittest", "discover", "-s", ".agents/skills/boundary-live-verification/scripts", "-p", "test_*.py", "-v"])
     runner.run("lambda-coverage", [make, "-C", "lambda/create-investigation", "test-coverage"])

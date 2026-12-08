@@ -13,7 +13,7 @@ data:
       "id": null,
       "uid": "rosa-boundary",
       "title": "ROSA Boundary — operations",
-      "description": "ROSAENG-68823: task-creation outcomes and native Lambda metrics from the App-SRE CloudWatch exporter. Select the datasource for staging or production. Collection is sampled; no totals or availability SLI are inferred.",
+      "description": "Operational health of the selected Boundary account in us-east-1. Review launch outcomes, running tasks, close-pass quality and Lambda tail latency. Expand diagnostics for traffic, failure causes, Bedrock usage and worldwide estimated charges.",
       "tags": [
         "rosa-boundary",
         "cloudwatch"
@@ -21,7 +21,7 @@ data:
       "timezone": "utc",
       "editable": true,
       "schemaVersion": 39,
-      "version": 1,
+      "version": 12,
       "refresh": "2m",
       "time": {
         "from": "now-24h",
@@ -33,15 +33,9 @@ data:
       },
       "links": [
         {
-          "title": "ROSAENG-68823",
+          "title": "Operations guide",
           "type": "link",
-          "url": "https://redhat.atlassian.net/browse/ROSAENG-68823",
-          "targetBlank": true
-        },
-        {
-          "title": "Exporter onboarding",
-          "type": "link",
-          "url": "https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/220268",
+          "url": "https://github.com/openshift-online/rosa-boundary/blob/main/docs/configuration/operations-metrics.md",
           "targetBlank": true
         }
       ],
@@ -49,37 +43,18 @@ data:
         "list": [
           {
             "name": "datasource",
-            "label": "Datasource",
+            "label": "AWS account",
             "type": "datasource",
-            "query": "prometheus",
-            "regex": "/^aws-resources-exporter-(?:stage|production)$/",
+            "query": "cloudwatch",
+            "regex": "/^AWS rosa-boundary-.+$/",
+            "description": "Provisioned Boundary CloudWatch datasources. Staging is the default; production becomes selectable when provisioned in this Grafana instance.",
             "refresh": 1,
-            "description": "Select the existing App-SRE AWS resource datasource for staging or production.",
-            "options": []
-          },
-          {
-            "name": "region",
-            "label": "Region",
-            "type": "query",
-            "datasource": {
-              "type": "prometheus",
-              "uid": "${datasource}"
-            },
-            "definition": "label_values(up{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\"}, region)",
-            "query": {
-              "query": "label_values(up{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\"}, region)",
-              "refId": "Regions"
-            },
-            "description": "Regions discovered from Boundary exporter targets in the selected datasource.",
-            "refresh": 2,
-            "sort": 1,
-            "multi": true,
-            "includeAll": true,
-            "allValue": ".+",
+            "multi": false,
+            "includeAll": false,
             "current": {
               "selected": true,
-              "text": "All",
-              "value": "$__all"
+              "text": "AWS rosa-boundary-stage",
+              "value": "rosa-boundary-stage-cloudwatch"
             },
             "options": []
           },
@@ -88,203 +63,228 @@ data:
             "label": "Lambda function",
             "type": "query",
             "datasource": {
-              "type": "prometheus",
+              "type": "cloudwatch",
               "uid": "${datasource}"
             },
-            "definition": "label_values(aws_lambda_invocations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",function_name=~\"rosa-boundary-.*\"}, function_name)",
             "query": {
-              "query": "label_values(aws_lambda_invocations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",function_name=~\"rosa-boundary-.*\"}, function_name)",
-              "refId": "LambdaFunctions"
+              "refId": "function",
+              "queryType": "dimensionValues",
+              "region": "us-east-1",
+              "namespace": "AWS/Lambda",
+              "metricName": "Invocations",
+              "dimensionKey": "FunctionName",
+              "dimensionFilters": {}
             },
+            "description": "Boundary Lambda functions discovered from CloudWatch. Applies to Lambda panels.",
             "refresh": 2,
             "sort": 1,
             "multi": true,
             "includeAll": true,
-            "allValue": "rosa-boundary-.*",
             "current": {
               "selected": true,
-              "text": "All",
-              "value": "$__all"
+              "text": [
+                "All"
+              ],
+              "value": [
+                "$__all"
+              ]
             },
-            "options": []
+            "options": [],
+            "regex": "/^rosa-boundary-.*/"
+          },
+          {
+            "name": "ecs_cluster",
+            "label": "ECS cluster",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch",
+              "uid": "${datasource}"
+            },
+            "query": {
+              "refId": "ecs_cluster",
+              "queryType": "dimensionValues",
+              "region": "us-east-1",
+              "namespace": "AWS/Lambda",
+              "metricName": "Invocations",
+              "dimensionKey": "FunctionName",
+              "dimensionFilters": {}
+            },
+            "description": "Deployment ECS clusters discovered from their scheduled task reapers, including clusters with no recent task launches.",
+            "refresh": 2,
+            "sort": 1,
+            "multi": true,
+            "includeAll": true,
+            "current": {
+              "selected": true,
+              "text": [
+                "All"
+              ],
+              "value": [
+                "$__all"
+              ]
+            },
+            "options": [],
+            "regex": "/^(rosa-boundary-.+)-reap-tasks$/"
+          },
+          {
+            "name": "model",
+            "label": "Bedrock model",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch",
+              "uid": "${datasource}"
+            },
+            "query": {
+              "refId": "model",
+              "queryType": "dimensionValues",
+              "region": "us-east-1",
+              "namespace": "AWS/Bedrock",
+              "metricName": "Invocations",
+              "dimensionKey": "ModelId",
+              "dimensionFilters": {}
+            },
+            "description": "Applies to model usage and latency. Regional errors/throttles include all models.",
+            "refresh": 2,
+            "sort": 1,
+            "multi": true,
+            "includeAll": true,
+            "current": {
+              "selected": true,
+              "text": [
+                "All"
+              ],
+              "value": [
+                "$__all"
+              ]
+            },
+            "options": [],
+            "allValue": "*"
+          },
+          {
+            "name": "cost_service",
+            "label": "AWS cost service",
+            "type": "query",
+            "datasource": {
+              "type": "cloudwatch",
+              "uid": "${datasource}"
+            },
+            "query": {
+              "refId": "cost_service",
+              "queryType": "dimensionValues",
+              "region": "us-east-1",
+              "namespace": "AWS/Billing",
+              "metricName": "EstimatedCharges",
+              "dimensionKey": "ServiceName",
+              "dimensionFilters": {
+                "Currency": "USD"
+              }
+            },
+            "description": "Native AWS/Billing service names discovered from EstimatedCharges in USD. Filters the service-cost chart; the account total includes all services and regions.",
+            "refresh": 2,
+            "sort": 1,
+            "multi": true,
+            "includeAll": true,
+            "current": {
+              "selected": true,
+              "text": [
+                "All"
+              ],
+              "value": [
+                "$__all"
+              ]
+            },
+            "options": [],
+            "allValue": "*"
           }
         ]
       },
       "panels": [
         {
           "id": 1,
-          "type": "text",
-          "title": "ROSA Boundary operations",
+          "type": "row",
+          "title": "Operational health · ${datasource:text} · us-east-1",
           "gridPos": {
-            "h": 5,
+            "h": 1,
             "w": 24,
             "x": 0,
             "y": 0
           },
-          "options": {
-            "mode": "markdown",
-            "content": "**Datasource:** ${datasource:text} · **Region:** ${region:text}\n\nCloudWatch graphs show **sampled 60-second buckets, shifted forward 10 minutes** for collection delay. A bucket may appear at multiple query steps; these graphs do not give whole-range totals. No samples can mean idle traffic or missing telemetry. Check collection health below.\n\nTask-creation `success` means the launch workflow returned; it does not establish task readiness. `blocked` is a rejected handover (HTTP 409). Pre-creation rejections and timeouts may emit no outcome. These metrics do not measure end-to-end availability, EFS growth, or actual task lifetime."
-          }
-        },
-        {
-          "id": 2,
-          "type": "stat",
-          "title": "Prometheus → exporter scrape",
-          "description": "Current Prometheus scrape status, without a CloudWatch offset. Up does not prove CloudWatch datapoints are present.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "gridPos": {
-            "h": 4,
-            "w": 12,
-            "x": 0,
-            "y": 5
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "editorMode": "code",
-              "expr": "up{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\"}",
-              "legendFormat": "{{account}} · {{region}} · {{instance}}",
-              "range": false,
-              "instant": true,
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "noValue": "No samples",
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "Down",
-                      "color": "red"
-                    },
-                    "1": {
-                      "text": "Up",
-                      "color": "green"
-                    }
-                  }
-                }
-              ]
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "textMode": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          }
-        },
-        {
-          "id": 3,
-          "type": "stat",
-          "title": "Exporter → CloudWatch collection",
-          "description": "Current exporter error gauge, without an offset. Zero means no reported collection error; it does not prove activity or complete bucket coverage.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "gridPos": {
-            "h": 4,
-            "w": 12,
-            "x": 12,
-            "y": 5
-          },
-          "targets": [
-            {
-              "datasource": {
-                "type": "prometheus",
-                "uid": "${datasource}"
-              },
-              "editorMode": "code",
-              "expr": "cloudwatch_exporter_scrape_error{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\"}",
-              "legendFormat": "{{account}} · {{region}} · {{instance}}",
-              "range": false,
-              "instant": true,
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "noValue": "No samples",
-              "mappings": [
-                {
-                  "type": "value",
-                  "options": {
-                    "0": {
-                      "text": "No reported error",
-                      "color": "green"
-                    },
-                    "1": {
-                      "text": "Collection error",
-                      "color": "red"
-                    }
-                  }
-                }
-              ]
-            },
-            "overrides": []
-          },
-          "options": {
-            "colorMode": "value",
-            "graphMode": "none",
-            "textMode": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          }
+          "collapsed": false,
+          "panels": [],
+          "description": "A gap can mean idle workloads or missing telemetry. Expand the diagnostic rows for traffic, stop causes and close records."
         },
         {
           "id": 4,
           "type": "timeseries",
-          "title": "Task-creation outcomes · sampled 1m buckets",
-          "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. Counts attempts, including retries, not unique tasks or investigations. Success, failure and blocked are distinct outcomes.",
+          "title": "Task launches · requests/min by outcome",
+          "description": "Average reported task-creation attempts per minute, split by ECS cluster and outcome. CloudWatch Sum is normalized as 60 × attempts ÷ bucket duration in seconds; the automatically selected period grows with the time range and retention. Missing buckets within a discovered outcome series plot at zero; idle activity and missing telemetry are indistinguishable. Entirely absent series remain absent. Success means the launch workflow returned, not task readiness. Blocked means an HTTP 409 protective rejection and is not inherently a service failure. Counts retries; excludes early validation/authentication rejections. Recent buckets can be incomplete.",
           "datasource": {
-            "type": "prometheus",
+            "type": "cloudwatch",
             "uid": "${datasource}"
           },
           "gridPos": {
-            "h": 9,
-            "w": 24,
+            "h": 7,
+            "w": 12,
             "x": 0,
-            "y": 9
+            "y": 1
           },
-          "interval": "2m",
           "targets": [
             {
               "datasource": {
-                "type": "prometheus",
+                "type": "cloudwatch",
                 "uid": "${datasource}"
               },
-              "editorMode": "code",
-              "expr": "rosaboundary_task_creation_requests_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",ecscluster=~\"rosa-boundary-.*\"} offset 10m",
-              "legendFormat": "{{region}} · {{ecscluster}} · {{outcome}}",
-              "range": true,
-              "instant": false,
-              "refId": "A"
+              "refId": "A",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "ROSABoundary",
+              "metricName": "TaskCreationRequests",
+              "dimensions": {
+                "ECSCluster": "$ecs_cluster",
+                "Outcome": [
+                  "*"
+                ]
+              },
+              "matchExact": true,
+              "statistic": "Sum",
+              "period": "auto",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "id": "metric_a",
+              "expression": "",
+              "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')}",
+              "hide": true
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "refId": "B",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "ROSABoundary",
+              "metricName": "TaskCreationRequests",
+              "dimensions": {
+                "ECSCluster": "$ecs_cluster",
+                "Outcome": [
+                  "*"
+                ]
+              },
+              "matchExact": true,
+              "statistic": "Sum",
+              "period": "auto",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "task_creation_rate",
+              "expression": "60 * FILL(metric_a, 0) / $__period_auto",
+              "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.Outcome')}",
+              "hide": false
             }
           ],
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
+              "unit": "reqpm",
               "min": 0,
               "noValue": "No samples",
               "color": {
@@ -292,10 +292,9 @@ data:
               },
               "custom": {
                 "drawStyle": "line",
-                "lineWidth": 0,
-                "fillOpacity": 0,
-                "showPoints": "always",
-                "pointSize": 4,
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "showPoints": "never",
                 "spanNulls": false
               }
             },
@@ -360,33 +359,42 @@ data:
           }
         },
         {
-          "id": 5,
+          "id": 2,
           "type": "timeseries",
-          "title": "Lambda invocations · sampled 1m buckets",
-          "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero.",
+          "title": "Running ECS tasks · peak per interval",
+          "description": "Highest number of tasks observed running at the same time in each selected cluster during the interval. Container Insights includes investigation and maintenance tasks. Idle clusters can stop publishing.",
           "datasource": {
-            "type": "prometheus",
+            "type": "cloudwatch",
             "uid": "${datasource}"
           },
           "gridPos": {
-            "h": 9,
+            "h": 7,
             "w": 12,
-            "x": 0,
-            "y": 18
+            "x": 12,
+            "y": 1
           },
-          "interval": "2m",
           "targets": [
             {
               "datasource": {
-                "type": "prometheus",
+                "type": "cloudwatch",
                 "uid": "${datasource}"
               },
-              "editorMode": "code",
-              "expr": "aws_lambda_invocations_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",function_name=~\"${function:regex}\"} offset 10m",
-              "legendFormat": "{{region}} · {{function_name}}",
-              "range": true,
-              "instant": false,
-              "refId": "A"
+              "refId": "A",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "ECS/ContainerInsights",
+              "metricName": "TaskCount",
+              "dimensions": {
+                "ClusterName": "$ecs_cluster"
+              },
+              "matchExact": true,
+              "statistic": "Maximum",
+              "period": "auto",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "id": "metric_a",
+              "expression": "",
+              "label": "${PROP('Dim.ClusterName')}"
             }
           ],
           "fieldConfig": {
@@ -399,12 +407,13 @@ data:
               },
               "custom": {
                 "drawStyle": "line",
-                "lineWidth": 0,
-                "fillOpacity": 0,
+                "lineWidth": 2,
+                "fillOpacity": 4,
                 "showPoints": "always",
                 "pointSize": 4,
                 "spanNulls": false
-              }
+              },
+              "decimals": 0
             },
             "overrides": []
           },
@@ -421,33 +430,238 @@ data:
           }
         },
         {
-          "id": 6,
+          "id": 3,
           "type": "timeseries",
-          "title": "Lambda invocation errors · sampled 1m buckets",
-          "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. Handled HTTP errors and per-resource reaper failures may return normally and do not necessarily increment native Lambda Errors.",
+          "title": "Close passes · retries (left) and stage errors (right)",
+          "description": "Each pair shows the same reported passes across the selected clusters. The left bar splits out retries and recoveries; the right splits out passes that reported a failed stage. A retry can also fail. Hover for counts and percentages. Intervals with no reported passes are blank.",
           "datasource": {
-            "type": "prometheus",
+            "type": "cloudwatch",
             "uid": "${datasource}"
           },
           "gridPos": {
-            "h": 9,
+            "h": 7,
             "w": 12,
-            "x": 12,
-            "y": 18
+            "x": 0,
+            "y": 8
           },
-          "interval": "2m",
           "targets": [
             {
               "datasource": {
-                "type": "prometheus",
+                "type": "cloudwatch",
                 "uid": "${datasource}"
               },
-              "editorMode": "code",
-              "expr": "aws_lambda_errors_sum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",function_name=~\"${function:regex}\"} offset 10m",
-              "legendFormat": "{{region}} · {{function_name}}",
-              "range": true,
-              "instant": false,
-              "refId": "A"
+              "refId": "A",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "ROSABoundary",
+              "metricName": "InvestigationClosePasses",
+              "dimensions": {
+                "ECSCluster": "$ecs_cluster",
+                "Outcome": [
+                  "*"
+                ],
+                "Phase": [
+                  "*"
+                ],
+                "ReasonClass": [
+                  "*"
+                ],
+                "Retryable": [
+                  "*"
+                ]
+              },
+              "matchExact": true,
+              "statistic": "Sum",
+              "period": "auto",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "id": "passes",
+              "expression": "",
+              "label": "InvestigationClosePasses",
+              "hide": true
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "refId": "B",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "ROSABoundary",
+              "metricName": "InvestigationCloseRetryAttempts",
+              "dimensions": {
+                "ECSCluster": "$ecs_cluster",
+                "Outcome": [
+                  "*"
+                ],
+                "Phase": [
+                  "*"
+                ],
+                "ReasonClass": [
+                  "*"
+                ],
+                "Retryable": [
+                  "*"
+                ]
+              },
+              "matchExact": true,
+              "statistic": "Sum",
+              "period": "auto",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "id": "retries",
+              "expression": "",
+              "label": "InvestigationCloseRetryAttempts",
+              "hide": true
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "refId": "C",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "ROSABoundary",
+              "metricName": "InvestigationClosePassErrors",
+              "dimensions": {
+                "ECSCluster": "$ecs_cluster",
+                "Outcome": [
+                  "*"
+                ],
+                "Phase": [
+                  "*"
+                ],
+                "ReasonClass": [
+                  "*"
+                ],
+                "Retryable": [
+                  "*"
+                ]
+              },
+              "matchExact": true,
+              "statistic": "Sum",
+              "period": "auto",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "id": "errors",
+              "expression": "",
+              "label": "InvestigationClosePassErrors",
+              "hide": true
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "period": "auto",
+              "refId": "D",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "total_passes",
+              "expression": "SUM(passes)",
+              "label": "Observed passes",
+              "statistic": "Sum",
+              "hide": true
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "period": "auto",
+              "refId": "E",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "other_passes",
+              "expression": "IF(total_passes > 0, total_passes - retry_count)",
+              "label": "Other passes",
+              "statistic": "Sum"
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "period": "auto",
+              "refId": "F",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "retry_count",
+              "expression": "IF(total_passes > 0, SUM(retries))",
+              "label": "Retry or recovery",
+              "statistic": "Sum"
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "period": "auto",
+              "refId": "G",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "no_stage_error",
+              "expression": "IF(total_passes > 0, total_passes - error_count)",
+              "label": "No stage error",
+              "statistic": "Sum"
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "period": "auto",
+              "refId": "H",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "error_count",
+              "expression": "IF(total_passes > 0, SUM(errors))",
+              "label": "Stage error",
+              "statistic": "Sum"
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "period": "auto",
+              "refId": "I",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "retry_pct",
+              "expression": "100 * retry_count / total_passes",
+              "label": "Retry share",
+              "statistic": "Sum"
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "period": "auto",
+              "refId": "J",
+              "metricEditorMode": 1,
+              "metricQueryType": 0,
+              "id": "error_pct",
+              "expression": "100 * error_count / total_passes",
+              "label": "Stage error share",
+              "statistic": "Sum"
             }
           ],
           "fieldConfig": {
@@ -459,15 +673,151 @@ data:
                 "mode": "palette-classic"
               },
               "custom": {
-                "drawStyle": "line",
-                "lineWidth": 0,
-                "fillOpacity": 0,
-                "showPoints": "always",
-                "pointSize": 4,
-                "spanNulls": false
-              }
+                "drawStyle": "bars",
+                "lineWidth": 1,
+                "fillOpacity": 85,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "Retries"
+                },
+                "barAlignment": -1,
+                "barWidthFactor": 0.16
+              },
+              "decimals": 0
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "E"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "dark-blue"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "F"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "G"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "dark-purple"
+                    }
+                  },
+                  {
+                    "id": "custom.stacking",
+                    "value": {
+                      "mode": "normal",
+                      "group": "Stage errors"
+                    }
+                  },
+                  {
+                    "id": "custom.barAlignment",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "H"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  },
+                  {
+                    "id": "custom.stacking",
+                    "value": {
+                      "mode": "normal",
+                      "group": "Stage errors"
+                    }
+                  },
+                  {
+                    "id": "custom.barAlignment",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Retry share|Stage error share)$/"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percent"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  },
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "viz": false,
+                      "legend": true,
+                      "tooltip": false
+                    }
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "hidden"
+                  },
+                  {
+                    "id": "custom.drawStyle",
+                    "value": "line"
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 0
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  },
+                  {
+                    "id": "custom.stacking",
+                    "value": {
+                      "mode": "none",
+                      "group": "Percentages"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "legend": {
@@ -477,38 +827,69 @@ data:
             },
             "tooltip": {
               "mode": "multi",
-              "sort": "desc"
+              "sort": "none"
             }
           }
         },
         {
           "id": 7,
           "type": "timeseries",
-          "title": "Lambda duration · bucket average",
-          "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. CloudWatch Average for each observed bucket, in milliseconds; not an average over the dashboard time range.",
+          "title": "Lambda execution time · p95 and p99",
+          "description": "Native duration percentiles per function and CloudWatch interval. Compare with invocations/min in Lambda diagnostics. A single invocation can set both percentiles in a quiet interval.",
           "datasource": {
-            "type": "prometheus",
+            "type": "cloudwatch",
             "uid": "${datasource}"
           },
           "gridPos": {
-            "h": 9,
+            "h": 7,
             "w": 12,
-            "x": 0,
-            "y": 27
+            "x": 12,
+            "y": 8
           },
-          "interval": "2m",
           "targets": [
             {
               "datasource": {
-                "type": "prometheus",
+                "type": "cloudwatch",
                 "uid": "${datasource}"
               },
-              "editorMode": "code",
-              "expr": "aws_lambda_duration_average{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",function_name=~\"${function:regex}\"} offset 10m",
-              "legendFormat": "{{region}} · {{function_name}}",
-              "range": true,
-              "instant": false,
-              "refId": "A"
+              "refId": "A",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "AWS/Lambda",
+              "metricName": "Duration",
+              "dimensions": {
+                "FunctionName": "$function"
+              },
+              "matchExact": true,
+              "statistic": "p95",
+              "period": "auto",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "id": "duration_p95",
+              "expression": "",
+              "label": "${PROP('Dim.FunctionName')} · p95"
+            },
+            {
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "refId": "B",
+              "queryMode": "Metrics",
+              "region": "us-east-1",
+              "namespace": "AWS/Lambda",
+              "metricName": "Duration",
+              "dimensions": {
+                "FunctionName": "$function"
+              },
+              "matchExact": true,
+              "statistic": "p99",
+              "period": "auto",
+              "metricEditorMode": 0,
+              "metricQueryType": 0,
+              "id": "duration_p99",
+              "expression": "",
+              "label": "${PROP('Dim.FunctionName')} · p99"
             }
           ],
           "fieldConfig": {
@@ -521,14 +902,33 @@ data:
               },
               "custom": {
                 "drawStyle": "line",
-                "lineWidth": 0,
+                "lineWidth": 2,
                 "fillOpacity": 0,
                 "showPoints": "always",
-                "pointSize": 4,
+                "pointSize": 3,
                 "spanNulls": false
               }
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "B"
+                },
+                "properties": [
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        6,
+                        4
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "legend": {
@@ -543,64 +943,2511 @@ data:
           }
         },
         {
-          "id": 8,
-          "type": "timeseries",
-          "title": "Lambda duration · bucket maximum",
-          "description": "Latest observed 60-second CloudWatch bucket at each query step, shifted forward by 10 minutes using offset 10m for the exporter delay. Buckets can repeat; 120-second scraping can omit intervening buckets. These are sampled period values, not a time-range total or a counter. Missing data is not converted to zero. CloudWatch Maximum for each observed bucket, in milliseconds; not a percentile.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "gridPos": {
-            "h": 9,
-            "w": 12,
-            "x": 12,
-            "y": 27
-          },
-          "interval": "2m",
-          "targets": [
+          "id": 10,
+          "type": "row",
+          "title": "Task and investigation lifecycle",
+          "description": "",
+          "collapsed": true,
+          "panels": [
             {
+              "id": 11,
+              "type": "timeseries",
+              "title": "Observed task starts and stops per hour",
+              "description": "RUNNING and STOPPED deliveries across the selected clusters, normalized to one hour. STOPPED includes failed startups. Retries and replay can repeat observations. Use the running-task gauge for concurrency.",
               "datasource": {
-                "type": "prometheus",
+                "type": "cloudwatch",
                 "uid": "${datasource}"
               },
-              "editorMode": "code",
-              "expr": "aws_lambda_duration_maximum{job=~\"cloudwatch-exporter-rosa-boundary-.*\",account=~\"rosa-boundary-(stage|prod)\",region=~\"${region:regex}\",function_name=~\"${function:regex}\"} offset 10m",
-              "legendFormat": "{{region}} · {{function_name}}",
-              "range": true,
-              "instant": false,
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ms",
-              "min": 0,
-              "noValue": "No samples",
-              "color": {
-                "mode": "palette-classic"
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 16
               },
-              "custom": {
-                "drawStyle": "line",
-                "lineWidth": 0,
-                "fillOpacity": 0,
-                "showPoints": "always",
-                "pointSize": 4,
-                "spanNulls": false
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "TaskLifecycleEvents",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "State": [
+                      "RUNNING"
+                    ],
+                    "StopCode": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "running",
+                  "expression": "",
+                  "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.State')} · ${PROP('Dim.StopCode')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "C",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_running",
+                  "expression": "3600 * SUM(running) / $__period_auto",
+                  "label": "RUNNING",
+                  "statistic": "Sum"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "TaskLifecycleEvents",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "State": [
+                      "STOPPED"
+                    ],
+                    "StopCode": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "stopped",
+                  "expression": "",
+                  "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.State')} · ${PROP('Dim.StopCode')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "D",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_stopped",
+                  "expression": "3600 * SUM(stopped) / $__period_auto",
+                  "label": "STOPPED",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "suffix: events/h",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "auto",
+                    "pointSize": 5,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
               }
             },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
+            {
+              "id": 12,
+              "type": "timeseries",
+              "title": "Workspaces created and close transitions completed · events per interval",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Creation means EFS CreateAccessPoint succeeded, including investigation-only requests; reuse is excluded. Close means a persisted completed transition from PR #758, including directory retention. EMF can miss or duplicate events; these are not exact unique investigation counts.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 16
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCreations",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.ECSCluster')} · created"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseStatusTransitions",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "completed"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_b",
+                  "expression": "",
+                  "label": "InvestigationCloseStatusTransitions"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "B"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "${__field.labels.ECSCluster} · completed · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
             },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
+            {
+              "id": 13,
+              "type": "timeseries",
+              "title": "Stopped task runtime · median and p95",
+              "description": "Elapsed time from RUNNING to STOPPED, by cluster and stop code, when ECS provided both timestamps. Compare with the stop counts to judge sample volume. Repeated deliveries can contribute multiple samples.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 24
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "TaskRuntimeSeconds",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "State": [
+                      "STOPPED"
+                    ],
+                    "StopCode": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "p50",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "duration_p50",
+                  "expression": "",
+                  "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.StopCode')} · p50"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "TaskRuntimeSeconds",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "State": [
+                      "STOPPED"
+                    ],
+                    "StopCode": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "p95",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "duration_p95",
+                  "expression": "",
+                  "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.StopCode')} · p95"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 0,
+                    "showPoints": "always",
+                    "pointSize": 3,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "B"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.lineStyle",
+                        "value": {
+                          "fill": "dash",
+                          "dash": [
+                            6,
+                            4
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 14,
+              "type": "timeseries",
+              "title": "Observed stops by ECS stop code · events per interval",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Bounded ECS stop codes. UserInitiated identifies a stop API request, not which user issued it; task-owner details and close-action requests are available in restricted logs.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 24
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "TaskLifecycleEvents",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "State": [
+                      "STOPPED"
+                    ],
+                    "StopCode": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.ECSCluster')} · ${PROP('Dim.StopCode')}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
             }
+          ],
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 15
+          }
+        },
+        {
+          "id": 33,
+          "type": "row",
+          "title": "Lambda diagnostics",
+          "description": "",
+          "collapsed": true,
+          "panels": [
+            {
+              "id": 5,
+              "type": "timeseries",
+              "title": "Lambda traffic · invocations/min",
+              "description": "Executions per minute for each selected function. The task reaper handles scheduled work and ECS lifecycle deliveries.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 17
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Lambda",
+                  "metricName": "Invocations",
+                  "dimensions": {
+                    "FunctionName": "$function"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.FunctionName')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "B",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_a",
+                  "expression": "60 * metric_a / $__period_auto",
+                  "label": "${PROP('Dim.FunctionName')}",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqpm",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "auto",
+                    "pointSize": 5,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 9,
+              "type": "timeseries",
+              "title": "Lambda throttling · requests/min",
+              "description": "Requests rejected before execution for each selected function. Use the percentages below to compare with the traffic the function received.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 17
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Lambda",
+                  "metricName": "Throttles",
+                  "dimensions": {
+                    "FunctionName": "$function"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.FunctionName')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "B",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_a",
+                  "expression": "60 * metric_a / $__period_auto",
+                  "label": "${PROP('Dim.FunctionName')}",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqpm",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "auto",
+                    "pointSize": 5,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 6,
+              "type": "timeseries",
+              "title": "Lambda errors and throttles · $function",
+              "description": "Each panel covers one function. Errors are a percentage of executed invocations. Throttles are a percentage of invocations plus throttled requests. A throttle-only interval can show 100% throttled with no execution error percentage. Handled application errors may return normally.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 25
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Lambda",
+                  "metricName": "Invocations",
+                  "dimensions": {
+                    "FunctionName": "$function"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "invocations",
+                  "expression": "",
+                  "label": "${PROP('Dim.FunctionName')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Lambda",
+                  "metricName": "Errors",
+                  "dimensions": {
+                    "FunctionName": "$function"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "errors",
+                  "expression": "",
+                  "label": "${PROP('Dim.FunctionName')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "C",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Lambda",
+                  "metricName": "Throttles",
+                  "dimensions": {
+                    "FunctionName": "$function"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "throttles",
+                  "expression": "",
+                  "label": "${PROP('Dim.FunctionName')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "D",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "error_pct",
+                  "expression": "IF(invocations > 0, 100 * errors / invocations)",
+                  "label": "Failed executions",
+                  "statistic": "Sum"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "E",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "throttle_pct",
+                  "expression": "IF(invocations + throttles > 0, 100 * throttles / (invocations + throttles))",
+                  "label": "Throttled attempts",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "always",
+                    "pointSize": 4,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "D"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "red"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "E"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "orange"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "repeat": "function",
+              "repeatDirection": "h",
+              "maxPerRow": 2
+            }
+          ],
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 16
+          }
+        },
+        {
+          "id": 15,
+          "type": "row",
+          "title": "Close diagnostics",
+          "description": "Reaper observations, not a backlog inventory. The default reaper cadence is eight hours. No sample does not establish a healthy close workflow.",
+          "collapsed": true,
+          "panels": [
+            {
+              "id": 17,
+              "type": "timeseries",
+              "title": "Close pass volume · all passes and retries",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Actual reaper passes and the subset that retries prior failures or recovers verified checkpoints. Retries may wait, fail or succeed; do not add the two series.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 18
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationClosePasses",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationClosePasses"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseRetryAttempts",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_b",
+                  "expression": "",
+                  "label": "InvestigationCloseRetryAttempts"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "pass · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "B"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "retry · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 16,
+              "type": "timeseries",
+              "title": "First observed failed close requests",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. First persisted retained/cleanup_incomplete outcome per request, best-effort deduplicated by the service marker. Changes in reason and retry passes are not new failed requests.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 18
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseFailedRequests",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationCloseFailedRequests"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 20,
+              "type": "timeseries",
+              "title": "Oldest observed retryable close",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Age since first observed failure for retryable retained requests, measured on an observed pass. No sample means unknown, not an empty or healthy backlog.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 26
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseRetryAgeSeconds",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Maximum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationCloseRetryAgeSeconds"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 21,
+              "type": "timeseries",
+              "title": "Oldest observed verified cleanup failure",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Age of the original verified attempt on an unsuccessful cleanup pass. Omitted if the original verification timestamp is unavailable; not the mutable status age.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 26
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseVerifiedCleanupAgeSeconds",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Maximum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationCloseVerifiedCleanupAgeSeconds"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 22,
+              "type": "timeseries",
+              "title": "Close pass errors / accounting gaps",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Pass errors count passes with failed stages. Accounting gaps mean a detected accounting failure or skipped operation near the runtime reserve; a crash may leave no gap event.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 34
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationClosePassErrors",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationClosePassErrors"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseAccountingGap",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_b",
+                  "expression": "",
+                  "label": "InvestigationCloseAccountingGap"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "pass error · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "B"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "accounting gap · ${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 19,
+              "type": "timeseries",
+              "title": "Verified cleanup recovery failures",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Unsuccessful passes after verification, including repeated checkpoint rejection without a new status transition. Inspect preserved checkpoint and recorded cleanup disposition in restricted logs.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 34
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseRecoveryFailures",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationCloseRecoveryFailures"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 18,
+              "type": "timeseries",
+              "title": "Close status transitions",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Persisted status/phase changes; multiple transitions can occur in one request or pass. Repeated unsuccessful recovery can occur without any transition.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 42
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseStatusTransitions",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationCloseStatusTransitions"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 23,
+              "type": "timeseries",
+              "title": "Unactivated close-intent cancellations",
+              "description": "CloudWatch statistic per automatically selected period; the period grows with the time range and retention. Original bucket timestamps. Recent buckets can be incomplete or arrive late; gaps remain unknown. Cancelled auto-close intents, not failed finalizations or completed investigation closures.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 42
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "ROSABoundary",
+                  "metricName": "InvestigationCloseIntentCancellations",
+                  "dimensions": {
+                    "ECSCluster": "$ecs_cluster",
+                    "Outcome": [
+                      "*"
+                    ],
+                    "Phase": [
+                      "*"
+                    ],
+                    "ReasonClass": [
+                      "*"
+                    ],
+                    "Retryable": [
+                      "*"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "InvestigationCloseIntentCancellations"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 60,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.01
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "A"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "${__field.labels.ECSCluster} · ${__field.labels.Outcome} · ${__field.labels.Phase} · ${__field.labels.ReasonClass} · retryable=${__field.labels.Retryable}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            }
+          ],
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 17
+          }
+        },
+        {
+          "id": 24,
+          "type": "row",
+          "title": "Bedrock usage · all callers in the account and region",
+          "description": "Native AWS/Bedrock metrics include other callers in the account. Cross-region inference and billing-region attribution can differ. No dollar estimate is inferred from token counts.",
+          "collapsed": true,
+          "panels": [
+            {
+              "id": 27,
+              "type": "timeseries",
+              "title": "Model traffic · invocations/min",
+              "description": "Requests accepted for processing per minute, by model. Includes requests that later returned client or server errors. Throttles are counted separately.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 19
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "Invocations",
+                  "dimensions": {
+                    "ModelId": "$model"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.ModelId')}",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "B",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_a",
+                  "expression": "60 * metric_a / $__period_auto",
+                  "label": "${PROP('Dim.ModelId')}",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqpm",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "auto",
+                    "pointSize": 5,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 28,
+              "type": "timeseries",
+              "title": "Regional Bedrock errors and throttles per minute",
+              "description": "Client errors, server errors and throttles per minute across all models in the selected account and region. Includes failures before model resolution. The model selector applies only to model-level panels.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 19
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "InvocationClientErrors",
+                  "dimensions": {},
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "client errors",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "D",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_a",
+                  "expression": "60 * metric_a / $__period_auto",
+                  "label": "client errors",
+                  "statistic": "Sum"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "InvocationServerErrors",
+                  "dimensions": {},
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_b",
+                  "expression": "",
+                  "label": "server errors",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "E",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_b",
+                  "expression": "60 * metric_b / $__period_auto",
+                  "label": "server errors",
+                  "statistic": "Sum"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "C",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "InvocationThrottles",
+                  "dimensions": {},
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_c",
+                  "expression": "",
+                  "label": "throttles",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "F",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_c",
+                  "expression": "60 * metric_c / $__period_auto",
+                  "label": "throttles",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqpm",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "auto",
+                    "pointSize": 5,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 25,
+              "type": "timeseries",
+              "title": "Model throughput · input and output tokens/min",
+              "description": "Tokens processed per minute in each interval, by model and direction. Use alongside request traffic and latency to distinguish larger responses from more requests.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 27
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "InputTokenCount",
+                  "dimensions": {
+                    "ModelId": "$model"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.ModelId')} · input",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "C",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_a",
+                  "expression": "60 * metric_a / $__period_auto",
+                  "label": "${PROP('Dim.ModelId')} · input",
+                  "statistic": "Sum"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "OutputTokenCount",
+                  "dimensions": {
+                    "ModelId": "$model"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_b",
+                  "expression": "",
+                  "label": "${PROP('Dim.ModelId')} · output",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "D",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_b",
+                  "expression": "60 * metric_b / $__period_auto",
+                  "label": "${PROP('Dim.ModelId')} · output",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "suffix: tokens/min",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "auto",
+                    "pointSize": 5,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 26,
+              "type": "timeseries",
+              "title": "Prompt cache throughput · tokens/min",
+              "description": "Reported cache-read and cache-write tokens per minute, by model. Cache support and pricing vary by model.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 27
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "CacheReadInputTokenCount",
+                  "dimensions": {
+                    "ModelId": "$model"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.ModelId')} · cache read",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "C",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_a",
+                  "expression": "60 * metric_a / $__period_auto",
+                  "label": "${PROP('Dim.ModelId')} · cache read",
+                  "statistic": "Sum"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "CacheWriteInputTokenCount",
+                  "dimensions": {
+                    "ModelId": "$model"
+                  },
+                  "matchExact": true,
+                  "statistic": "Sum",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_b",
+                  "expression": "",
+                  "label": "${PROP('Dim.ModelId')} · cache write",
+                  "hide": true
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "period": "auto",
+                  "refId": "D",
+                  "metricEditorMode": 1,
+                  "metricQueryType": 0,
+                  "id": "rate_metric_b",
+                  "expression": "60 * metric_b / $__period_auto",
+                  "label": "${PROP('Dim.ModelId')} · cache write",
+                  "statistic": "Sum"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "suffix: tokens/min",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 4,
+                    "showPoints": "auto",
+                    "pointSize": 5,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            {
+              "id": 29,
+              "type": "timeseries",
+              "title": "Model response latency · p95 and p99",
+              "description": "Time from request to last token, by selected model and interval. Compare tail latency with request and output-token throughput. Percentiles can coincide at low request volumes.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 35
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "InvocationLatency",
+                  "dimensions": {
+                    "ModelId": "$model"
+                  },
+                  "matchExact": true,
+                  "statistic": "p95",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "duration_p95",
+                  "expression": "",
+                  "label": "${PROP('Dim.ModelId')} · p95"
+                },
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "B",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Bedrock",
+                  "metricName": "InvocationLatency",
+                  "dimensions": {
+                    "ModelId": "$model"
+                  },
+                  "matchExact": true,
+                  "statistic": "p99",
+                  "period": "auto",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "duration_p99",
+                  "expression": "",
+                  "label": "${PROP('Dim.ModelId')} · p99"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "min": 0,
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 2,
+                    "fillOpacity": 0,
+                    "showPoints": "always",
+                    "pointSize": 3,
+                    "spanNulls": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "B"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.lineStyle",
+                        "value": {
+                          "fill": "dash",
+                          "dash": [
+                            6,
+                            4
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            }
+          ],
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 18
+          }
+        },
+        {
+          "id": 30,
+          "type": "row",
+          "title": "AWS estimated charges · worldwide",
+          "description": "Native AWS/Billing estimates in us-east-1 represent worldwide month-to-date charges. Billing alerts must be enabled for the account or consolidated-billing payer.",
+          "collapsed": true,
+          "panels": [
+            {
+              "id": 31,
+              "type": "timeseries",
+              "title": "Estimated account charges · month to date (USD)",
+              "description": "Native AWS/Billing EstimatedCharges, Maximum per six-hour bucket. Each point estimates month-to-date charges at that time; updates several times daily, resets monthly and can be revised. Covers worldwide spend visible to the datasource account, including other workloads. Separate 7d window for relative dashboard selections; absolute selections keep their chosen range. Sparse points are not summed or filled. Requires billing alerts enabled for the account or consolidated-billing payer; missing data does not mean zero spend. AWS cost service filter does not apply.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 20
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Billing",
+                  "metricName": "EstimatedCharges",
+                  "dimensions": {
+                    "Currency": [
+                      "USD"
+                    ]
+                  },
+                  "matchExact": true,
+                  "statistic": "Maximum",
+                  "period": "21600",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "Estimated account charges (USD)"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "currencyUSD",
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 70,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.75
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "timeFrom": "7d"
+            },
+            {
+              "id": 32,
+              "type": "timeseries",
+              "title": "Estimated service charges · month to date (USD)",
+              "description": "Native AWS/Billing EstimatedCharges, Maximum per six-hour bucket. Each point estimates month-to-date charges at that time; updates several times daily, resets monthly and can be revised. Covers worldwide spend visible to the datasource account, including other workloads. Separate 7d window for relative dashboard selections; absolute selections keep their chosen range. Sparse points are not summed or filled. Requires billing alerts enabled for the account or consolidated-billing payer; missing data does not mean zero spend. AWS cost service filter applies. Select a published Bedrock service to inspect its charges; provider or Marketplace charges may use other service names.",
+              "datasource": {
+                "type": "cloudwatch",
+                "uid": "${datasource}"
+              },
+              "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 20
+              },
+              "targets": [
+                {
+                  "datasource": {
+                    "type": "cloudwatch",
+                    "uid": "${datasource}"
+                  },
+                  "refId": "A",
+                  "queryMode": "Metrics",
+                  "region": "us-east-1",
+                  "namespace": "AWS/Billing",
+                  "metricName": "EstimatedCharges",
+                  "dimensions": {
+                    "Currency": [
+                      "USD"
+                    ],
+                    "ServiceName": "$cost_service"
+                  },
+                  "matchExact": true,
+                  "statistic": "Maximum",
+                  "period": "21600",
+                  "metricEditorMode": 0,
+                  "metricQueryType": 0,
+                  "id": "metric_a",
+                  "expression": "",
+                  "label": "${PROP('Dim.ServiceName')}"
+                }
+              ],
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "currencyUSD",
+                  "noValue": "No samples",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "drawStyle": "bars",
+                    "lineWidth": 1,
+                    "fillOpacity": 70,
+                    "showPoints": "never",
+                    "spanNulls": false,
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.75,
+                    "stacking": {
+                      "mode": "normal",
+                      "group": "cost-services"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "timeFrom": "7d"
+            }
+          ],
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 19
           }
         }
       ]

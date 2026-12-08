@@ -1,3 +1,14 @@
+# ── Remote state ──────────────────────────────────────────────────────────────
+
+# One global workspace exists per AWS account/environment. The default covers
+# stage; regional workspaces in other accounts (prod) point this at their own
+# global so IAM/Secrets ARNs come from the same account.
+variable "global_workspace_name" {
+  description = "HCP Terraform workspace whose state provides IAM role ARNs, the instance profile, and the Secrets Manager ARN (see remote_state.tf)."
+  type        = string
+  default     = "rosa-trusted-actions-global"
+}
+
 # ── Networking ────────────────────────────────────────────────────────────────
 
 variable "aws_region" {
@@ -243,4 +254,17 @@ variable "db_name" {
   description = "Aurora database name (Phase 2)"
   type        = string
   default     = "trusted_actions"
+}
+
+# ── Lambda ECR replication (regional destination) ─────────────────────────────
+
+variable "lambda_ecr_destination_source_region" {
+  description = "Source region for the ordinary Lambda ECR image repository. When non-empty, creates a matching destination repository in this region; leave empty in the source region (where the global root owns the repository). Does not switch the Lambda image URI."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.lambda_ecr_destination_source_region == "" || can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", var.lambda_ecr_destination_source_region))
+    error_message = "Specify an explicit source region or leave empty to disable the destination repository."
+  }
 }

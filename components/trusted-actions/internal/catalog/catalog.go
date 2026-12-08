@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
@@ -114,6 +116,28 @@ func New() *Catalog {
 			{Name: "severity", Description: "Filter by severity: critical, warning (empty for both)"},
 			{Name: "state", Description: "Alert state: firing, pending, all", Default: "firing"},
 			{Name: "silences", Description: "Include active silences: true, false", Default: "false"},
+		},
+	})
+
+	c.register(&ActionDefinition{
+		Name:        "logs",
+		Description: "Get the most recent logs of one container in a pod",
+		Type:        openapi.Read,
+		Scope:       openapi.KubeApi,
+		// SREP only to start with. Unlike the structured reads, log text is
+		// free-form and can carry whatever an operand chose to print, so it is
+		// opened to automated callers (CAD, the AI agent) only once that has
+		// been reviewed for them.
+		AllowedRoles: []string{"SREP"},
+		// The bounds in these descriptions come from the action, so the
+		// documented limits cannot drift from the enforced ones.
+		Params: []ParamDefinition{
+			{Name: "namespace", Description: "Pod namespace; must be in the server's namespace allowlist", Required: true},
+			{Name: "name", Description: "Pod name", Required: true},
+			{Name: "container", Description: "Container name (may be omitted when the pod has a single container)"},
+			{Name: "tail_lines", Description: fmt.Sprintf("Number of most recent lines to return, 1-%d", actions.LogsMaxTailLines), Default: strconv.FormatInt(actions.LogsDefaultTailLines, 10)},
+			{Name: "since_seconds", Description: fmt.Sprintf("Only return lines newer than this many seconds, 1-%d", actions.LogsMaxSinceSeconds)},
+			{Name: "previous", Description: "Return logs of the previous (crashed) container instance: true, false", Default: "false"},
 		},
 	})
 

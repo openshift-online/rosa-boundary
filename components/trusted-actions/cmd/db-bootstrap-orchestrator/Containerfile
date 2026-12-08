@@ -1,0 +1,53 @@
+# Lambda container image for the db-bootstrap-orchestrator function.
+#
+# Separate from the component's main Containerfile: this is a Lambda runtime
+# image, not the application server image. Published by
+# .tekton/rosa-trusted-actions-lambda-*.yaml; referenced by digest from
+# terraform/regional/bootstrap.tf (db_bootstrap_lambda_image).
+#
+# Runtime base: a Red Hat hardened (Hummingbird) image, not the AWS
+# provided.al2023 base. The Konflux Enterprise Contract rejects non-Red Hat
+# bases (disallowed registry, unpermitted RPM signing keys) — the same reason
+# lambda/create-investigation uses UBI9. The AWS base's entrypoint plumbing
+# (/lambda-entrypoint.sh, /var/task/bootstrap) is not needed: the binary is
+# static (CGO_ENABLED=0) and embeds the AWS Runtime Interface Client via
+# aws-lambda-go, so Lambda's platform hands it the runtime API directly and a
+# plain ENTRYPOINT works. Labels required by the Enterprise Contract
+# (com.redhat.component, description, distribution-scope, ...) are inherited
+# from the Hummingbird base.
+#
+# USER is set to the Hummingbird default non-root identity (65532). Lambda
+# overrides the container user at invocation time with its own identity, so
+# this only affects local runs.
+FROM registry.access.redhat.com/hi/go:latest AS builder
+
+WORKDIR /opt/app-root/src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# Static binary: no cgo anywhere, so the Hummingbird core-runtime (glibc)
+# base is compatible. Relative output path: WORKDIR is /opt/app-root/src, and
+# an absolute -o (e.g. /bootstrap) would land in the image filesystem root,
+# outside the directory COPY reads.
+RUN CGO_ENABLED=0 go build -o bootstrap ./cmd/db-bootstrap-orchestrator
+
+# Same base as the application server image: minimal glibc runtime,
+# non-root, EC-required labels included. Pinned by digest; Renovate updates
+# this (same pin as the main Containerfile).
+FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:9886d01388bed8403de717dceeb1deedcbab60f736c5f2547949231036284f60
+
+# The function connects to Aurora with sslmode=verify-full; it needs the RDS
+# CA bundle at the path the invocation input names
+# (ssl_rootcert_path=/etc/ssl/certs/rds-global-bundle.pem, matching the
+# application image's convention). --chmod=0644 and an existing target
+# directory are required (see the main Containerfile for the rootless-builder
+# details).
+ADD --chmod=0644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
+
+COPY --from=builder --chmod=0755 /opt/app-root/src/bootstrap /usr/local/bin/bootstrap
+
+ENTRYPOINT ["/usr/local/bin/bootstrap"]
+USER 65532

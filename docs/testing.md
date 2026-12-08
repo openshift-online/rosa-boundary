@@ -28,7 +28,7 @@ for tool installation.
 The [runner](../scripts/test_all.py) attempts independent gates even if one
 fails: unit and regression suites, lint/format and pre-commit, isolated
 Terraform validation and mocked AWS tests, full LocalStack integration, and
-both-architecture workspace-image and Lambda image builds. Findings validation
+workspace-image builds for both architectures. Findings validation
 and SARIF conversion only run if `adversary-findings.json` exists. Pre-commit
 may rewrite files; review the diff.
 
@@ -395,10 +395,12 @@ REQUIRE_GITHUB_TOKEN=true make build-amd64
 make verify-image-tools TOOL_IMAGE=rosa-boundary:latest-amd64
 ```
 
-`make build` requests both amd64 and arm64; it is not necessary to enable ARM
-for this change. The earlier draft identified an amd64-only base digest and
-rejected a mislabeled ARM build. Do not bypass the architecture guard or claim
-ARM support; base-image and ARM enablement work are separate.
+`make build` requests both amd64 and arm64. The UBI9 base and Go builder
+images are pinned to multi-arch digests, and both `make build-amd64` and
+`make build-arm64` build locally; ARM emulation is not required for an
+amd64-only change. Build and verify each architecture you intend to ship
+(`make verify-image-tools` per-arch image); an AMD64 check does not validate
+ARM64.
 
 The verifier must enforce the six-tool contract. The existing Make
 target resolves the supplied image reference to an immutable local image ID and
@@ -435,8 +437,10 @@ context filtering with synthetic included/ignored files. This creates an
 untagged local test image, uses no real credential files and does not publish.
 The test is opt-in in the normal build-helper suite.
 
-Keep existing architecture guards: a Go cross-build alone does not prove an
-arm64 Boundary image is supported. These checks make no API requests and do not
+A Go cross-build alone does not prove an arm64 Boundary image is supported:
+validate each architecture with `make build-arm64` and
+`make verify-image-tools TOOL_IMAGE=rosa-boundary:latest-arm64`. These checks
+make no API requests and do not
 prove ECS environment propagation, TA endpoint connectivity, authentication,
 authorization or audit behavior.
 

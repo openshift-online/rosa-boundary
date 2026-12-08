@@ -14,8 +14,10 @@ export RTA_SERVER=https://rta.example.com  # replace with your approved endpoint
 ocm login
 ./rta action list
 ./rta action describe get
-./rta action run get --cluster <id> --jira OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
+./rta action run get --cluster <id> --audit-reference-link OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
 ```
+
+`--audit-reference-link` (or `-l`) accepts a PagerDuty incident URL, a Jira ticket key, or another nonblank audit reference. The server records it without opening the link. API clients must send `audit_reference_link` instead of `jira`; use matching CLI and server versions.
 
 The CLI waits for the result. Use `rta --help` and `rta <command> --help` for options and output formats. For a prebuilt binary, use the [original repository's releases](https://github.com/openshift-online/rosa-trusted-actions/releases) until the monorepo release path is ready. Do not rely on the imported GoReleaser targets for local builds; see [contributor guidance](AGENTS.md#working-in-this-component).
 

@@ -37,6 +37,17 @@ Fresh content buckets contain no sample skills/SOPs/notifications; obtain separa
 approval for synthetic S3 uploads and cleanup, then verify mounts, both skill-link
 roots and client discovery independently.
 
+## Seed managed deployment profiles (optional)
+
+Ask the ROSA Boundary maintainers for the direct HTTPS URL of the YAML profile
+manifest. Do not put the URL in public docs, PRs, or comments. Preview all
+profiles from that one file with
+`rosa-boundary config sync-profiles --url "$PROFILE_CATALOG_URL" --dry-run`.
+Once the contributor has reviewed the changes, rerun without `--dry-run` to
+import the profiles, then verify with `rosa-boundary config list-profiles`.
+For private manifests, follow the [catalog authentication guidance](../../../docs/configuration/profile-catalog.md).
+This is not a prerequisite for local tests or personal-dev setup.
+
 ## Pause and resume contract
 
 Before asking the user to install, authenticate, obtain access, edit private

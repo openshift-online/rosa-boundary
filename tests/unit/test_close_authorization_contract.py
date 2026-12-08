@@ -49,7 +49,7 @@ def load(path, name, extra_paths=()):
 # investigation_sessions imports boundary_close_records by plain module name,
 # exactly as it does inside the Lambda bundle.
 sessions = load(REAPER / 'investigation_sessions.py', 'investigation_sessions', (REAPER,))
-with patch('boto3.client'):
+with patch('boto3.client'), patch.object(sys, 'path', [str(CREATE), *sys.path]):
     requests = load(CREATE / 'close_requests.py', 'close_requests_contract')
 
 HOLDER = 'sre-a'

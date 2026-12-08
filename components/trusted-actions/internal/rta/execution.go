@@ -130,8 +130,8 @@ func (g *commandGroup) executionGetCommand() *cobra.Command {
 			if exec.Username != nil {
 				fmt.Fprintf(w, "User:      %s\n", *exec.Username)
 			}
-			if exec.Jira != nil {
-				fmt.Fprintf(w, "Jira:      %s\n", *exec.Jira)
+			if exec.AuditReferenceLink != nil {
+				fmt.Fprintf(w, "Audit reference: %s\n", *exec.AuditReferenceLink)
 			}
 			if exec.DryRun != nil && *exec.DryRun {
 				fmt.Fprintln(w, "Dry run:   yes")

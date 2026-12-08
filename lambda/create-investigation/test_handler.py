@@ -11,10 +11,16 @@ Tests cover:
 """
 
 import json
+import time
+
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from workspace_test_support import mock_ready_create
 from unittest.mock import Mock, patch, MagicMock
 from botocore.exceptions import ClientError, ReadTimeoutError, WaiterError
+
+import investigation_store
 
 # Import the handler
 # Mock client construction before import: unit tests must not resolve workstation
@@ -32,12 +38,217 @@ def mock_aws_client_construction(monkeypatch):
         yield
 
 
+PRIMARY = 'https://primary.test/realms/test'
+STAGE = 'https://stage.test/'
+PROD = 'https://prod.test'
+
+
+@pytest.fixture(scope='module')
+def issuer_keys():
+    return {issuer: rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            for issuer in (PRIMARY, STAGE, PROD)}
+
+
+def key_set(key, kid='test'):
+    jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    return {'keys': [dict(jwk, kid=kid)]}
+
+
+def signed(key, *, issuer=PRIMARY, audience='primary', kid='test', algorithm='RS256',
+           omit=None, **claims):
+    payload = dict(iss=issuer, aud=audience, exp=int(time.time()) + 60, sub='user',
+                   preferred_username='alice', groups=['sre'])
+    payload.update(claims)
+    payload.pop(omit, None)
+    return jwt.encode(payload, key, algorithm=algorithm, headers={'kid': kid})
+
+
+@pytest.fixture
+def fetch_keys(monkeypatch, issuer_keys):
+    for name, value in {
+        'KEYCLOAK_URL': 'https://primary.test/', 'KEYCLOAK_REALM': 'test', 'KEYCLOAK_CLIENT_ID': 'primary',
+        'STAGE_KEYCLOAK_ISSUER_URL': STAGE, 'STAGE_OIDC_CLIENT_ID': 'stage',
+        'PROD_KEYCLOAK_ISSUER_URL': PROD, 'PROD_OIDC_CLIENT_ID': 'prod',
+    }.items():
+        monkeypatch.setattr(handler, name, value)
+    documents = {issuer.rstrip('/') + '/protocol/openid-connect/certs': key_set(key)
+                 for issuer, key in issuer_keys.items()}
+    handler._oidc_verifier.cache_clear()
+    with patch('aws_lambda_powertools.utilities.auth._internal.http.HTTPClient.json_request',
+               side_effect=lambda method, url, deadline: (200, documents[url])) as fetch:
+        yield fetch
+    handler._oidc_verifier.cache_clear()
+
+
+@pytest.mark.parametrize('issuer,audience', [(PRIMARY, 'primary'), (STAGE, 'stage'), (PROD, 'prod')])
+def test_signed_token_routes_and_reuses_trusted_keys(fetch_keys, issuer_keys, issuer, audience):
+    token = signed(issuer_keys[issuer], issuer=issuer, audience=audience)
+    for _ in range(2):
+        claims = handler.validate_oidc_token(token)
+        assert type(claims) is dict and claims['iss'] == issuer
+    fetch_keys.assert_called_once()
+    assert fetch_keys.call_args.args[:2] == ('GET', issuer.rstrip('/') + '/protocol/openid-connect/certs')
+
+
+@pytest.fixture
+def auth_request(monkeypatch):
+    for name, value in {
+        'ECS_CLUSTER': 'cluster', 'TASK_DEFINITION': 'task', 'SUBNETS': ['subnet'],
+        'SECURITY_GROUP': 'sg', 'EFS_FILESYSTEM_ID': 'fs', 'SHARED_ROLE_ARN': 'role',
+        'REQUIRED_GROUPS': ['sre'], 'ABAC_TAG_KEY': 'username',
+    }.items():
+        monkeypatch.setattr(handler, name, value)
+    create = Mock(return_value={'accessPointId': 'ap', 'taskArn': 'task'})
+    monkeypatch.setattr(handler, 'create_investigation_task', create)
+
+    def invoke(token):
+        return handler.lambda_handler({
+            'headers': {'x-oidc-token': token},
+            'body': json.dumps({'investigation_id': 'test', 'cluster_id': 'test'}),
+        }, None)
+
+    return invoke, create
+
+
+@pytest.mark.parametrize('name,value', [('ECS_CLUSTER', None), ('SUBNETS', []), ('SUBNETS', [''])])
+def test_missing_required_config(auth_request, fetch_keys, monkeypatch, name, value):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, name, value)
+
+    result = invoke('unused-token')
+
+    assert result['statusCode'] == 500
+    assert json.loads(result['body']) == {'error': 'Lambda configuration error'}
+    fetch_keys.assert_not_called()
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize('key,options,fetch', [
+    (PRIMARY, {'issuer': 'https://untrusted.test'}, False),
+    (STAGE, {'issuer': STAGE.rstrip('/'), 'audience': 'stage'}, False),
+    (STAGE, {}, True),  # Same kid, but a different provider signed it.
+    (PRIMARY, {'audience': 'stage'}, True),
+    (PRIMARY, {'exp': 1}, True),
+    (PRIMARY, {'nbf': 2**40}, True),
+    (PRIMARY, {'omit': 'exp'}, True),
+    (PRIMARY, {'omit': 'sub'}, True),
+    (PRIMARY, {'sub': '  '}, True),
+    (PRIMARY, {'algorithm': 'RS512'}, False),
+    (PRIMARY, {'kid': 'unknown'}, True),
+])
+def test_invalid_signed_token_denied(auth_request, fetch_keys, issuer_keys, key, options, fetch):
+    invoke, create = auth_request
+    result = invoke(signed(issuer_keys[key], **options))
+    assert result['statusCode'] == 401
+    assert fetch_keys.called is fetch
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize('tag,claims,status,owner', [
+    ('username', {}, 200, 'alice'),
+    ('uuid', {'groups': [], 'realm_access': {'roles': ['sre']},
+              'https://aws.amazon.com/tags': {'principal_tags': {'uuid': ['employee']}}}, 200, 'employee'),
+    ('username', {'groups': ['other']}, 403, None),
+    ('uuid', {}, 403, None),
+])
+def test_verified_claims_authorize(auth_request, fetch_keys, issuer_keys, monkeypatch, tag, claims, status, owner):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'ABAC_TAG_KEY', tag)
+    assert invoke(signed(issuer_keys[PRIMARY], **claims))['statusCode'] == status
+    if status == 200:
+        assert create.call_args.kwargs['abac_tag_value'] == owner
+    else:
+        create.assert_not_called()
+
+
+@pytest.mark.parametrize('issuer,client,status', [
+    ('', '', 200), ('', 'unused', 200), (PRIMARY, 'primary', 200),
+    (PRIMARY, 'different', 500), (STAGE, '', 500),
+])
+def test_optional_provider_config(auth_request, fetch_keys, issuer_keys, monkeypatch, issuer, client, status):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'STAGE_KEYCLOAK_ISSUER_URL', issuer)
+    monkeypatch.setattr(handler, 'STAGE_OIDC_CLIENT_ID', client)
+    assert invoke(signed(issuer_keys[PRIMARY]))['statusCode'] == status
+    if status != 200:
+        fetch_keys.assert_not_called()
+        create.assert_not_called()
+
+
+def test_missing_primary_client_blocks_auth_but_not_discovery(auth_request, fetch_keys, issuer_keys, monkeypatch):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'KEYCLOAK_CLIENT_ID', '')
+    assert invoke(signed(issuer_keys[PRIMARY]))['statusCode'] == 500
+    assert handler.lambda_handler({'body': '{"action":"get_config"}'}, None)['statusCode'] == 200
+    assert handler._oidc_verifier.cache_info().misses == 0
+    fetch_keys.assert_not_called()
+    create.assert_not_called()
+
+
+def test_jwks_rotation_and_outage(auth_request, fetch_keys, issuer_keys, monkeypatch, caplog):
+    invoke, create = auth_request
+    old = signed(issuer_keys[PRIMARY])
+    new = signed(issuer_keys[STAGE], kid='rotated')
+    now = time.monotonic()
+    monkeypatch.setattr(time, 'monotonic', lambda: now)
+    assert invoke(old)['statusCode'] == 200
+    fetch_keys.side_effect = None
+    fetch_keys.return_value = 200, key_set(issuer_keys[STAGE], kid='rotated')
+    caplog.clear()
+    invalid = invoke(new)
+    assert invalid['statusCode'] == 401
+    assert 'OIDC token verification failed' in caplog.messages
+    fetch_keys.assert_called_once()  # Miss cooldown prevents attacker-controlled refresh.
+    now += 301
+    assert invoke(new)['statusCode'] == 200
+    assert invoke(old)['statusCode'] == 401
+    now += 301
+    fetch_keys.return_value = 503, {'message': 'private endpoint diagnostics'}
+    caplog.clear()
+    assert invoke(new) == invalid  # Neither outage nor key details reach the caller.
+    assert 'OIDC signing keys unavailable' in caplog.messages
+    assert new not in caplog.text and 'private endpoint diagnostics' not in caplog.text
+    assert create.call_count == 2
+
+
 def described_handover_task(arn, runtime='runtime-123', subject='previous-sub', owner='previous-user'):
     return {'tasks': [{
         'taskArn': arn,
         'tags': [{'key': 'oidc_sub', 'value': subject}, {'key': 'username', 'value': owner}],
         'containers': [{'runtimeId': runtime}] if runtime else [{}],
     }]}
+
+
+class TestInvestigationCreationMetrics:
+    def test_new_workspace_counts_even_if_readiness_check_fails(self, capsys, monkeypatch):
+        monkeypatch.setattr(handler, 'ECS_CLUSTER', 'boundary-test')
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', side_effect=RuntimeError('not ready')):
+            efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+            with pytest.raises(RuntimeError):
+                handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice')
+        event = json.loads(capsys.readouterr().out)
+        assert event['InvestigationCreations'] == 1
+        assert event['ActorUsername'] == 'alice'
+        assert event['_aws']['CloudWatchMetrics'][0]['Dimensions'] == [['ECSCluster']]
+
+    def test_existing_concurrent_workspace_does_not_count(self, capsys):
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', return_value={'AccessPointId': 'fsap-existing'}):
+            efs.create_access_point.side_effect = ClientError({
+                'Error': {'Code': 'AccessPointAlreadyExists'}, 'AccessPointId': 'fsap-existing'},
+                'CreateAccessPoint')
+            assert handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice') == {
+                'AccessPointId': 'fsap-existing'}
+        assert capsys.readouterr().out == ''
+
+    def test_telemetry_failure_does_not_change_workspace_creation(self):
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', return_value={'AccessPointId': 'fsap-new'}), \
+                patch('builtins.print', side_effect=OSError('log unavailable')):
+            efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+            assert handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice') == {
+                'AccessPointId': 'fsap-new'}
 
 
 class TestTaskCreationMetrics:
@@ -1080,7 +1291,7 @@ class TestSkipTask:
                 ]}
             ]
 
-            result = handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
 
         assert result is None
 
@@ -1090,8 +1301,8 @@ class TestSkipTask:
                        {'Key': 'InvestigationID', 'Value': 'test-inv'}]}
         with patch('handler.efs') as mock_efs:
             mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': [ap]}]
-            with pytest.raises(handler.HandoverFailedError, match='tags and root path disagree') as exc:
-                handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as exc:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
         assert exc.value.status_code == 409
 
     def test_find_existing_access_point_returns_match(self):
@@ -1111,7 +1322,7 @@ class TestSkipTask:
                 {}, {'AccessPoints': [expected_ap]}
             ]
 
-            result = handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
 
         assert result is not None
         assert result['AccessPointId'] == 'fsap-match'
@@ -2792,7 +3003,7 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            result = handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
         assert result is not None
         assert result['AccessPointId'] == 'fsap-good'
 
@@ -2803,8 +3014,8 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            with pytest.raises(handler.HandoverFailedError, match='tags and root path disagree') as error:
-                handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as error:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
             assert error.value.status_code == 409
 
     def test_path_traversal_attempt_is_rejected(self):
@@ -2814,8 +3025,8 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            with pytest.raises(handler.HandoverFailedError, match='tags and root path disagree') as error:
-                handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as error:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
             assert error.value.status_code == 409
 
 
@@ -2881,7 +3092,7 @@ def workspace(monkeypatch):
     monkeypatch.setattr(handler, 'efs', efs)
     monkeypatch.setattr(handler, 'ecs', ecs)
     monkeypatch.setattr(handler, 'sts', MagicMock())
-    monkeypatch.setattr(handler.time, 'sleep', Mock())
+    monkeypatch.setattr(investigation_store.time, 'sleep', Mock())
 
     def create(skip=False, user='alice', **overrides):
         params = dict(cluster='ecs', task_def='def', oidc_sub='sub-' + user, username=user,

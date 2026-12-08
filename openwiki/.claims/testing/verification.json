@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:1ca77d35716dcfefff1e5d275c881e2592b66e2e8d7d5779067ff635c1409d81",
+  "pageVersion": "sha256:23e47e288b353812e7e54bdf1c1bef40400933c9f8e7111f750c5d0e4e59949e",
   "claims": [
     {
       "id": "claim_20f7ff5a69cd43e8aa9ad2bbc0f4f2ee",
@@ -95,7 +95,7 @@
           "version": "repo-lines-v1:sha256:491b71b9c141ff0b8ca5123f872ccf5c6a4291b263c9253f02cb7b3a8ba61303:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiOWY4NTE2NjAzYTYzY2I3ZGZlYjI0YTgzZGEwOWQxZjRiNTY0ZTY5Y2FmODlmMzE0MWFmMTFiYzA2ODBjZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhMDM5Nzc3NDcxMzUxZjNjODE3MTQxZjM5MDFlNDBiMjNiOTJjY2Y0YTM5Y2NjNjEyYmI5ZDM4NjU4YjY1OTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5ZjkzMDgzYzE5NzEyMWI5ODI3MDBiYThhZmFiZDE3MjJjZjFkM2U3NDA0NTA5ZTgwZWZhMjcyNDdmNjJmMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhMmU4ODYyNGFlYzc1MzBiMGFhOGI4NDcwMmRhZmRjZTNjNDYwMWYwNTE1YjIxNWQ0NzJlODA2YWQ0ZTczODYifQ"
         },
         {
-          "resource": "repo://deploy/account/tests/ecr-lambda.tftest.hcl#L96-L114",
+          "resource": "repo://deploy/account/tests/ecr-lambda.tftest.hcl#L97-L115",
           "version": "repo-lines-v1:sha256:75f919568b758bb630764c39c69a7ab24ca204f00d120e639a10a944cb9fd690:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNDE5ODZkZjBlNDdlNjdiZjkxODZmMWZlZjdkNGUzY2NlNDFlMmZhODJjNTUzNmI0Njg3MDdhMjM4NjA2ZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYjk2YTdhMmZmNTFkZDViYWE1OGEzOGE3NTAyYjkwMjNkYTFhNDY1NmI4NmM5MzdjNTBjNzM3M2RjNmUxY2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMzMWViODc5Y2RhYWViYzZjYTdhNDc5YjU3ZTUzN2U4YjYzZjM3MjUwN2YzYjg0YzIxODIwOTRkMWM4YjliNmMifQ"
         },
         {
@@ -134,15 +134,15 @@
     },
     {
       "id": "claim_4b56942eacf040919a25c4bff3e2b6bb",
-      "statement": "The regional mocked ECR destination suite checks opt-in ordinary ECR repository settings and lifecycle retention, image-mode Lambda URI with SHA-tag validation even without a local destination repository, ZIP mode without image URI, and rejection of a destination in the account source Region; it does not assert a Quay pull-through rule.",
+      "statement": "The regional mocked ECR destination suite checks opt-in ordinary ECR repository settings (immutability, force_delete, AES256 encryption, scan-on-push) and a 90-day tagged-image expiration lifecycle policy (countType sinceImagePushed, countUnit days, countNumber 90) matching the source repository's retention, image-mode Lambda URI with SHA-tag validation even without a local destination repository, ZIP mode without image URI, and rejection of a destination in the account source Region; it does not assert a Quay pull-through rule.",
       "evidence": [
         {
           "resource": "repo://deploy/regional/lambda-create-investigation.tf#L11-L23",
           "version": "repo-lines-v1:sha256:d02668db4143c57e87f0ccc95cab5df2fb82e0aee45fd447ce58d646de9f4908:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2YWQwZDE4MzZhYzA1MjUxN2ZmZDk0ZGRiMWE1NDI3NDhmOWQ0MTJhNDM1NTdiMjQ1MjAxNmM1ZmIxZWU5MDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2MjY3OTM1ZmM2MzM0NjVkODQ4YjQwYTRlZDY5NjdlN2I3YTMyM2Y4MWNkNTNjMTEwYWUyMTAyOTY4N2FhMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQxNWNkMTAyNGZkN2ZhOWM1MDBkZmRmZmRmZGFkMTVkNWNmNjBlZDM1MmE3OTgwZTc3YjJmNGExNTVlMGE0ODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4MmYwMmE0YTlkMmE4NGYwZjEwOGZkNTQwMTkxMGNlMzEyNzgwYjhkMTI3YjFmZTZlMzcwYTY5NjIwMGI5NmMifQ"
         },
         {
-          "resource": "repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl#L70-L151",
-          "version": "repo-lines-v1:sha256:edee2bb08204f129c27b78eb4f3ad6673cec7e54d7a26e1b16edc084541d08ba:eyJzZWxlY3RlZExpbmVDb3VudCI6ODIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhODUxNTljZWQwYjk1NzVjY2YzNWE4NDE1MDdkNjg0YzViNzM5YThhNTg2OGI5ODMyYWYxOTU1MWI5YTExMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNTJlY2M3MWUwNmYwMjAzZjIzYzJhZTlkMzA1NDJiYTY1NjNkNmNmMjg2MjM1YjdjODVhZGI3ZWI4MDdjODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl#L70-L153",
+          "version": "repo-lines-v1:sha256:fa74ea978274b49c62bfde8cd0c653bcca608480cb8af563726332e745ef9e8e:eyJzZWxlY3RlZExpbmVDb3VudCI6ODQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhODUxNTljZWQwYjk1NzVjY2YzNWE4NDE1MDdkNjg0YzViNzM5YThhNTg2OGI5ODMyYWYxOTU1MWI5YTExMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNTJlY2M3MWUwNmYwMjAzZjIzYzJhZTlkMzA1NDJiYTY1NjNkNmNmMjg2MjM1YjdjODVhZGI3ZWI4MDdjODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
@@ -247,6 +247,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T17:23:27.686Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

@@ -251,8 +251,8 @@ func TestActionRun_MissingFlags(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for missing required flags")
 	}
-	if !strings.Contains(err.Error(), "cluster") || !strings.Contains(err.Error(), "jira") {
-		t.Errorf("expected cluster/jira error, got: %s", err)
+	if !strings.Contains(err.Error(), "cluster") || !strings.Contains(err.Error(), "audit-reference-link") {
+		t.Errorf("expected cluster/audit-reference-link error, got: %s", err)
 	}
 }
 
@@ -263,7 +263,7 @@ func TestActionRun_NoWait_Text(t *testing.T) {
 
 	stdout, err := execute(t, "action", "run", "get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait")
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,14 +277,17 @@ func TestActionRun_NoWait_Text(t *testing.T) {
 
 func TestActionRun_NoWait_JSON(t *testing.T) {
 	exec := makeExecution("pending")
-	srv := serveRunNoWait(t, exec)
+	srv, requests := serveRunCapture(t, exec)
 	defer srv.Close()
 
 	stdout, err := execute(t, "action", "run", "get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait", "-o", "json")
+		"--cluster", "c1", "-l", "https://example.pagerduty.com/incidents/PABC123", "--no-wait", "-o", "json")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := (<-requests).AuditReferenceLink; got != "https://example.pagerduty.com/incidents/PABC123" {
+		t.Errorf("unexpected request audit reference: %q", got)
 	}
 	var got openapi.Execution
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
@@ -298,7 +301,7 @@ func TestActionRun_NoWait_JSON(t *testing.T) {
 func TestActionRun_BadParam(t *testing.T) {
 	_, err := execute(t, "action", "run", "get",
 		"--server", "http://unused", "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1",
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1",
 		"--param", "noequalssign")
 	if err == nil {
 		t.Fatal("expected error")
@@ -316,7 +319,7 @@ func TestActionRun_DefaultsVersion(t *testing.T) {
 
 			_, err := execute(t, "action", "run", action,
 				"--server", srv.URL, "--token", "tok",
-				"--cluster", "c1", "--jira", "OHSS-1", "--no-wait",
+				"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
 				"--param", "resource=pods", "--param", "namespace=default")
 			if err != nil {
 				t.Fatal(err)
@@ -334,7 +337,7 @@ func TestActionRun_DefaultsVersionWithNoParams(t *testing.T) {
 
 	_, err := execute(t, "action", "run", "get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait")
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +352,7 @@ func TestActionRun_ExplicitVersionWins(t *testing.T) {
 
 	_, err := execute(t, "action", "run", "get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait",
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
 		"--param", "resource=pods", "--param", "version=v1beta1")
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +368,7 @@ func TestActionRun_EmptyVersionDefaults(t *testing.T) {
 
 	_, err := execute(t, "action", "run", "get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait",
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
 		"--param", "resource=pods", "--param", "version=")
 	if err != nil {
 		t.Fatal(err)
@@ -381,7 +384,7 @@ func TestActionRun_NoVersionDefaultWithGroup(t *testing.T) {
 
 	_, err := execute(t, "action", "run", "get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait",
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
 		"--param", "group=apps", "--param", "resource=deployments")
 	if err != nil {
 		t.Fatal(err)
@@ -397,7 +400,7 @@ func TestActionRun_EmptyGroupDefaultsVersion(t *testing.T) {
 
 	_, err := execute(t, "action", "run", "get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait",
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
 		"--param", "group=", "--param", "resource=pods")
 	if err != nil {
 		t.Fatal(err)
@@ -413,7 +416,7 @@ func TestActionRun_NoVersionDefaultForAWS(t *testing.T) {
 
 	_, err := execute(t, "action", "run", "aws-get",
 		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1", "--no-wait",
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
 		"--param", "resource=ec2-instances")
 	if err != nil {
 		t.Fatal(err)
@@ -448,7 +451,7 @@ func TestTakesDefaultVersion_MatchesCatalog(t *testing.T) {
 func TestActionRun_MissingServer(t *testing.T) {
 	_, err := execute(t, "action", "run", "get",
 		"--server", "", "--token", "tok",
-		"--cluster", "c1", "--jira", "OHSS-1")
+		"--cluster", "c1", "--audit-reference-link", "OHSS-1")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -628,18 +631,18 @@ func TestAudit_NoSubcommand_ShowsHelp(t *testing.T) {
 func makeExecution(status openapi.ExecutionStatus) openapi.Execution {
 	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
 	dur := 5
-	jira := "OHSS-1"
+	auditReferenceLink := "OHSS-1"
 	user := "testuser"
 	return openapi.Execution{
-		Id:              uuid.MustParse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
-		Action:          "get",
-		TargetCluster:   "c1",
-		Status:          status,
-		CreatedAt:       now,
-		UpdatedAt:       now,
-		DurationSeconds: &dur,
-		Jira:            &jira,
-		Username:        &user,
+		Id:                 uuid.MustParse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+		Action:             "get",
+		TargetCluster:      "c1",
+		Status:             status,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+		DurationSeconds:    &dur,
+		AuditReferenceLink: &auditReferenceLink,
+		Username:           &user,
 	}
 }
 

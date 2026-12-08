@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -103,11 +102,10 @@ func getTokenWithOptionsAndDeps(ctx context.Context, cfg PKCEConfig, force bool,
 }
 
 func (opts Options) deviceChallenge(format string, args ...any) error {
-	writer := opts.challengeWriter
-	if writer == nil {
-		writer = os.Stderr
+	if opts.challengeWriter == nil {
+		return output.StatusLine(format, args...)
 	}
-	_, err := fmt.Fprintf(writer, format+"\n", args...)
+	_, err := fmt.Fprintf(opts.challengeWriter, format+"\n", args...)
 	return err
 }
 

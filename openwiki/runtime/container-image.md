@@ -38,10 +38,10 @@ sources:
     resource: repo://utils/rosa-boundary-agent-defaults.py
   - id: openwiki-source-b0f7f81c1a17ef6effaafbe9
     resource: repo://utils/rosa-boundary-skill-sync.sh
-generated: { by: "pi", at: "2026-12-02T07:53:42.433Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T07:53:42.433Z
+    at: 2026-12-03T16:03:06.462Z
 ---
 
 # Container image and task runtime
@@ -82,10 +82,9 @@ The entrypoint's `main()` overrides `HOME=/root` for the privileged setup phase,
 
 If Bedrock is enabled (`CLAUDE_CODE_USE_BEDROCK`, default on), `main()` auto-detects `AWS_REGION` from the ECS task metadata's task ARN when `AWS_REGION` is unset, falling back to `us-east-1` if detection fails or times out (bounded by `METADATA_SECONDS`, 3s). `configure_agent_defaults` then seeds credential-free agent settings as `sre` via the bundled `rosa-boundary-agent-defaults.py` helper whenever Bedrock is selected (`BOUNDARY_AI_USE_BEDROCK`, defaulting to `CLAUDE_CODE_USE_BEDROCK`); a failure in this optional helper only warns and lets startup continue. `main()` also warns if no S3 audit destination is configured and prints an informational `TASK_TIMEOUT` notice (enforcement itself lives outside the entrypoint, in a periodic reaper Lambda). Finally, `main()` backgrounds the requested command (default `sleep infinity`) as `sre` via `runuser -u sre -- "${@:-sleep infinity}" &`, records its PID as `CHILD_PID`, and blocks on `wait "$CHILD_PID"` so the root shell stays alive to handle signals; when the child exits, `main()` calls `cleanup` with the workload's exit code.
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: a semicolon inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart TD
-    Start["main starts as root; HOME is root"]
+    Start["main starts as root, HOME is root"]
     TrapEarly["early signal trap during mount setup"]
     VerifyMounts["verify task-scoped credential mounts"]
     FailClosed["missing or EFS-backed mount: exit before workload"]

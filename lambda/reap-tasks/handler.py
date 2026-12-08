@@ -149,6 +149,10 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     if not ECS_CLUSTER:
         raise RuntimeError("ECS_CLUSTER not set")
 
+    if event.get('detail-type') == 'ECS Task State Change':
+        import task_observability
+        return task_observability.observe(event, ecs, ECS_CLUSTER)
+
     now = datetime.now(timezone.utc)
     task_arns = list_running_tasks(ECS_CLUSTER)
     logger.info("Found %d running tasks", len(task_arns))

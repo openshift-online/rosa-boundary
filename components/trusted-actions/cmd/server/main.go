@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -47,6 +48,16 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func healthHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"status":     "healthy",
+		"version":    version,
+		"build_date": buildDate,
+		"git_commit": gitCommit,
+	})
 }
 
 func newRootCmd() *cobra.Command {
@@ -162,6 +173,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 				ClientID:     cfg.OCMClientID,
 				ClientSecret: cfg.OCMClientSecret,
 				Tokens:       appendIfNotEmpty([]string{}, cfg.OCMToken),
+				Scopes:       cfg.OCMScopes,
 			})
 		} else {
 			defaultOcmConfig, err = ocmconfig.Load()
@@ -174,6 +186,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 						defaultOcmConfig.AccessToken),
 						defaultOcmConfig.RefreshToken,
 					),
+					Scopes: cfg.OCMScopes,
 				})
 			}
 		}
@@ -239,6 +252,9 @@ func runServer(cmd *cobra.Command, args []string) error {
 			logger.Fatalf("ROSA_TA_BACKPLANE_URL must use HTTPS: %s", cfg.BackplaneURL)
 		}
 		bpConnBuilder := sdk.NewConnectionBuilder()
+		if len(cfg.OCMScopes) > 0 {
+			bpConnBuilder = bpConnBuilder.Scopes(cfg.OCMScopes...)
+		}
 
 		switch cfg.AuthPolicy {
 		case config.EnabledAuthPolicy:
@@ -267,7 +283,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 				logger.WithError(err).Error("Failed to close backplane OCM connection")
 			}
 		}()
-		bp, err = backplane.NewBackplaneProvider(logger, cfg.BackplaneURL, func(ctx context.Context) (string, error) {
+		bp, err = backplane.NewBackplaneProvider(logger, cfg.BackplaneURL, cfg.BackplaneProxyURL, func(ctx context.Context) (string, error) {
 			accessToken, _, err := bpConn.TokensContext(ctx)
 			return accessToken, err
 		})
@@ -410,11 +426,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 	}))
 
 	// Health check endpoint (no auth required)
-	router.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, `{"status":"healthy","version":"%s","build_date":"%s","git_commit":"%s"}`, version, buildDate, gitCommit)
-	})
+	router.Get("/health", healthHandler)
 
 	// Prometheus scrape endpoint (no auth required).
 	router.Get("/metrics", metrics.NewHandler().ServeHTTP)

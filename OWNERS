@@ -5,7 +5,6 @@ filters:
   '.*':
     approvers:
       - tiwillia       # Tim Williams
-      - jhjaggars      # Jesse Jaggars
       - kseiter-rh     # Kevin Seiter
       - xiaoyu74       # Shawn Bai
       - bergmannf      # Florian Bergmann
@@ -16,7 +15,6 @@ filters:
       - BATMAN-JD      # Justin Downie
     reviewers:
       - tiwillia       # Tim Williams
-      - jhjaggars      # Jesse Jaggars
       - kseiter-rh     # Kevin Seiter
       - xiaoyu74       # Shawn Bai
       - bergmannf      # Florian Bergmann

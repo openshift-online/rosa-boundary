@@ -97,7 +97,7 @@ func (s *PostgresStore) CreateExecution(ctx context.Context, exec *models.Execut
 
 	_, err := s.db.ExecContext(ctx, q,
 		exec.ID.String(), exec.Action, exec.Status, exec.Reason, exec.ApprovalState, exec.Username, exec.TargetCluster,
-		exec.Jira, exec.DryRun, exec.Force, paramsStr, exec.Scope, exec.Type, exec.Revision,
+		exec.AuditReferenceLink, exec.DryRun, exec.Force, paramsStr, exec.Scope, exec.Type, exec.Revision,
 		exec.ManifestWorkName,
 		exec.RunnerSeconds, exec.UploadSeconds, exec.DurationSeconds,
 		exec.CreatedAt.UTC(), exec.UpdatedAt.UTC(), exec.CompletedAt,
@@ -287,7 +287,7 @@ func (s *PostgresStore) CreateAuditEntry(ctx context.Context, entry *models.Audi
 	_, err := s.db.ExecContext(ctx, q,
 		entry.ID.String(), entry.Timestamp.UTC(),
 		entry.Method, entry.Path, entry.Username, entry.StatusCode,
-		entry.Action, entry.ExecutionID, entry.Jira, entry.ApprovalState, entry.TargetCluster,
+		entry.Action, entry.ExecutionID, entry.AuditReferenceLink, entry.ApprovalState, entry.TargetCluster,
 	)
 	if err != nil {
 		return fmt.Errorf("inserting audit entry: %w", err)
@@ -343,27 +343,27 @@ func (s *PostgresStore) ListAuditEntries(ctx context.Context, filter AuditFilter
 // ---------------------------------------------------------------------------
 
 type pgExecutionRow struct {
-	ID               string     `db:"id"`
-	Action           string     `db:"action"`
-	Status           string     `db:"status"`
-	Reason           string     `db:"reason"`
-	ApprovalState    *string    `db:"approval_state"`
-	Username         *string    `db:"username"`
-	TargetCluster    string     `db:"target_cluster"`
-	Jira             *string    `db:"jira"`
-	DryRun           *bool      `db:"dry_run"`
-	Force            *bool      `db:"force"`
-	Params           *string    `db:"params"`
-	Scope            *string    `db:"scope"`
-	Type             *string    `db:"type"`
-	Revision         *string    `db:"revision"`
-	ManifestWorkName *string    `db:"manifest_work_name"`
-	RunnerSeconds    *int       `db:"runner_seconds"`
-	UploadSeconds    *int       `db:"upload_seconds"`
-	DurationSeconds  *int       `db:"duration_seconds"`
-	CreatedAt        time.Time  `db:"created_at"`
-	UpdatedAt        time.Time  `db:"updated_at"`
-	CompletedAt      *time.Time `db:"completed_at"`
+	ID                 string     `db:"id"`
+	Action             string     `db:"action"`
+	Status             string     `db:"status"`
+	Reason             string     `db:"reason"`
+	ApprovalState      *string    `db:"approval_state"`
+	Username           *string    `db:"username"`
+	TargetCluster      string     `db:"target_cluster"`
+	AuditReferenceLink *string    `db:"jira"`
+	DryRun             *bool      `db:"dry_run"`
+	Force              *bool      `db:"force"`
+	Params             *string    `db:"params"`
+	Scope              *string    `db:"scope"`
+	Type               *string    `db:"type"`
+	Revision           *string    `db:"revision"`
+	ManifestWorkName   *string    `db:"manifest_work_name"`
+	RunnerSeconds      *int       `db:"runner_seconds"`
+	UploadSeconds      *int       `db:"upload_seconds"`
+	DurationSeconds    *int       `db:"duration_seconds"`
+	CreatedAt          time.Time  `db:"created_at"`
+	UpdatedAt          time.Time  `db:"updated_at"`
+	CompletedAt        *time.Time `db:"completed_at"`
 }
 
 func (r *pgExecutionRow) toModel() (*models.Execution, error) {
@@ -373,26 +373,26 @@ func (r *pgExecutionRow) toModel() (*models.Execution, error) {
 	}
 
 	exec := &models.Execution{
-		ID:               id,
-		Action:           r.Action,
-		Status:           r.Status,
-		Reason:           r.Reason,
-		ApprovalState:    r.ApprovalState,
-		Username:         r.Username,
-		TargetCluster:    r.TargetCluster,
-		Jira:             r.Jira,
-		DryRun:           r.DryRun,
-		Force:            r.Force,
-		Scope:            r.Scope,
-		Type:             r.Type,
-		Revision:         r.Revision,
-		ManifestWorkName: r.ManifestWorkName,
-		RunnerSeconds:    r.RunnerSeconds,
-		UploadSeconds:    r.UploadSeconds,
-		DurationSeconds:  r.DurationSeconds,
-		CreatedAt:        r.CreatedAt.UTC(),
-		UpdatedAt:        r.UpdatedAt.UTC(),
-		CompletedAt:      r.CompletedAt,
+		ID:                 id,
+		Action:             r.Action,
+		Status:             r.Status,
+		Reason:             r.Reason,
+		ApprovalState:      r.ApprovalState,
+		Username:           r.Username,
+		TargetCluster:      r.TargetCluster,
+		AuditReferenceLink: r.AuditReferenceLink,
+		DryRun:             r.DryRun,
+		Force:              r.Force,
+		Scope:              r.Scope,
+		Type:               r.Type,
+		Revision:           r.Revision,
+		ManifestWorkName:   r.ManifestWorkName,
+		RunnerSeconds:      r.RunnerSeconds,
+		UploadSeconds:      r.UploadSeconds,
+		DurationSeconds:    r.DurationSeconds,
+		CreatedAt:          r.CreatedAt.UTC(),
+		UpdatedAt:          r.UpdatedAt.UTC(),
+		CompletedAt:        r.CompletedAt,
 	}
 
 	if r.Params != nil {
@@ -424,17 +424,17 @@ func (r *pgExecutionOutputRow) toModel() (*models.ExecutionOutput, error) {
 }
 
 type pgAuditRow struct {
-	ID            string    `db:"id"`
-	Timestamp     time.Time `db:"timestamp"`
-	Method        string    `db:"method"`
-	Path          string    `db:"path"`
-	Username      string    `db:"username"`
-	StatusCode    int       `db:"status_code"`
-	Action        *string   `db:"action"`
-	ExecutionID   *string   `db:"execution_id"`
-	Jira          *string   `db:"jira"`
-	ApprovalState *string   `db:"approval_state"`
-	TargetCluster *string   `db:"target_cluster"`
+	ID                 string    `db:"id"`
+	Timestamp          time.Time `db:"timestamp"`
+	Method             string    `db:"method"`
+	Path               string    `db:"path"`
+	Username           string    `db:"username"`
+	StatusCode         int       `db:"status_code"`
+	Action             *string   `db:"action"`
+	ExecutionID        *string   `db:"execution_id"`
+	AuditReferenceLink *string   `db:"jira"`
+	ApprovalState      *string   `db:"approval_state"`
+	TargetCluster      *string   `db:"target_cluster"`
 }
 
 func (r *pgAuditRow) toModel() (*models.AuditEntry, error) {
@@ -444,16 +444,16 @@ func (r *pgAuditRow) toModel() (*models.AuditEntry, error) {
 	}
 
 	return &models.AuditEntry{
-		ID:            id,
-		Timestamp:     r.Timestamp.UTC(),
-		Method:        r.Method,
-		Path:          r.Path,
-		Username:      r.Username,
-		StatusCode:    r.StatusCode,
-		Action:        r.Action,
-		ExecutionID:   r.ExecutionID,
-		Jira:          r.Jira,
-		ApprovalState: r.ApprovalState,
-		TargetCluster: r.TargetCluster,
+		ID:                 id,
+		Timestamp:          r.Timestamp.UTC(),
+		Method:             r.Method,
+		Path:               r.Path,
+		Username:           r.Username,
+		StatusCode:         r.StatusCode,
+		Action:             r.Action,
+		ExecutionID:        r.ExecutionID,
+		AuditReferenceLink: r.AuditReferenceLink,
+		ApprovalState:      r.ApprovalState,
+		TargetCluster:      r.TargetCluster,
 	}, nil
 }

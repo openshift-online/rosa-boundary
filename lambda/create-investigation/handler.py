@@ -16,23 +16,21 @@ import time
 from typing import Dict, Any, Optional
 from datetime import datetime, timedelta
 from uuid import UUID
+from functools import lru_cache
 
 import boto3
-import jwt
-import requests
-from jwt import PyJWKClient
+from aws_lambda_powertools.utilities.auth.jwt import JWTVerifier
+from aws_lambda_powertools.utilities.auth.jwt.exceptions import InvalidTokenError, JWKSFetchError
 from botocore.exceptions import ClientError, BotoCoreError, WaiterError
 
 import close_requests
-
-class HandoverFailedError(Exception):
-    """Raised when an existing investigation task cannot be stopped for handover."""
-    def __init__(self, message: str, failed_tasks: list = None, status_code: int = 500,
-                 existing_session_id: Optional[str] = None):
-        super().__init__(message)
-        self.failed_tasks = failed_tasks or []
-        self.status_code = status_code
-        self.existing_session_id = existing_session_id
+from investigation_store import (
+    HandoverFailedError,
+    create_investigation_access_point,
+    find_existing_access_point,
+    investigation_admission_block,
+    require_durable_admission,
+)
 
 def investigation_started_by(cluster_id: str, investigation_id: str) -> str:
     """
@@ -74,9 +72,9 @@ SHARED_ROLE_ARN = os.environ.get('SHARED_ROLE_ARN')
 REQUIRED_GROUPS = [g.strip() for g in os.environ.get('REQUIRED_GROUPS', '').split(',') if g.strip()]
 ABAC_TAG_KEY = os.environ.get('ABAC_TAG_KEY', 'username')
 TASK_TIMEOUT_MINIMUM = int(os.environ.get('TASK_TIMEOUT_MINIMUM', '30'))
-STAGE_KEYCLOAK_ISSUER_URL = os.environ.get('STAGE_KEYCLOAK_ISSUER_URL', '').rstrip('/')
+STAGE_KEYCLOAK_ISSUER_URL = os.environ.get('STAGE_KEYCLOAK_ISSUER_URL', '')
 STAGE_OIDC_CLIENT_ID = os.environ.get('STAGE_OIDC_CLIENT_ID', '')
-PROD_KEYCLOAK_ISSUER_URL = os.environ.get('PROD_KEYCLOAK_ISSUER_URL', '').rstrip('/')
+PROD_KEYCLOAK_ISSUER_URL = os.environ.get('PROD_KEYCLOAK_ISSUER_URL', '')
 PROD_OIDC_CLIENT_ID = os.environ.get('PROD_OIDC_CLIENT_ID', '')
 
 
@@ -129,12 +127,18 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         token = oidc_token
 
         # Validate environment configuration
-        missing_vars = []
-        for var_name in ['KEYCLOAK_URL', 'KEYCLOAK_REALM', 'KEYCLOAK_CLIENT_ID',
-                         'ECS_CLUSTER', 'TASK_DEFINITION',
-                         'SUBNETS', 'SECURITY_GROUP', 'EFS_FILESYSTEM_ID', 'SHARED_ROLE_ARN']:
-            if not globals()[var_name] or (var_name == 'SUBNETS' and not SUBNETS[0]):
-                missing_vars.append(var_name)
+        required_config = {
+            'KEYCLOAK_URL': KEYCLOAK_URL,
+            'KEYCLOAK_REALM': KEYCLOAK_REALM,
+            'KEYCLOAK_CLIENT_ID': KEYCLOAK_CLIENT_ID,
+            'ECS_CLUSTER': ECS_CLUSTER,
+            'TASK_DEFINITION': TASK_DEFINITION,
+            'SUBNETS': SUBNETS and SUBNETS[0],
+            'SECURITY_GROUP': SECURITY_GROUP,
+            'EFS_FILESYSTEM_ID': EFS_FILESYSTEM_ID,
+            'SHARED_ROLE_ARN': SHARED_ROLE_ARN,
+        }
+        missing_vars = [name for name, value in required_config.items() if not value]
 
         if missing_vars:
             logger.error(f"Missing required environment variables: {missing_vars}")
@@ -180,7 +184,7 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
         # Validate OIDC token
         logger.info("Validating OIDC token")
-        claims = validate_oidc_token(token, KEYCLOAK_URL, KEYCLOAK_REALM, KEYCLOAK_CLIENT_ID)
+        claims = validate_oidc_token(token)
 
         if not claims:
             logger.warning("Token validation failed")
@@ -370,45 +374,35 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
     }
     clients = {'ecs': ecs, 'efs': efs, 'ssm': ssm}
     try:
-        return response(200, close_requests.dispatch(action, body, {'sub': user_sub,
-                                                                    'username': username},
-                                                     config, clients))
+        result = close_requests.dispatch(action, body, {'sub': user_sub, 'username': username},
+                                         config, clients)
+        if action != 'close_status':
+            try:
+                event = {
+                    'event': 'close_action_accepted', 'Action': action,
+                    'ActorUsername': username, 'ECSCluster': ECS_CLUSTER,
+                    'ClusterID': body.get('cluster_id'),
+                    'InvestigationID': body.get('investigation_id'),
+                }
+                for key, field in (
+                    ('request_token', 'RequestToken'), ('task_id', 'TaskID'),
+                    ('status', 'Status'), ('duplicate', 'Duplicate'),
+                    ('registered', 'Registered'), ('cancelled', 'Cancelled'),
+                ):
+                    if key in result:
+                        event[field] = result[key]
+                print(json.dumps(event), flush=True)
+            except Exception:
+                logger.warning('Failed to log close action')
+        return response(200, result)
     except close_requests.CloseRequestError as error:
         logger.warning("Close action %s refused (%d): %s", action, error.status_code,
                        error.message)
         return response(error.status_code, {'error': error.message, **error.extra})
 
 
-def require_durable_admission(client, cluster_id: str, investigation_id: str) -> None:
-    """Any request or status retires the ID, including after AP deletion.
-
-    A request prefix ends in '/'; an exact status key sorts before longer
-    keys sharing its prefix. One list result suffices regardless of history.
-    Intents alone are not requests. This observation is not a cross-service lock.
-    """
-    bucket = os.environ.get('S3_AUDIT_BUCKET')
-    owner = os.environ.get('AWS_ACCOUNT_ID')
-    if not bucket or not owner:
-        raise HandoverFailedError('Close admission is not configured', status_code=503)
-    requests = close_requests.requests_prefix(cluster_id, investigation_id)
-    status = close_requests.status_key(cluster_id, investigation_id)
-    try:
-        for prefix in (requests, status):
-            page = client.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=1,
-                                          ExpectedBucketOwner=owner)
-            keys = [item['Key'] for item in page.get('Contents', [])]
-            if page['KeyCount'] != len(keys) or (not keys and page['IsTruncated']):
-                raise ValueError('incomplete admission listing')
-            if keys and (prefix == requests or keys[0] == status):
-                raise HandoverFailedError(
-                    'Investigation has a durable close record; start a new investigation ID',
-                    status_code=409)
-    except (ClientError, BotoCoreError, KeyError, ValueError) as error:
-        raise HandoverFailedError('Cannot verify durable close state', status_code=503) from error
-
-
 def close_marker(efs_filesystem_id: str, cluster_id: str, investigation_id: str) -> Optional[str]:
-    """Return a reason when a close marker is observed on the workspace path.
+    """Return a reason when the investigation's EFS access point blocks admission.
 
     Sealing is best effort. This check narrows the window in which a launch can
     race a finalization; it does not create an atomic admission barrier, and no
@@ -421,7 +415,7 @@ def close_marker(efs_filesystem_id: str, cluster_id: str, investigation_id: str)
             if (access_point.get('RootDirectory', {}).get('Path') or '') != expected_path:
                 continue
             tags = {t['Key']: t['Value'] for t in access_point.get('Tags', [])}
-            reason = close_requests.workspace_admission_block(tags)
+            reason = investigation_admission_block(tags)
             if reason:
                 return reason
     return None
@@ -469,89 +463,30 @@ def validate_identifier(identifier: str, field_name: str) -> bool:
     return True
 
 
-def _validate_with_jwks(token: str, jwks_url: str, client_id: str) -> Optional[Dict[str, Any]]:
-    """
-    Validate a JWT against a specific JWKS endpoint and audience.
+@lru_cache(maxsize=1)
+def _oidc_verifier():
+    """Keep verifiers (and their JWKS caches) across warm invocations."""
+    providers = [
+        (f"{KEYCLOAK_URL.rstrip('/')}/realms/{KEYCLOAK_REALM}", KEYCLOAK_CLIENT_ID),
+        (STAGE_KEYCLOAK_ISSUER_URL, STAGE_OIDC_CLIENT_ID),
+        (PROD_KEYCLOAK_ISSUER_URL, PROD_OIDC_CLIENT_ID),
+    ]
+    return JWTVerifier.any_of(*(
+        JWTVerifier(issuer=issuer, audience=audience, algorithms=["RS256"],
+                    jwks_uri=f"{issuer.rstrip('/')}/protocol/openid-connect/certs",
+                    required_claims=["sub"], clock_skew_seconds=0)
+        for issuer, audience in dict.fromkeys(providers) if issuer
+    ))
 
-    Returns decoded claims on success, None on any validation failure.
-    """
+
+def validate_oidc_token(token: str) -> Optional[Dict[str, Any]]:
     try:
-        logger.info(f"Fetching JWKS from: {jwks_url}")
-        jwks_client = PyJWKClient(jwks_url)
-        signing_key = jwks_client.get_signing_key_from_jwt(token)
-        claims = jwt.decode(
-            token,
-            signing_key.key,
-            algorithms=["RS256"],
-            audience=client_id,
-            options={
-                "verify_signature": True,
-                "verify_exp": True,
-                "verify_aud": True
-            }
-        )
-        logger.info(f"Token validated successfully for subject: {claims.get('sub')}")
-        return claims
-    except jwt.ExpiredSignatureError:
-        logger.warning("Token has expired")
+        return _oidc_verifier().verify(token)
+    except JWKSFetchError:
+        logger.warning("OIDC signing keys unavailable")
         return None
-    except jwt.InvalidAudienceError:
-        logger.warning(f"Token audience does not match expected client_id: {client_id}")
-        return None
-    except jwt.InvalidTokenError as e:
-        logger.warning(f"Invalid token: {str(e)}")
-        return None
-    except requests.RequestException as e:
-        logger.error(f"Failed to fetch JWKS: {str(e)}")
-        return None
-    except Exception as e:
-        logger.error(f"Token validation error: {str(e)}", exc_info=True)
-        return None
-
-
-def validate_oidc_token(token: str, keycloak_url: str, realm: str, client_id: str) -> Optional[Dict[str, Any]]:
-    """
-    Validate OIDC token and extract claims.
-
-    Routes to the correct issuer by inspecting the unverified 'iss' claim, then
-    validates with full signature/audience verification against that issuer's JWKS.
-    Supports a primary Keycloak issuer and an optional stage OIDC provider
-    (configured via STAGE_KEYCLOAK_ISSUER_URL / STAGE_OIDC_CLIENT_ID env vars).
-
-    Args:
-        token: JWT token string
-        keycloak_url: Primary Keycloak server base URL
-        realm: Primary Keycloak realm name
-        client_id: Primary expected audience claim
-
-    Returns:
-        Decoded token claims or None if validation fails
-    """
-    # Peek at the 'iss' claim without verifying signature to route to the correct issuer.
-    try:
-        unverified = jwt.decode(token, options={"verify_signature": False})
-        token_iss = unverified.get('iss', '').rstrip('/')
-    except Exception as e:
-        logger.warning(f"Failed to decode token for issuer detection: {str(e)}")
-        return None
-
-    primary_iss = f"{keycloak_url.rstrip('/')}/realms/{realm}"
-    primary_jwks_url = f"{primary_iss}/protocol/openid-connect/certs"
-
-    if STAGE_KEYCLOAK_ISSUER_URL and token_iss == STAGE_KEYCLOAK_ISSUER_URL:
-        logger.info(f"Token issuer matches stage OIDC provider: {STAGE_KEYCLOAK_ISSUER_URL}")
-        stage_jwks_url = f"{STAGE_KEYCLOAK_ISSUER_URL}/protocol/openid-connect/certs"
-        return _validate_with_jwks(token, stage_jwks_url, STAGE_OIDC_CLIENT_ID)
-    elif PROD_KEYCLOAK_ISSUER_URL and token_iss == PROD_KEYCLOAK_ISSUER_URL:
-        logger.info(f"Token issuer matches prod OIDC provider: {PROD_KEYCLOAK_ISSUER_URL}")
-        prod_jwks_url = f"{PROD_KEYCLOAK_ISSUER_URL}/protocol/openid-connect/certs"
-        return _validate_with_jwks(token, prod_jwks_url, PROD_OIDC_CLIENT_ID)
-    elif token_iss == primary_iss:
-        return _validate_with_jwks(token, primary_jwks_url, client_id)
-    else:
-        logger.warning(f"Token issuer '{token_iss}' does not match any configured OIDC provider "
-                       f"(primary: '{primary_iss}', stage: '{STAGE_KEYCLOAK_ISSUER_URL or 'not configured'}', "
-                       f"prod: '{PROD_KEYCLOAK_ISSUER_URL or 'not configured'}')")
+    except InvalidTokenError:
+        logger.warning("OIDC token verification failed")
         return None
 
 
@@ -579,88 +514,23 @@ def find_running_tasks_for_investigation(cluster: str, cluster_id: str, investig
     return matching
 
 
-def find_existing_access_point(efs_filesystem_id: str, cluster_id: str, investigation_id: str,
-                               expected_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """Find one usable workspace. Once an ID is known, a stale miss cannot authorize create."""
-    expected_path = f"/{cluster_id}/{investigation_id}"
-    paginator = efs.get_paginator('describe_access_points')
-    for attempt in range(6):
-        match = None
-        for page in paginator.paginate(FileSystemId=efs_filesystem_id):
-            for ap in page.get('AccessPoints', []):
-                tags = {t['Key']: t['Value'] for t in ap.get('Tags', [])}
-                path_matches = ap.get('RootDirectory', {}).get('Path') == expected_path
-                tags_match = (tags.get('ClusterID') == cluster_id and
-                              tags.get('InvestigationID') == investigation_id)
-                if path_matches:
-                    reason = close_requests.workspace_admission_block(tags)
-                    if reason:
-                        raise HandoverFailedError(reason, status_code=409)
-                if path_matches != tags_match:
-                    raise HandoverFailedError('Workspace tags and root path disagree; contact the operator',
-                                              status_code=409)
-                if not path_matches:
-                    continue
-                if match is not None:
-                    raise HandoverFailedError('Multiple access points match the workspace; contact the operator',
-                                              status_code=409)
-                match = ap
-
-        if match is not None:
-            if expected_id is not None and match['AccessPointId'] != expected_id:
-                raise HandoverFailedError('Workspace access point changed; retry', status_code=409)
-            expected_id = match['AccessPointId']
-            if match['LifeCycleState'] == 'available':
-                return match
-            if match['LifeCycleState'] != 'creating':
-                raise HandoverFailedError('Workspace access point is not usable', status_code=409)
-        elif expected_id is None:
-            return None
-        if attempt < 5:
-            time.sleep(1)
-    raise HandoverFailedError('Workspace access point is not ready; retry', status_code=503)
-
-
 def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username):
-    """Concurrent creators share the workspace, never ownership of its rollback."""
-    key = json.dumps([efs_filesystem_id, cluster_id, investigation_id], separators=(',', ':'))
-    try:
-        ap_response = efs.create_access_point(
-            FileSystemId=efs_filesystem_id,
-            ClientToken=hashlib.sha256(key.encode()).hexdigest(),
-            PosixUser={
-                'Uid': 1000,  # sre user
-                'Gid': 1000
-            },
-            RootDirectory={
-                'Path': f"/{cluster_id}/{investigation_id}",
-                'CreationInfo': {
-                    'OwnerUid': 1000,
-                    'OwnerGid': 1000,
-                    'Permissions': '0755'
-                }
-            },
-            Tags=[
-                {'Key': 'Name', 'Value': f"{cluster_id}-{investigation_id}"},
-                {'Key': 'BoundaryResource', 'Value': 'investigation'},
-                {'Key': 'ClusterID', 'Value': cluster_id},
-                {'Key': 'InvestigationID', 'Value': investigation_id},
-                {'Key': 'oidc_sub', 'Value': oidc_sub},
-                {'Key': 'username', 'Value': username},
-                {'Key': 'ManagedBy', 'Value': 'rosa-boundary-lambda'},
-                {'Key': 'CreatedAt', 'Value': datetime.utcnow().isoformat() + 'Z'}
-            ]
-        )
-        expected_id = ap_response['AccessPointId']
-    except ClientError as error:
-        if error.response['Error']['Code'] != 'AccessPointAlreadyExists':
-            raise
-        # EFS identifies the winner by token even if username/CreatedAt differ.
-        expected_id = error.response.get('AccessPointId')
-        if not expected_id:
-            raise HandoverFailedError('Workspace create in progress; retry', status_code=503) from error
+    """Keep human creation telemetry at EFS creation, before readiness checks."""
+    def on_created(access_point):
+        print(json.dumps({
+            '_aws': {'Timestamp': time.time_ns() // 1_000_000, 'CloudWatchMetrics': [{
+                'Namespace': 'ROSABoundary', 'Dimensions': [['ECSCluster']],
+                'Metrics': [{'Name': 'InvestigationCreations', 'Unit': 'Count'}],
+            }]},
+            'ECSCluster': ECS_CLUSTER, 'InvestigationCreations': 1,
+            'event': 'investigation_created', 'ActorUsername': username,
+            'ClusterID': cluster_id, 'InvestigationID': investigation_id,
+            'AccessPointID': access_point['AccessPointId'],
+        }), flush=True)
 
-    return find_existing_access_point(efs_filesystem_id, cluster_id, investigation_id, expected_id)
+    return create_investigation_access_point(
+        efs, efs_filesystem_id, cluster_id, investigation_id,
+        {'oidc_sub': oidc_sub, 'username': username}, on_created=on_created)
 
 
 def register_investigation_task_definition(
@@ -936,7 +806,7 @@ def create_investigation_task(
         require_durable_admission(admission_client, cluster_id, investigation_id)
 
     check_admission()
-    existing_ap = find_existing_access_point(efs_filesystem_id, cluster_id, investigation_id)
+    existing_ap = find_existing_access_point(efs, efs_filesystem_id, cluster_id, investigation_id)
     existing_tasks = []
 
     # Preflight the entire set before issuing any stop.
@@ -947,7 +817,9 @@ def create_investigation_task(
                             oidc_sub, abac_tag_key, abac_tag_value)
     if existing_ap is None:
         check_admission()
-        existing_ap = provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username)
+        # Creator tags record provenance; the task admission and handover checks authorize the SRE.
+        existing_ap = provision_workspace(
+            efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username)
         if existing_tasks:
             # A shell may have attached while EFS was provisioning. Check the
             # entire original handover set again before issuing the first stop.

@@ -102,6 +102,13 @@ Review the deployed reaper role when validating task stops; a successful eligibi
 
 On TERM, INT, HUP, or workload exit the entrypoint attempts a bounded transfer to a fresh attempt prefix under the task's audit destination. Its adjacent report records the transfer result, not a consistent snapshot of the shared EFS workspace. See [reader verification and close authorization](../runbooks/investigation-workflow.md#verify-audit-evidence).
 
+### 2.6 Regional Data Sovereignty (Design Scope)
+
+Regional data sovereignty — a requirement that a Boundary deployment be able to
+reach only clusters in its own region — is **not** an immediate design
+requirement for ROSA v1 Zero Operator Access (ZOA). This design decision does not
+grant cross-region access or change existing access controls.
+
 ---
 
 ## 3. Component Reference
@@ -160,7 +167,7 @@ CLI path is direct Lambda SDK invocation, not a browser-facing API.
 | SSM Session Manager | Relays ECS Exec WebSocket between the CLI's `session-manager-plugin` and the container |
 | ECR | Stores the `rosa-boundary` container image (multi-arch manifest) |
 | CloudWatch Log Groups | `/ecs/rosa-boundary-dev` (container logs), `/ecs/rosa-boundary-dev/ssm-sessions` (session I/O) |
-| S3 Audit Bucket | Receives `/home/sre` sync on container exit; 90-day WORM retention; optional cross-account replication |
+| S3 Audit Bucket | Receives `/home/sre` sync on container exit; 90-day WORM retention by default (see `disable_audit_default_retention`); optional cross-account replication |
 
 ---
 
@@ -306,7 +313,6 @@ All Terraform variables are set in `deploy/regional/variables.tf`. Values withou
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `keycloak_issuer_url` | Primary Keycloak OIDC issuer URL | `https://sso.example.com/realms/EmployeeIDP` |
-| `keycloak_thumbprint` | SHA1 of Keycloak TLS cert (for IAM OIDC Provider) | `aabbcc...` (40 hex chars) |
 | `container_image` | Container image URI (ECR or other registry) | `123456789.dkr.ecr.us-east-1.amazonaws.com/rosa-boundary:latest` |
 | `vpc_id` | VPC where Fargate tasks run | `vpc-0abc123` |
 | `subnet_ids` | List of private subnet IDs for tasks and EFS mount targets | `["subnet-0abc", "subnet-0def"]` |
@@ -320,7 +326,6 @@ All Terraform variables are set in `deploy/regional/variables.tf`. Values withou
 | `abac_tag_key` | `uuid` | ECS tag key for ABAC isolation. Must match `principal_tags` key in OIDC JWT. Red Hat EmployeeIDP uses `uuid` (= `rhatUUID`) |
 | `task_timeout_default` | `28800` (8h) | Lambda fallback when request omits timeout; CLI explicitly sends its own 1h default. See [timeout matrix](session-lifecycle.md#timeout-matrix). |
 | `task_timeout_minimum` | `30` | Minimum timeout a caller may request; lower values are rejected by the Lambda |
-| `oidc_session_duration` | `3600` | Max session duration for the sre-shared role |
 | `reaper_schedule_minutes` | `15` | How often the reap-tasks Lambda runs (1–1440) |
 | `stage_keycloak_issuer_url` | `""` | Optional second OIDC provider (e.g., Red Hat EmployeeIDP stage). Leave empty to skip. |
 | `prod_keycloak_issuer_url` | `""` | Optional third OIDC provider (e.g., Red Hat EmployeeIDP production). Leave empty to skip. |
@@ -329,6 +334,7 @@ All Terraform variables are set in `deploy/regional/variables.tf`. Values withou
 | `container_memory` | `2048` | Fargate memory in MB |
 | `log_retention_days` | `7` | CloudWatch log retention for Lambda and ECS container logs |
 | `retention_days` | `90` | CloudWatch and S3 retention for session logs and audit data |
+| `disable_audit_default_retention` | `false` | Disposable personal dev (`stage = "dev"`) only: omit the audit bucket's Object Lock default retention rule. Affects only future writes; rejected in stage and prod |
 | `audit_replication_bucket_arn` | `""` | Cross-account S3 replication destination. Empty disables replication. |
 
 ### Lambda Environment Variables (set by Terraform, not editable at runtime)
@@ -433,7 +439,7 @@ cd deploy/regional
 
 # Plan/apply Terraform changes
 make plan
-make apply          # also builds Lambda deps before terraform apply
+make apply          # after reviewing the regional plan
 
 # View Terraform outputs (Lambda ARN, role ARNs, etc.)
 make output

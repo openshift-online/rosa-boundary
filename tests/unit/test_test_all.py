@@ -83,7 +83,7 @@ def test_full_entrypoint_attempts_all_gates_after_failure(tmp_path, monkeypatch)
     assert "python-unit" in names
     assert "live-tooling-unit" in names
     assert "container-build-both-architectures" in names
-    assert "lambda-container-build" in names
+    assert "lambda-container-build" not in names
     assert "shellcheck-all" in names
     assert "python-syntax" in names
     summary = json.loads((artifacts / "summary.json").read_text())
@@ -231,7 +231,12 @@ def test_completion_policy_preserves_status_and_real_failures(tmp_path, monkeypa
         assert f'FAIL {coverage_gate}' not in output
 
 
-@pytest.mark.parametrize('contents', [None, '<broken', '<testsuites><testsuite/></testsuites>'])
+@pytest.mark.parametrize('contents', [
+    None,
+    '<broken',
+    '<testsuites><testsuite/></testsuites>',
+    '<!DOCTYPE testsuites><testsuites><testsuite><testcase/></testsuite></testsuites>',
+])
 def test_missing_invalid_or_empty_junit_is_always_failure(tmp_path, monkeypatch, contents):
     runner = runner_module.Runner(tmp_path)
     monkeypatch.setattr(runner_module, 'require_ready', lambda endpoint: None)

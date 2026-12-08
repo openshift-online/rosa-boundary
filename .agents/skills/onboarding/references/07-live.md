@@ -39,15 +39,13 @@ remains canonical for configuration and full instructions.
 | Account identities | `make -C deploy/account init`, `make -C deploy/account validate`, `make -C deploy/account plan` | `make -C deploy/account apply` |
 | Network, if new or changing | `make -C deploy/network init`, `make -C deploy/network validate`, `make -C deploy/network plan` | `make -C deploy/network apply` |
 | Task image | Inspect the approved existing image's platform/digest and pull access, or use the root Makefile's approved build target | Publish/copy only to the approved destination if needed; do not create ECR resources merely because an image is on Quay. |
-| Regional workload | Complete private tfvars/`.env`; `make -C deploy/regional init`, `make -C deploy/regional validate`, `make -C deploy/regional plan` | `make -C deploy/regional apply` (builds Lambda dependencies first) |
+| Regional workload | Complete private tfvars/`.env`; `make -C deploy/regional init`, `make -C deploy/regional validate`, `make -C deploy/regional plan` | `make -C deploy/regional apply` |
 
 An ECS task image can use a reachable public registry; verify private-subnet
 egress and runtime pull access rather than assuming an ECR mirror is required.
-Lambda Image packaging has separate ECR/seeding requirements; the ECS task image
-is not a Lambda artifact. For ZIP packaging, build through
-`make -C deploy/regional build-lambda` before reviewing package hashes in the plan.
-The apply target rebuilds dependencies: verify deployed code hashes against the
-approved artifacts, and do not assume rebuilds are byte-for-byte identical.
+The ECS task image is not a Lambda artifact. For the regional Lambda ZIP, review the source members,
+archive hash and exact regional layer ARN in the plan. Verify the deployed code
+hash and attached layer against those approved values; no local build is needed.
 
 For each root, present account/Region, resource counts, replacements/deletions,
 IAM/trust changes, audit/retention effects and costs before requesting approval.

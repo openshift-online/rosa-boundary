@@ -5,8 +5,10 @@ description: Documents only ROSA Boundary repository-owned image pipelines, loca
 tags: [ci, cd, prow, konflux, github, pre-commit, testing]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:23:27.686Z
+    at: 2026-12-03T16:03:06.462Z
 sources:
+  - id: openwiki-source-ae5593482b4a82dcf59c4964
+    resource: repo://.github/workflows/pr-lifecycle.yml
   - id: openwiki-source-4d1645cb6317345817452838
     resource: repo://.pre-commit-config.yaml
   - id: openwiki-source-fcc8bea771df4307d9c58683
@@ -17,6 +19,10 @@ sources:
     resource: repo://.tekton/rosa-boundary-pull-request.yaml
   - id: openwiki-source-37bff7e3e708c49a7ea81bc8
     resource: repo://.tekton/rosa-boundary-push.yaml
+  - id: openwiki-source-c6f2d5ea8ce979df43729c48
+    resource: repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml
+  - id: openwiki-source-25b2e4f996339ee2f142a23f
+    resource: repo://.tekton/rosa-trusted-actions-lambda-push.yaml
   - id: openwiki-source-eebdf2baefd63a03b1cb3b5e
     resource: repo://.tekton/rosa-trusted-actions-pull-request.yaml
   - id: openwiki-source-12238a6f88dc834f61553058
@@ -45,35 +51,49 @@ sources:
     resource: repo://scripts/test_all.py
   - id: openwiki-source-38fbf433aefe6645b985c0ac
     resource: repo://tests/localstack/ci-run.sh
-generated: { by: "pi", at: "2026-12-02T17:19:14.078Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 ---
 
 # Repository CI/CD configuration and quality gates
 
-This page covers **only what is defined or directly observable in this repository**. Boundary's root Go module and `components/trusted-actions/` (TA) are separate; their tests, images and Terraform roots must be checked separately. The six [`.tekton/`](../../.tekton/) files declare image-building PipelineRuns, not the release plans or deployed results. The root and TA Makefiles describe runnable checks, not a promise that CI invokes them. Consult actual external job definitions and run artifacts before stating that a test ran or blocked a merge.
+This page covers **only what is defined or directly observable in this repository**. Boundary's root Go module and `components/trusted-actions/` (TA) are separate; their tests, images and Terraform roots must be checked separately. The [`.tekton/`](../../.tekton/) files declare image-building PipelineRuns, not the release plans or deployed results. The root and TA Makefiles describe runnable checks, not a promise that CI invokes them. Consult actual external job definitions and run artifacts before stating that a test ran or blocked a merge.
 
 ## Repository-owned automation at a glance
 
 | Source in this repo | What it defines | What it does not establish |
 | --- | --- | --- |
-| [`.tekton/`](../../.tekton/) | PR and `main`-push PipelineRun definitions for Boundary container, create-investigation Lambda image and TA container; build parameters, path filters and configured scan tasks. | Whether Konflux registered or ran them, how policy treats scan results, whether an image was released to a destination registry or deployed. |
-| [`.github/`](../../.github/) and [`OWNERS`](../../OWNERS) | PR/issue templates and ownership rules; **no tracked `.github/workflows/*.yml` or `*.yaml` files**. Nested OWNERS files add component-specific reviewers/labels. | GitHub-managed dynamic workflows, branch-protection requirements, actual approvals or Prow/Tide gating. |
+| [`.tekton/`](../../.tekton/) | PR and `main`-push PipelineRun definitions for the Boundary container, the create-investigation Lambda image, the Trusted Actions (TA) server container, and the TA Lambda bootstrap image; build parameters, path filters and configured scan tasks. | Whether Konflux registered or ran them, how policy treats scan results, whether an image was released to a destination registry or deployed. |
+| [`.github/workflows/pr-lifecycle.yml`](../../.github/workflows/pr-lifecycle.yml), [`.github/`](../../.github/) templates and [`OWNERS`](../../OWNERS) | A scheduled/`workflow_dispatch` GitHub Actions workflow that labels and closes stale PRs, plus PR/issue templates and ownership rules. Nested OWNERS files add component-specific reviewers/labels. | A PR-triggered build, lint or test gate: `pr-lifecycle.yml` runs on a cron and manual dispatch only, has no `pull_request`/`push` trigger, and does not build, test or block merges. Branch-protection requirements, actual approvals and Prow/Tide gating are also not established by it. |
 | [Boundary HCP workspace map](../../hcp-terraform/rosa-boundary/main.tf) and [TA HCP workspace map](../../hcp-terraform/rosa-trusted-actions/main.tf) | VCS repository names, Terraform working directories, Git-managed variables and declared auto-apply settings for distinct workspaces/states. | Effective live workspace configuration, whether a speculative plan queued, whether apply succeeded or what image currently runs. |
 | Root [`Makefile`](../../Makefile), [`scripts/test_all.py`](../../scripts/test_all.py), [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml), TA [`Makefile`](../../components/trusted-actions/Makefile) | Explicit local test, lint, formatting, build and mocked-infrastructure entrypoints. | That every entrypoint is called by any external presubmit or release job. |
+
+## GitHub Actions: `pr-lifecycle.yml`
+
+The repository now tracks one GitHub Actions workflow, [`.github/workflows/pr-lifecycle.yml`](../../.github/workflows/pr-lifecycle.yml) ("PR Lifecycle Watch"). It triggers on a weekday `cron` schedule (`0 6 * * 1-5`) and on manual `workflow_dispatch`; it has **no** `pull_request` or `push` trigger. Its single job runs `actions/stale` (pinned by commit SHA) with `issues: read`, `pull-requests: write` and `actions: write` permissions to:
+
+- label PRs inactive for 14 days as `lifecycle/stale` and comment on them;
+- close PRs that stay stale for 7 more days as `lifecycle/rotten`;
+- skip PRs carrying the `lifecycle/frozen` exemption label;
+- leave issue staleness/closure disabled (`days-before-issue-stale`/`days-before-issue-close` set to `-1`).
+
+This is PR-hygiene housekeeping, not a build, test or merge gate: it does not compile, lint, test or scan any code, and it runs independently of pull-request or push activity. Do not describe this workflow as part of a presubmit pipeline, and do not infer from its presence that the repository otherwise runs GitHub-hosted CI checks.
 
 ## Image PipelineRuns in `.tekton/`
 
 | Component | PR and push definitions | Configured build and trigger |
 | --- | --- | --- |
-| Boundary ECS container | [PR](../../.tekton/rosa-boundary-pull-request.yaml) / [push](../../.tekton/rosa-boundary-push.yaml) | Root `Containerfile`, root context, `REQUIRE_GITHUB_TOKEN=true`, **linux/x86_64**. The CEL predicate tests whether *any* changed path matches the image inputs, including the bundled helpers and TA CLI sources. Unrelated changes in the same PR do not suppress the build. |
-| Create-investigation Lambda image | [PR](../../.tekton/create-investigation-lambda-pull-request.yaml) / [push](../../.tekton/create-investigation-lambda-push.yaml) | `lambda/create-investigation/Containerfile` and component context; changes under `lambda/create-investigation/***` or the corresponding pipeline file satisfy its trigger. |
-| Trusted Actions image | [PR](../../.tekton/rosa-trusted-actions-pull-request.yaml) / [push](../../.tekton/rosa-trusted-actions-push.yaml) | `components/trusted-actions/Containerfile` and component context, **linux/x86_64**; changes under `components/trusted-actions/***` or the corresponding pipeline file satisfy its trigger. |
+| Boundary ECS container | [PR](../../.tekton/rosa-boundary-pull-request.yaml) / [push](../../.tekton/rosa-boundary-push.yaml) | Root `Containerfile`, root context, `REQUIRE_GITHUB_TOKEN=true`, **linux/x86_64**. The CEL predicate tests whether *any* changed path matches the image inputs, including the bundled helpers and TA CLI sources. Unrelated changes in the same PR do not suppress the build. Service account `build-pipeline-rosa-boundary`. |
+| Create-investigation Lambda image | [PR](../../.tekton/create-investigation-lambda-pull-request.yaml) / [push](../../.tekton/create-investigation-lambda-push.yaml) | `lambda/create-investigation/Containerfile` and component context; changes under `lambda/create-investigation/***` or the corresponding pipeline file satisfy its trigger. Service account `build-pipeline-create-investigation-lambda`. |
+| Trusted Actions server image | [PR](../../.tekton/rosa-trusted-actions-pull-request.yaml) / [push](../../.tekton/rosa-trusted-actions-push.yaml) | `components/trusted-actions/Containerfile` with `path-context: components/trusted-actions`, **linux/x86_64**; changes under `components/trusted-actions/***` or the corresponding pipeline file satisfy its trigger. Konflux `appstudio.openshift.io/component: rosa-trusted-actions`, service account `build-pipeline-rosa-trusted-actions`. |
+| Trusted Actions Lambda bootstrap image | [PR](../../.tekton/rosa-trusted-actions-lambda-pull-request.yaml) / [push](../../.tekton/rosa-trusted-actions-lambda-push.yaml) | `cmd/db-bootstrap-orchestrator/Containerfile` with `path-context: components/trusted-actions` (same TA Go module, different Dockerfile), **linux/x86_64**. Konflux `appstudio.openshift.io/component: rosa-trusted-actions-lambda`, a **separate** service account `build-pipeline-rosa-trusted-actions-lambda` and a distinct output image repository, `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`. |
 
-The YAML specifies `on-pr-{{revision}}` images with `5d` expiration for PRs and `{{revision}}` images for `main` pushes in `quay.io/redhat-user-workloads/rosa-tenant/`. These are **configured output locations**, not confirmation of a successful push. All six PipelineRuns include roxctl-scan; the files also name deprecated-base-image, ecosystem-cert preflight, Snyk SAST, ClamAV, shell/unicode SAST and RPM-signature tasks. They do **not** invoke the root or TA Makefile test suites, verify ECS access, or exercise ARM64 in the two x86_64 build definitions. Named scan tasks and built image indexes alone do not prove scan effectiveness, a blocking policy decision or release approval.
+The Trusted Actions Lambda bootstrap pipelines build `components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile` under their own component and service account, separate from `rosa-trusted-actions-{pull-request,push}.yaml`, which build the main TA server container from `components/trusted-actions/Containerfile`. The two PipelineRuns share the TA repository and Go module as their build context but are registered as distinct Konflux components (`rosa-trusted-actions` vs. `rosa-trusted-actions-lambda`), each with its own build pipeline service account and image destination; one pipeline's run or image does not imply anything about the other's. The Lambda bootstrap pipelines' CEL triggers and an inline comment explain why their path filter is broader than just the `cmd/` directory: because the build context is the whole TA module, the trigger also covers `internal/masterdsn/***` (DSN composition), `internal/store/***` (the `BootstrapDatabase` path and embedded bootstrap SQL), and `go.mod`/`go.sum`, while other TA `internal/` packages are server-only and deliberately excluded.
+
+The YAML specifies `on-pr-{{revision}}` images with `5d` expiration for PRs and `{{revision}}` images for `main` pushes in `quay.io/redhat-user-workloads/rosa-tenant/`. These are **configured output locations**, not confirmation of a successful push. All PipelineRuns include `roxctl-scan`; the files also name a deprecated-image check, `ecosystem-cert-preflight-checks`, Snyk SAST, ClamAV, shell/unicode SAST, RPM-signature-scan, `apply-tags` and `push-dockerfile` tasks. They do **not** invoke the root or TA Makefile test suites, verify ECS access, or exercise ARM64 in the x86_64 build definitions. Named scan tasks and built image indexes alone do not prove scan effectiveness, a blocking policy decision or release approval.
 
 Both Trusted Actions `on-cel-expression` fields carry a comment reading "Enable only at the coordinated cutover after checking the shared image/release destination," but as checked into both `rosa-trusted-actions-pull-request.yaml` and `rosa-trusted-actions-push.yaml` today, that comment is **not** backed by an active `false &&` guard in the expression itself: each evaluates the same way as the Boundary and Lambda pipelines — normally, for `pull_request`/`push` events on `main` touching `components/trusted-actions/***` or the pipeline's own file. Do not describe the Trusted Actions image pipeline as currently disabled or gated pending a future cutover; the comment is a record of earlier intent, not a live condition in the YAML. See [Monorepo components: Boundary and Trusted Actions](../architecture/monorepo-and-trusted-actions.md) for the fuller migration context, and verify actual Konflux source binding and build activity directly rather than inferring current CI status from this comment alone.
 
-The deployment variables pin images separately from these PipelineRuns: see `container_image` and `lambda_image_tag` in the [Boundary workspace map](../../hcp-terraform/rosa-boundary/main.tf) and the image variable in [TA's workspace map](../../hcp-terraform/rosa-trusted-actions/main.tf). A build does not update these pins. Actual release and registry-import configuration is **not** defined by the six PipelineRuns; do not infer Quay/ECR publication, replication, or a running image version from them.
+The deployment variables pin images separately from these PipelineRuns: see `container_image` and `lambda_image_tag` in the [Boundary workspace map](../../hcp-terraform/rosa-boundary/main.tf) and the image variable in [TA's workspace map](../../hcp-terraform/rosa-trusted-actions/main.tf). A build does not update these pins. Actual release and registry-import configuration is **not** defined by the eight PipelineRuns (Boundary, create-investigation Lambda, TA server and TA Lambda bootstrap, each with PR and push definitions); do not infer Quay/ECR publication, replication, or a running image version from them.
 
 ## Local tests, lint and pre-commit
 
@@ -94,6 +114,6 @@ and the [dated Prow/Codecov evidence](../../docs/ci-cd.md#prow-coverage-and-code
 
 ## What this checkout cannot prove
 
-The repository contains references to Prow and Codecov in [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), [`scripts/codecov.sh`](../../scripts/codecov.sh) and [`docs/testing.md`](../../docs/testing.md), but **the authoritative Prow job definitions are not in this checkout**. It cannot establish their current names, schedules, optional/required status, path filters, exact commands, successful results or any nightly real-infrastructure coverage. Similarly, GitHub-hosted or app-managed checks, effective Konflux release plans/admissions (including internal release-data configuration), scan policy outcomes and live HCP runs are not specified by the source files above. The [human-reviewed external evidence snapshot](../../docs/ci-cd.md) records what was checked and where to verify live results; it does not establish current external configuration.
+The repository contains references to Prow and Codecov in [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), [`scripts/codecov.sh`](../../scripts/codecov.sh) and [`docs/testing.md`](../../docs/testing.md), but **the authoritative Prow job definitions are not in this checkout**. It cannot establish their current names, schedules, optional/required status, path filters, exact commands, successful results or any nightly real-infrastructure coverage. Beyond the single `pr-lifecycle.yml` stale-PR workflow, no other GitHub-hosted or app-managed check is tracked in this repository; effective Konflux release plans/admissions (including internal release-data configuration), scan policy outcomes and live HCP runs are also not specified by the source files above. The [human-reviewed external evidence snapshot](../../docs/ci-cd.md) records what was checked and where to verify live results; it does not establish current external configuration.
 
 For a PR, run the relevant local checks for **both** affected components, inspect the actual PR/CI and image-build results and review any speculative and applied HCP plans. Mocked Terraform, LocalStack and image scans are not proof of AWS IAM enforcement, EFS/ECS task behavior, OIDC access, audit evidence or production availability; those require approved live verification. Keep any external findings in a separately reviewed, appropriately scoped source rather than presenting them as OpenWiki Claims grounded in this repository.

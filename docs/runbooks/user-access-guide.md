@@ -71,9 +71,15 @@ make install-cli
 
 ### 3. Configure CLI
 
-The CLI stores **named profiles** for Boundary deployments. Ask the operator for
-the account and region. For example, a deployment named `rosa-boundary-stage`
-uses project `rosa-boundary` and environment `stage`:
+The CLI stores **named profiles** for Boundary deployments. For managed
+deployments, ask the operator for the direct URL of the
+[profile catalog](../configuration/profile-catalog.md). Preview with
+`rosa-boundary config sync-profiles --url "$PROFILE_CATALOG_URL" --dry-run`,
+then rerun without `--dry-run` and select a profile with `config use-profile`.
+
+For individual setup, ask the operator for the account and region. For example,
+a deployment named `rosa-boundary-stage` uses project `rosa-boundary` and
+environment `stage`:
 
 ```bash
 ./bin/rosa-boundary config init --name stage-east \

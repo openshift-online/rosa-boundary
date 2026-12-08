@@ -152,30 +152,36 @@ for (const [lines, expected] of [
 }
 // Exercise effective matching and Renovate's real age gate, not just JSON.
 // Only oc may pass without a timestamp; known timestamps still honor the delay.
-const inherited = { ...config, minimumReleaseAge: '3 days',
-  minimumReleaseAgeBehaviour: 'timestamp-required',
-  manager: 'custom.regex', packageFile: 'Containerfile' };
-const fresh = new Date().toISOString();
-const old = new Date(Date.now() - 4 * 86400000).toISOString();
+const baseConfig = { ...config, minimumReleaseAgeBehaviour: 'timestamp-required' };
+const toolConfig = { ...baseConfig, manager: 'custom.regex', packageFile: 'Containerfile' };
+const fresh = new Date(Date.now() - 6 * 86400000).toISOString();
+const old = new Date(Date.now() - 8 * 86400000).toISOString();
+const go = await applyPackageRules({ ...baseConfig, manager: 'gomod',
+  packageName: 'example.com/module', packageFile: 'go.mod' });
+assert.equal(go.minimumReleaseAge, '7 days');
+assert.equal(go.internalChecksFilter, 'strict');
+assert.equal(checkMinimumReleaseAge(go, fresh).isPending, true);
+assert.equal(checkMinimumReleaseAge(go, old).isPending, false);
 const ocRelease = (await transform.evaluate({
   releases: [{ version: 'Version:  4.8.8' }],
 })).releases[0];
 assert.equal(ocRelease.releaseTimestamp, undefined);
 for (const manager of config.customManagers) {
-  const effective = await applyPackageRules({ ...inherited,
+  const effective = await applyPackageRules({ ...toolConfig,
     depName: manager.depNameTemplate, packageName: manager.depNameTemplate,
     datasource: manager.datasourceTemplate });
   const isOc = manager.depNameTemplate === 'openshift/oc';
   assert.equal(effective.automerge, false);
   assert.equal(effective.ignoreUnstable, true);
   assert.equal(effective.groupName, null);
-  assert.equal(effective.minimumReleaseAge, '3 days');
+  assert.equal(effective.minimumReleaseAge, '7 days');
+  assert.equal(effective.internalChecksFilter, 'strict');
   assert.equal(effective.minimumReleaseAgeBehaviour, isOc ? 'timestamp-optional' : 'timestamp-required');
   assert.equal(checkMinimumReleaseAge(effective, ocRelease.releaseTimestamp).isPending, !isOc);
   assert.equal(checkMinimumReleaseAge(effective, fresh).isPending, true);
   assert.equal(checkMinimumReleaseAge(effective, old).isPending, false);
 }
-const oc = { ...inherited, depName: 'openshift/oc', packageName: 'openshift/oc',
+const oc = { ...toolConfig, depName: 'openshift/oc', packageName: 'openshift/oc',
   datasource: 'custom.openshift-stable' };
 for (const mismatch of [
   { manager: 'dockerfile' },
@@ -188,11 +194,12 @@ for (const mismatch of [
   assert.equal(checkMinimumReleaseAge(effective, undefined).isPending, true);
 }
 ''')
-    subprocess.run(["node", str(script)], input=json.dumps({
+    result = subprocess.run(["node", str(script)], input=json.dumps({
         "base": module, "config": CONFIG, "content": fixture() + agent_fixture(),
         "agents": sorted(AGENT_DEPS.values()), "agentVersion": AGENT_VERSION,
         "expected": len(TOOLS) + len(AGENTS),
-    }), text=True, check=True, capture_output=True)
+    }), text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_image_arg_contract():
@@ -223,9 +230,10 @@ def test_review_and_age_policy():
     assert policy["groupName"] is None
     assert policy["ignoreUnstable"] is True
     assert policy["minimumReleaseAgeBehaviour"] == "timestamp-required"
-    # Do not replace the inherited service release-age interval with a guessed value.
-    assert "minimumReleaseAge" not in CONFIG
-    assert all("minimumReleaseAge" not in rule for rule in rules)
+    assert rules[0]["matchPackageNames"] == ["*"]
+    assert rules[0]["internalChecksFilter"] == "strict"
+    assert all(r.get("minimumReleaseAge") == "7 days"
+               for r in rules if "matchPackageNames" in r or "minimumReleaseAge" in r)
     exceptions = [r for r in rules if r.get("minimumReleaseAgeBehaviour") == "timestamp-optional"]
     assert len(exceptions) == 1
     exception = exceptions[0]

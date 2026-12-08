@@ -96,15 +96,19 @@ func runCloseInvestigation(cmd *cobra.Command, args []string) error {
 	ecsClient := awsclient.NewECSClient(authRes.Config.AWSRegion, authRes.Config.ClusterName, credProvider)
 
 	reader := awsclient.NewCloseReceiptReader(authRes.Config.AWSRegion, authRes.Config.AccountID, credProvider)
+	progress := progressFor(cmd.Context())
+	progress.phase(1, "Resolving investigation close plan")
 	plan, err := resolveClosePlan(cmd.Context(), efsClient, ecsClient, closeClusterID, closeInvestigationID, authRes.Config.ClusterName, authRes.Config.EFSFilesystemID)
 	if err != nil {
 		return err
 	}
 	plan.Profile, plan.AccountID, plan.Region = selectedProfile, authRes.Config.AccountID, authRes.Config.AWSRegion
+	progress.phase(2, "Checking audit receipt")
 	plan.checkReceipt(cmd.Context(), reader.Read)
 
 	preview := plan.preview()
 	printClosePlan(preview)
+	progress.pause()
 	submit, err := closeSubmissionGate(plan, confirmCloseOnTerminal)
 	if err != nil {
 		return err
@@ -116,6 +120,7 @@ func runCloseInvestigation(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	progress.phase(3, "Preparing close request")
 	service, err := newCloseService(cmd.Context(), cmd, authRes)
 	if err != nil {
 		return err
@@ -210,6 +215,8 @@ func closeServiceForAuth(cfg *config.Config, creds *awsclient.TemporaryCredentia
 
 // Look up the durable record, without requiring an access point or planning a close.
 func showRecordedCloseStatus(ctx context.Context, out io.Writer, service closeService, clusterID, investigationID string) error {
+	progress := progressFor(ctx)
+	progress.phase(1, "Checking recorded close status")
 	var status *lambda.CloseStatusResponse
 	var err error
 	if closeWait {
@@ -225,6 +232,7 @@ func showRecordedCloseStatus(ctx context.Context, out io.Writer, service closeSe
 			return fmt.Errorf("cannot read close status for %s/%s (no request submitted): %w", clusterID, investigationID, err)
 		}
 	}
+	progress.pause()
 	if err := writeRecordedCloseStatus(out, clusterID, investigationID, status); err != nil {
 		return err
 	}
@@ -271,6 +279,8 @@ func closeRequestFailure(clusterID, investigationID string, err error) error {
 }
 
 func submitCloseRequest(ctx context.Context, service closeService, clusterID, investigationID string) error {
+	progress := progressFor(ctx)
+	progress.phase(3, "Submitting close request")
 	accepted, err := service.client.RequestClose(ctx, service.idToken, lambda.CloseActionRequest{
 		ClusterID:       clusterID,
 		InvestigationID: investigationID,
@@ -293,6 +303,7 @@ func submitCloseRequest(ctx context.Context, service closeService, clusterID, in
 			return err
 		}
 	}
+	progress.pause()
 	if err := reportCloseStatus(clusterID, investigationID, accepted, status); err != nil {
 		return err
 	}
@@ -313,6 +324,8 @@ func closeWaitOutcome(clusterID, investigationID string, status *lambda.CloseSta
 // waitForCloseStatus only reads status. A wait never reauthenticates or
 // submits a request; it ends at the outcome, wait limit, or credential deadline.
 func waitForCloseStatus(ctx context.Context, service closeService, clusterID, investigationID, token string) (*lambda.CloseStatusResponse, error) {
+	progress := progressFor(ctx)
+	progress.phase(3, "Waiting for investigation close")
 	deadline := time.Now().Add(closeWaitLimit)
 	limitReason := fmt.Sprintf("the %s wait limit was reached", closeWaitLimit)
 	if !service.expiry.IsZero() && !service.expiry.After(deadline) {
@@ -360,6 +373,12 @@ func waitForCloseStatus(ctx context.Context, service closeService, clusterID, in
 		}
 		if token == "" {
 			token = status.RequestToken
+		}
+		switch status.Status {
+		case lambda.CloseStatusWaitingForTasks:
+			progress.phase(3, "Waiting for tasks to stop")
+		case lambda.CloseStatusVerifying:
+			progress.phase(4, "Waiting for audit verification")
 		}
 		output.Status("Close is %s (%s); waiting…", status.Status, status.Phase)
 		select {

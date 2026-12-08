@@ -8,6 +8,9 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+// The database keeps its original jira columns for existing audit history and
+// storage compatibility; the API exposes their values as audit_reference_link.
+
 // Column lists used by both SQLiteStore and PostgresStore. The order must
 // match the corresponding *Row struct field order for sqlx StructScan.
 const executionColumns = `id, action, status, reason, approval_state, username, target_cluster,

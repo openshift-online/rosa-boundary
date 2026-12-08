@@ -16,26 +16,26 @@ func TestExecution_ToOpenAPI_AllFieldsSet(t *testing.T) {
 	raw := json.RawMessage(`{"k":"v"}`)
 
 	e := &Execution{
-		ID:               uuid.New(),
-		Action:           "get_pods",
-		Status:           string(openapi.ExecutionStatusPending),
-		ApprovalState:    new(string(openapi.ApprovalStateNotRequired)),
-		Username:         new("alice"),
-		TargetCluster:    "cluster-1",
-		Jira:             new("JIRA-1"),
-		DryRun:           new(true),
-		Force:            new(false),
-		Params:           &raw,
-		Scope:            new("kubernetes_api"),
-		Type:             new("read_only"),
-		Revision:         new("a1b2c3d"),
-		ManifestWorkName: new("ta-abc123"),
-		RunnerSeconds:    new(5),
-		UploadSeconds:    new(12),
-		DurationSeconds:  new(29),
-		CreatedAt:        now,
-		UpdatedAt:        now,
-		CompletedAt:      &completedAt,
+		ID:                 uuid.New(),
+		Action:             "get_pods",
+		Status:             string(openapi.ExecutionStatusPending),
+		ApprovalState:      new(string(openapi.ApprovalStateNotRequired)),
+		Username:           new("alice"),
+		TargetCluster:      "cluster-1",
+		AuditReferenceLink: new("JIRA-1"),
+		DryRun:             new(true),
+		Force:              new(false),
+		Params:             &raw,
+		Scope:              new("kubernetes_api"),
+		Type:               new("read_only"),
+		Revision:           new("a1b2c3d"),
+		ManifestWorkName:   new("ta-abc123"),
+		RunnerSeconds:      new(5),
+		UploadSeconds:      new(12),
+		DurationSeconds:    new(29),
+		CreatedAt:          now,
+		UpdatedAt:          now,
+		CompletedAt:        &completedAt,
 	}
 
 	out := e.ToOpenAPI()
@@ -51,7 +51,7 @@ func TestExecution_ToOpenAPI_AllFieldsSet(t *testing.T) {
 		{"TargetCluster", out.TargetCluster, e.TargetCluster},
 		{"ApprovalState", string(*out.ApprovalState), *e.ApprovalState},
 		{"Username", *out.Username, *e.Username},
-		{"Jira", *out.Jira, *e.Jira},
+		{"AuditReferenceLink", *out.AuditReferenceLink, *e.AuditReferenceLink},
 		{"DryRun", *out.DryRun, *e.DryRun},
 		{"Force", *out.Force, *e.Force},
 		{"Scope", string(*out.Scope), *e.Scope},
@@ -131,7 +131,7 @@ func TestExecution_ToOpenAPI_ParamsInvalidJSON(t *testing.T) {
 }
 
 func TestExecutionFromRequest_Defaults(t *testing.T) {
-	req := openapi.ExecutionRequest{TargetCluster: "c1", Jira: "JIRA-1"}
+	req := openapi.ExecutionRequest{TargetCluster: "c1", AuditReferenceLink: "JIRA-1"}
 
 	exec := ExecutionFromRequest("get", req, "alice")
 
@@ -150,8 +150,8 @@ func TestExecutionFromRequest_Defaults(t *testing.T) {
 	if exec.TargetCluster != "c1" {
 		t.Errorf("TargetCluster = %v, want c1", exec.TargetCluster)
 	}
-	if exec.Jira == nil || *exec.Jira != "JIRA-1" {
-		t.Errorf("Jira = %v, want JIRA-1", exec.Jira)
+	if exec.AuditReferenceLink == nil || *exec.AuditReferenceLink != "JIRA-1" {
+		t.Errorf("AuditReferenceLink = %v, want JIRA-1", exec.AuditReferenceLink)
 	}
 	if exec.Params != nil {
 		t.Errorf("Params = %v, want nil", exec.Params)
@@ -164,9 +164,9 @@ func TestExecutionFromRequest_Defaults(t *testing.T) {
 func TestExecutionFromRequest_WithParams(t *testing.T) {
 	params := map[string]string{"k": "v"}
 	req := openapi.ExecutionRequest{
-		TargetCluster: "c1",
-		Jira:          "JIRA-1",
-		Params:        &params,
+		TargetCluster:      "c1",
+		AuditReferenceLink: "JIRA-1",
+		Params:             &params,
 	}
 
 	exec := ExecutionFromRequest("get", req, "alice")

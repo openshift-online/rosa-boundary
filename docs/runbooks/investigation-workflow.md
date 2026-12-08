@@ -70,6 +70,15 @@ to handle approval prompts while the command runs.
 
 ### Measure session startup
 
+In an interactive terminal, longer CLI operations show a temporary status line
+with elapsed time, a crab, and a blue wave that moves right to left. The crab
+marks completed steps, not an ETA. Sign-in instructions and other messages
+appear above the line, including during OCM setup and Backplane login. The line
+clears for typed confirmations, interactive shells, and final results. When
+`session create` opens a shell, a `Session ready!` banner appears after ECS
+Exec is initialized.
+`--no-wait` skips the ECS wait.
+
 For an approved dev baseline, run `./bin/rosa-boundary --profile "$PROFILE" --verbose session create "$CLUSTER_ID" --with-credentials none --no-connect -o json` without `--no-wait`. Save `task_arn` and `startup_timings`, then close the session and investigation as usual. In verbose mode, the CLI reports:
 
 - `lambda_round_trip_ms`: client-observed time for the create Lambda call, including network and SDK overhead. This is not the Lambda runtime duration.

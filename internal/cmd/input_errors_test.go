@@ -57,6 +57,7 @@ func TestCLIInputErrorsAreActionableBeforeAuthentication(t *testing.T) {
 		{"invalid timeout", []string{"login", "--timeout", "0s"}, "rosa-boundary login", "rosa-boundary login", "--timeout must be greater than zero"},
 		{"config init invalid account", []string{"config", "init", "--auto-discover=false", "--name", "test", "--account-id", "invalid", "--region", "us-east-1", "--keycloak-url", "https://auth.example.com", "--lambda-function-name", "create", "--invoker-role-arn", "arn:aws:iam::123456789012:role/invoker", "--sre-role-arn", "arn:aws:iam::123456789012:role/sre", "--ecs-cluster", "ecs", "--efs-filesystem-id", "fs-test"}, "rosa-boundary config init", "rosa-boundary config init", "--account-id must be a 12-digit"},
 		{"config init conflicting flags", []string{"config", "init", "--yes"}, "rosa-boundary config init", "rosa-boundary config init", "--yes requires --overwrite"},
+		{"sync without URL", []string{"config", "sync-profiles"}, "rosa-boundary config sync-profiles", "rosa-boundary config sync-profiles", "--url is required"},
 		{"config init unknown flag", []string{"config", "init", "--unknown"}, "rosa-boundary config init", "rosa-boundary config init", "unknown flag"},
 		{"invalid ocm url", []string{"session", "create", "cluster", "--with-credentials", "ocm", "--ocm-url", "not-an-environment"}, "rosa-boundary session create", "create <cluster-id>", "not-an-environment"},
 		{"empty cluster", []string{"investigation", "create", ""}, "rosa-boundary investigation create", "create <cluster-id>", "arguments must not be empty"},

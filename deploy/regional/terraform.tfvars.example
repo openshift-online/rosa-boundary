@@ -18,6 +18,20 @@ stage           = "dev"
 retention_days  = 90  # S3 WORM compliance retention period in days
 container_image = "YOUR_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com/rosa-boundary:latest"
 
+# This example describes a disposable personal dev account, so it omits the audit
+# bucket's Object Lock default retention rule: audit objects written afterwards get
+# no automatic COMPLIANCE retain-until date and the bucket can be emptied at
+# teardown. Object Lock and versioning stay enabled, audit writes are unchanged,
+# retention_days above still drives CloudWatch Logs retention, and object versions
+# already written keep the retention they were given.
+#
+# To keep the COMPLIANCE default retention on new audit writes, set this to false
+# or delete the line; that restores the retention_days default retention rule.
+# It is accepted only with stage = "dev": staging and production reject it, so
+# remove it before reusing this file for any other stage.
+# See docs/runbooks/personal-dev-bootstrap.md ("Audit retention in a throwaway account").
+disable_audit_default_retention = true
+
 # Read-only approved model manifest: copy the account root's approved offer IDs.
 # Agreements are created/imported only in deploy/account. For no agreements,
 # use {}. See docs/runbooks/bedrock-model-access.md for
@@ -61,13 +75,6 @@ tags = {
 # Default: Red Hat EmployeeIDP. For self-managed Keycloak, replace with your issuer URL.
 keycloak_issuer_url = "https://auth.redhat.com/auth/realms/EmployeeIDP"
 
-# SHA1 thumbprint of the OIDC provider's top CA TLS certificate.
-# Default: auth.redhat.com (EmployeeIDP). Regenerate if using a different provider:
-# openssl s_client -showcerts -connect <host>:443 -servername <host> < /dev/null 2>/dev/null \
-#   | awk '/-----BEGIN CERTIFICATE-----/{c=""} {c=c$0"\n"} /-----END CERTIFICATE-----/{last=c} END{printf "%s",last}' \
-#   | openssl x509 -fingerprint -sha1 -noout | sed 's/://g' | awk -F= '{print tolower($2)}'
-keycloak_thumbprint = "6541cf7958127d300fe86fd7ff324e836c75b53b"
-
 # Groups allowed to create/join investigations (at least one required)
 # Users must be a member of at least one group for the Lambda authorizer to permit access
 required_groups = ["ai-sd-sre"]
@@ -79,7 +86,6 @@ required_groups = ["ai-sd-sre"]
 
 # Optional OIDC overrides (defaults are usually fine)
 # oidc_client_id        = "aws-sre-access"
-# oidc_session_duration = 3600  # 1 hour
 
 # ABAC tag key: the JWT claim key used for session tags and task-level isolation.
 # "username" for self-managed Keycloak; "uuid" for Red Hat EmployeeIDP (rhatUUID).
@@ -88,37 +94,14 @@ required_groups = ["ai-sd-sre"]
 # Staging Red Hat SSO (EmployeeIDP) — optional second OIDC provider
 # Enables authenticating with stage.auth.redhat.com alongside the primary provider.
 # stage_keycloak_issuer_url = "https://auth.stage.redhat.com/auth/realms/EmployeeIDP"
-# stage_keycloak_thumbprint = "<sha1-thumbprint>"
 # stage_oidc_client_id      = "rosa-boundary-sre"
 
 # Production Red Hat SSO (EmployeeIDP) — optional third OIDC provider
 # prod_keycloak_issuer_url = "https://sso.redhat.com/auth/realms/EmployeeIDP"
-# prod_keycloak_thumbprint = "<sha1-thumbprint>"
 # prod_oidc_client_id      = "rosa-boundary-sre"
 
-# UUID allowlist for EmployeeIDP trust policies (interim access control)
-# When enabled, only users whose rhatUUID appears in allowed_uuids can assume
-# the SRE shared and Lambda invoker roles via EmployeeIDP providers.
-# Retrieve UUIDs with:
-#   ldapsearch -x -H ldaps://ldap.corp.redhat.com -b "ou=users,dc=redhat,dc=com" "(uid=<kerberos_uid>)" rhatUUID
-# enable_uuid_allowlist = true
-# allowed_uuids = [
-#   "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",  # user1
-#   "yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy",  # user2
-# ]
-
-# OIDC group enforcement (requires EmployeeIDP principal_tags.roles mapper)
-# When enabled, AssumeRoleWithWebIdentity requires the caller's session tag
-# aws:RequestTag/roles to equal the configured role value.
-# enable_oidc_group_enforcement = true
-# required_oidc_role            = "ai-sd-sre"
-
-# Lambda packaging (default: ZIP)
-# Set to "Image" for container image deployment (required for HCP Terraform remote execution).
-# The Lambda image must exist in this account and Region's ordinary
-# rosa-boundary/create-investigation-lambda ECR repository before apply.
-# lambda_package_type = "Image"
-# lambda_image_tag    = "0123456789abcdef0123456789abcdef01234567"  # Full immutable commit SHA
+# Required for create-investigation: set the approved layer revision for this region.
+# powertools_layer_revision = 44  # Example only; confirm approval before use.
 
 # Optional CloudWatch read grant for an external metrics collector.
 # Enable only in the legacy_policy_region workspace, and only after the account

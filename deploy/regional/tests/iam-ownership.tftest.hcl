@@ -68,6 +68,8 @@ override_resource {
 }
 
 variables {
+  powertools_layer_revision = 1 # Mock pin only.
+
   aws_account_id               = "123456789012"
   aws_region                   = "us-east-1"
   legacy_policy_region         = "us-east-1"
@@ -75,7 +77,6 @@ variables {
   vpc_id                       = "vpc-00000000000000000"
   subnet_ids                   = ["subnet-00000000000000000", "subnet-11111111111111111"]
   keycloak_issuer_url          = "https://auth.example.com/realms/sre"
-  keycloak_thumbprint          = "0000000000000000000000000000000000000000"
   required_groups              = ["ai-sd-sre"]
   abac_tag_key                 = "uuid"
   enable_kube_proxy            = false
@@ -207,15 +208,15 @@ run "legacy_policy_names_ownership_and_original_scopes" {
   assert {
     condition = (
       aws_lambda_function_url.create_investigation.authorization_type == "AWS_IAM" &&
-      aws_lambda_function_url.create_investigation.function_name == local.create_investigation_function_name &&
-      aws_lambda_permission.create_investigation_url.function_name == local.create_investigation_function_name &&
+      aws_lambda_function_url.create_investigation.function_name == aws_lambda_function.create_investigation.function_name &&
+      aws_lambda_permission.create_investigation_url.function_name == aws_lambda_function.create_investigation.function_name &&
       aws_lambda_permission.create_investigation_url.function_url_auth_type == "AWS_IAM" &&
       aws_lambda_permission.create_investigation_url.action == "lambda:InvokeFunctionUrl" &&
       aws_lambda_permission.create_investigation_url.principal == data.aws_iam_role.lambda_invoker.arn &&
       length(jsondecode(aws_iam_role_policy.lambda_invoker.policy).Statement) == 1 &&
       jsondecode(aws_iam_role_policy.lambda_invoker.policy).Statement[0].Effect == "Allow" &&
       jsondecode(aws_iam_role_policy.lambda_invoker.policy).Statement[0].Action == "lambda:InvokeFunction" &&
-      jsondecode(aws_iam_role_policy.lambda_invoker.policy).Statement[0].Resource == local.create_investigation_function_arn &&
+      jsondecode(aws_iam_role_policy.lambda_invoker.policy).Statement[0].Resource == aws_lambda_function.create_investigation.arn &&
       jsondecode(aws_iam_role_policy.create_investigation_lambda_ecs.policy).Statement[1].Resource == [data.aws_iam_role.task.arn, data.aws_iam_role.execution.arn] &&
       jsondecode(aws_iam_role_policy.create_investigation_lambda_efs.policy).Statement[0].Resource == aws_efs_file_system.sre_home.arn &&
       jsondecode(aws_iam_role_policy.reap_tasks_lambda_ecs.policy).Statement[0].Condition.StringEquals["ecs:cluster"] == aws_ecs_cluster.main.arn &&

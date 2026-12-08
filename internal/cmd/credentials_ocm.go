@@ -168,7 +168,7 @@ func runCredentialsConfigureOCM(cmd *cobra.Command, args []string) error {
 		}
 	}
 	ecsClient := newCredentialECSClient(authResult)
-	if flagBool(cmd, "refresh") {
+	if flagBool(cmd, "auto-renew") {
 		if err := maintainOCMForSession(cmd.Context(), ecsClient, authResult, args[0], ocmSetup{environment: environment, flow: flow}); err != nil {
 			return err
 		}

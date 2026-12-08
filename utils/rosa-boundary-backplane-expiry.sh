@@ -73,7 +73,7 @@ __rb_bp_check_inner() {
     session=${session:-<session-id>}
     printf 'rosa-boundary: the Backplane token for kubeconfig context "%s" expired at %s UTC and may be rejected by oc/kubectl.\n' \
         "${context}" "$(date -u -d "@${exp}" +%H:%M:%S 2>/dev/null)" >&2
-    printf 'Renewal does not appear to be running. From your workstation, run: rosa-boundary session credentials configure ocm %s --refresh\n' "${session}" >&2
+    printf 'Renewal does not appear to be running. From your workstation, run: rosa-boundary session credentials configure ocm %s --auto-renew\n' "${session}" >&2
     printf '(or reconnect with: rosa-boundary session join %s --renew-ocm). Either refreshes this context without a new Backplane login.\n' "${session}" >&2
 }
 

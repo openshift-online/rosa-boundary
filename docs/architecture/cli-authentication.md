@@ -80,7 +80,7 @@ the initial token lifetime is too short for renewal. Scheduled and
 successful renewals are silent by default; use `--verbose` to see their status.
 The helper also refreshes the access token held in existing Backplane contexts
 of the task's kubeconfig, matched by token issuer and subject; see the
-[investigation workflow](../runbooks/investigation-workflow.md). `session credentials configure ocm <session-id> --refresh`
+[investigation workflow](../runbooks/investigation-workflow.md). `session credentials configure ocm <session-id> --auto-renew`
 runs the same renewal in the foreground without a shell.
 Approval prompts and failure warnings still go to local stderr and may interrupt
 the shell display. Use one-shot configuration if uninterrupted full-screen

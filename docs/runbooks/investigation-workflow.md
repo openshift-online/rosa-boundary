@@ -209,7 +209,7 @@ them, then renew during the attachment:
 ./bin/rosa-boundary --profile "$PROFILE" session credentials configure ocm "$SESSION_ID" --ocm-url production
 
 # Keep renewing in the foreground without a shell; Ctrl+C stops renewal
-./bin/rosa-boundary --profile "$PROFILE" session credentials configure ocm "$SESSION_ID" --ocm-url production --refresh
+./bin/rosa-boundary --profile "$PROFILE" session credentials configure ocm "$SESSION_ID" --ocm-url production --auto-renew
 
 # Immediate removal; also removes credential-derived ~/.kube/config
 ./bin/rosa-boundary --profile "$PROFILE" session credentials clear ocm "$SESSION_ID"
@@ -222,7 +222,7 @@ Operational notes:
 - If renewal stops, the shell stays open and the CLI prints a profile-qualified
   manual configure command on stderr. Disconnect cancels the local worker without
   clearing credentials or stopping the task.
-- `configure ocm --refresh` keeps renewing while the workstation command runs,
+- `configure ocm --auto-renew` keeps renewing while the workstation command runs,
   even without an attached shell. Stopping the command does not clear credentials.
 - On a compatible task image, configure and renewal also update existing
   Backplane kubeconfig tokens for the same issuer and subject without changing

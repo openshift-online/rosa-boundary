@@ -73,7 +73,7 @@ func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 		if err == nil {
 			_ = tty.Close()
-		} else if !flagBool(cmd, "refresh") {
+		} else if !flagBool(cmd, "auto-renew") {
 			deadline = 5 * time.Minute
 		}
 	} else if deadline == 0 {
@@ -497,7 +497,7 @@ func buildSessionCommand() *cobra.Command {
 	configure := commandGroup("configure", "Obtain and configure credentials")
 	clear := commandGroup("clear", "Remove session credentials")
 	configureOCM := commandLeaf("ocm [session-id]", "Obtain fresh OCM access for a session", optionalCredentialSessionID, func(cmd *cobra.Command, args []string) error {
-		if flagBool(cmd, "refresh") {
+		if flagBool(cmd, "auto-renew") {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			cmd.SetContext(ctx)
@@ -507,19 +507,19 @@ func buildSessionCommand() *cobra.Command {
 	})
 	configureOCM.Long = `Obtain fresh OCM access for a session. Without a session ID, discover your RUNNING
 sessions and suggest a command without changing credentials.
-Add --refresh to keep renewing in the foreground, without a shell, until you
+Add --auto-renew to keep renewing in the foreground, without a shell, until you
 press Ctrl+C. Renewal keeps the session's OCM credentials and its Backplane
 kubeconfig tokens valid while no shell is attached. Stopping does not clear
 credentials or stop the session. The refresh grant stays on this workstation.`
-	configureOCM.Flags().Bool("refresh", false, "Keep renewing credentials until stopped (no default deadline)")
+	configureOCM.Flags().Bool("auto-renew", false, "Keep renewing credentials until stopped (no default deadline)")
 	configureOCM.Flags().String("ocm-url", "", "OCM environment or approved canonical URL")
 	configureOCM.Flags().String("auth-flow", "", "OCM-only override: auth-code or device")
 	configureOCM.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
 		if err := optionalCredentialSessionID(cmd, args); err != nil {
 			return err
 		}
-		if flagBool(cmd, "refresh") && len(args) == 0 {
-			return errors.New("--refresh requires a session ID")
+		if flagBool(cmd, "auto-renew") && len(args) == 0 {
+			return errors.New("--auto-renew requires a session ID")
 		}
 		if flow := flagString(cmd, "auth-flow"); cmd.Flags().Changed("auth-flow") && flow != "auth-code" && flow != "device" {
 			return fmt.Errorf("invalid --auth-flow %q: use auth-code or device", flow)

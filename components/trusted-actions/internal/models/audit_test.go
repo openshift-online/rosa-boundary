@@ -11,17 +11,17 @@ import (
 
 func TestAuditEntry_ToOpenAPI_AllFields(t *testing.T) {
 	a := &AuditEntry{
-		ID:            uuid.New(),
-		Timestamp:     time.Now().UTC(),
-		Method:        "GET",
-		Path:          "/v1/executions",
-		Username:      "alice",
-		StatusCode:    200,
-		Action:        new("get_pods"),
-		ExecutionID:   new("1a2cc9ec-fac0-43eb-ba2b-b3f1124f6aea"),
-		Jira:          new("JIRA-1"),
-		ApprovalState: new("not_required"),
-		TargetCluster: new("cluster-1"),
+		ID:                 uuid.New(),
+		Timestamp:          time.Now().UTC(),
+		Method:             "GET",
+		Path:               "/v1/executions",
+		Username:           "alice",
+		StatusCode:         200,
+		Action:             new("get_pods"),
+		ExecutionID:        new("1a2cc9ec-fac0-43eb-ba2b-b3f1124f6aea"),
+		AuditReferenceLink: new("JIRA-1"),
+		ApprovalState:      new("not_required"),
+		TargetCluster:      new("cluster-1"),
 	}
 
 	out := a.ToOpenAPI()
@@ -38,7 +38,7 @@ func TestAuditEntry_ToOpenAPI_AllFields(t *testing.T) {
 		{"StatusCode", out.StatusCode, a.StatusCode},
 		{"Action", *out.Action, *a.Action},
 		{"ExecutionId", *out.ExecutionId, *a.ExecutionID},
-		{"Jira", *out.Jira, *a.Jira},
+		{"AuditReferenceLink", *out.AuditReferenceLink, *a.AuditReferenceLink},
 		{"ApprovalState", *out.ApprovalState, *a.ApprovalState},
 		{"TargetCluster", *out.TargetCluster, *a.TargetCluster},
 	}
@@ -71,8 +71,8 @@ func TestAuditEntry_ToOpenAPI_NilOptionals(t *testing.T) {
 	if out.ExecutionId != nil {
 		t.Errorf("ExecutionId = %v, want nil", out.ExecutionId)
 	}
-	if out.Jira != nil {
-		t.Errorf("Jira = %v, want nil", out.Jira)
+	if out.AuditReferenceLink != nil {
+		t.Errorf("AuditReferenceLink = %v, want nil", out.AuditReferenceLink)
 	}
 	if out.ApprovalState != nil {
 		t.Errorf("ApprovalState = %v, want nil", out.ApprovalState)

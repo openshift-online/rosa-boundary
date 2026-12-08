@@ -158,7 +158,7 @@ func TestClient_CreateExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := c.CreateExecution(context.Background(), "get", openapi.ExecutionRequest{TargetCluster: "c1", Jira: "OHSS-1"})
+	got, err := c.CreateExecution(context.Background(), "get", openapi.ExecutionRequest{TargetCluster: "c1", AuditReferenceLink: "OHSS-1"})
 	if err != nil {
 		t.Fatal(err)
 	}

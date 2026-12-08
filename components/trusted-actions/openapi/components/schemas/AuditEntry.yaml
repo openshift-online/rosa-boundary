@@ -40,9 +40,9 @@ properties:
       Execution ID. For POST /run: the created ID.
       For GET /runs/{id}: the accessed ID. Empty otherwise.
     example: 1a2cc9ec-fac0-43eb-ba2b-b3f1124f6aea
-  jira:
+  audit_reference_link:
     type: string
-    description: Jira ticket (populated for POST /run calls; empty otherwise)
+    description: Audit reference supplied for POST /run calls; omitted otherwise
     example: ROSAENG-1234
   approval_state:
     type: string

@@ -126,7 +126,7 @@ func TestAuditLogger_CapturesHandlerEnrichment(t *testing.T) {
 		if ac := GetAuditContext(r.Context()); ac != nil {
 			ac.ExecutionID = execID
 			ac.TargetCluster = "prod-cluster"
-			ac.Jira = "ROSAENG-999"
+			ac.AuditReferenceLink = "ROSAENG-999"
 			ac.ApprovalState = "approved"
 		}
 		w.WriteHeader(http.StatusAccepted)
@@ -154,8 +154,8 @@ func TestAuditLogger_CapturesHandlerEnrichment(t *testing.T) {
 	if entry.TargetCluster == nil || *entry.TargetCluster != "prod-cluster" {
 		t.Errorf("TargetCluster: got %v, want prod-cluster", entry.TargetCluster)
 	}
-	if entry.Jira == nil || *entry.Jira != "ROSAENG-999" {
-		t.Errorf("Jira: got %v, want ROSAENG-999", entry.Jira)
+	if entry.AuditReferenceLink == nil || *entry.AuditReferenceLink != "ROSAENG-999" {
+		t.Errorf("AuditReferenceLink: got %v, want ROSAENG-999", entry.AuditReferenceLink)
 	}
 	if entry.ApprovalState == nil || *entry.ApprovalState != "approved" {
 		t.Errorf("ApprovalState: got %v, want approved", entry.ApprovalState)

@@ -134,6 +134,7 @@ rta action list >/dev/null && echo "ok: catalog" || { echo "FAIL: catalog"; fail
 echo "== kube reads (cluster $classic)"
 CURRENT=$classic
 run get/pods get --param resource=pods --param namespace=openshift-monitoring
+run logs logs --param namespace=openshift-monitoring --param name=prometheus-k8s-0 --param container=prometheus --param tail_lines=50
 show describe-nodes '.output.resources | length' '.output.resources[].name' describe-nodes
 run get-pull-secret-email get-pull-secret-email
 run list-alerts list-alerts

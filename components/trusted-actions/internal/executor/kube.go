@@ -31,10 +31,9 @@ func (s *KubeScope) Supports(action actions.Action) bool {
 }
 
 // DeriveTarget builds a Kubernetes target from the request. Generic
-// get/patch/delete targets come purely from params; whether they are
-// cluster-scoped is inferred from resource metadata when available and
-// otherwise left to authorization to enforce via the namespace requirement.
-// Actions with fixed scope declare it via optional interfaces:
+// get/patch/delete targets come purely from params and are always namespaced,
+// so authorization rejects one that names no namespace. Actions with fixed
+// scope declare it via optional interfaces:
 //
 //   - actions.ClusterScopedAction (e.g. describe-nodes): always cluster-scoped,
 //     bypassing the namespace allowlist by code, not by caller input.
@@ -49,7 +48,11 @@ func (s *KubeScope) DeriveTarget(_ context.Context, req Request) (actions.Target
 	ns := params["namespace"]
 	clusterScoped := false
 	if a, ok := req.Action.(actions.ClusterScopedAction); ok && a.IsClusterScoped() {
+		// Drop a caller-supplied namespace: a cluster-scoped resource has
+		// none, and letting one through would make the namespace allowlist
+		// judge a target that does not exist.
 		clusterScoped = true
+		ns = ""
 	} else if a, ok := req.Action.(actions.NamespacedDefaultAction); ok && ns == "" {
 		ns = a.DefaultNamespace()
 	}

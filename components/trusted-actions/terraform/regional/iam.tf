@@ -79,4 +79,3 @@ resource "aws_iam_role_policy" "task_db_connect" {
     }]
   })
 }
-

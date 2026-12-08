@@ -161,7 +161,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:060c5c125013f0aa43d145745a371e107ab583f8cf864d3baf1c0983088fff76"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:50424579afdfbd62ed6ba4353c1dad531a25a2de73659fdd9aff8f4e9a89ca95"
           category = "terraform"
         },
         {
@@ -396,7 +396,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:060c5c125013f0aa43d145745a371e107ab583f8cf864d3baf1c0983088fff76"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:50424579afdfbd62ed6ba4353c1dad531a25a2de73659fdd9aff8f4e9a89ca95"
           category = "terraform"
         },
         {
@@ -847,7 +847,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "internal_fqdn"
-          value       = ""
+          value       = "rosa-trusted-actions.rosav1.devshift.net"
           category    = "terraform"
           description = "Prod Private Hosted Zone FQDN — must match rosa-trusted-actions-prod-global. Leave empty until DNS is ready."
         },

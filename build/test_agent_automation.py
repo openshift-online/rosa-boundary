@@ -236,8 +236,7 @@ def test_agent_review_policy():
     assert policy["groupName"] is None
     assert policy["ignoreUnstable"] is True
     assert policy["minimumReleaseAgeBehaviour"] == "timestamp-required"
-    # Do not replace the inherited service release-age interval with a guess.
-    assert "minimumReleaseAge" not in policy
+    assert policy["minimumReleaseAge"] == "7 days"
 
 
 def test_renovate_agent_tag_transforms(tmp_path):

@@ -25,7 +25,7 @@ The public [Boundary workspace definitions](../../hcp-terraform/rosa-boundary/ma
 - AWS account IDs, stages, regions and availability zones; workspace and repository names, regional ownership, replication and adoption settings; role prefixes, publisher principals and resource naming/tagging conventions.
 - VPC/subnet identifiers and CIDRs, network layout and NAT strategy; image repositories/tags, Lambda packaging, log retention, Bedrock model selection/agreements, logging regions, budget and notification contact.
 - Identity provider URL/realm, certificate thumbprint, client ID, session duration, role/group names, ABAC tag names and enforcement switches. These are configuration, not bearer credentials.
-- Four distinct employee UUIDs remain in committed `allowed_uuids` values, **including the production account workspace**, although the allowlist is disabled and production regional workspaces omit the values. Disabling enforcement does not remove public or historical copies. These are personal identifiers, not authentication factors. Their disclosure comes from the public workspace definitions, not from `get_config`; changing Lambda authorization would not restrict access to them.
+- Four distinct employee UUIDs remain in committed `allowed_uuids` values, **including the production account workspace**, although the allowlist is disabled and regional workspaces no longer declare those values. Disabling enforcement does not remove public or historical copies. These are personal identifiers, not authentication factors. Their disclosure comes from the public workspace definitions, not from `get_config`; changing Lambda authorization would not restrict access to them.
 
 ## Scope and verification
 

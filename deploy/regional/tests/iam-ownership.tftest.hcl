@@ -78,7 +78,6 @@ variables {
   subnet_ids                   = ["subnet-00000000000000000", "subnet-11111111111111111"]
   keycloak_issuer_url          = "https://auth.example.com/realms/sre"
   required_groups              = ["ai-sd-sre"]
-  abac_tag_key                 = "uuid"
   enable_kube_proxy            = false
   audit_replication_bucket_arn = "arn:aws:s3:::destination-audit"
   audit_replication_account_id = "210987654321"
@@ -105,6 +104,15 @@ override_data {
 
 run "legacy_policy_names_ownership_and_original_scopes" {
   command = apply
+  assert {
+    condition = (
+      aws_lambda_function.create_investigation.environment[0].variables["ABAC_TAG_KEY"] == "uuid" &&
+      alltrue([for i in [1, 2] : jsondecode(aws_iam_role_policy.sre_shared_ecs_exec.policy).Statement[i].Condition == {
+        StringEquals = { "ecs:ResourceTag/uuid" = "$${aws:PrincipalTag/uuid}" }
+      }])
+    )
+    error_message = "The ZIP Lambda and the ExecuteCommand and StopTask grants must all use uuid for task ownership."
+  }
   assert {
     condition = toset([
       aws_iam_role_policy.execution_secrets.name, aws_iam_role_policy.task_s3.name,
@@ -195,7 +203,6 @@ run "legacy_policy_names_ownership_and_original_scopes" {
   assert {
     condition = (
       jsondecode(aws_iam_role_policy.sre_shared_ecs_exec.policy).Statement[0].Resource == [aws_ecs_cluster.main.arn] &&
-      jsondecode(aws_iam_role_policy.sre_shared_ecs_exec.policy).Statement[1].Condition.StringEquals["ecs:ResourceTag/uuid"] == "$${aws:PrincipalTag/uuid}" &&
       jsondecode(aws_iam_role_policy.sre_shared_ecs_exec.policy).Statement[2].Resource == "arn:aws:ecs:us-east-1:123456789012:task/${aws_ecs_cluster.main.name}/*" &&
       jsondecode(aws_iam_role_policy.sre_shared_ecs_exec.policy).Statement[4].Resource == aws_efs_file_system.sre_home.arn &&
       jsondecode(aws_iam_role_policy.sre_shared_ecs_exec.policy).Statement[5].Resource == "arn:aws:elasticfilesystem:us-east-1:123456789012:access-point/*" &&
@@ -310,6 +317,20 @@ run "legacy_policy_names_ownership_and_original_scopes" {
   assert {
     condition     = aws_lambda_function.reap_investigations.reserved_concurrent_executions == 1
     error_message = "Finalization must be serialized to one invocation per deployment."
+  }
+}
+
+run "configured_abac_tag_key_reaches_lambda_and_iam" {
+  command = apply
+  variables { abac_tag_key = "username" }
+  assert {
+    condition = (
+      aws_lambda_function.create_investigation.environment[0].variables["ABAC_TAG_KEY"] == "username" &&
+      alltrue([for i in [1, 2] : jsondecode(aws_iam_role_policy.sre_shared_ecs_exec.policy).Statement[i].Condition == {
+        StringEquals = { "ecs:ResourceTag/username" = "$${aws:PrincipalTag/username}" }
+      }])
+    )
+    error_message = "The ZIP Lambda and the ExecuteCommand and StopTask grants must all use username for task ownership."
   }
 }
 

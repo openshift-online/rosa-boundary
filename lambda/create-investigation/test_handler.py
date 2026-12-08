@@ -41,6 +41,9 @@ def mock_aws_client_construction(monkeypatch):
 PRIMARY = 'https://primary.test/realms/test'
 STAGE = 'https://stage.test/'
 PROD = 'https://prod.test'
+EMPLOYEE_UUID = '00000000-0000-4000-8000-000000000001'
+OTHER_EMPLOYEE_UUID = '00000000-0000-4000-8000-000000000002'
+AWS_TAGS = 'https://aws.amazon.com/tags'
 
 
 @pytest.fixture(scope='module')
@@ -58,6 +61,7 @@ def signed(key, *, issuer=PRIMARY, audience='primary', kid='test', algorithm='RS
            omit=None, **claims):
     payload = dict(iss=issuer, aud=audience, exp=int(time.time()) + 60, sub='user',
                    preferred_username='alice', groups=['sre'])
+    payload[AWS_TAGS] = {'principal_tags': {'uuid': [EMPLOYEE_UUID]}}
     payload.update(claims)
     payload.pop(omit, None)
     return jwt.encode(payload, key, algorithm=algorithm, headers={'kid': kid})
@@ -95,7 +99,7 @@ def auth_request(monkeypatch):
     for name, value in {
         'ECS_CLUSTER': 'cluster', 'TASK_DEFINITION': 'task', 'SUBNETS': ['subnet'],
         'SECURITY_GROUP': 'sg', 'EFS_FILESYSTEM_ID': 'fs', 'SHARED_ROLE_ARN': 'role',
-        'REQUIRED_GROUPS': ['sre'], 'ABAC_TAG_KEY': 'username',
+        'REQUIRED_GROUPS': ['sre'],
     }.items():
         monkeypatch.setattr(handler, name, value)
     create = Mock(return_value={'accessPointId': 'ap', 'taskArn': 'task'})
@@ -147,9 +151,9 @@ def test_invalid_signed_token_denied(auth_request, fetch_keys, issuer_keys, key,
 @pytest.mark.parametrize('tag,claims,status,owner', [
     ('username', {}, 200, 'alice'),
     ('uuid', {'groups': [], 'realm_access': {'roles': ['sre']},
-              'https://aws.amazon.com/tags': {'principal_tags': {'uuid': ['employee']}}}, 200, 'employee'),
+              'https://aws.amazon.com/tags': {'principal_tags': {'uuid': [EMPLOYEE_UUID]}}}, 200, EMPLOYEE_UUID),
     ('username', {'groups': ['other']}, 403, None),
-    ('uuid', {}, 403, None),
+    ('username', {AWS_TAGS: {'principal_tags': {'username': [' ']}}}, 403, None),
 ])
 def test_verified_claims_authorize(auth_request, fetch_keys, issuer_keys, monkeypatch, tag, claims, status, owner):
     invoke, create = auth_request
@@ -211,10 +215,30 @@ def test_jwks_rotation_and_outage(auth_request, fetch_keys, issuer_keys, monkeyp
     assert create.call_count == 2
 
 
-def described_handover_task(arn, runtime='runtime-123', subject='previous-sub', owner='previous-user'):
+def test_default_abac_distinguishes_duplicate_display_names(auth_request, fetch_keys, issuer_keys):
+    invoke, create = auth_request
+    for subject, uuid in [('subject-a', EMPLOYEE_UUID), ('subject-b', OTHER_EMPLOYEE_UUID)]:
+        token = signed(issuer_keys[PRIMARY], sub=subject, **{AWS_TAGS: {'principal_tags': {'uuid': [uuid]}}})
+        assert invoke(token)['statusCode'] == 200
+        args = create.call_args.kwargs
+        assert (args['username'], args['oidc_sub'], args['abac_tag_key'], args['abac_tag_value']) == (
+            'alice', subject, 'uuid', uuid)
+
+
+@pytest.mark.parametrize('tags', [{}, {'uuid': []}, {'uuid': [' ']}, {'uuid': [None]}, {'uuid': ['a', 'b']}])
+def test_default_abac_requires_one_identity(auth_request, fetch_keys, issuer_keys, tags):
+    invoke, create = auth_request
+    token = signed(issuer_keys[PRIMARY], **{AWS_TAGS: {'principal_tags': {'username': ['alice'], **tags}}})
+    result = invoke(token)
+    assert result['statusCode'] == 403
+    assert json.loads(result['body']) == {'error': 'Missing required ABAC claim: uuid'}
+    create.assert_not_called()
+
+
+def described_handover_task(arn, runtime='runtime-123', subject='previous-sub', owner='previous-user', owner_key='username'):
     return {'tasks': [{
         'taskArn': arn,
-        'tags': [{'key': 'oidc_sub', 'value': subject}, {'key': 'username', 'value': owner}],
+        'tags': [{'key': 'oidc_sub', 'value': subject}, {'key': owner_key, 'value': owner}],
         'containers': [{'runtimeId': runtime}] if runtime else [{}],
     }]}
 
@@ -1005,6 +1029,7 @@ class TestLambdaHandler:
             mock_validate.return_value = {
                 'sub': 'user-123',
                 'email': 'test@example.com',
+                AWS_TAGS: {'principal_tags': {'uuid': [EMPLOYEE_UUID]}},
                 'groups': ['other-group']
             }
 
@@ -1047,6 +1072,7 @@ class TestLambdaHandler:
                 'sub': 'user-456',
                 'email': 'sre@example.com',
                 'preferred_username': 'sre-user',
+                AWS_TAGS: {'principal_tags': {'uuid': [EMPLOYEE_UUID]}},
                 'groups': ['platform-sre', 'other-group']
             }
             mock_create.return_value = {
@@ -1091,6 +1117,7 @@ class TestLambdaHandler:
                 'sub': 'user-789',
                 'email': 'dev@example.com',
                 'preferred_username': 'dev-user',
+                AWS_TAGS: {'principal_tags': {'uuid': [EMPLOYEE_UUID]}},
                 'groups': ['developers', 'other-group']
             }
 
@@ -1152,6 +1179,7 @@ class TestSkipTask:
         return {
             'sub': 'user-123',
             'email': 'sre@example.com',
+            AWS_TAGS: {'principal_tags': {'uuid': [EMPLOYEE_UUID]}},
             'preferred_username': 'sre-user',
             'groups': ['sre-team']
         }
@@ -1611,6 +1639,7 @@ class TestDuplicateInvestigationDetection:
         with patch('handler.validate_oidc_token') as mock_validate:
             mock_validate.return_value = {
                 'sub': 'user-uuid',
+                AWS_TAGS: {'principal_tags': {'uuid': [EMPLOYEE_UUID]}},
                 'email': 'sre@redhat.com',
                 'preferred_username': 'sre-user',
                 'groups': ['sre-team']
@@ -1637,7 +1666,7 @@ class TestDuplicateInvestigationDetection:
                     mock_ecs.get_paginator.return_value = ecs_paginator
                     mock_ecs.describe_tasks.return_value = described_handover_task(
                         existing_task_arn, subject='user-uuid' if same_user else 'previous-sub',
-                        owner='sre-user' if same_user else 'previous-user')
+                        owner=EMPLOYEE_UUID if same_user else OTHER_EMPLOYEE_UUID, owner_key='uuid')
 
                     mock_ecs.run_task.return_value = {
                         'tasks': [{'taskArn': 'arn:aws:ecs:us-east-1:123:task/test-cluster/new-task-id'}]
@@ -2857,22 +2886,18 @@ class TestTaskTagging:
         return handler.create_investigation_task(**kwargs)
 
     def test_run_task_includes_required_abac_tags(self):
-        """run_task must include username (ABAC key) and oidc_sub (audit) tags."""
+        """Initial and explicit task tagging must use the UUID, not the display name."""
         with patch('handler.ecs') as mock_ecs:
             with patch('handler.efs') as mock_efs:
                 with patch('handler.sts') as mock_sts, patch('handler.ssm') as mock_ssm:
                     mock_ssm.describe_sessions.return_value = {'Sessions': []}
-                    self._call_create_investigation(mock_ecs, mock_efs, mock_sts)
+                    self._call_create_investigation(mock_ecs, mock_efs, mock_sts,
+                                                    abac_tag_key='uuid', abac_tag_value=EMPLOYEE_UUID)
 
-        call_kwargs = mock_ecs.run_task.call_args[1]
-        tags = {t['key']: t['value'] for t in call_kwargs['tags']}
-
-        assert tags.get('username') == 'alice', (
-            "username tag (ABAC key) must match the preferred_username from the JWT"
-        )
-        assert tags.get('oidc_sub') == 'sub-abc-123', (
-            "oidc_sub tag must store the immutable OIDC subject for audit"
-        )
+        for call in (mock_ecs.run_task.call_args, mock_ecs.tag_resource.call_args):
+            tags = {t['key']: t['value'] for t in call.kwargs['tags']}
+            assert tags['uuid'] == EMPLOYEE_UUID
+            assert tags['oidc_sub'] == 'sub-abc-123'
 
     def test_run_task_includes_all_metadata_tags(self):
         """run_task must include investigation_id, cluster_id, access_point_id,

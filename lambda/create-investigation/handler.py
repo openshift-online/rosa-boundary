@@ -70,7 +70,7 @@ SECURITY_GROUP = os.environ.get('SECURITY_GROUP')
 EFS_FILESYSTEM_ID = os.environ.get('EFS_FILESYSTEM_ID')
 SHARED_ROLE_ARN = os.environ.get('SHARED_ROLE_ARN')
 REQUIRED_GROUPS = [g.strip() for g in os.environ.get('REQUIRED_GROUPS', '').split(',') if g.strip()]
-ABAC_TAG_KEY = os.environ.get('ABAC_TAG_KEY', 'username')
+ABAC_TAG_KEY = os.environ.get('ABAC_TAG_KEY', 'uuid')
 TASK_TIMEOUT_MINIMUM = int(os.environ.get('TASK_TIMEOUT_MINIMUM', '30'))
 STAGE_KEYCLOAK_ISSUER_URL = os.environ.get('STAGE_KEYCLOAK_ISSUER_URL', '')
 STAGE_OIDC_CLIENT_ID = os.environ.get('STAGE_OIDC_CLIENT_ID', '')
@@ -222,16 +222,14 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         elif not isinstance(abac_values, list):
             abac_values = []
 
-        if abac_values:
+        if len(abac_values) == 1 and isinstance(abac_values[0], str) and abac_values[0].strip():
             abac_tag_value = abac_values[0]
-        elif ABAC_TAG_KEY != 'username':
-            # Non-default ABAC key configured but not present in token — fail fast rather
-            # than silently falling back to username, which would produce a task whose ABAC
-            # tag can't be matched by the shared SRE role's PrincipalTag condition.
+        elif ABAC_TAG_KEY == 'username' and 'username' not in principal_tags:
+            abac_tag_value = username
+        else:
+            # Never substitute a display name for the configured principal tag.
             logger.warning(f"ABAC tag key '{ABAC_TAG_KEY}' not found in principal_tags for user {username}")
             return response(403, {'error': f'Missing required ABAC claim: {ABAC_TAG_KEY}'})
-        else:
-            abac_tag_value = username
 
         logger.info(f"Token validated for user: {username} (sub: {user_sub}, {ABAC_TAG_KEY}: {abac_tag_value})")
 
@@ -788,8 +786,8 @@ def create_investigation_task(
     Args:
         cluster: ECS cluster name
         task_def: ECS task definition name/ARN
-        oidc_sub: OIDC subject claim (UUID, stored for audit purposes)
-        username: User's preferred username (used as task tag for ABAC)
+        oidc_sub: OIDC subject claim (stored separately from the ABAC identifier)
+        username: User's display name (ABAC only in explicit username compatibility mode)
         investigation_id: Investigation identifier
         cluster_id: ROSA cluster identifier
         subnets: List of subnet IDs
@@ -910,7 +908,7 @@ def create_investigation_task(
     # The ABAC tag (key = ABAC_TAG_KEY env var, e.g. 'username' or 'uuid') enforces
     # per-user isolation: the shared SRE role policy conditions on
     # ecs:ResourceTag/<key> == ${aws:PrincipalTag/<key>}.
-    # The 'oidc_sub' tag stores the immutable OIDC subject UUID for audit purposes.
+    # The 'oidc_sub' tag stores the immutable OIDC subject for audit purposes.
     created_at = datetime.utcnow()
     task_tags = [
         {'key': 'BoundaryResource', 'value': 'session'},

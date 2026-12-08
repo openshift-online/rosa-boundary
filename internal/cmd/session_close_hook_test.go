@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -22,6 +24,36 @@ func TestOnlyCreatorMayJoin(t *testing.T) {
 		if err := requireSessionCreator(tc.token, tc.creator); (err == nil) != tc.ok {
 			t.Errorf("creator %q: %v", tc.creator, err)
 		}
+	}
+}
+
+func TestJoinOwnershipUsesSubjectNotABACOrDisplayIdentity(t *testing.T) {
+	const owner = "employee-sub-a"
+	const ownerUUID = "90679787-35ba-4f42-b620-b8f793f9173c"
+	const displayName = "shared-name"
+	for _, tc := range []struct {
+		name, subject, uuid, creator string
+		allow                        bool
+	}{
+		{"owner", owner, ownerUUID, owner, true},
+		{"other user with same display name", "employee-sub-b", "d3af45ad-585e-4ad6-b098-962eca362617", owner, false},
+		{"UUID is not the creator subject", owner, ownerUUID, ownerUUID, false},
+		{"display name is not the creator subject", owner, ownerUUID, displayName, false},
+		// This local ownership check is not the service's UUID ABAC check.
+		{"owner without UUID", owner, "", owner, true},
+		{"no subject", "", ownerUUID, ownerUUID, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			principalTags := `{}`
+			if tc.uuid != "" {
+				principalTags = fmt.Sprintf(`{"uuid":[%q]}`, tc.uuid)
+			}
+			claims := fmt.Sprintf(`{"sub":%q,"preferred_username":%q,"https://aws.amazon.com/tags":{"principal_tags":%s}}`, tc.subject, displayName, principalTags)
+			token := "header." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".signature"
+			if err := requireSessionCreator(token, tc.creator); (err == nil) != tc.allow {
+				t.Fatalf("requireSessionCreator: got error %v, want allowed=%t", err, tc.allow)
+			}
+		})
 	}
 }
 

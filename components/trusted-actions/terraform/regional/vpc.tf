@@ -7,6 +7,13 @@ locals {
   # are created (count = 1) exactly when create_vpc is true.
   vpc_id           = local.create_vpc ? aws_vpc.main[0].id : var.vpc_id
   private_subnet_a = local.create_vpc ? aws_subnet.private_a[0].id : var.private_subnet_ids[0]
+
+  # AZ for EBS volume in SQLite mode (unused when enable_aurora)
+  private_subnet_a_az = var.enable_aurora ? "" : (
+    local.create_vpc
+    ? aws_subnet.private_a[0].availability_zone
+    : data.aws_subnet.private_a[0].availability_zone
+  )
   # Falls back to private_subnet_a when only one externally-provided subnet is supplied.
   private_subnet_b = (
     local.create_vpc

@@ -18,6 +18,7 @@ data "aws_iam_policy_document" "ecs_assume" {
 }
 
 resource "aws_iam_role" "task" {
+  count              = var.enable_aurora ? 1 : 0
   name               = "${var.app_name}-task-${var.aws_region}"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
 }
@@ -25,8 +26,9 @@ resource "aws_iam_role" "task" {
 # Runtime application grants, mirroring the global task_app policy. The
 # per-region S3 bucket ARN is known exactly here, so no wildcard is needed.
 resource "aws_iam_role_policy" "task_app" {
-  name = "${var.app_name}-task-app"
-  role = aws_iam_role.task.id
+  count = var.enable_aurora ? 1 : 0
+  name  = "${var.app_name}-task-app"
+  role  = aws_iam_role.task[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -67,8 +69,9 @@ resource "aws_iam_role_policy" "task_app" {
 # and this role cannot mint tokens for any other database user or cluster
 # (including future ones in this account until granted here).
 resource "aws_iam_role_policy" "task_db_connect" {
-  name = "${var.app_name}-rds-db-connect"
-  role = aws_iam_role.task.id
+  count = var.enable_aurora ? 1 : 0
+  name  = "${var.app_name}-rds-db-connect"
+  role  = aws_iam_role.task[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"

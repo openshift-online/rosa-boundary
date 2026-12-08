@@ -28,18 +28,17 @@ locals {
     { name = "ROSA_TA_JWK_CERT_URL", value = var.jwk_cert_url },
     { name = "ROSA_TA_ALLOWED_ACCOUNTS", value = var.allowed_accounts },
     { name = "AWS_REGION", value = var.aws_region },
-    # IAM database-authentication contract (ticket 01): connection
-    # coordinates only — no password anywhere. The runtime mints a fresh IAM
-    # token per connection; TLS verifies the Aurora certificate against the
-    # RDS CA bundle baked into the image.
-    { name = "ROSA_TA_DB_HOST", value = aws_rds_cluster.main.endpoint },
-    { name = "ROSA_TA_DB_PORT", value = tostring(aws_rds_cluster.main.port) },
-    { name = "ROSA_TA_DB_NAME", value = var.db_name },
-    { name = "ROSA_TA_DB_USER", value = local.db_app_username },
-    { name = "ROSA_TA_DB_SSLMODE", value = "verify-full" },
-    { name = "ROSA_TA_DB_SSLROOTCERT", value = "/etc/ssl/certs/rds-global-bundle.pem" },
+    # DB: Aurora IAM auth vs SQLite file — gated on enable_aurora
     { name = "ROSA_TA_CONFIG_HASH", value = sha256(local.app_config_effective) },
     ],
+    var.enable_aurora ? [
+      { name = "ROSA_TA_DB_HOST", value = aws_rds_cluster.main[0].endpoint },
+      { name = "ROSA_TA_DB_PORT", value = tostring(aws_rds_cluster.main[0].port) },
+      { name = "ROSA_TA_DB_NAME", value = var.db_name },
+      { name = "ROSA_TA_DB_USER", value = local.db_app_username },
+      { name = "ROSA_TA_DB_SSLMODE", value = "verify-full" },
+      { name = "ROSA_TA_DB_SSLROOTCERT", value = "/etc/ssl/certs/rds-global-bundle.pem" },
+    ] : [{ name = "DATABASE_URL", value = "/data/trusted_actions.db" }],
     [for name, value in local.compat_env : { name = name, value = value } if value != ""],
   )
 
@@ -87,12 +86,20 @@ resource "aws_s3_object" "config" {
 
 resource "aws_ecs_task_definition" "app" {
   family                   = var.app_name
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = var.enable_aurora ? aws_iam_role.task[0].arn : local.global.iam_role_task_arn
   execution_role_arn       = local.global.iam_role_task_execution_arn
-  network_mode             = "awsvpc"
-  requires_compatibilities = ["FARGATE"]
-  cpu                      = var.task_cpu
-  memory                   = var.task_memory
+  network_mode             = var.enable_aurora ? "awsvpc" : "bridge"
+  requires_compatibilities = var.enable_aurora ? ["FARGATE"] : null
+  cpu                      = var.enable_aurora ? var.task_cpu : null
+  memory                   = var.enable_aurora ? var.task_memory : null
+
+  dynamic "volume" {
+    for_each = var.enable_aurora ? [] : [1]
+    content {
+      name      = "sqlite-data"
+      host_path = "/mnt/ecs-data"
+    }
+  }
 
   volume {
     name = "config-data"
@@ -130,9 +137,10 @@ resource "aws_ecs_task_definition" "app" {
 
       portMappings = [{ containerPort = 8080, hostPort = 8080, protocol = "tcp" }]
 
-      mountPoints = [
-        { sourceVolume = "config-data", containerPath = "/config", readOnly = true },
-      ]
+      mountPoints = concat(
+        var.enable_aurora ? [] : [{ sourceVolume = "sqlite-data", containerPath = "/data", readOnly = false }],
+        [{ sourceVolume = "config-data", containerPath = "/config", readOnly = true }]
+      )
 
       environment = local.container_environment
       secrets     = local.container_secrets
@@ -150,6 +158,7 @@ resource "aws_ecs_task_definition" "app" {
       memory = 512
     }
   ])
+
   depends_on = [
     aws_s3_object.config,
   ]
@@ -165,14 +174,17 @@ resource "aws_ecs_service" "app" {
   # successful bootstrap invocation, so the service never starts against an
   # unbootstrapped — or rebuilt, unbootstrapped — database. Disabling the
   # gate (the steady state) uses service_desired_count.
-  desired_count        = var.db_bootstrap_enabled ? var.db_bootstrap_desired_count : var.service_desired_count
-  launch_type          = "FARGATE"
+  desired_count        = var.enable_aurora ? (var.db_bootstrap_enabled ? var.db_bootstrap_desired_count : var.service_desired_count) : 1
+  launch_type          = var.enable_aurora ? "FARGATE" : "EC2"
   force_new_deployment = true
 
-  network_configuration {
-    subnets          = [local.private_subnet_a, local.private_subnet_b]
-    security_groups  = [aws_security_group.ecs_task.id]
-    assign_public_ip = false
+  dynamic "network_configuration" {
+    for_each = var.enable_aurora ? [1] : []
+    content {
+      subnets          = [local.private_subnet_a, local.private_subnet_b]
+      security_groups  = [aws_security_group.ecs_task.id]
+      assign_public_ip = false
+    }
   }
 
   load_balancer {
@@ -181,10 +193,18 @@ resource "aws_ecs_service" "app" {
     container_port   = 8080
   }
 
-  deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent         = 200
-  health_check_grace_period_seconds  = 60 # the task runs migrations before serving /health
-  enable_execute_command             = true
+  deployment_minimum_healthy_percent = var.enable_aurora ? 100 : 0
+  deployment_maximum_percent         = var.enable_aurora ? 200 : 100
+  health_check_grace_period_seconds  = var.enable_aurora ? 60 : null
+  enable_execute_command             = var.enable_aurora ? true : null
+
+  dynamic "ordered_placement_strategy" {
+    for_each = var.enable_aurora ? [] : [1]
+    content {
+      type  = "binpack"
+      field = "cpu"
+    }
+  }
 
   depends_on = [
     aws_lb_listener.http,

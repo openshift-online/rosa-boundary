@@ -16,7 +16,7 @@ resource "aws_lb_target_group" "app" {
   port        = 8080
   protocol    = "HTTP"
   vpc_id      = local.vpc_id
-  target_type = "ip" # Fargate awsvpc: tasks register by ENI IP
+  target_type = var.enable_aurora ? "ip" : "instance" # Fargate awsvpc vs EC2
 
   health_check {
     path                = "/health"

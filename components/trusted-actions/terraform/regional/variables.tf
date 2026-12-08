@@ -246,12 +246,26 @@ variable "allowed_accounts" {
   default     = ""
 }
 
+# ── Database selection ──────────────────────────────────────────────────────
+# SQLite (default, enable_aurora = false) keeps EC2/EBS. Aurora when true.
+variable "enable_aurora" {
+  description = "Use Aurora PostgreSQL + IAM DB auth (true) vs SQLite on EC2/EBS (false). Default false keeps prod on SQLite; set true only in stage."
+  type        = bool
+  default     = false
+}
+
 # ── Database (Aurora PostgreSQL, IAM database authentication) ─────────────────
 #
 # The master password is NOT a variable: RDS owns it (manage_master_user_password)
 # and rotates the secret every 7 days by default. The application authenticates
 # with IAM tokens as trusted_actions_app — see rds.tf and docs/deployment.md.
 
+
+variable "instance_type" {
+  description = "EC2 instance type for the ECS host (SQLite mode, enable_aurora = false)."
+  type        = string
+  default     = "t3.micro"
+}
 variable "db_username" {
   description = "Aurora master username. Reserved for bootstrap and break-glass; the application connects as trusted_actions_app."
   type        = string
@@ -340,10 +354,11 @@ variable "db_bootstrap_enabled" {
 variable "db_bootstrap_lambda_image" {
   description = "ECR image URI (with digest) of the db-bootstrap-orchestrator Lambda. Lambda pulls container images from ECR in this account and region only, so the Konflux-published quay image (built from cmd/db-bootstrap-orchestrator/Containerfile) is delivered into this account's ECR by the approved Konflux release — see deployment.md. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
   type        = string
+  default     = ""
 
   validation {
-    condition     = can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
-    error_message = "db_bootstrap_lambda_image must be an ECR digest reference (<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…) — Lambda cannot pull from quay or other registries, and the function is managed even when the gate is off."
+    condition     = var.db_bootstrap_lambda_image == "" || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
+    error_message = "db_bootstrap_lambda_image must be empty (prod/defaults to SQLite) or an ECR digest reference (<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…) — Lambda cannot pull from quay or other registries."
   }
 }
 

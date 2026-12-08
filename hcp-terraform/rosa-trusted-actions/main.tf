@@ -354,6 +354,12 @@ module "rosa_trusted_actions" {
           description = "Aurora instance class for each cluster instance."
         },
         {
+          key         = "enable_aurora"
+          value       = "true"
+          category    = "terraform"
+          description = "Use Aurora PostgreSQL + IAM DB auth. True only in stage — prod defaults to SQLite (enable_aurora = false)."
+        },
+        {
           key         = "db_bootstrap_enabled"
           value       = "true"
           category    = "terraform"
@@ -605,6 +611,12 @@ module "rosa_trusted_actions" {
           value       = "us-east-1"
           category    = "terraform"
           description = "Opt in to Terraform management of this region's Lambda ECR destination repository. The replication rule (Boundary account root, us-east-1 source) already auto-created rosa-trusted-actions/rosa-trusted-actions-lambda here via the default template (MUTABLE, no lifecycle, no scanning) on the first replicated push; setting this variable lets the apply adopt it into the managed shape: IMMUTABLE, scan-on-push, 25-image retention. The import block in ecr-lambda-destination.tf handles the existing repository; leave empty in the source region (us-east-1 regional owns nothing there — the global root does)."
+        },
+        {
+          key         = "enable_aurora"
+          value       = "true"
+          category    = "terraform"
+          description = "Use Aurora PostgreSQL + IAM DB auth. True only in stage — prod defaults to SQLite (enable_aurora = false)."
         },
         {
           key         = "db_bootstrap_enabled"
@@ -933,6 +945,12 @@ module "rosa_trusted_actions" {
           EOT
           category = "terraform"
           hcl      = true
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = ""
+          category    = "terraform"
+          description = "Aurora bootstrap image — empty in prod (enable_aurora = false, SQLite). Must be a digest reference when enable_aurora = true."
         },
         {
           key       = "ocm_client_secret"

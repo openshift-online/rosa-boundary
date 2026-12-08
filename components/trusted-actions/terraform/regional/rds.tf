@@ -14,12 +14,14 @@
 # rds:ModifyDBCluster caveat that comes with the RDS-managed rotation.
 
 resource "aws_db_subnet_group" "main" {
+  count      = var.enable_aurora ? 1 : 0
   name       = var.app_name
   subnet_ids = [local.private_subnet_a, local.private_subnet_b]
   tags       = { Name = "${var.app_name}-db-subnet-group", Environment = var.environment }
 }
 
 resource "aws_rds_cluster" "main" {
+  count              = var.enable_aurora ? 1 : 0
   cluster_identifier = var.app_name
   engine             = "aurora-postgresql"
   engine_version     = var.db_engine_version # pinned; a floating minor means an unplanned upgrade
@@ -32,8 +34,8 @@ resource "aws_rds_cluster" "main" {
 
   iam_database_authentication_enabled = true
 
-  db_subnet_group_name   = aws_db_subnet_group.main.name
-  vpc_security_group_ids = [aws_security_group.aurora.id]
+  db_subnet_group_name   = aws_db_subnet_group.main[0].name
+  vpc_security_group_ids = [aws_security_group.aurora[0].id]
 
   storage_encrypted         = true
   kms_key_id                = var.db_kms_key_id != "" ? var.db_kms_key_id : null
@@ -47,12 +49,12 @@ resource "aws_rds_cluster" "main" {
 }
 
 resource "aws_rds_cluster_instance" "main" {
-  count              = var.db_instance_count
+  count              = var.enable_aurora ? var.db_instance_count : 0
   identifier         = "${var.app_name}-${count.index}"
-  cluster_identifier = aws_rds_cluster.main.id
+  cluster_identifier = aws_rds_cluster.main[0].id
   instance_class     = var.db_instance_class
-  engine             = aws_rds_cluster.main.engine
-  engine_version     = aws_rds_cluster.main.engine_version
+  engine             = aws_rds_cluster.main[0].engine
+  engine_version     = aws_rds_cluster.main[0].engine_version
 
   performance_insights_enabled = var.db_performance_insights_enabled
 
@@ -65,11 +67,11 @@ locals {
   # It is stable across cluster rename/replace-in-place and unique per cluster,
   # which is what structurally isolates each region's task role from every
   # other region's database.
-  db_cluster_resource_id = aws_rds_cluster.main.cluster_resource_id
+  db_cluster_resource_id = var.enable_aurora ? aws_rds_cluster.main[0].cluster_resource_id : ""
 
   # The RDS-managed master secret. Read only by the regional bootstrap
   # execution role (iam.tf); the application task role has no secret access.
-  db_master_secret_arn = aws_rds_cluster.main.master_user_secret[0].secret_arn
+  db_master_secret_arn = var.enable_aurora ? aws_rds_cluster.main[0].master_user_secret[0].secret_arn : ""
 
   # The IAM-authenticated application user the service connects as. It is
   # created by the bootstrap SQL (cmd bootstrap / internal/store/bootstrap.go)

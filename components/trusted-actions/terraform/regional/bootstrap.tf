@@ -31,6 +31,7 @@
 # runbook (cmd/db-bootstrap-orchestrator/README.md) covers resolution.
 
 data "aws_iam_policy_document" "lambda_assume" {
+  count = var.enable_aurora ? 1 : 0
   statement {
     actions = ["sts:AssumeRole"]
     principals {
@@ -41,13 +42,15 @@ data "aws_iam_policy_document" "lambda_assume" {
 }
 
 resource "aws_iam_role" "db_bootstrap_orchestrator" {
+  count              = var.enable_aurora ? 1 : 0
   name               = "${var.app_name}-db-bootstrap-orchestrator-${var.aws_region}"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume[0].json
 }
 
 # Basic execution: write the function's own logs only.
 resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_logs" {
-  role       = aws_iam_role.db_bootstrap_orchestrator.name
+  count      = var.enable_aurora ? 1 : 0
+  role       = aws_iam_role.db_bootstrap_orchestrator[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
@@ -55,8 +58,9 @@ resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_logs" {
 # exactly this cluster's master-secret ARN — the least privilege that lets
 # this function bootstrap the database and nothing else.
 resource "aws_iam_role_policy" "db_bootstrap_orchestrator_run" {
-  name = "${var.app_name}-db-bootstrap-orchestrator-run"
-  role = aws_iam_role.db_bootstrap_orchestrator.id
+  count = var.enable_aurora ? 1 : 0
+  name  = "${var.app_name}-db-bootstrap-orchestrator-run"
+  role  = aws_iam_role.db_bootstrap_orchestrator[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -69,7 +73,7 @@ resource "aws_iam_role_policy" "db_bootstrap_orchestrator_run" {
       {
         Effect   = "Allow"
         Action   = ["dynamodb:PutItem", "dynamodb:DeleteItem"]
-        Resource = [aws_dynamodb_table.db_bootstrap_locks.arn]
+        Resource = [aws_dynamodb_table.db_bootstrap_locks[0].arn]
       },
     ]
   })
@@ -80,17 +84,18 @@ resource "aws_iam_role_policy" "db_bootstrap_orchestrator_run" {
 # Resource-based, because the HCP role is external to this root — an
 # identity policy would have to live outside this Terraform.
 resource "aws_lambda_permission" "db_bootstrap_orchestrator_hcp" {
-  count = var.hcp_apply_role_arn != "" ? 1 : 0
+  count = var.enable_aurora && var.hcp_apply_role_arn != "" ? 1 : 0
 
   statement_id  = "AllowExecutionFromHCPApplyRole"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.db_bootstrap_orchestrator.function_name
+  function_name = aws_lambda_function.db_bootstrap_orchestrator[0].function_name
   principal     = var.hcp_apply_role_arn
 }
 
 # The single-run lock table. One item per cluster, TTL'd as a backstop for
 # holders that died before releasing — see cmd/db-bootstrap-orchestrator.
 resource "aws_dynamodb_table" "db_bootstrap_locks" {
+  count        = var.enable_aurora ? 1 : 0
   name         = "${var.app_name}-db-bootstrap-locks-${var.aws_region}"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "cluster_name"
@@ -109,8 +114,9 @@ resource "aws_dynamodb_table" "db_bootstrap_locks" {
 }
 
 resource "aws_lambda_function" "db_bootstrap_orchestrator" {
+  count         = var.enable_aurora ? 1 : 0
   function_name = "${var.app_name}-db-bootstrap-orchestrator-${var.aws_region}"
-  role          = aws_iam_role.db_bootstrap_orchestrator.arn
+  role          = aws_iam_role.db_bootstrap_orchestrator[0].arn
   # Immutable artifact referenced by digest — never a mutable tag. The
   # image is built from cmd/db-bootstrap-orchestrator/Containerfile on a
   # Hummingbird (Red Hat hardened) base whose ENTRYPOINT is the Go binary
@@ -148,7 +154,8 @@ resource "aws_lambda_function" "db_bootstrap_orchestrator" {
 # create/attach/describe) even though the policy above grants none — the
 # role must be able to manage its own hyperplane ENIs.
 resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_vpc" {
-  role       = aws_iam_role.db_bootstrap_orchestrator.name
+  count      = var.enable_aurora ? 1 : 0
+  role       = aws_iam_role.db_bootstrap_orchestrator[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 
@@ -168,21 +175,21 @@ resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_vpc" {
 # cluster and database names.
 
 locals {
-  db_bootstrap_invocation_input = jsonencode({
+  db_bootstrap_invocation_input = var.enable_aurora ? jsonencode({
     cluster_name      = aws_ecs_cluster.main.name
     master_secret_arn = local.db_master_secret_arn
-    lock_table_name   = aws_dynamodb_table.db_bootstrap_locks.name
-    db_host           = aws_rds_cluster.main.endpoint
-    db_port           = tostring(aws_rds_cluster.main.port)
+    lock_table_name   = aws_dynamodb_table.db_bootstrap_locks[0].name
+    db_host           = aws_rds_cluster.main[0].endpoint
+    db_port           = tostring(aws_rds_cluster.main[0].port)
     db_name           = var.db_name
     ssl_rootcert_path = "/etc/ssl/certs/rds-global-bundle.pem"
-  })
+  }) : ""
 }
 
 resource "aws_lambda_invocation" "db_bootstrap" {
-  count = var.db_bootstrap_enabled ? 1 : 0
+  count = var.enable_aurora && var.db_bootstrap_enabled ? 1 : 0
 
-  function_name = aws_lambda_function.db_bootstrap_orchestrator.function_name
+  function_name = aws_lambda_function.db_bootstrap_orchestrator[0].function_name
 
   triggers = {
     cluster_resource_id = local.db_cluster_resource_id
@@ -196,7 +203,7 @@ resource "aws_lambda_invocation" "db_bootstrap" {
   depends_on = [
     aws_rds_cluster_instance.main,
     aws_ecs_cluster.main,
-    aws_lambda_function.db_bootstrap_orchestrator,
+    aws_lambda_function.db_bootstrap_orchestrator[0],
     aws_iam_role_policy.task_db_connect,
   ]
 }

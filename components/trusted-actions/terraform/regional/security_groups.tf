@@ -18,6 +18,40 @@ resource "aws_security_group" "alb" {
   tags = { Name = "${var.app_name}-alb-sg" }
 }
 
+resource "aws_security_group" "ec2" {
+  count       = var.enable_aurora ? 0 : 1
+  name        = "${var.app_name}-ec2"
+  description = "ECS EC2 host: inbound from ALB, all outbound for backplane/OCM/S3"
+  vpc_id      = local.vpc_id
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = { Name = "${var.app_name}-ec2-sg" }
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_ec2" {
+  count                        = var.enable_aurora ? 0 : 1
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.ec2[0].id
+  from_port                    = 8080
+  to_port                      = 8080
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "ec2_from_alb" {
+  count                        = var.enable_aurora ? 0 : 1
+  security_group_id            = aws_security_group.ec2[0].id
+  referenced_security_group_id = aws_security_group.alb.id
+  from_port                    = 8080
+  to_port                      = 8080
+  ip_protocol                  = "tcp"
+}
+
 # ALB egress to the tasks' 8080. A separate rule, not an egress block on
 # aws_security_group.alb: that would create an alb↔ecs_task reference cycle,
 # because ecs_task's ingress already references alb. Without any egress the
@@ -56,6 +90,7 @@ resource "aws_security_group" "ecs_task" {
 }
 
 resource "aws_security_group" "aurora" {
+  count       = var.enable_aurora ? 1 : 0
   name        = "${var.app_name}-aurora"
   description = "Aurora: inbound Postgres from Fargate tasks only"
   vpc_id      = local.vpc_id

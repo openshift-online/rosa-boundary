@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -10,8 +11,10 @@ import (
 func main() {
 	cmd := rta.NewCommand()
 	if err := cmd.Execute(); err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n\n", err)
-		rta.PrintUsageIfUsageError(err)
+		if !errors.Is(err, rta.ErrReported) {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n\n", err)
+			rta.PrintUsageIfUsageError(err)
+		}
 		os.Exit(1)
 	}
 }

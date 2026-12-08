@@ -9,7 +9,11 @@ import (
 	"github.com/spf13/viper"
 )
 
-const defaultTimeout = 5 * time.Minute
+const (
+	defaultTimeout     = 5 * time.Minute
+	auditReferenceFlag = "audit-reference-link"
+	auditReferenceHelp = "Audit reference, such as a PagerDuty incident URL or Jira ticket key (required)"
+)
 
 // NewCommand returns a command tree decoupled from global state like this in
 // order to already be compliant for rta to become a rosactl plugin
@@ -26,6 +30,7 @@ func NewCommand() *cobra.Command {
 		Example: `  rta action list
   rta action describe get
   rta action run get --cluster 1234 --audit-reference-link OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
+  rta script run actions.yaml --cluster 1234 --audit-reference-link OHSS-1234
   rta execution list
   rta version`,
 		Args:          rejectUnknownArgsAndSuggestSimilar,
@@ -58,6 +63,7 @@ func NewCommand() *cobra.Command {
 
 	root.AddCommand(
 		g.actionCommands(),
+		g.scriptCommands(),
 		g.executionCommands(),
 		g.auditCommands(),
 		versionCommand(),

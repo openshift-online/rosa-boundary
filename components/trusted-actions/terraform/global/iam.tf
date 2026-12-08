@@ -1,7 +1,7 @@
 # All IAM resources are account-global; role and policy names must be unique
 # per account regardless of region.
 #
-# Two policies reference resources that are per-regional-deployment:
+# Three policies reference resources that are per-regional-deployment:
 #
 #   cwl_to_firehose   — grants PutRecord on the Firehose delivery stream.
 #                       Wildcarded to arn:aws:firehose:*:ACCOUNT:deliverystream/APP_NAME-audit-logs
@@ -9,6 +9,11 @@
 #
 #   firehose_audit_logs — grants PutLogEvents on the Firehose error log group.
 #                         Wildcarded to arn:aws:logs:*:ACCOUNT:log-group:/aws/kinesisfirehose/APP_NAME-audit-logs:*
+#
+#   task_app            — SQLite/EC2 runtime permissions (S3 + CloudWatch).
+#                         Wildcarded to arn:aws:s3:::ACCOUNT-ENVIRONMENT-SUFFIX-*
+#                         so the same role works against every region's bucket.
+#                         Aurora uses the regional task role instead.
 #
 #
 # The wildcard scope is narrow: it only covers the predictable resource names
@@ -32,6 +37,41 @@ locals {
   # key, and they already hold unrestricted GetObject/ListBucket on their own
   # bucket.
   s3_bucket_arn_pattern = "arn:aws:s3:::${data.aws_caller_identity.current.account_id}-${var.environment}-${var.s3_bucket_name_suffix}-*"
+}
+
+# ── EC2 Instance Role ──────────────────────────────────────────────────────────
+#
+# Required by the SQLite/EC2 path (enable_aurora = false): the ECS host
+# assumes this role for the ECS agent and SSM. Aurora/Fargate does not use it.
+
+data "aws_iam_policy_document" "ec2_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ecs_instance" {
+  name               = "${var.app_name}-ecs-instance"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_instance_core" {
+  role       = aws_iam_role.ecs_instance.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role"
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_instance_ssm" {
+  role       = aws_iam_role.ecs_instance.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "ecs_instance" {
+  name = "${var.app_name}-ecs-instance"
+  role = aws_iam_role.ecs_instance.name
 }
 
 # ── ECS Task Execution Role ────────────────────────────────────────────────────
@@ -73,13 +113,48 @@ resource "aws_iam_role_policy_attachment" "task_execution_secrets" {
   policy_arn = aws_iam_policy.read_secrets.arn
 }
 
-# ── ECS Task Role ──────────────────────────────────────────────────────────────
+# ── ECS Task Role (SQLite/EC2 path) ───────────────────────────────────────────
 #
-# The task role (application permissions) is region-owned now: its inline
-# rds-db:connect policy is scoped to the region's own Aurora cluster resource
-# ID, which no account-global role can express. Each regional root creates
-# APP_NAME-task-REGION with the S3, CloudWatch, ECS Exec, and rds-db:connect
-# grants for its own resources (terraform/regional/iam.tf).
+# Used when enable_aurora = false (SQLite on EC2). Aurora/Fargate uses the
+# region-owned APP_NAME-task-REGION role in terraform/regional/iam.tf, whose
+# rds-db:connect grant is scoped to that region's Aurora cluster.
+
+resource "aws_iam_role" "task" {
+  name               = "${var.app_name}-task"
+  assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
+}
+
+resource "aws_iam_policy" "task_app" {
+  name = "${var.app_name}-task-app"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Action    = ["s3:GetObject", "s3:ListBucket"]
+        Resource  = [local.s3_bucket_arn_pattern, "${local.s3_bucket_arn_pattern}/*"]
+        Condition = { StringEquals = { "aws:ResourceAccount" = data.aws_caller_identity.current.account_id } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["s3:PutObject"]
+        Resource  = ["${local.s3_bucket_arn_pattern}/trusted-actions/*"]
+        Condition = { StringEquals = { "aws:ResourceAccount" = data.aws_caller_identity.current.account_id } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["cloudwatch:PutMetricData"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "task_app" {
+  role       = aws_iam_role.task.name
+  policy_arn = aws_iam_policy.task_app.arn
+}
+
 
 # ── CloudWatch Logs -> Firehose role ──────────────────────────────────────────
 #

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:f5866a48ae8599268b29af5a318a5bfed51c1a4d4b3eaa687a7a08568daf360d",
+  "pageVersion": "sha256:5f37bf4bedf663da0e9353e5d61d693e65aadedb62e6bdb5b5cabf3f37990683",
   "claims": [
     {
       "id": "claim_aa4b01f857934a6dbcc398aa0c3355c0",
@@ -77,7 +77,7 @@
       "statement": "The create-investigation Lambda's register_investigation_task_definition registers a per-investigation ECS task definition that replaces the EFS home volume with the investigation's access point, strips and re-adds task-scoped (non-EFS) overlay volumes for the OCM config and kubeconfig credential paths using path-traversal-safe protected_mount_path checks, and injects a Secrets Manager kubeconfig reference into the kube-proxy sidecar's secrets.",
       "evidence": [
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L642-L808",
+          "resource": "repo://lambda/create-investigation/handler.py#L666-L832",
           "version": "repo-lines-v1:sha256:9f0817b468ce1d0b7f282c6b1ba7c28a83473d6293d741f291474c7880ed2fbe:eyJzZWxlY3RlZExpbmVDb3VudCI6MTY3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyYzRjMDM5MmJjNmVlNDliZTU3ODg3NTcyZjNjZWIxMzE2ODljZGUyM2Q1ZTI3NTY5NzUwYjc4YjQyY2I0MGNmIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJkMjQyZDE0NThkYjlkMTg4NzVkN2VjMDQyMTA3YjAyYjljMzJiOTk5ZThmMWJlNTViZjgwNzc1Y2M3M2U3YzJlIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI5NWU0ZTQyN2FiYTUxOWNlNGYyYzU5YmY1MmUwY2QwZTE0NWZjOWVkZTU0MzJmMjI5ZTRlYjcwMTUwNWQ5NTRmIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI0OGE0YjY5NjJlZDE5OWY4ZGJhZGY5YTUzMTlmODk5MGEwNDg2Y2QwZjc3YTI1YTlmYjIxYjdkZjM1ZDAzMTgwIn0"
         }
       ]
@@ -87,7 +87,7 @@
       "statement": "Replacement requires known different task ownership and confirmed shell absence. Matching identity directs the caller to join; partial identity or incomplete session evidence blocks replacement.",
       "evidence": [
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L811-L874",
+          "resource": "repo://lambda/create-investigation/handler.py#L835-L898",
           "version": "repo-lines-v1:sha256:c83c0d522ddce453a0b45b77a6189cf8266156c69a77b138cce6837de2e51efe:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2MTAwYTBjYzJiM2IwMmI1ZmM2NzJhYWJhM2MyYjI0OWNkNTBlY2Q3YzdlYTk4ZjQyYjdiZTJlNmFlYzljNTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRhNGJlZjJjODc1Y2MyODJiNjZlMzVjNmY4NzUyM2MyY2IxYmU5ZWJlNWExOGVkYWNlMDhlN2NiOWNlOTI0MjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVmMmZhYjVkMDU5N2EwYzc1YjBiNTdiZTNmOTMwMjAwYThjZDA0MDExZGE3ZTMzNmM2M2EzYTRjYTlkYjc4OTcifQ"
         }
       ]
@@ -125,7 +125,7 @@
       "statement": "Normal close verifies the workspace copy before cleanup and retains the EFS directory. Stale cleanup may reclaim it if enabled. Task-definition cleanup precedes access-point deletion; the receipt records verification and cleanup separately.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L787-L882",
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L804-L899",
           "version": "repo-lines-v1:sha256:f7be26e46dc822df509524e17b661939abfcefbbd0161a337bab41f5d3a77a78:eyJzZWxlY3RlZExpbmVDb3VudCI6OTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMmRkNDIzOGQ0ZTg2NWM5ODJjOTQxYTIyZmNlYjUxOTJjZGIxYTEwOWVjZGE4ODM0ZjRjOGQ1ZWRjZDNkZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3MmY5Njk1Yzc0NjdjNzQ3NzNjOWNlN2ZjNDI5YzVkMGQwZTQ4N2YzYzUxZDE1ZDY2NjhhM2QyNDA3MmJiOTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhNDU5YmIyODYzMjdlMGNhZDI1ZDBmNDA0OTE3ZjBhMmM1MWNkNGYxMzU4NzZhMjViMDk5M2M1YmI3MGZlMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQwNGFjNTZhNmE5ODM2OGRlZWJjYzgzNjA5YzdhYTk0YjhhMWQxMTIzOGUwNDE4ZjVhYzdlYzc4ODMyNzVmMDgifQ"
         }
       ]
@@ -172,15 +172,19 @@
     },
     {
       "id": "claim_8c845a94f3c94e5996a10564b528336e",
-      "statement": "Task creation binds an investigation access point to the task definition, preserves task-local credential overlays, and launches Fargate with ECS Exec and identifying tags.",
+      "statement": "Task creation checks durable admission and any close marker, reuses or provisions an investigation EFS access point, and preflights existing-task handover before stopping tasks. It registers a per-investigation task definition binding that access point while preserving OCM and kubeconfig paths as task-scoped overlays, then launches Fargate with ECS Exec and identifying tags. Admission and close markers are rechecked around launch; if closure races the launch, the handler requests the late task stop and keeps closure pending for finalization.",
       "evidence": [
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L1013-L1170",
-          "version": "repo-lines-v1:sha256:8d606b722e39eb5e2e127dc0e813aaed4af6b6e04fce1c2d99ef71a4ebaf8c5c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiMDFiY2IyM2M5Y2I1OGQ0MzhkODE0OTM3Y2ZjODU1YmVkNzZiY2I1Yjg3YzU5YTQxYmE1NmFjMzM5YTVmZDcyIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI2MjMzMjM1NzZjYmZlZmRiOWNkNTczYmIyZDhhOTZmNjI3ZjUyM2EwZmEwMTExNWZkNWY2MDViYmZjNTNiOTZhIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzMGZiMzllNmU0ZDA0NGQ5MzAxNTRmNTRkOTMwNjcyYzA0ODRhYzk2YTBhMjAxN2Q4ZjVjYzEyZTQxMGY3MTE1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3YTg3OTFmOGU3Mjg5YzczODkzMzZiYTAwOGMwMDk1ZGU1ZWJlZDcwYTIxZjVmYzEyODcxMDQwNzE3YTJjOTcxIn0"
+          "resource": "repo://lambda/create-investigation/handler.py#L1014-L1155",
+          "version": "repo-lines-v1:sha256:454aa6fb4ceca8fe84e55023f2f2e6f5c652045908d094f35e39b203f1c5e633:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI1ZWJkZWVkOTFlMWM4NTk5YjAyZjQyZDZlZTQ3NGYyNTMzYmFjNjNlNmVjODZjMjkwZDI4MzMyMDllMDIyYzM0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0ODM0MmEwMTNiZDM0MmY5NDU5OWYxZDM5NTM3MGM4NjJmMGVmNGUxMTNmN2I1MzFjZDMwNzA3OTc4YjQ5YjcwIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI1OGMyMmU0ODU1ODg5M2FiYWU2MDRkNmE5ZTFmMTRmY2I4YzVhNGNkNWJjMTFlOGIyNmRmYjE3YzQyZWM4Y2E1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlYmRlNGUyMzI5ZTMxMTc3YWJmN2FhOTc1MzhiNjU2ZDM1N2RmM2NhNWZkNTFhMGIyMDg1ODllZjQ3YzhlYzNiIn0"
         },
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L642-L810",
-          "version": "repo-lines-v1:sha256:cad5e16b7c6b7552b089ca975943e02198b70c400dcf73c30198040bdeb653a1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTY5LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyYzRjMDM5MmJjNmVlNDliZTU3ODg3NTcyZjNjZWIxMzE2ODljZGUyM2Q1ZTI3NTY5NzUwYjc4YjQyY2I0MGNmIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI5NWU0ZTQyN2FiYTUxOWNlNGYyYzU5YmY1MmUwY2QwZTE0NWZjOWVkZTU0MzJmMjI5ZTRlYjcwMTUwNWQ5NTRmIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIwODJlMjczZDdkMmVhMTAxYzQyMDIyMWRmNDAxYzY1YTMxYjc5YjgyZjgwMDBhMmJmY2NmZjRlYTcyZmZlZDE5In0"
+          "resource": "repo://lambda/create-investigation/handler.py#L666-L830",
+          "version": "repo-lines-v1:sha256:88d92dfeb831b7149a936fb8426ad8526efe7a6caad193b207ca183d32548e14:eyJzZWxlY3RlZExpbmVDb3VudCI6MTY1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyYzRjMDM5MmJjNmVlNDliZTU3ODg3NTcyZjNjZWIxMzE2ODljZGUyM2Q1ZTI3NTY5NzUwYjc4YjQyY2I0MGNmIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwZWYzYmE5Y2U2NTBhYzAwNzE1Nzc3N2ZhMzAwNTc1ZGRkZDhlMWFlMGUzYWZjY2VkNzc4NDE2MzQ2YTYwZjZmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI4OTZiYjlkMTAzYjk5NmMzMmU3YjE2ZDQ0NmNkMTk1NGIxYjRlODQwZDMyZWVmYjJlYzEyZWMyZmZmNzAyZTZjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlYmEzMTEwZjgxZWZiNjk0MGNiNWViYzA1YTU5MzA5ZDIxNzViNzg3M2RmNjY4YmM3Yzk0NjhhZWEyNmQ5NDdiIn0"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/handler.py#L900-L1008",
+          "version": "repo-lines-v1:sha256:3ab5261e904fef710f9e161d7c80a9eca38b509558b92e13005aa810be805b64:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA5LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJhMzA5YWYwMTMyYjViMTUzM2VhZmU2NTIzN2ZiZjZmNTI1MzE4NmYzNGYwNTIzYmZiNGUzZmVmMTQ1MGM0ZDk3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJlNmIwNDQ5MTQ2OTcyMmU4MzYzYTk0ZTQwNDQ1MzhlMDEzYTJhMjE3ZTM2YjFlNTY4YmE2MGFjYjdiNGM4ZjJlIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlNmRmYmY0NTNmN2YxYmViYWI3MjgzNjFiMGYzOTNlZWI0YzFmYjY2OGY5ZWEyMmI5MTZkYWNmNWRmZjgxZDgzIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI3ZjI4YjFiMWNhNjQyNzdkN2IzODExMjE3MmM4ZDBiZjVjNjU1NWIzY2IxNGYyMzlkNjljM2VlMGExM2U1ZmVjIn0"
         }
       ]
     },
@@ -240,7 +244,7 @@
       "evidence": [
         {
           "resource": "repo://Containerfile#L354-L382",
-          "version": "repo-lines-v1:sha256:e06cb9f0114bd727bb0ed019d6370baaac35ce028e1a60b2f5513f49ddfaae4e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhODMxYThhNTNlYjZiZTgxMWQzNWJiMGIwMzRiMTY3MzIyZTkwMGNmYWIyZmU0NzZhODEwOTk5ZGExMWEwMGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViMDA0Y2NlMTkzYWI0ZTg0YmY2NmE4ZGJlYTVmMWNjNWEyZDI4ODIyYWU4ZWUxZDdmNjZkYjc5N2MyYTQ1NjAifQ"
+          "version": "repo-lines-v1:sha256:acff3d3a0d9ac0a4bd2bfcceca459e395558420f787ebba0fafb9df71bf1f131:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NzNiZjlmNjdmODRkNTc5Zjc4MDM5NmIwNWI0N2NmNTdlOTg5MjUzZWMwNWVjYWZjYmUwMDEyM2QzOWFmM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhODMxYThhNTNlYjZiZTgxMWQzNWJiMGIwMzRiMTY3MzIyZTkwMGNmYWIyZmU0NzZhODEwOTk5ZGExMWEwMGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlOGRjMDZlZjNlNWI4YWNmMGNjZGE5ZGIzM2NkYTVkZjk3MTllYmVhMzBmMTQ2ODQ4ZDQ1MjA1OGU5MWUyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViMDA0Y2NlMTkzYWI0ZTg0YmY2NmE4ZGJlYTVmMWNjNWEyZDI4ODIyYWU4ZWUxZDdmNjZkYjc5N2MyYTQ1NjAifQ"
         },
         {
           "resource": "repo://Containerfile#L440-L447",
@@ -265,6 +269,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-26T16:03:02.488Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

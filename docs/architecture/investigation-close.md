@@ -223,7 +223,10 @@ deletion.
    directories (`.kube/`, `.config/ocm/`) are excluded, symlinks and special
    files are recorded as skipped, and an unreadable tree, an unsafe path name
    or a file that changes while it is read invalidates the attempt. A task's
-   own upload report is never the source of truth.
+   own upload report is never the source of truth. If the expected path is
+   absent on the trusted mount, as with a never-mounted access point, record
+   `workspace_present: false` rather than treating it as an empty directory.
+   The path must still be absent at the final recheck for cleanup to proceed.
 6. **Copy and verify.** Copy into this attempt's prefix, then compare the exact
    destination key set, lengths, digests and S3 object versions against the
    manifest, using the same comparator the operator script uses.
@@ -248,7 +251,7 @@ Every status says whether the reaper will come back to it. A retention the
 reaper can resolve by itself — a throttled API call, an invalidated attempt, a
 task that appeared late — is marked retryable and is picked up on a later pass.
 A retention that needs a person — a manual hold, a superseded request, a
-missing or conflicting workspace — is not, and neither the CLI nor this
+conflicting workspace — is not, and neither the CLI nor this
 document promises a retry that will not happen.
 
 The scheduled sweep records its own request before it begins, for the same
@@ -291,8 +294,8 @@ interpreted optimistically.
 
 ## What close leaves behind
 
-* **Normal close retains the EFS directory.** The access point and the
-  investigation's task definitions are removed; the directory stays. Reclaiming
+* **Normal close retains an existing EFS directory.** The access point and the
+  investigation's task definitions are removed; any existing directory stays. Reclaiming
   it is a stricter, separate decision.
 * **Undated managed investigation access points are retired, not reused.** Without a `CreatedAt` tag, new launches and handovers are refused. The scheduled stale sweep applies no age grace to these access points; active tasks, manual holds and failed verification still prevent destructive cleanup.
 * **Stale reaping may reclaim the directory**, but only behind the same
@@ -368,7 +371,6 @@ session.
 | `waiting_for_tasks` | a shell is attached, or a task outside the consented stop scope is running | wait for detachment and for tasks to stop; no resubmission is required |
 | `retained` after a handover | a session callback was superseded | submit a fresh explicit request |
 | `retained` with a verification reason | the attempt could not be trusted | the data is intact and the status is marked retryable; the next pass starts a new attempt. Investigate repeated failures before forcing anything |
-| `retained` because the directory is missing | the reaper could not measure a source at the expected EFS path | investigate the mount and workspace disposition before requesting close again; a missing directory is not a verified empty directory |
 | `retained` with a manual seal | a retention hold is in place | review the hold; it is deliberately not removed automatically |
 | `cleanup_incomplete` | the evidence is good, a cleanup step is not | the status names what remains; retry against the same identity |
 

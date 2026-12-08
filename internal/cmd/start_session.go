@@ -12,6 +12,7 @@ import (
 
 	petname "github.com/dustinkirkland/golang-petname"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/openshift-online/rosa-boundary/internal/auth"
 	awsclient "github.com/openshift-online/rosa-boundary/internal/aws"
@@ -81,6 +82,8 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 
 	invokerCredProvider := awsclient.StaticCredentialsProvider(authRes.Credentials)
 	lambdaClient := lambda.New(cfg.LambdaFunctionName, cfg.AWSRegion, invokerCredProvider)
+	progress := progressFor(cmd.Context())
+	progress.phase(0, "Launching task")
 	invokeStart := time.Now()
 	lambdaResp, err := lambdaClient.CreateInvestigation(cmd.Context(), authRes.IDToken, lambda.InvestigationRequest{
 		ClusterID:       clusterID,
@@ -118,6 +121,7 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 	output.Status("Session launched: %s", sessionID)
 
 	// Step 2: Assume SRE role
+	progress.phase(1, "Assuming SRE role")
 	output.Status("\n=== Step 2: Assuming Shared SRE Role ===")
 	output.Status("Role: %s", roleARN)
 
@@ -184,6 +188,7 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 
 	// Step 3: Wait for RUNNING (unless --no-wait)
 	if !startNoWait {
+		progress.phase(2, "Waiting for ECS RUNNING")
 		output.Status("\n=== Step 3: Waiting for session to be RUNNING ===")
 		output.Status("Session: %s", sessionID)
 		startup, err := ecsClient.WaitForRunningWithTimings(cmd.Context(), sessionID)
@@ -192,7 +197,10 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 		}
 		readyMS := time.Since(invokeStart).Milliseconds()
 		timings.recordRunning(readyMS, startup)
+		progress.phase(3, "Task running")
 		output.Status("Session is RUNNING")
+	} else {
+		progress.phase(2, "Task launched")
 	}
 	timings.print()
 
@@ -205,6 +213,7 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 
 	// Upload only after the task and exec agent are ready.
 	if configureOCM {
+		progress.phase(3, "Configuring OCM credentials")
 		output.Status("\n=== Step 4: Configuring OCM Credentials ===")
 		if ocmErr == nil {
 			renewal, ocmErr = configureOCMWithPendingToken(cmd.Context(), ecsClient, cfg.AWSRegion, creds, ecsCluster, sessionID, ocmOptions, pendingOCM, renewalAuth)
@@ -242,6 +251,7 @@ func finishStartSession(cmd *cobra.Command, ecsClient *awsclient.ECSClient, cred
 	// Auto-connect after the credential attempt; a warning leaves the task
 	// usable even when OCM credentials could not be configured.
 	if startConnect && !startNoWait {
+		progressFor(cmd.Context()).phase(4, "Preparing session connection")
 		var registeredWith closeService
 		if autoCloseRequested {
 			service, err := newService(cmd.Context())
@@ -266,7 +276,11 @@ func finishStartSession(cmd *cobra.Command, ecsClient *awsclient.ECSClient, cred
 			}
 			return requireOpenForJoin(ctx, service, target)
 		}
-		if err := openInteractiveSession(cmd.Context(), ecsClient, region, creds, sessionID, credentialContainer, defaultExecCommand, false, attachOCM{renewal: renewal, admit: admit}); err != nil {
+		attachment := attachOCM{renewal: renewal, admit: admit}
+		if startOutputFormat == "text" && os.Getenv("TERM") != "dumb" && term.IsTerminal(int(os.Stderr.Fd())) {
+			attachment.ready = func() { output.Status("\n%s\n", sessionReadyBeach) }
+		}
+		if err := openInteractiveSession(cmd.Context(), ecsClient, region, creds, sessionID, credentialContainer, defaultExecCommand, false, attachment); err != nil {
 			if autoCloseRequested {
 				// The SRE asked to close when their session ended, not when it
 				// failed to start.
@@ -278,6 +292,7 @@ func finishStartSession(cmd *cobra.Command, ecsClient *awsclient.ECSClient, cred
 			func() (sessionCloseTarget, error) { return target, nil }, startOutputFormat == "json")
 	}
 
+	progressFor(cmd.Context()).pause()
 	if startOutputFormat == "json" {
 		result := startSessionJSONResult(clusterID, investigationID, sessionID, ecsCluster, lambdaResp.TaskARN, sessionTimeoutSeconds, lambdaResp.AccessPointID, roleARN, configureOCM, startNoWait, startConnect)
 		if startConnect && !startNoWait {
@@ -478,6 +493,7 @@ func afterStartOCM(ctx context.Context, ecsClient *awsclient.ECSClient, region s
 	if ocmErr != nil {
 		return false, false, warnStartCredentialFailure(investigationID, sessionID, clusterID, ecsCluster, region, setup, ocmErr)
 	}
+	progressFor(ctx).phase(4, "Logging in to Backplane")
 	if err := backplaneLoginForStart(ctx, ecsClient, region, creds, sessionID, clusterID); err != nil {
 		return true, false, warnBackplaneLoginFailure(sessionID, clusterID, ecsCluster, region, err)
 	}

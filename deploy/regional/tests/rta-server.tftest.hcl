@@ -35,6 +35,8 @@ override_resource {
 }
 
 variables {
+  powertools_layer_revision = 1 # Mock pin only.
+
   aws_account_id       = "123456789012"
   aws_region           = "us-east-1"
   legacy_policy_region = "us-east-1"
@@ -42,7 +44,6 @@ variables {
   vpc_id               = "vpc-00000000000000000"
   subnet_ids           = ["subnet-00000000000000000", "subnet-11111111111111111"]
   keycloak_issuer_url  = "https://auth.example.com/auth/realms/EmployeeIDP"
-  keycloak_thumbprint  = "0000000000000000000000000000000000000000"
   required_groups      = ["ai-sd-sre"]
   enable_kube_proxy    = true
 }

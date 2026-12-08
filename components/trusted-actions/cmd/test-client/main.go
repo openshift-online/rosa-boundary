@@ -21,15 +21,15 @@ var httpClient = &http.Client{Timeout: 30 * time.Second}
 
 func main() {
 	var (
-		server       string
-		action       string
-		clusterID    string
-		jira         string
-		params       []string
-		dryRun       bool
-		force        bool
-		token        string
-		pollInterval time.Duration
+		server             string
+		action             string
+		clusterID          string
+		auditReferenceLink string
+		params             []string
+		dryRun             bool
+		force              bool
+		token              string
+		pollInterval       time.Duration
 	)
 
 	cmd := &cobra.Command{
@@ -56,8 +56,8 @@ func main() {
 			}
 
 			reqBody := openapi.ExecutionRequest{
-				TargetCluster: clusterID,
-				Jira:          jira,
+				TargetCluster:      clusterID,
+				AuditReferenceLink: auditReferenceLink,
 			}
 			if len(paramMap) > 0 {
 				reqBody.Params = &paramMap
@@ -102,7 +102,7 @@ func main() {
 	cmd.Flags().StringVar(&server, "server", "http://localhost:8080", "server URL")
 	cmd.Flags().StringVar(&action, "action", "", "action name")
 	cmd.Flags().StringVar(&clusterID, "cluster-id", "", "target cluster ID")
-	cmd.Flags().StringVar(&jira, "jira", "", "Jira ticket (e.g. ROSAENG-1234)")
+	cmd.Flags().StringVar(&auditReferenceLink, "audit-reference-link", "", "Audit reference, such as a PagerDuty incident URL or Jira ticket key")
 	cmd.Flags().StringArrayVar(&params, "param", nil, "action parameter as key=value (repeatable)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "execute dry-run variant")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass cooldown/limits")
@@ -111,7 +111,7 @@ func main() {
 
 	_ = cmd.MarkFlagRequired("action")
 	_ = cmd.MarkFlagRequired("cluster-id")
-	_ = cmd.MarkFlagRequired("jira")
+	_ = cmd.MarkFlagRequired("audit-reference-link")
 
 	if err := cmd.Execute(); err != nil {
 		os.Exit(1)

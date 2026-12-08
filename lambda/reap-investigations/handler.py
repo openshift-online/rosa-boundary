@@ -44,6 +44,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 import boundary_close_records as records
 import close_finalization
+import close_observability as telemetry
 import investigation_sessions as sessions
 
 logger = logging.getLogger()
@@ -62,6 +63,11 @@ efs = boto3.client(
 s3 = boto3.client(
     's3',
     config=BotocoreConfig(connect_timeout=5, read_timeout=30, retries={'max_attempts': 3, 'mode': 'standard'})
+)
+
+telemetry_s3 = boto3.client(
+    's3', config=BotocoreConfig(connect_timeout=1, read_timeout=1,
+                               retries={'total_max_attempts': 1})
 )
 
 ssm = boto3.client(
@@ -478,33 +484,50 @@ def finalize_one(finalizer, cluster_id: str, investigation_id: str,
                                       records.KIND_STATUS)
     if existing and existing.get('status') == records.STATUS_COMPLETED:
         return True
+    recovery = _cleanup_pending(existing)
+    with telemetry.observe_pass(finalizer, telemetry_s3, request, existing, recovery, context):
+        return _finalize_one(finalizer, cluster_id, investigation_id, request, mode, context,
+                             existing, recovery)
+
+
+def _finalize_one(finalizer, cluster_id, investigation_id, request, mode, context,
+                  existing, recovery):
     try:
+        telemetry.stage('resolve')
         access_point = finalizer.find_access_point(cluster_id, investigation_id)
-        if _cleanup_pending(existing):
+        if recovery:
             try:
                 outcome = finalizer.resume_verified(cluster_id, investigation_id, access_point,
                                                     request, mode, context, existing)
             except (ValueError, TypeError, KeyError, OSError, ClientError, BotoCoreError,
                     close_finalization.AttemptInvalid):
+                telemetry.failure(preserved_checkpoint=True)
                 logger.warning('Cannot resume verified close for %s/%s; preserving checkpoint',
                                cluster_id, investigation_id, exc_info=True)
                 return False
             return outcome['status'] == records.STATUS_COMPLETED
     except close_finalization.Retained as stop:
-        if _cleanup_pending(existing):
+        if recovery:
+            telemetry.failure(stop.reason_class, preserved_checkpoint=True)
             return False
         finalizer.write_status(cluster_id, investigation_id, stop.status, phase=stop.phase,
-                               reason=stop.reason, request_token=request['request_token'])
+                               reason=stop.reason, request_token=request['request_token'],
+                               reason_class=stop.reason_class)
         return False
+    except (ValueError, ClientError, BotoCoreError):
+        telemetry.failure(preserved_checkpoint=bool(recovery))
+        raise
     if access_point is None:
         finalizer.write_status(
             cluster_id, investigation_id, records.STATUS_RETAINED, phase='resolve',
             reason='no managed access point exists for this workspace', retryable=True,
+            reason_class='access_point_missing',
             request_token=request['request_token'])
         return False
     if access_point['id'] != request['access_point_id']:
         finalizer.write_status(cluster_id, investigation_id, records.STATUS_RETAINED, phase='resolve',
                                reason='access point changed since this close request was recorded',
+                               reason_class='access_point_replaced',
                                request_token=request['request_token'],
                                access_point_id=request['access_point_id'])
         return False
@@ -569,6 +592,7 @@ def activate_one_intent(finalizer, key, cluster_id, investigation_id) -> bool:
         finalizer.put_json(key, dict(intent, cancelled=True,
                                      cancelled_at=records.now_iso(),
                                      cancelled_reason=superseded))
+        telemetry.intent_cancelled(ECS_CLUSTER)
         return False
     if observation['state'] != records.STATE_IDLE:
         # Intent is not pending closure: even stop-all consent cannot

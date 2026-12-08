@@ -41,6 +41,7 @@ from contextlib import closing
 from botocore.exceptions import BotoCoreError, ClientError
 
 import boundary_close_records as records
+import close_observability as telemetry
 import investigation_sessions as sessions
 import workspace_verification
 
@@ -72,6 +73,10 @@ class AttemptInvalid(Exception):
     attempt. Nothing published from an invalid attempt is treated as evidence.
     """
 
+    def __init__(self, reason, reason_class='source_changed'):
+        super().__init__(reason)
+        self.reason_class = reason_class
+
 
 class Retained(Exception):
     """Work stopped deliberately; the workspace is kept with a stated reason.
@@ -82,12 +87,13 @@ class Retained(Exception):
     happens is worse than asking a person to look.
     """
 
-    def __init__(self, status, reason, phase, retryable=False):
+    def __init__(self, status, reason, phase, retryable=False, *, reason_class='none'):
         super().__init__(reason)
         self.status = status
         self.reason = reason
         self.phase = phase
         self.retryable = retryable
+        self.reason_class = reason_class
 
 
 _budget = records.work_seconds
@@ -118,7 +124,7 @@ def build_source_manifest(directory_path, context):
 
     for root, dirs, files in os.walk(directory_path, onerror=fail_walk, followlinks=False):
         if _budget(context) <= 0:
-            raise AttemptInvalid('deadline reached while measuring the workspace')
+            raise AttemptInvalid('deadline reached while measuring the workspace', 'deadline')
         relative_root = os.path.relpath(root, directory_path)
         parts = [] if relative_root == '.' else relative_root.split(os.sep)
         # Prune excluded trees before descending: they need not be readable.
@@ -134,7 +140,7 @@ def build_source_manifest(directory_path, context):
                                 'reason': 'not a regular file'})
                 continue
             if not workspace_verification.valid_workspace_key(key):
-                raise AttemptInvalid('workspace contains an unsafe path name')
+                raise AttemptInvalid('workspace contains an unsafe path name', 'workspace_unsupported')
             digest = hashlib.sha256()
             length = 0
             # O_NOFOLLOW closes the window between the lstat above and this
@@ -208,7 +214,7 @@ class Finalizer:
 
         def check_deadline():
             if _budget(context) <= 0:
-                raise AttemptInvalid('deadline reached while copying the workspace')
+                raise AttemptInvalid('deadline reached while copying the workspace', 'deadline')
 
         def read_chunk(size):
             check_deadline()
@@ -226,7 +232,8 @@ class Finalizer:
         # not risk OOM for a file too large for this invocation to back up.
         part_size = max(MULTIPART_THRESHOLD, (length + MAX_PARTS - 1) // MAX_PARTS)
         if part_size > MAX_PART_SIZE:
-            raise AttemptInvalid('a workspace file exceeds the reaper multipart size limit')
+            raise AttemptInvalid('a workspace file exceeds the reaper multipart size limit',
+                                 'workspace_unsupported')
 
         # Managed transfers hide the upload ID and swallow abort failures.
         # Serial parts let us stop before starting the next request and avoid
@@ -280,7 +287,7 @@ class Finalizer:
             body = stream.read(limit + 1)
         if evidence:
             if len(body) > limit:
-                raise ValueError('oversized recovery evidence')
+                raise records.RecordTooLarge('oversized recovery evidence')
             document = json.loads(body)
             if not isinstance(document, dict) or document.get('kind') != kind:
                 raise ValueError('invalid recovery evidence')
@@ -296,11 +303,16 @@ class Finalizer:
         return sorted(keys)
 
     def write_status(self, cluster_id, investigation_id, status, *, verification_digest=None,
-                     **kwargs):
+                     reason_class='none', **kwargs):
         record = records.build_status(cluster_id, investigation_id, status, **kwargs)
         if verification_digest is not None:
             record['verification_sha256'] = verification_digest
-        self.put_json(records.status_key(cluster_id, investigation_id), record)
+        try:
+            self.put_json(records.status_key(cluster_id, investigation_id), record)
+        except (ValueError, ClientError, BotoCoreError, OSError):
+            telemetry.failure('status_record')
+            raise
+        telemetry.persisted(record, reason_class)
         return record
 
     # -- discovery --------------------------------------------------------
@@ -317,7 +329,7 @@ class Finalizer:
                 if match is not None:
                     raise Retained(records.STATUS_RETAINED,
                                    'multiple access points share this workspace path',
-                                   'resolve')
+                                   'resolve', reason_class='access_point_ambiguous')
                 match = access_point
         if match is None:
             return None
@@ -325,10 +337,12 @@ class Finalizer:
         if (tags.get('ClusterID') != cluster_id
                 or tags.get('InvestigationID') != investigation_id):
             raise Retained(records.STATUS_RETAINED,
-                           'access point identity tags conflict with its path', 'resolve')
+                           'access point identity tags conflict with its path', 'resolve',
+                           reason_class='identity_conflict')
         if tags.get('ManagedBy') != records.MANAGED_BY_LAMBDA:
             raise Retained(records.STATUS_RETAINED,
-                           'access point is not Lambda-managed', 'resolve')
+                           'access point is not Lambda-managed', 'resolve',
+                           reason_class='unmanaged_access_point')
         return {'id': match['AccessPointId'], 'tags': tags, 'path': expected_path,
                 'file_system_id': match.get('FileSystemId', '')}
 
@@ -351,10 +365,10 @@ class Finalizer:
             if tags.get(records.TAG_MANAGED) != records.MANAGED_BY:
                 raise Retained(records.STATUS_RETAINED,
                                'an unexplained or manual seal is present; '
-                               'the workspace is retained for review', 'seal')
+                               'the workspace is retained for review', 'seal', reason_class='manual_seal')
             if not records.REQUEST_TOKEN_PATTERN.match(existing):
                 raise Retained(records.STATUS_RETAINED,
-                               'the existing managed seal is malformed', 'seal')
+                               'the existing managed seal is malformed', 'seal', reason_class='malformed_seal')
             return existing
         if _budget(context) < STAGE_RESERVE_SECONDS:
             raise Retained(records.STATUS_ACCEPTED, 'not enough runtime left to seal', 'seal',
@@ -430,7 +444,7 @@ class Finalizer:
         if observation['state'] == records.STATE_UNKNOWN:
             raise Retained(records.STATUS_RETAINED,
                            f'recheck inconclusive: {observation["reason"]}', 'quiet',
-                           retryable=True)
+                           retryable=True, reason_class='observation_inconclusive')
         if observation['state'] != records.STATE_IDLE or sessions.nonterminal_task_ids(observation):
             raise Retained(records.STATUS_WAITING_FOR_TASKS,
                            'a task was observed after the workspace appeared quiet', 'quiet',
@@ -443,7 +457,7 @@ class Finalizer:
         uploaded = 0
         for entry in manifest:
             if _budget(context) <= 0:
-                raise AttemptInvalid('deadline reached while copying the workspace')
+                raise AttemptInvalid('deadline reached while copying the workspace', 'deadline')
             local_path = os.path.join(directory_path, *entry['key'].split('/'))
             # Re-open without following symlinks and confirm the measurement
             # still holds: the path is re-resolved here, so a workspace that
@@ -467,7 +481,7 @@ class Finalizer:
             return workspace_verification.compare(self.s3, destination_uri, manifest_bytes,
                                                   self.account_id or None)
         except workspace_verification.ComparisonError as error:
-            raise AttemptInvalid(f'verification failed: {error.reason.value}')
+            raise AttemptInvalid(f'verification failed: {error.reason.value}', 'copy_verification_failed')
 
     # -- the pipeline -----------------------------------------------------
 
@@ -493,13 +507,13 @@ class Finalizer:
                         stop.status, stop.reason)
             return self._write_outcome(cluster_id, investigation_id, access_point,
                                        request_token, stop.status, stop.phase, stop.reason,
-                                       stop.retryable)
+                                       stop.retryable, stop.reason_class)
         except AttemptInvalid as invalid:
             logger.warning('Close attempt for %s/%s invalidated: %s', cluster_id,
                            investigation_id, invalid)
             return self._write_outcome(cluster_id, investigation_id, access_point,
                                        request_token, records.STATUS_RETAINED, 'verify',
-                                       str(invalid), True)
+                                       str(invalid), True, invalid.reason_class)
         except ValueError as invalid:
             # A malformed or oversized record retains one workspace; it must
             # never abort the invocation and stop every other close.
@@ -507,7 +521,9 @@ class Finalizer:
                          investigation_id, invalid)
             return self._write_outcome(cluster_id, investigation_id, access_point,
                                        request_token, records.STATUS_RETAINED, 'record',
-                                       str(invalid), True)
+                                       str(invalid), True,
+                                       'record_oversized' if isinstance(invalid, records.RecordTooLarge)
+                                       else 'record_invalid')
         except (ClientError, BotoCoreError, OSError) as error:
             logger.error('Close for %s/%s could not continue: %s', cluster_id,
                          investigation_id, type(error).__name__, exc_info=True)
@@ -515,12 +531,13 @@ class Finalizer:
                 cluster_id, investigation_id, access_point, request_token,
                 records.STATUS_RETAINED, 'error',
                 'finalization could not continue; the workspace is retained and the next '
-                'scheduled invocation retries it', True)
+                'scheduled invocation retries it', True, 'service_error')
 
     def _write_outcome(self, cluster_id, investigation_id, access_point, request_token,
-                       status, phase, reason, retryable):
+                       status, phase, reason, retryable, reason_class):
         if self._verification_digest and self._cleanup is None:
             # Disposition is uncertain. Preserve the verified checkpoint.
+            telemetry.failure(preserved_checkpoint=True)
             return self.get_json(records.status_key(cluster_id, investigation_id),
                                  records.KIND_STATUS)
         cleanup = self._cleanup or {}
@@ -529,11 +546,12 @@ class Finalizer:
             status = (records.STATUS_CLEANUP_INCOMPLETE
                       if status == records.STATUS_RETAINED else status)
             reason = f'{reason}; cleanup had already run'
+            reason_class = telemetry.cleanup_reason(default=reason_class, include_stage=True)
         return self.write_status(
             cluster_id, investigation_id, status, phase=phase, reason=reason,
             access_point_id=access_point['id'], access_point_path=access_point.get('path', ''),
             request_token=request_token, attempt_id=self._attempt_id, retryable=retryable,
-            verification_digest=self._verification_digest,
+            reason_class=reason_class, verification_digest=self._verification_digest,
             directory_retained=cleanup.get('directory_retained', True),
             access_point_deleted=cleanup.get('access_point_deleted', False),
             task_definitions_removed=cleanup.get('task_definitions_removed', 0))
@@ -554,14 +572,15 @@ class Finalizer:
                 # and answers the request for good.
                 raise Retained(records.STATUS_RETAINED,
                                f'revalidation inconclusive: {initial["reason"]}', 'authorize',
-                               retryable=True)
+                               retryable=True, reason_class='observation_inconclusive')
             superseded = sessions.request_superseded(request, initial)
             pending = (access_point['tags'].get(records.TAG_SEAL)
                        and access_point['tags'].get(records.TAG_MANAGED) == records.MANAGED_BY)
             if superseded and not (pending and initial['state'] == records.STATE_ACTIVE):
                 # A handover is a real answer: this requester is no longer
                 # eligible and an eligible SRE has to ask again.
-                raise Retained(records.STATUS_RETAINED, superseded, 'authorize')
+                raise Retained(records.STATUS_RETAINED, superseded, 'authorize',
+                               reason_class='request_superseded')
             if initial['state'] == records.STATE_ACTIVE:
                 # A shell may have attached after the request was accepted.
                 # Stop consent never overrides the shell check, even for its owner.
@@ -593,23 +612,29 @@ class Finalizer:
         directory_path = os.path.join(self.mount_path, cluster_id, investigation_id)
         if not os.path.ismount(self.mount_path):
             raise Retained(records.STATUS_RETAINED, 'the control filesystem is not mounted',
-                           'measure', retryable=True)
+                           'measure', retryable=True, reason_class='filesystem_unmounted')
         real_path = os.path.realpath(directory_path)
         if real_path != os.path.join(os.path.realpath(self.mount_path), cluster_id,
                                      investigation_id):
             raise Retained(records.STATUS_RETAINED,
-                           'workspace path does not resolve inside the filesystem', 'measure')
+                           'workspace path does not resolve inside the filesystem', 'measure',
+                           reason_class='workspace_path_invalid')
         try:
-            if not stat.S_ISDIR(os.lstat(directory_path).st_mode):
-                raise Retained(records.STATUS_RETAINED,
-                               'workspace is not a directory; cleanup refused', 'measure')
+            directory_stat = os.lstat(directory_path)
         except FileNotFoundError:
-            raise Retained(records.STATUS_RETAINED,
-                           'workspace directory is missing; cannot verify its contents', 'measure', retryable=True)
+            # EFS creates the access point's root on first mount, not AP creation.
+            workspace_present = False
+            manifest, skipped = [], []
+        else:
+            if not stat.S_ISDIR(directory_stat.st_mode):
+                raise Retained(records.STATUS_RETAINED,
+                               'workspace is not a directory; cleanup refused', 'measure',
+                               reason_class='workspace_not_directory')
+            workspace_present = True
+            manifest, skipped = build_source_manifest(directory_path, context)
 
         attempt_id = str(uuid.uuid4())
         self._attempt_id = attempt_id
-        manifest, skipped = build_source_manifest(directory_path, context)
 
         manifest_bytes = json.dumps(manifest, sort_keys=True,
                                             separators=(',', ':')).encode('utf-8')
@@ -622,7 +647,7 @@ class Finalizer:
             'investigation_id': investigation_id,
             'seal': seal,
             'request_token': request_token,
-            'workspace_present': True,
+            'workspace_present': workspace_present,
             'file_count': len(manifest),
             'skipped': skipped,
             'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
@@ -646,12 +671,23 @@ class Finalizer:
         #    next time rather than publishing from a partial copy.
         final_observation = self.observe(cluster_id, investigation_id)
         if final_observation['state'] == records.STATE_UNKNOWN:
-            raise AttemptInvalid(f'final recheck inconclusive: {final_observation["reason"]}')
+            raise AttemptInvalid(f'final recheck inconclusive: {final_observation["reason"]}',
+                                 'observation_inconclusive')
         if final_observation['state'] != records.STATE_IDLE or sessions.nonterminal_task_ids(final_observation):
-            raise AttemptInvalid('a task was observed after the workspace was copied')
-        recheck, _ = build_source_manifest(directory_path, context)
-        if recheck != manifest:
-            raise AttemptInvalid('the workspace changed while it was being copied')
+            raise AttemptInvalid('a task was observed after the workspace was copied', 'late_task')
+        if workspace_present:
+            recheck, _ = build_source_manifest(directory_path, context)
+            if recheck != manifest:
+                raise AttemptInvalid('the workspace changed while it was being copied')
+        else:
+            if not os.path.ismount(self.mount_path) or os.path.realpath(directory_path) != real_path:
+                raise AttemptInvalid('the workspace mount or path changed during verification')
+            try:
+                os.lstat(directory_path)
+            except FileNotFoundError:
+                pass
+            else:
+                raise AttemptInvalid('the workspace appeared during verification')
 
         verification_document = {
             'schema_version': records.RECEIPT_SCHEMA_VERSION,
@@ -688,15 +724,18 @@ class Finalizer:
                           access_point_path=access_point.get('path', ''),
                           request_token=request_token, attempt_id=attempt_id, retryable=True,
                           reason='backup verified; cleanup pending')
+        telemetry.verified_at(verification_document['verified_at'])
 
         # 7. Clean up what this route is allowed to clean up, then publish a
         #    receipt describing exactly what happened.
         self._verification_digest = digest
         return self.finish_verified(cluster_id, investigation_id, access_point, request_token,
-                                    directory_path, mode, verification_document, evidence)
+                                    directory_path, mode, verification_document, evidence,
+                                    directory_removed=not workspace_present)
 
     def resume_verified(self, cluster_id, investigation_id, ap, request, mode, context, status):
         """Replay only the recorded attempt. Any uncertainty leaves its pointer intact."""
+        telemetry.stage('checkpoint_identity')
         token = request['request_token']
         ap_id = request['access_point_id']
         attempt = status['attempt_id']
@@ -712,14 +751,18 @@ class Finalizer:
 
         require(matches(status, dict(identity, cluster_id=cluster_id,
                                      investigation_id=investigation_id, access_point_path=path)))
+        telemetry.stage('checkpoint_evidence')
         prefix = records.attempt_prefix(ap_id, attempt)
         source = self.get_json(prefix + 'source-manifest.json', 'close_source_manifest',
                                evidence=True)
         proof = self.get_json(prefix + 'verification.json', 'close_verification', evidence=True)
         require(matches(source, dict(identity, cluster_id=cluster_id,
-                                     investigation_id=investigation_id, workspace_present=True)))
+                                     investigation_id=investigation_id)))
+        workspace_present = source['workspace_present']
+        require(type(workspace_present) is bool)
         require(proof and hashlib.sha256(records.encode_evidence(proof)).hexdigest()
                 == status.get('verification_sha256'))
+        telemetry.verified_at(proof.get('verified_at'))
         require(hashlib.sha256(records.encode_evidence(source)).hexdigest()
                 == proof.get('source_sha256'))
         seal = source['seal']
@@ -734,7 +777,8 @@ class Finalizer:
             require(matches(proof[key], dict(state=records.STATE_IDLE, nonterminal_tasks=0,
                                              active_sessions=0)))
         manifest = source['entries']
-        require(isinstance(manifest, list) and len(manifest) == source['file_count'])
+        require(isinstance(manifest, list) and len(manifest) == source['file_count']
+                and (workspace_present or not manifest))
         body = json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()
         uri = f's3://{self.audit_bucket}/{records.attempt_workspace_prefix(ap_id, attempt)}'
         evidence = self.verify_copy(uri, body)
@@ -743,14 +787,16 @@ class Finalizer:
                                         destination_uri_sha256=evidence['workspace_uri_sha256'],
                                         version_ids_in_manifest_order=evidence[
                                             'version_ids_in_manifest_order'])))
+        telemetry.stage('checkpoint_prepared_record')
         prepared = self.get_json(prefix + 'delete-ap.json', 'delete_ap')
         if prepared is not None:
             require(matches(prepared, dict(identity, seal=seal,
                                            verification_sha256=status['verification_sha256']))
                     and prepared['complete'] is True
-                    and prepared['directory_retained'] is (not reclaim)
+                    and prepared['directory_retained'] is (workspace_present and not reclaim)
                     and prepared['access_point_deleted'] is False
                     and type(prepared['task_definitions_removed']) is int)
+        telemetry.stage('checkpoint_access_point')
         absent = ap is None
         if absent:
             require(prepared is not None)
@@ -759,6 +805,7 @@ class Finalizer:
             require(matches(ap, dict(id=ap_id, path=path, file_system_id=self.efs_filesystem_id))
                     and matches(ap['tags'], {records.TAG_SEAL: seal,
                                              records.TAG_MANAGED: records.MANAGED_BY}))
+        telemetry.stage('checkpoint_filesystem')
         directory = os.path.join(self.mount_path, cluster_id, investigation_id)
         require(os.path.ismount(self.mount_path)
                 and os.path.realpath(directory) == os.path.realpath(self.mount_path) + path)
@@ -768,11 +815,11 @@ class Finalizer:
             removed = False
         except FileNotFoundError:
             removed = True
-        require(not removed or reclaim)
-        if prepared is not None:
-            require(removed == reclaim)
+        if not workspace_present or not reclaim or prepared is not None:
+            require(removed == (not workspace_present or reclaim))
         # An absent AP doesn't evict an existing mount. Don't declare a
         # retained workspace complete if a late writer changed it on recovery.
+        telemetry.stage('checkpoint_quiet_source')
         observed = self.observe(cluster_id, investigation_id)
         require(observed['state'] == records.STATE_IDLE
                 and not sessions.nonterminal_task_ids(observed))
@@ -793,6 +840,7 @@ class Finalizer:
         ready_key = records.attempt_prefix(access_point_id, attempt_id) + 'delete-ap.json'
 
         def prepare(result):
+            telemetry.stage('prepare_delete')
             self.put_json(ready_key, dict(result, kind='delete_ap', attempt_id=attempt_id,
                                           seal=seal, request_token=request_token,
                                           access_point_id=access_point_id,
@@ -802,14 +850,16 @@ class Finalizer:
                                mode, verification_document['reclaim'], prepare,
                                directory_removed, prepared, ap_absent)
         self._cleanup = cleanup
+        telemetry.stage('receipt_record')
         receipt = self.publish_receipt(cluster_id, investigation_id, access_point, seal,
                                        request_token, attempt_id, evidence,
                                        verification_document, cleanup)
         status = (records.STATUS_COMPLETED if cleanup['complete']
                   else records.STATUS_CLEANUP_INCOMPLETE)
+        telemetry.stage('status_record')
         return self.write_status(
             cluster_id, investigation_id, status, phase='finished',
-            reason=cleanup['reason'], access_point_id=access_point_id,
+            reason=cleanup['reason'], reason_class=telemetry.cleanup_reason(), access_point_id=access_point_id,
             access_point_path=access_point.get('path', ''),
             request_token=request_token, attempt_id=attempt_id,
             receipt_key_name=receipt, retryable=not cleanup['complete'],
@@ -844,6 +894,7 @@ class Finalizer:
                     shutil.rmtree(directory_path)
                     result['directory_retained'] = False
                 except OSError:
+                    telemetry.failure('directory_cleanup')
                     result['complete'] = False
                     reasons.append('the workspace directory could not be removed; the '
                                    'verified copy and evidence are kept')
@@ -855,6 +906,7 @@ class Finalizer:
                 result['task_definitions_removed'] = self.deregister_task_definitions(
                     cluster_id, investigation_id, access_point_id)
         except (ClientError, BotoCoreError, TaskDefinitionCleanupError):
+            telemetry.failure('task_definition_cleanup')
             result['complete'] = False
             reasons.append('task definitions could not be deregistered')
 
@@ -871,8 +923,10 @@ class Finalizer:
                     result['access_point_deleted'] = True
                 else:
                     result['complete'] = False
+                    telemetry.failure('access_point_cleanup')
                     reasons.append('the access point could not be deleted')
             except BotoCoreError:
+                telemetry.failure('access_point_cleanup')
                 result['complete'] = False
                 reasons.append('the access point could not be deleted')
         # Deleting an access point does not evict an existing mount and is not

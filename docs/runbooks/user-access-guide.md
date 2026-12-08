@@ -2,7 +2,10 @@
 
 ## Overview
 
-This guide provides step-by-step instructions for SRE users to create investigations and access containers using the `rosa-boundary` CLI with Keycloak OIDC authentication and AWS ECS Exec.
+Use this guide to obtain group access, configure a deployment profile and sign in.
+After login, follow the [investigation workflow](investigation-workflow.md) to
+create, join and close a session and verify its audit evidence.
+
 Replace all `<...>` placeholders with approved values before running commands;
 angle brackets in a shell command are redirection operators, not literal syntax.
 
@@ -26,13 +29,11 @@ A contributor-owned dev deployment points at an **existing approved** realm — 
 
 ## Prerequisites
 
-Before you can access investigation containers, you need:
-
-1. ✅ Membership in a `required_groups` group (see [Getting Access](#getting-access) above)
-2. ✅ `session-manager-plugin` installed (required for `session join` and OCM credential configuration)
-3. ✅ `rosa-boundary` CLI built or installed
-
-The Boundary CLI uses OIDC to obtain AWS credentials; existing AWS credentials and the AWS CLI are **not** prerequisites for normal CLI use. The separate audit-inspection commands in the [investigation workflow](investigation-workflow.md) require an AWS CLI and an appropriately authorized audit-reader identity.
+For session access you need group membership, the Boundary CLI and the AWS
+Session Manager plugin (for joining a shell or configuring OCM credentials).
+Boundary obtains temporary AWS credentials through OIDC; you do not need a
+workstation AWS profile or the AWS CLI. Separate audit-inspection commands in
+the workflow require the AWS CLI and an authorized audit-reader identity.
 
 ## One-Time Setup
 
@@ -43,10 +44,10 @@ The Boundary CLI uses OIDC to obtain AWS credentials; existing AWS credentials a
 brew install --cask session-manager-plugin
 ```
 
-**Linux (rpm):**
+**Linux (x86_64 RPM):**
 ```bash
 curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/linux_64bit/session-manager-plugin.rpm" -o session-manager-plugin.rpm
-sudo dnf install -y session-manager-plugin.rpm
+sudo dnf install -y ./session-manager-plugin.rpm
 ```
 
 **Verify:**
@@ -54,7 +55,11 @@ sudo dnf install -y session-manager-plugin.rpm
 session-manager-plugin --version
 ```
 
+For other platforms, see the [AWS installation instructions](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
+
 ### 2. Build the rosa-boundary CLI
+
+Install the Go version required by [the root Go module](../../go.mod).
 
 ```bash
 # From the repo root
@@ -66,12 +71,15 @@ make install-cli
 
 ### 3. Configure CLI
 
-The CLI stores **named profiles** for Boundary deployments. If you have an old
-flat `config.yaml`, the CLI reports a configuration-file error with the YAML
-details. Back up or move the old file before running `config init` to create
-profiles from scratch; the CLI does not overwrite or migrate it. Ask the operator
-for the account and region. For example, a deployment named
-`rosa-boundary-stage` uses project `rosa-boundary` and environment `stage`:
+The CLI stores **named profiles** for Boundary deployments. For managed
+deployments, ask the operator for the direct URL of the
+[profile catalog](../configuration/profile-catalog.md). Preview with
+`rosa-boundary config sync-profiles --url "$PROFILE_CATALOG_URL" --dry-run`,
+then rerun without `--dry-run` and select a profile with `config use-profile`.
+
+For individual setup, ask the operator for the account and region. For example,
+a deployment named `rosa-boundary-stage` uses project `rosa-boundary` and
+environment `stage`:
 
 ```bash
 ./bin/rosa-boundary config init --name stage-east \
@@ -82,92 +90,100 @@ for the account and region. For example, a deployment named
 ./bin/rosa-boundary config get --profile stage-east
 ```
 
-Auto-discovery logs in to Red Hat SSO using the default `EmployeeIDP` realm and
-`rosa-boundary-sre` client, obtains a fresh ID token, assumes the derived invoker
-role, and fetches the remaining settings from Lambda. It does not use an existing
-profile or deployment environment variables to choose the OIDC provider. For a
-different provider supply `--keycloak-url`, `--realm`, and `--client-id` on init.
-To enter all settings without auto-discovery, use
-`config init --name <name> --auto-discover=false`; on a headless machine provide
-all required flags. The CLI reports missing fields before saving.
+The example uses the browser. **For headless discovery**, add
+`--use-device-code` to that same init command before running it. Open the URL
+printed on stderr on another device, enter the code and approve the request.
+Init uses and saves device mode only with an explicit true flag; otherwise it
+saves `oidc_use_device_code: false`, regardless of environment or other profiles.
 
-For a server without a local browser or callback port, add **explicit**
-`--use-device-code` to `config init`: it displays a verification URL and user code
-on stderr; open the URL on another device, enter the code, and approve as the
-authorized SRE while the CLI waits. For example:
+- **Discovery:** Init requests a fresh ID token (default: Red Hat SSO,
+  `EmployeeIDP`, `rosa-boundary-sre`), assumes the derived invoker role and
+  reads deployment settings from Lambda. For another issuer/client, pass
+  `--keycloak-url`, `--realm` and `--client-id` to init.
+- **Manual setup:** If discovery is unavailable, get the settings from the
+  operator and use `config init --name <name> --auto-discover=false`. This
+  saves the flow preference without logging in. Without terminal input, supply
+  all required flags; see `config init --help`.
+- **Old flat config:** Move the legacy file to a safe backup location before
+  initializing profiles. Init rejects the old schema; it does not migrate it.
+- **Verify the destination:** Compare the saved account, region, ECS cluster,
+  role ARNs, Lambda and EFS filesystem with the operator's values. The first
+  profile becomes active. Select another with `config use-profile <name>` or
+  pass `--profile <name>` per command. No environment variable selects a
+  profile. Both `config get` and the switch confirmation show saved settings,
+  not runtime environment overrides.
 
-```bash
-./bin/rosa-boundary config init --name stage-east \
-  --account-id <account-id> --region <boundary-region> \
-  --project rosa-boundary --environment stage --use-device-code
+### 4. Optional: save the OCM destination
+
+Save it per deployment with `config init --name <name> --ocm-url staging`
+alongside the other setup flags; interactive initialization also prompts for it.
+For an existing named profile, add the non-secret `ocm_url` field to its entry in
+`${XDG_CONFIG_HOME:-$HOME/.config}/rosa-boundary/config.yaml`:
+
+```yaml
+profiles:
+  dev:
+    # Keep the profile's existing deployment settings.
+    ocm_url: https://api.stage.openshift.com
 ```
 
-This writes `oidc_use_device_code: true` (a YAML boolean) to
-`${XDG_CONFIG_HOME:-$HOME/.config}/rosa-boundary/config.yaml` and uses device
-approval for future fresh Boundary **and OCM** authentication. Without an
-explicit true flag (including `--use-device-code=false`), `config init` uses
-browser bootstrap and **writes `oidc_use_device_code: false`**, even if the
-other profiles or `ROSA_BOUNDARY_OIDC_USE_DEVICE_CODE` say true. This is an
-intentional exception to normal command precedence. With `--auto-discover=false`,
-it writes the selected boolean but does not attempt OIDC login; manual setup
-may still prompt for configuration fields.
-
-Confirm the selected profile's account, region, cluster, role ARNs, Lambda, and EFS filesystem match the intended deployment. The first profile becomes active; subsequent profiles require `config use-profile <name>` or per-command `--profile <name>`. `config use-profile` confirms the new active name, saved AWS account ID, and saved region; environment overrides do not change this confirmation. An unknown profile fails rather than guessing. `config get` reads saved values only; runtime settings resolve command-specific flags > `ROSA_BOUNDARY_*` variables > selected profile > defaults. Environment variables cannot select a different saved profile. If discovery is unavailable, ask the operator for settings before manual setup.
+Approved aliases are `production`, `staging` and `integration`; approved
+canonical URLs also work. Use the OCM environment matching the target cluster —
+a Boundary profile named `dev` does not imply a particular OCM environment.
+Inspect the saved value with `rosa-boundary --profile dev config get ocm_url`.
+**Never put an OCM token in the profile.** URL precedence is documented in the
+[CLI authentication model](../architecture/cli-authentication.md#flow-selection-and-headless-approvals).
 
 ## Daily Usage
 
 ### Step 1: Authenticate
 
 ```bash
-    ./bin/rosa-boundary --profile stage-east login
+./bin/rosa-boundary --profile stage-east login
 ```
 
 By default this opens a browser for Keycloak PKCE authentication when a fresh
-Boundary ID token is needed. With the saved device preference it instead shows
-a URL and code on stderr and waits for human approval on another device; it
-does not open a browser or bind a callback port on the server. The token is
-cached under `${XDG_CACHE_HOME:-$HOME/.cache}/rosa-boundary/token-cache` and
-reused until shortly before the token's actual expiry (`exp`) for the selected
-issuer/client, regardless of the selected flow. `login --force` requests a fresh
-token; ordinary commands can also request fresh approval after cache expiry or
-STS rejection. The selected flow is retained for retries, with no automatic
-fallback to a browser. Select the intended profile before authenticating;
-`--profile` does not select the ROSA cluster under investigation.
+Boundary ID token is needed. With the saved device preference it instead shows a
+URL and code on stderr and waits for human approval on another device. The token
+is scoped to the issuer and client and cached under `${XDG_CACHE_HOME:-$HOME/.cache}/rosa-boundary/token-cache` and
+reused until shortly before its actual expiry. `login --force` requests a fresh
+token; ordinary commands can also request fresh approval after cache expiry or an
+STS rejection, in the same flow, with no automatic browser fallback.
 
-For **normal commands**, flow selection is explicit `--use-device-code=true|false`
-(bare flag means true) > `ROSA_BOUNDARY_OIDC_USE_DEVICE_CODE` > saved YAML
-`oidc_use_device_code` > default `false`. An explicit false overrides a saved
-    true for both Boundary and OCM; invalid environment or config booleans fail
-instead of falling back. This setting chooses the login flow, not the provider.
+For ordinary commands, an explicit `--use-device-code=true|false` overrides
+`ROSA_BOUNDARY_OIDC_USE_DEVICE_CODE`, then the profile preference, then the
+browser default. This selects the flow for Boundary and, by default, OCM.
+OCM requests its own access token, not the Boundary ID token. To override
+only OCM, use `--ocm-auth-flow device|auth-code` on create or renewing join,
+or `--auth-flow device|auth-code` on `session credentials configure ocm`.
+Explicit `auth-code` needs a local callback.
+
+Successful login confirms Boundary authentication, not permission to launch or
+join a task. The profile selects the deployment, not the target ROSA cluster.
+Follow your identity provider’s MFA and password policy, lock the workstation
+when unattended, and never share cached tokens.
 
 ### Script-driven, human-approved login
 
 Automation can surface approval challenges, but **cannot issue user credentials
-unattended**: a human must approve each fresh device request. For every command
-that might authenticate, pass `-o json` (or `--output json`) to that **leaf
-command** when requesting a JSON result, even after a successful login;
-another command may see an expired token or an STS retry. Human-readable
-device URL/code and browser approval guidance appear on **stderr**, while
-existing operation result JSON (for example, `session create`) remains on
-**stdout**. There is no machine-readable authentication event protocol.
-Every successful leaf offering `-o json` returns exactly one JSON object on
-stdout; failures have no success object. `login` returns `profile` and
-`authenticated`, `config init` returns `profile`, `active`, and `discovered`, and
-OCM credential operations return their action and session ID. Omitting a
-credential session ID returns a suggestion-only `selection_required` result;
-it never changes credentials. `session join` and `session create`
-require a controlling terminal: shell bytes go to `/dev/tty`, not JSON stdout,
-and the result appears only after successful shell exit. Disconnect is not
-task closure. Do not capture a device challenge into a shared CI log or file.
+unattended**: a human must approve each fresh device request. Pass `-o json` to
+the **leaf command** whose result you want — another command may still see an
+expired token or an STS retry. Human-readable approval guidance appears on
+**stderr**; result JSON stays on **stdout**. Do not capture a device challenge
+into a shared CI log or file.
 
-For a noninteractive auth-bearing command, this Python example inherits its
-stdout (so existing result JSON is unchanged), drains stderr **while it runs**,
-and shows all diagnostics, including both providers' challenges, only on the
-operator's private terminal. It does not parse stderr or infer success from an
-approval. Invoke it with an approved channel to the SRE and a command such as
-`python3 approve_boundary.py ./bin/rosa-boundary session create CLUSTER --no-connect --with-credentials ocm -o json`.
-Do not use this example for interactive `session join`, `session create`, or
-manual `config init` (those need terminal input/session I/O).
+The Python example below inherits its stdout (so existing result JSON is
+unchanged), drains stderr **while the child runs**, and shows all diagnostics —
+including both providers' challenges — only on the operator's private terminal.
+It needs a controlling terminal (`/dev/tty`); it does not parse stderr or infer
+success from approval. Save it as `approve_boundary.py` and run:
+
+```bash
+python3 approve_boundary.py ./bin/rosa-boundary --profile stage-east --use-device-code login --force -o json
+```
+
+Use it only with noninteractive commands, not an attached shell or setup that
+needs terminal input.
 
 ```python
 #!/usr/bin/env python3
@@ -188,211 +204,103 @@ with open("/dev/tty", "w", encoding="utf-8") as terminal:
     sys.exit(child.wait())  # Check exit status before acting on stdout results.
 ```
 
-A cached Boundary token can be followed by a fresh Boundary challenge on STS
-rejection; OCM approval can follow in the same command. The process can fail
-after either approval. Handle the short-lived URL and code as sensitive
-operational information; never pass them in arguments, store them in logs,
-or print tokens. Do not retry denied or expired requests indefinitely. The
-CLI JSON result fields and interactive semantics are described in the
+A cached Boundary token can still be followed by a fresh Boundary challenge on
+STS rejection, and OCM approval can follow in the same command, so expect **two
+separate human approvals** when both providers need fresh authentication. The
+process can fail after either approval. Treat the short-lived URL and code as
+sensitive operational information; never pass them in arguments, store them in
+logs, or print tokens, and do not retry denied or expired requests indefinitely.
+The full JSON result contract is in the
 [authentication model](../architecture/cli-authentication.md#human-approved-authentication-and-json-output).
 
-For OCM credentials, `session create` (equivalent to `--with-credentials ocm`) and
-`session credentials configure ocm <session-id>` use the same saved/global device
-preference by default but request a **different issuer/client's OCM access
-token**, never the Boundary ID token. Explicit `--ocm-auth-flow auth-code|device`
-on `session create` or `--auth-flow auth-code|device` on `session credentials configure ocm`
-overrides **OCM only** for that invocation. An explicit `auth-code` requires a
-local callback even when Boundary uses device mode; explicit `device` remains
-headless. If both providers require fresh authentication, expect **two separate
-human approvals**. OCM tokens are transferred to task-scoped, audit-excluded
-storage; they are not printed or stored in the Boundary token cache.
+## After sign-in
 
-Save the OCM destination per deployment with `config init --name <name>
---ocm-url staging` (alongside the other setup flags). Interactive initialization
-also prompts for this optional setting. For an existing named profile, add the
-non-secret `ocm_url` field to its entry in
-`${XDG_CONFIG_HOME:-$HOME/.config}/rosa-boundary/config.yaml`, for example:
+Start at [Phase 1 of the investigation workflow](investigation-workflow.md#phase-1-authenticate)
+to set `PROFILE`, `CLUSTER_ID` and `INV_ID` before creating a session.
+If OCM authorization fails after launch, keep the reported Boundary session ID:
+the task can still be running. Follow the workflow's
+[retry and cleanup guidance](investigation-workflow.md#expected-results-and-warnings).
+Configuring OCM later does not run Backplane login; run the printed Backplane
+command inside the task. See [OCM renewal and Backplane token expiry](investigation-workflow.md#configure-or-clear-ocm-on-an-existing-task).
 
-```yaml
-profiles:
-  dev:
-    # Keep the profile's existing deployment settings.
-    ocm_url: https://api.stage.openshift.com
-```
+For concurrent investigations, use separate tmux windows (Ctrl-b then c to
+create a window; Ctrl-b then n or p to switch). Use `investigation list` and `session list` with the
+intended profile; join the appropriate session in each window.
 
-Both `session create` and `session credentials configure ocm` select the URL
-in this order: explicit `--ocm-url`, `ROSA_BOUNDARY_OCM_URL`, the selected
-profile's `ocm_url`, then the URL from local OCM configuration. Use the OCM
-environment matching the target cluster; a Boundary profile named `dev` does
-not imply a particular OCM environment. Approved aliases are `production`,
-`staging`, and `integration`; approved canonical URLs also work.
-Inspect the saved setting with `rosa-boundary --profile dev config get ocm_url`.
-Never put an OCM token in the profile.
+## Identity and Terraform ownership
 
-### Step 2: Start an Investigation Session
+Boundary uses **EmployeeIDP OIDC federation and per-person temporary STS
+sessions**, not IAM users, IAM groups, per-user roles, or shared access keys.
+The shared SRE and Lambda-invoker roles are shared identities that issue
+separate temporary credentials; they are not shared credential material.
+Ordinary CLI operations do not require workstation AWS credentials and do not
+export the assumed credentials into your shell.
 
-Creation opens a shell by default. The example below uses `--no-connect` so you can save the session ID and join separately.
+The [account root](../../deploy/account/main.tf) owns OIDC providers and role
+trusts through its shared IAM module. The [regional grants](../../deploy/regional/iam.tf)
+attach permissions to those identities. Do not create parallel IAM groups,
+attach ad hoc policies, or copy these resources into a second Terraform state.
+For Git-managed deployments, review the owning
+[HCP workspace definitions](../../hcp-terraform/rosa-boundary/main.tf) through a PR;
+verify effective live settings separately.
 
-```bash
-./bin/rosa-boundary --profile stage-east session create <cluster-id> \
-  --investigation-id <investigation-id> --no-connect
-```
+Creation uses the invoker role's regional `lambda:InvokeFunction` grant. The
+[create-investigation handler](../../lambda/create-investigation/handler.py)
+separately validates the ID token, checks at least one of `REQUIRED_GROUPS`
+(using a nonempty `groups` list, otherwise `realm_access.roles`), and extracts
+the configured ABAC claim. The [regional default](../../deploy/regional/variables.tf)
+is `uuid`: a missing UUID fails, while legacy `username` mode permits a username
+fallback. Keep Lambda's ABAC key aligned with IAM principal and task tags. See
+[account trust and UUID changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes)
+and [external policy and verification](audit-log-access.md#external-policy-reader-permissions-and-verification).
 
-This will:
-1. Assume the invoker role via STS
-2. Invoke the create-investigation Lambda with your cached OIDC token
-3. Lambda validates group membership (against `required_groups`)
-4. Lambda creates an EFS access point and per-investigation task definition
-5. Lambda launches the ECS task with identity and investigation tags (including the deployment's ABAC tag)
-6. CLI prints the Boundary session ID (the ECS task ID) — save it for the next steps.
-   A Boundary session is **not** the short-lived SSM ECS Exec connection ID.
-   `session create --no-wait` reports launch, not readiness, and warns that OCM
-   credentials were not injected, with a configure command to run once RUNNING.
-   `--with-credentials none` opts out of OCM injection. A post-launch OCM
-   authorization or injection failure leaves the session available and warns
-   with the session ID, retry and cleanup commands (also in JSON `warnings`);
-   it does not report credentials as configured. After OCM is configured, the
-   CLI runs `ocm backplane login <cluster-id>` in the task before connecting. If
-   that fails (for example an invalid cluster ID or missing access), a warning
-   shows Backplane's last output lines (at most 3 lines and 400 characters;
-   the ID is passed to Backplane unchanged) and gives the session ID, `ocm backplane login <cluster-id>` to retry inside the
-   session, and the close command; JSON reports `backplane_login: false`. The login
-   is skipped with `--with-credentials none`, `--no-wait`, or an OCM failure, and
-   configuring OCM afterwards (`session credentials configure ocm`, or
-   `session join --renew-ocm`) does not run it either; those warnings and
-   commands print `ocm backplane login -- '<cluster-id>'` to run in the session. The
-   Backplane kubeconfig lives in the task-scoped `~/.kube`, not the audit escrow.
-   A failed wait still returns
-   nonzero, and the session may exist. Use `session list --status all` to inspect it.
+## Investigation management versus task ownership
 
-### Step 3: Connect to Investigation Container
+Required-group membership is the investigation-management trust boundary.
+Within that trusted population, investigation resources are not generally
+isolated by creator UUID in the SRE permission policy. Task exec and stop are
+person-scoped. These are different boundaries:
 
-```bash
-# List running sessions to find the session ID
-./bin/rosa-boundary --profile stage-east session list
+| Operation | Current authorization in regional IAM / application |
+| --- | --- |
+| Create investigation or session | Invoker-role trust and Lambda invocation permission, then Lambda token, group and ABAC validation |
+| Execute command | Cluster grant plus task grant requiring `ecs:ResourceTag/<abac_tag_key>` equal to `aws:PrincipalTag/<abac_tag_key>` |
+| Stop task | Same ABAC equality, scoped to this deployment's cluster task ARN pattern |
+| List/describe ECS resources and deregister task definitions | SRE policy grants these actions on `*`; no creator condition |
+| Describe access points | SRE grant scoped to the deployment filesystem |
+| Delete access point | SRE grant on regional/account access-point ARNs with `ManagedBy = rosa-boundary-lambda` and a matching, present audit-close seal; no creator condition |
 
-# Connect
-./bin/rosa-boundary --profile stage-east session join <session-id>
-```
+In [regional IAM](../../deploy/regional/iam.tf), the exec task statement uses `Resource = "*"` with ABAC; do not describe
+it as an explicit cluster-task ARN restriction like the stop statement.
+The SRE role also grants `ssm:StartSession` on ECS task and
+`AWS-StartInteractiveCommand` document patterns, `ssmmessages:OpenDataChannel`,
+and `kms:Decrypt` / `kms:GenerateDataKey` on `*`. SSM cannot inspect ECS task
+tags; the ECS ExecuteCommand policy enforces the ECS ABAC comparison. This
+inventory describes existing grants, not a recommendation to broaden them.
+There is no IAM-user `${aws:username}` session model to configure.
 
-### Step 4: Work in the Container
+**Investigation close is authorized by the close service.** Any authorized Boundary SRE may submit a request once all ECS Exec shells detach. The creator tag is not an owner check. If a shell is observed after acceptance, the reaper waits. `--force` grants task-stop consent, not an exception to the shell check. These are service controls, not IAM restrictions on direct AWS clients. See [automated investigation close](../architecture/investigation-close.md).
 
-Once connected, you're in an interactive shell as the `sre` user:
-
-```bash
-# Check environment
-echo $CLUSTER_ID
-echo $INVESTIGATION_ID
-oc version --client
-
-# Your home directory is persistent (EFS)
-pwd
-# /home/sre
-
-# Check OpenShift context (if configured)
-oc config get-contexts
-
-# Run AWS CLI
-aws sts get-caller-identity
-
-# Use Claude Code
-claude
-```
-
-### Step 5: Disconnect from ECS Exec
-
-```bash
-# Exit shell
-exit
-
-# Or press Ctrl-D
-```
-
-This only ends the interactive ECS Exec session. The task continues running; disconnecting does **not** trigger S3 audit sync.
-
-### Step 6: Stop Task and Verify Audit
-
-```bash
-./bin/rosa-boundary --profile stage-east session close <session-id> --wait
-```
-
-Stopping the task attempts the S3 sync. `--wait` confirms STOPPED, **not** that the upload succeeded. Check container logs for sync warnings and verify the expected S3 audit objects using an authorized audit-reader identity; see [audit retrieval and investigation closure](investigation-workflow.md#verify-audit-evidence). Close the investigation when finished.
-
-## Working with Multiple Investigations
-
-### Terminal multiplexing
-
-Use tmux or screen to manage multiple connections:
-
-```bash
-# Start tmux
-tmux
-
-# Create windows for each investigation
-Ctrl-B C  # New window
-./bin/rosa-boundary --profile stage-east session join <session1-id>
-
-Ctrl-B C  # Another window
-./bin/rosa-boundary --profile stage-east session join <session2-id>
-
-# Switch between windows
-Ctrl-B N  # Next window
-Ctrl-B P  # Previous window
-```
-
-### List your investigations
-
-```bash
-./bin/rosa-boundary --profile stage-east session list --ecs-cluster <ecs-cluster>
-./bin/rosa-boundary --profile stage-east investigation list
-
-# Or via AWS CLI for tag details
-aws ecs describe-tasks \
-  --cluster <ecs-cluster> \
-  --tasks <task-arn> \
-  --query 'tasks[0].{taskArn:taskArn,lastStatus:lastStatus,tags:tags}'
-```
+Access-point creator tags remain creation provenance when another SRE reuses
+the workspace; task tags identify the creator of each new task. They do not
+track every subsequent actor. Correlate the AWS assumed-role session and audit
+records for the current actor, rather than rewriting creator tags. See the
+[investigation workflow](../runbooks/investigation-workflow.md) for tag and
+handover details.
 
 ## Troubleshooting
 
-### "Authentication failed" in OIDC flow
-
-1. Force a fresh login:
-   ```bash
-   ./bin/rosa-boundary login --force
-   ```
-
-2. Verify your Keycloak credentials by logging in at the Keycloak URL
-
-3. Check group membership — see [Getting Access](#getting-access)
-
-4. On a headless host, verify that the saved YAML boolean or explicit flag
-   selects device mode; `config init` does **not** inherit the environment/file
-   preference for its bootstrap. If a challenge expires, is denied, or is
-   canceled, request a new login after addressing the cause; check that the
-   operator approved the correct provider (`boundary` or `ocm`). Device mode
-   does not fall back to browser mode. For OCM, check whether an explicit
-   `--ocm-auth-flow auth-code` / `--auth-flow auth-code` requested a callback.
-   If OCM configuration fails after task creation, retain the reported session ID
-   and follow the cleanup/retry guidance; a failed command does not stop the task.
-
-### "AccessDenied" from Lambda
-
-1. Verify group membership — see [Getting Access](#getting-access)
-2. Confirm the invoker role ARN in your config matches what the administrator provided
-3. If the cached token is stale, force a fresh login (see above); distinguish STS role-trust denials from Lambda authorization errors.
-
-### "Task not found" or "Task not running"
-
-1. Check task status:
-   ```bash
-    ./bin/rosa-boundary --profile stage-east session list --status all
-   ```
-
-2. If the task stopped, start a new task in the same investigation (if still open):
-   ```bash
-    ./bin/rosa-boundary --profile stage-east session create <cluster-id> --investigation-id <investigation-id>
-   ```
+- **OIDC login fails:** Check the profile's issuer and client, then run
+  `./bin/rosa-boundary --profile stage-east login --force`. On a headless
+  host check the effective Boundary and OCM flows. If a code expires or is
+  denied, resolve the cause before requesting another. Contact the identity
+  team for sign-in or group membership issues.
+- **Login succeeds but role assumption fails:** Confirm the deployment and
+  invoker role ARN with the operator. Ask them to check IAM trust and the
+  required token claims; a fresh login alone does not change authorization.
+- **Lambda denies creation:** Distinguish an IAM denial invoking the function
+  from a 403 returned by the function. For a 403, check
+  [group membership](#getting-access) and the deployment's ABAC claim.
 
 ### "AccessDenied" when executing ECS Exec
 
@@ -401,49 +309,15 @@ ECS Exec is ABAC-scoped by the deployment's configured tag key (for example, `uu
 ```bash
 # Check task tags
 aws ecs describe-tasks \
-  --cluster <ecs-cluster> \
+  --region <boundary-region> --cluster <ecs-cluster> \
   --tasks <task-arn> \
   --include TAGS \
   --query 'tasks[0].tags'
-
 ```
 
 Compare the task's configured ABAC tag with the identity provider's session tag; `aws sts get-caller-identity` on your workstation does not show the CLI's OIDC-assumed role session tags.
 
-### "ECS Exec is not enabled for this task"
-
-The task was launched without `--enable-execute-command`. This should not happen
-with properly created investigations via the Lambda. Contact the administrator.
-
-### session-manager-plugin: connection drops immediately
-
-The container exec agent may not have finished opening its data channel. If it still fails, verify the task has ECS Exec enabled:
-
-```bash
-aws ecs describe-tasks \
-  --cluster <ecs-cluster> \
-  --tasks <task-arn> \
-  --query 'tasks[0].enableExecuteCommand'
-```
-
-## Security Best Practices
-
-1. **Lock your workstation** when stepping away (sessions remain active)
-2. **Stop tasks** when done and verify audit evidence; merely exiting the shell does not trigger sync
-3. **Rotate passwords** in Keycloak regularly
-4. **Enable MFA** in Keycloak for your account
-5. **Review CloudWatch session logs** using an authorized audit-reader identity
-6. **Never share credentials** or OIDC tokens
-7. **Use tag-based isolation** — you can only access your own tasks
-
-## Getting Help
-
-- **Keycloak login issues**: Contact identity team
-- **Lambda invocation issues**: Contact AWS administrators
-- **AWS permission issues**: Check IAM role policies for tag-based access
-- **Container/tool issues**: Check container guidance in `/home/sre/AGENTS.md`
-
-## Next Steps
-
-- [Investigation Workflow](investigation-workflow.md) - Full investigation lifecycle
-- [Troubleshooting](troubleshooting.md) - Detailed troubleshooting guide
+For missing or stopped tasks and Exec agent connection failures, see
+[ECS task diagnostics](troubleshooting.md#5-ecs-task-issues) and
+[workflow troubleshooting](investigation-workflow.md#troubleshooting).
+For tool usage inside the container, consult `/home/sre/AGENTS.md`.

@@ -25,12 +25,23 @@ var _ ClientProvider = (*BackplaneProvider)(nil)
 type BackplaneProvider struct {
 	logger    *logrus.Logger
 	baseURL   string
+	proxyURL  string
 	tokenFunc func(ctx context.Context) (string, error)
 	bpClient  *bpclient.Client
 }
 
-func NewBackplaneProvider(logger *logrus.Logger, baseURL string, tokenFunc func(ctx context.Context) (string, error)) (*BackplaneProvider, error) {
-	client, err := bpclient.NewClient(baseURL,
+func NewBackplaneProvider(logger *logrus.Logger, baseURL, proxyURL string, tokenFunc func(ctx context.Context) (string, error)) (*BackplaneProvider, error) {
+	var httpClient *http.Client
+	if proxyURL != "" {
+		pURL, err := url.Parse(proxyURL)
+		if err != nil {
+			return nil, fmt.Errorf("invalid backplane proxy URL %q: %w", proxyURL, err)
+		}
+		httpClient = &http.Client{
+			Transport: &http.Transport{Proxy: http.ProxyURL(pURL)},
+		}
+	}
+	clientOpts := []bpclient.ClientOption{
 		bpclient.WithRequestEditorFn(func(ctx context.Context, req *http.Request) error {
 			token, err := tokenFunc(ctx)
 			if err != nil {
@@ -39,7 +50,11 @@ func NewBackplaneProvider(logger *logrus.Logger, baseURL string, tokenFunc func(
 			req.Header.Set("Authorization", "Bearer "+token)
 			return nil
 		}),
-	)
+	}
+	if httpClient != nil {
+		clientOpts = append(clientOpts, bpclient.WithHTTPClient(httpClient))
+	}
+	client, err := bpclient.NewClient(baseURL, clientOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create backplane client: %w", err)
 	}
@@ -47,6 +62,7 @@ func NewBackplaneProvider(logger *logrus.Logger, baseURL string, tokenFunc func(
 	return &BackplaneProvider{
 		logger:    logger,
 		baseURL:   baseURL,
+		proxyURL:  proxyURL,
 		tokenFunc: tokenFunc,
 		bpClient:  client,
 	}, nil
@@ -81,6 +97,13 @@ func (b *BackplaneProvider) requestAccessAndConfig(ctx context.Context, clusterI
 				trustedHost: resolved.Host,
 			}
 		},
+	}
+	if b.proxyURL != "" {
+		pURL, err := url.Parse(b.proxyURL)
+		if err != nil {
+			return nil, fmt.Errorf("invalid backplane proxy URL %q: %w", b.proxyURL, err)
+		}
+		config.Proxy = http.ProxyURL(pURL)
 	}
 
 	b.logger.WithFields(logrus.Fields{

@@ -146,13 +146,6 @@ test-localstack-fast: localstack-ready ## Run LocalStack tests without slow test
 test-localstack-ci: ## Run the LocalStack CI entrypoint (includes startup and JUnit output)
 	exec ./tests/localstack/ci-run.sh
 
-# Lambda container image build
-.PHONY: build-lambda-image
-
-build-lambda-image: ## Build the create-investigation Lambda container image locally
-	@echo "Building create-investigation Lambda container image..."
-	$(MAKE) -C lambda/create-investigation build-image
-
 # Local unit/regression suite. Run sequentially even with make -j: uv commands
 # can sync shared environments. LocalStack, image builds, and lint are separate.
 test: ## Run Go coverage, Lambda, build-helper, and Bats tests
@@ -166,7 +159,7 @@ test: ## Run Go coverage, Lambda, build-helper, and Bats tests
 # LocalStack must already be running; TEST_ALL_ARGS=--require-complete rejects skips.
 TEST_ALL_ARGS ?=
 test-all: ## All local suites, lint/format, Terraform, and LocalStack checks
-	python3 scripts/test_all.py $(TEST_ALL_ARGS)
+	uv run --group localstack python scripts/test_all.py $(TEST_ALL_ARGS)
 
 # Keep quality gates sequential: pre-commit may rewrite files and uv may sync.
 check: ## Run tests, strict lint, Staticcheck, and pre-commit (may modify files)
@@ -198,7 +191,7 @@ test-lambda: test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-
 
 test-lambda-reap-tasks: ## Run reap-tasks Lambda unit tests
 	@echo "Running reap-tasks unit tests..."
-	cd lambda/reap-tasks && uv run --with boto3 python -m unittest test_handler -v
+	cd lambda/reap-tasks && uv run --with boto3 python -m unittest test_handler test_task_observability -v
 
 test-lambda-reap-investigations: ## Run reap-investigations Lambda unit tests
 	@echo "Running reap-investigations unit tests..."
@@ -328,7 +321,6 @@ help:
 	@echo "  make test-localstack-ci    - Run CI entrypoint (requires nested Podman, token, ARTIFACT_DIR)"
 	@echo ""
 	@echo "Lambda Targets:"
-	@echo "  make build-lambda-image                  - Build create-investigation Lambda container image"
 	@echo "  make test-lambda                         - Run all Lambda unit tests"
 	@echo "  make test-lambda-reap-tasks              - Run reap-tasks unit tests"
 	@echo "  make test-lambda-reap-investigations     - Run reap-investigations unit tests"

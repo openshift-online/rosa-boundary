@@ -11,9 +11,16 @@ Tests cover:
 """
 
 import json
+import time
+
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from workspace_test_support import mock_ready_create
 from unittest.mock import Mock, patch, MagicMock
-from botocore.exceptions import ClientError, WaiterError
+from botocore.exceptions import ClientError, ReadTimeoutError, WaiterError
+
+import investigation_store
 
 # Import the handler
 # Mock client construction before import: unit tests must not resolve workstation
@@ -31,12 +38,217 @@ def mock_aws_client_construction(monkeypatch):
         yield
 
 
+PRIMARY = 'https://primary.test/realms/test'
+STAGE = 'https://stage.test/'
+PROD = 'https://prod.test'
+
+
+@pytest.fixture(scope='module')
+def issuer_keys():
+    return {issuer: rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            for issuer in (PRIMARY, STAGE, PROD)}
+
+
+def key_set(key, kid='test'):
+    jwk = jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    return {'keys': [dict(jwk, kid=kid)]}
+
+
+def signed(key, *, issuer=PRIMARY, audience='primary', kid='test', algorithm='RS256',
+           omit=None, **claims):
+    payload = dict(iss=issuer, aud=audience, exp=int(time.time()) + 60, sub='user',
+                   preferred_username='alice', groups=['sre'])
+    payload.update(claims)
+    payload.pop(omit, None)
+    return jwt.encode(payload, key, algorithm=algorithm, headers={'kid': kid})
+
+
+@pytest.fixture
+def fetch_keys(monkeypatch, issuer_keys):
+    for name, value in {
+        'KEYCLOAK_URL': 'https://primary.test/', 'KEYCLOAK_REALM': 'test', 'KEYCLOAK_CLIENT_ID': 'primary',
+        'STAGE_KEYCLOAK_ISSUER_URL': STAGE, 'STAGE_OIDC_CLIENT_ID': 'stage',
+        'PROD_KEYCLOAK_ISSUER_URL': PROD, 'PROD_OIDC_CLIENT_ID': 'prod',
+    }.items():
+        monkeypatch.setattr(handler, name, value)
+    documents = {issuer.rstrip('/') + '/protocol/openid-connect/certs': key_set(key)
+                 for issuer, key in issuer_keys.items()}
+    handler._oidc_verifier.cache_clear()
+    with patch('aws_lambda_powertools.utilities.auth._internal.http.HTTPClient.json_request',
+               side_effect=lambda method, url, deadline: (200, documents[url])) as fetch:
+        yield fetch
+    handler._oidc_verifier.cache_clear()
+
+
+@pytest.mark.parametrize('issuer,audience', [(PRIMARY, 'primary'), (STAGE, 'stage'), (PROD, 'prod')])
+def test_signed_token_routes_and_reuses_trusted_keys(fetch_keys, issuer_keys, issuer, audience):
+    token = signed(issuer_keys[issuer], issuer=issuer, audience=audience)
+    for _ in range(2):
+        claims = handler.validate_oidc_token(token)
+        assert type(claims) is dict and claims['iss'] == issuer
+    fetch_keys.assert_called_once()
+    assert fetch_keys.call_args.args[:2] == ('GET', issuer.rstrip('/') + '/protocol/openid-connect/certs')
+
+
+@pytest.fixture
+def auth_request(monkeypatch):
+    for name, value in {
+        'ECS_CLUSTER': 'cluster', 'TASK_DEFINITION': 'task', 'SUBNETS': ['subnet'],
+        'SECURITY_GROUP': 'sg', 'EFS_FILESYSTEM_ID': 'fs', 'SHARED_ROLE_ARN': 'role',
+        'REQUIRED_GROUPS': ['sre'], 'ABAC_TAG_KEY': 'username',
+    }.items():
+        monkeypatch.setattr(handler, name, value)
+    create = Mock(return_value={'accessPointId': 'ap', 'taskArn': 'task'})
+    monkeypatch.setattr(handler, 'create_investigation_task', create)
+
+    def invoke(token):
+        return handler.lambda_handler({
+            'headers': {'x-oidc-token': token},
+            'body': json.dumps({'investigation_id': 'test', 'cluster_id': 'test'}),
+        }, None)
+
+    return invoke, create
+
+
+@pytest.mark.parametrize('name,value', [('ECS_CLUSTER', None), ('SUBNETS', []), ('SUBNETS', [''])])
+def test_missing_required_config(auth_request, fetch_keys, monkeypatch, name, value):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, name, value)
+
+    result = invoke('unused-token')
+
+    assert result['statusCode'] == 500
+    assert json.loads(result['body']) == {'error': 'Lambda configuration error'}
+    fetch_keys.assert_not_called()
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize('key,options,fetch', [
+    (PRIMARY, {'issuer': 'https://untrusted.test'}, False),
+    (STAGE, {'issuer': STAGE.rstrip('/'), 'audience': 'stage'}, False),
+    (STAGE, {}, True),  # Same kid, but a different provider signed it.
+    (PRIMARY, {'audience': 'stage'}, True),
+    (PRIMARY, {'exp': 1}, True),
+    (PRIMARY, {'nbf': 2**40}, True),
+    (PRIMARY, {'omit': 'exp'}, True),
+    (PRIMARY, {'omit': 'sub'}, True),
+    (PRIMARY, {'sub': '  '}, True),
+    (PRIMARY, {'algorithm': 'RS512'}, False),
+    (PRIMARY, {'kid': 'unknown'}, True),
+])
+def test_invalid_signed_token_denied(auth_request, fetch_keys, issuer_keys, key, options, fetch):
+    invoke, create = auth_request
+    result = invoke(signed(issuer_keys[key], **options))
+    assert result['statusCode'] == 401
+    assert fetch_keys.called is fetch
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize('tag,claims,status,owner', [
+    ('username', {}, 200, 'alice'),
+    ('uuid', {'groups': [], 'realm_access': {'roles': ['sre']},
+              'https://aws.amazon.com/tags': {'principal_tags': {'uuid': ['employee']}}}, 200, 'employee'),
+    ('username', {'groups': ['other']}, 403, None),
+    ('uuid', {}, 403, None),
+])
+def test_verified_claims_authorize(auth_request, fetch_keys, issuer_keys, monkeypatch, tag, claims, status, owner):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'ABAC_TAG_KEY', tag)
+    assert invoke(signed(issuer_keys[PRIMARY], **claims))['statusCode'] == status
+    if status == 200:
+        assert create.call_args.kwargs['abac_tag_value'] == owner
+    else:
+        create.assert_not_called()
+
+
+@pytest.mark.parametrize('issuer,client,status', [
+    ('', '', 200), ('', 'unused', 200), (PRIMARY, 'primary', 200),
+    (PRIMARY, 'different', 500), (STAGE, '', 500),
+])
+def test_optional_provider_config(auth_request, fetch_keys, issuer_keys, monkeypatch, issuer, client, status):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'STAGE_KEYCLOAK_ISSUER_URL', issuer)
+    monkeypatch.setattr(handler, 'STAGE_OIDC_CLIENT_ID', client)
+    assert invoke(signed(issuer_keys[PRIMARY]))['statusCode'] == status
+    if status != 200:
+        fetch_keys.assert_not_called()
+        create.assert_not_called()
+
+
+def test_missing_primary_client_blocks_auth_but_not_discovery(auth_request, fetch_keys, issuer_keys, monkeypatch):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, 'KEYCLOAK_CLIENT_ID', '')
+    assert invoke(signed(issuer_keys[PRIMARY]))['statusCode'] == 500
+    assert handler.lambda_handler({'body': '{"action":"get_config"}'}, None)['statusCode'] == 200
+    assert handler._oidc_verifier.cache_info().misses == 0
+    fetch_keys.assert_not_called()
+    create.assert_not_called()
+
+
+def test_jwks_rotation_and_outage(auth_request, fetch_keys, issuer_keys, monkeypatch, caplog):
+    invoke, create = auth_request
+    old = signed(issuer_keys[PRIMARY])
+    new = signed(issuer_keys[STAGE], kid='rotated')
+    now = time.monotonic()
+    monkeypatch.setattr(time, 'monotonic', lambda: now)
+    assert invoke(old)['statusCode'] == 200
+    fetch_keys.side_effect = None
+    fetch_keys.return_value = 200, key_set(issuer_keys[STAGE], kid='rotated')
+    caplog.clear()
+    invalid = invoke(new)
+    assert invalid['statusCode'] == 401
+    assert 'OIDC token verification failed' in caplog.messages
+    fetch_keys.assert_called_once()  # Miss cooldown prevents attacker-controlled refresh.
+    now += 301
+    assert invoke(new)['statusCode'] == 200
+    assert invoke(old)['statusCode'] == 401
+    now += 301
+    fetch_keys.return_value = 503, {'message': 'private endpoint diagnostics'}
+    caplog.clear()
+    assert invoke(new) == invalid  # Neither outage nor key details reach the caller.
+    assert 'OIDC signing keys unavailable' in caplog.messages
+    assert new not in caplog.text and 'private endpoint diagnostics' not in caplog.text
+    assert create.call_count == 2
+
+
 def described_handover_task(arn, runtime='runtime-123', subject='previous-sub', owner='previous-user'):
     return {'tasks': [{
         'taskArn': arn,
         'tags': [{'key': 'oidc_sub', 'value': subject}, {'key': 'username', 'value': owner}],
         'containers': [{'runtimeId': runtime}] if runtime else [{}],
     }]}
+
+
+class TestInvestigationCreationMetrics:
+    def test_new_workspace_counts_even_if_readiness_check_fails(self, capsys, monkeypatch):
+        monkeypatch.setattr(handler, 'ECS_CLUSTER', 'boundary-test')
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', side_effect=RuntimeError('not ready')):
+            efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+            with pytest.raises(RuntimeError):
+                handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice')
+        event = json.loads(capsys.readouterr().out)
+        assert event['InvestigationCreations'] == 1
+        assert event['ActorUsername'] == 'alice'
+        assert event['_aws']['CloudWatchMetrics'][0]['Dimensions'] == [['ECSCluster']]
+
+    def test_existing_concurrent_workspace_does_not_count(self, capsys):
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', return_value={'AccessPointId': 'fsap-existing'}):
+            efs.create_access_point.side_effect = ClientError({
+                'Error': {'Code': 'AccessPointAlreadyExists'}, 'AccessPointId': 'fsap-existing'},
+                'CreateAccessPoint')
+            assert handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice') == {
+                'AccessPointId': 'fsap-existing'}
+        assert capsys.readouterr().out == ''
+
+    def test_telemetry_failure_does_not_change_workspace_creation(self):
+        with patch.object(handler, 'efs') as efs, \
+                patch.object(investigation_store, 'find_existing_access_point', return_value={'AccessPointId': 'fsap-new'}), \
+                patch('builtins.print', side_effect=OSError('log unavailable')):
+            efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+            assert handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice') == {
+                'AccessPointId': 'fsap-new'}
 
 
 class TestTaskCreationMetrics:
@@ -985,23 +1197,21 @@ class TestSkipTask:
         event = self._make_event({})
         context = Mock()
 
-        mock_ap = {'AccessPointId': 'fsap-new'}
         mock_task = {'tasks': [{'taskArn': 'arn:aws:ecs:us-east-1:123:task/abc123'}], 'failures': []}
 
         with patch('handler.validate_oidc_token', return_value=self._mock_claims()):
-            with patch('handler.find_existing_access_point', return_value=None):
-                with patch('handler.efs') as mock_efs:
-                    with patch('handler.ecs') as mock_ecs:
-                        with patch('handler.sts') as mock_sts, patch('handler.ssm') as mock_ssm:
-                            mock_ssm.describe_sessions.return_value = {'Sessions': []}
-                            mock_efs.create_access_point.return_value = mock_ap
-                            mock_ecs.describe_task_definition.return_value = self.BASE_TASK_DEF
-                            mock_ecs.register_task_definition.return_value = self.REGISTERED_TASK_DEF
-                            mock_ecs.run_task.return_value = mock_task
-                            mock_ecs.tag_resource.return_value = {}
-                            mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
+            with patch('handler.efs') as mock_efs:
+                with patch('handler.ecs') as mock_ecs:
+                    with patch('handler.sts') as mock_sts, patch('handler.ssm') as mock_ssm:
+                        mock_ssm.describe_sessions.return_value = {'Sessions': []}
+                        mock_ready_create(mock_efs, 'fsap-new')
+                        mock_ecs.describe_task_definition.return_value = self.BASE_TASK_DEF
+                        mock_ecs.register_task_definition.return_value = self.REGISTERED_TASK_DEF
+                        mock_ecs.run_task.return_value = mock_task
+                        mock_ecs.tag_resource.return_value = {}
+                        mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
 
-                            response = handler.lambda_handler(event, context)
+                        response = handler.lambda_handler(event, context)
 
         assert response['statusCode'] == 200
         body = json.loads(response['body'])
@@ -1018,19 +1228,16 @@ class TestSkipTask:
         event = self._make_event({'skip_task': True})
         context = Mock()
 
-        mock_ap = {'AccessPointId': 'fsap-new'}
-
         with patch('handler.validate_oidc_token', return_value=self._mock_claims()):
-            with patch('handler.find_existing_access_point', return_value=None):
-                with patch('handler.efs') as mock_efs:
-                    with patch('handler.ecs') as mock_ecs:
-                        mock_efs.create_access_point.return_value = mock_ap
+            with patch('handler.efs') as mock_efs:
+                with patch('handler.ecs') as mock_ecs:
+                    mock_ready_create(mock_efs, 'fsap-new')
 
-                        response = handler.lambda_handler(event, context)
+                    response = handler.lambda_handler(event, context)
 
-                        # ECS task should NOT be launched and no task def registered
-                        mock_ecs.run_task.assert_not_called()
-                        mock_ecs.register_task_definition.assert_not_called()
+                    # ECS task should NOT be launched and no task def registered
+                    mock_ecs.run_task.assert_not_called()
+                    mock_ecs.register_task_definition.assert_not_called()
 
         assert response['statusCode'] == 200
         body = json.loads(response['body'])
@@ -1047,17 +1254,22 @@ class TestSkipTask:
         event = self._make_event({'skip_task': True})
         context = Mock()
 
-        existing_ap = {'AccessPointId': 'fsap-existing', 'LifeCycleState': 'available'}
+        existing_ap = {
+            'AccessPointId': 'fsap-existing', 'LifeCycleState': 'available',
+            'RootDirectory': {'Path': '/test-cluster/test-inv'},
+            'Tags': [{'Key': 'ClusterID', 'Value': 'test-cluster'},
+                     {'Key': 'InvestigationID', 'Value': 'test-inv'}],
+        }
 
         with patch('handler.validate_oidc_token', return_value=self._mock_claims()):
-            with patch('handler.find_existing_access_point', return_value=existing_ap):
-                with patch('handler.efs') as mock_efs:
-                    with patch('handler.ecs') as mock_ecs:
-                        response = handler.lambda_handler(event, context)
+            with patch('handler.efs') as mock_efs:
+                with patch('handler.ecs') as mock_ecs:
+                    mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': [existing_ap]}]
+                    response = handler.lambda_handler(event, context)
 
-                        # EFS create should NOT be called when AP already exists
-                        mock_efs.create_access_point.assert_not_called()
-                        mock_ecs.run_task.assert_not_called()
+                    # EFS create should NOT be called when AP already exists
+                    mock_efs.create_access_point.assert_not_called()
+                    mock_ecs.run_task.assert_not_called()
 
         assert response['statusCode'] == 200
         body = json.loads(response['body'])
@@ -1079,9 +1291,19 @@ class TestSkipTask:
                 ]}
             ]
 
-            result = handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
 
         assert result is None
+
+    def test_deleting_access_point_with_matching_tags_but_no_root_is_refused(self):
+        ap = {'AccessPointId': 'fsap-deleting', 'LifeCycleState': 'deleting',
+              'Tags': [{'Key': 'ClusterID', 'Value': 'test-cluster'},
+                       {'Key': 'InvestigationID', 'Value': 'test-inv'}]}
+        with patch('handler.efs') as mock_efs:
+            mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': [ap]}]
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as exc:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
+        assert exc.value.status_code == 409
 
     def test_find_existing_access_point_returns_match(self):
         """Test find_existing_access_point returns matching access point."""
@@ -1097,10 +1319,10 @@ class TestSkipTask:
 
         with patch('handler.efs') as mock_efs:
             mock_efs.get_paginator.return_value.paginate.return_value = [
-                {'AccessPoints': [expected_ap]}
+                {}, {'AccessPoints': [expected_ap]}
             ]
 
-            result = handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'test-cluster', 'test-inv')
 
         assert result is not None
         assert result['AccessPointId'] == 'fsap-match'
@@ -1121,26 +1343,6 @@ class TestSkipTask:
             assert not ecs.mock_calls
             efs.create_access_point.assert_not_called()
 
-    def test_find_existing_access_point_skips_non_available(self):
-        """Test that access points not in 'available' state are skipped."""
-        with patch('handler.efs') as mock_efs:
-            mock_efs.get_paginator.return_value.paginate.return_value = [
-                {'AccessPoints': [
-                    {
-                        'AccessPointId': 'fsap-deleting',
-                        'LifeCycleState': 'deleting',
-                        'Tags': [
-                            {'Key': 'ClusterID', 'Value': 'test-cluster'},
-                            {'Key': 'InvestigationID', 'Value': 'test-inv'}
-                        ]
-                    }
-                ]}
-            ]
-
-            result = handler.find_existing_access_point('fs-123', 'test-cluster', 'test-inv')
-
-        assert result is None
-
 
 class TestDuplicateInvestigationDetection:
     """Test that creating an investigation with an already-running task is replaced."""
@@ -1157,6 +1359,39 @@ class TestDuplicateInvestigationDetection:
         'SHARED_ROLE_ARN': 'arn:aws:iam::123:role/shared-sre',
         'REQUIRED_GROUPS': 'sre-team',
     }
+
+    def test_peer_visible_at_launch_is_not_replaced(self, workspace):
+        efs, ecs, create = workspace
+        winner = {}
+        ecs.get_paginator.return_value.paginate.side_effect = lambda **kw: [
+            {'taskArns': [winner['taskArn']] if winner else []}]
+        ecs.register_task_definition.side_effect = [
+            {'taskDefinition': {'taskDefinitionArn': arn}} for arn in ('def:winner', 'def:loser')]
+        efs.before_create = lambda: winner.update(create(user='bob'))
+
+        with pytest.raises(handler.HandoverFailedError, match='Another session') as error:
+            create()
+        assert error.value.status_code == 409
+        ecs.run_task.assert_called_once()
+        assert ecs.run_task.call_args.kwargs['taskDefinition'] == 'def:winner'
+        ecs.stop_task.assert_not_called()
+        ecs.deregister_task_definition.assert_called_once_with(taskDefinition='def:loser')
+        assert list(efs.points) == [winner['accessPointId']]
+
+    def test_session_attached_during_provisioning_blocks_handover(self, workspace):
+        _, ecs, create = workspace
+        prior = ['task/first', 'task/second']
+        ecs.get_paginator.return_value.paginate.return_value = [{'taskArns': prior}]
+        ecs.describe_tasks.side_effect = lambda **kw: described_handover_task(kw['tasks'][0])
+        with patch('handler.ssm') as ssm:
+            # Both idle at preflight; the second has a shell at the recheck.
+            ssm.describe_sessions.side_effect = [{'Sessions': []}] * 3 + [
+                {'Sessions': [{'SessionId': 'new'}]}]
+            with pytest.raises(handler.HandoverFailedError, match='active session') as error:
+                create()
+        assert error.value.status_code == 409
+        ecs.stop_task.assert_not_called()
+        ecs.run_task.assert_not_called()
 
     def test_duplicate_investigation_stops_existing_task(self):
         """Test that a second task for the same investigation_id stops the existing task and replaces it."""
@@ -1242,7 +1477,7 @@ class TestDuplicateInvestigationDetection:
                     mock_ssm.describe_sessions.return_value = {'Sessions': []}
                     # EFS: no existing access point
                     mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': []}]
-                    mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+                    mock_ready_create(mock_efs, 'fsap-new')
 
                     # ECS: no running tasks
                     ecs_paginator = MagicMock()
@@ -1304,7 +1539,7 @@ class TestDuplicateInvestigationDetection:
         with patch('handler.ecs') as mock_ecs:
             with patch('handler.efs') as mock_efs:
                 mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': []}]
-                mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+                mock_ready_create(mock_efs, 'fsap-new')
 
                 result = handler.create_investigation_task(
                     cluster='test-cluster',
@@ -1485,7 +1720,7 @@ class TestDuplicateInvestigationDetection:
                     mock_ecs.get_paginator.return_value = ecs_paginator
                     mock_ecs.describe_tasks.return_value = {'tasks': []}
 
-                    mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+                    mock_ready_create(mock_efs, 'fsap-new')
 
                     with pytest.raises(handler.HandoverFailedError) as exc_info:
                         handler.create_investigation_task(
@@ -1525,6 +1760,7 @@ class TestDuplicateInvestigationDetection:
                     mock_ecs.get_paginator.return_value = ecs_paginator
                     mock_ecs.describe_tasks.return_value = described_handover_task(existing_task_arn)
 
+                    mock_ready_create(mock_efs, 'fsap-new')
                     # Mock stop_task to raise Exception
                     mock_ecs.stop_task.side_effect = ClientError({'Error': {'Code': 'Mock', 'Message': 'mock'}}, 'mock')
 
@@ -1562,6 +1798,7 @@ class TestDuplicateInvestigationDetection:
                     mock_ecs.get_paginator.return_value = ecs_paginator
                     mock_ecs.describe_tasks.return_value = described_handover_task(existing_task_arn)
 
+                    mock_ready_create(mock_efs, 'fsap-new')
                     # Mock waiter to raise Exception
                     mock_waiter = MagicMock()
                     mock_waiter.wait.side_effect = WaiterError("tasks_stopped", "mock", {"Error": {}})
@@ -1778,7 +2015,7 @@ class TestInvestigationStartedBy:
                 with patch('handler.sts') as mock_sts, patch('handler.ssm') as mock_ssm:
                     mock_ssm.describe_sessions.return_value = {'Sessions': []}
                     mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': []}]
-                    mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+                    mock_ready_create(mock_efs, 'fsap-new')
                     ecs_paginator = MagicMock()
                     ecs_paginator.paginate.return_value = [{'taskArns': []}]
                     mock_ecs.get_paginator.return_value = ecs_paginator
@@ -1935,7 +2172,7 @@ class TestPerInvestigationTaskDef:
                         }]
                     }
                     mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': []}]
-                    mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+                    mock_ready_create(mock_efs, 'fsap-new')
                     mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
 
                     result = handler.create_investigation_task(
@@ -2306,7 +2543,7 @@ class TestPerInvestigationTaskDef:
         with patch('handler.ecs') as mock_ecs:
             with patch('handler.efs') as mock_efs:
                 mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': []}]
-                mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
+                mock_ready_create(mock_efs, 'fsap-new')
 
                 handler.create_investigation_task(
                     cluster='test-cluster',
@@ -2326,49 +2563,6 @@ class TestPerInvestigationTaskDef:
 
                 mock_ecs.register_task_definition.assert_not_called()
                 mock_ecs.run_task.assert_not_called()
-
-    @patch.dict('os.environ', ENV_VARS)
-    def test_registration_failure_cleans_up_newly_created_access_point(self):
-        """Test that task def registration failure deletes a newly created access point."""
-        import importlib
-        importlib.reload(handler)
-
-        with patch('handler.ecs') as mock_ecs:
-            with patch('handler.efs') as mock_efs:
-                with patch('handler.sts') as mock_sts, patch('handler.ssm') as mock_ssm:
-                    mock_ssm.describe_sessions.return_value = {'Sessions': []}
-                    mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': []}]
-                    mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
-                    mock_ecs.describe_task_definition.side_effect = Exception("Registration failed")
-                    mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
-                    # Mock ECS list_tasks paginator (no existing tasks)
-                    ecs_paginator = MagicMock()
-                    ecs_paginator.paginate.return_value = [{'taskArns': []}]
-                    mock_ecs.get_paginator.return_value = ecs_paginator
-                    mock_ecs.describe_tasks.return_value = {
-                        'tasks': [{
-                            'containers': [{'runtimeId': 'runtime-123'}]
-                        }]
-                    }
-
-                    with pytest.raises(Exception, match="Registration failed"):
-                        handler.create_investigation_task(
-                            cluster='test-cluster',
-                            task_def='rosa-boundary-dev',
-                            oidc_sub='sub-123',
-                            username='sre-user',
-                            abac_tag_key='username',
-                            abac_tag_value='sre-user',
-                            investigation_id='inv1',
-                            cluster_id='c1',
-                            subnets=['subnet-1'],
-                            security_group='sg-123',
-                            efs_filesystem_id='fs-123',
-                            task_timeout=3600
-                        )
-
-                    # Newly created access point should be cleaned up
-                    mock_efs.delete_access_point.assert_called_once_with(AccessPointId='fsap-new')
 
     @patch.dict('os.environ', ENV_VARS)
     def test_registration_failure_does_not_delete_reused_access_point(self):
@@ -2631,7 +2825,7 @@ class TestTaskTagging:
         ecs_paginator.paginate.return_value = [{'taskArns': []}]
         mock_ecs.get_paginator.return_value = ecs_paginator
         mock_efs.get_paginator.return_value.paginate.return_value = [{'AccessPoints': []}]
-        mock_efs.create_access_point.return_value = {'AccessPointId': 'fsap-test'}
+        mock_ready_create(mock_efs, 'fsap-test')
         mock_ecs.describe_task_definition.return_value = self.BASE_TASK_DEF
         mock_ecs.register_task_definition.return_value = {
             'taskDefinition': {'taskDefinitionArn': 'arn:aws:ecs:us-east-1:123:task-definition/test:1'}
@@ -2809,19 +3003,20 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            result = handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
+            result = investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
         assert result is not None
         assert result['AccessPointId'] == 'fsap-good'
 
     def test_mismatched_path_is_rejected(self):
-        """Access point whose RootDirectory.Path does not match tags is skipped."""
+        """Conflicting path and tags must not authorize creation of a replacement."""
         ap = self._make_ap('fsap-bad', '/', 'cls-1', 'inv-1')
         with patch('handler.efs') as mock_efs:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            result = handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
-        assert result is None
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as error:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
+            assert error.value.status_code == 409
 
     def test_path_traversal_attempt_is_rejected(self):
         """Access point with path traversal in RootDirectory is rejected."""
@@ -2830,8 +3025,252 @@ class TestEfsOwnershipCheck:
             mock_efs.get_paginator.return_value.paginate.return_value = [
                 {'AccessPoints': [ap]}
             ]
-            result = handler.find_existing_access_point('fs-123', 'cls-1', 'inv-1')
-        assert result is None
+            with pytest.raises(investigation_store.HandoverFailedError, match='tags and root path disagree') as error:
+                investigation_store.find_existing_access_point(mock_efs, 'fs-123', 'cls-1', 'inv-1')
+            assert error.value.status_code == 409
+
+
+class WorkspaceEFS:
+    """Single-threaded service model. Hooks yield to a peer at precise API boundaries."""
+    def __init__(self):
+        self.points = {}
+        self.tokens = []
+        self.before_create = None
+        self.after_create = None
+        self.before_read = None
+        self.stale_lists = 0
+        self.reads = 0
+
+    def get_paginator(self, operation):
+        assert operation == 'describe_access_points'
+        return self
+
+    def paginate(self, **kwargs):
+        if self.stale_lists:
+            self.stale_lists -= 1
+            return [{'AccessPoints': []}]
+        # One AP per page: duplicates on later pages matter.
+        return [{'AccessPoints': [ap]} for ap in self.describe_access_points(**kwargs)['AccessPoints']]
+
+    def describe_access_points(self, **kwargs):
+        self.reads += 1
+        assert self.reads <= 100, 'resolver failed to bound polling'
+        if self.before_read:
+            self.before_read()
+        return {'AccessPoints': [ap for ap in self.points.values()
+                                 if all(ap.get(k) == v for k, v in kwargs.items())]}
+
+    def create_access_point(self, **params):
+        token = params.get('ClientToken')
+        self.tokens.append(token)
+        if self.before_create:
+            peer, self.before_create = self.before_create, None
+            peer()
+        for ap in self.points.values():
+            if token and token == ap.get('ClientToken'):
+                # A token replay can conflict even if caller/time tags differ.
+                raise ClientError({'Error': {'Code': 'AccessPointAlreadyExists'},
+                                   'AccessPointId': ap['AccessPointId']}, 'CreateAccessPoint')
+        ap_id = f'fsap-{len(self.tokens):08x}{len(self.points):09x}'
+        ap = dict(params, AccessPointId=ap_id, LifeCycleState='available')
+        self.points[ap_id] = ap
+        if self.after_create:
+            self.after_create(ap)
+        return dict(ap)
+
+    def delete_access_point(self, AccessPointId):
+        self.points.pop(AccessPointId, None)
+
+
+@pytest.fixture
+def workspace(monkeypatch):
+    efs = WorkspaceEFS()
+    ecs = MagicMock()
+    ecs.describe_task_definition.return_value = TestTaskTagging.BASE_TASK_DEF
+    ecs.register_task_definition.return_value = {'taskDefinition': {'taskDefinitionArn': 'def:1'}}
+    ecs.run_task.return_value = {'tasks': [{'taskArn': 'task/1'}]}
+    monkeypatch.setattr(handler, 'efs', efs)
+    monkeypatch.setattr(handler, 'ecs', ecs)
+    monkeypatch.setattr(handler, 'sts', MagicMock())
+    monkeypatch.setattr(investigation_store.time, 'sleep', Mock())
+
+    def create(skip=False, user='alice', **overrides):
+        params = dict(cluster='ecs', task_def='def', oidc_sub='sub-' + user, username=user,
+                      abac_tag_key='username', abac_tag_value=user, investigation_id='inv',
+                      cluster_id='cluster', subnets=[], security_group='sg', efs_filesystem_id='fs')
+        return handler.create_investigation_task(**dict(params, **overrides), skip_task=skip)
+
+    return efs, ecs, create
+
+
+def mounted_ap(ecs):
+    volumes = ecs.register_task_definition.call_args.kwargs['volumes']
+    return next(v['efsVolumeConfiguration']['authorizationConfig']['accessPointId']
+                for v in volumes if 'efsVolumeConfiguration' in v)
+
+
+@pytest.mark.parametrize('skip', [True, False])
+def test_visible_creating_ap_becomes_available(workspace, skip):
+    efs, ecs, create = workspace
+    original = create(skip=True)['accessPointId']
+    ap = efs.points[original]
+    ap.pop('ClientToken', None)  # Legacy workspace
+    ap['LifeCycleState'] = 'creating'
+    reads = 0
+
+    def advance():
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            ap['LifeCycleState'] = 'available'
+
+    efs.before_read = advance
+    assert create(skip=skip)['accessPointId'] == original
+    assert ap['LifeCycleState'] == 'available'
+    assert len(efs.tokens) == 1
+    if not skip:
+        assert mounted_ap(ecs) == original
+
+
+@pytest.mark.parametrize('skip', [True, False])
+def test_new_ap_is_ready_before_return_or_registration(workspace, skip):
+    efs, ecs, create = workspace
+
+    def pending(ap):
+        ap['LifeCycleState'] = 'creating'
+        states = iter(('creating', 'available'))
+        efs.before_read = lambda: ap.update(LifeCycleState=next(states, 'available'))
+
+    def register(**kwargs):
+        ap, = efs.points.values()
+        assert ap['LifeCycleState'] == 'available'
+        return {'taskDefinition': {'taskDefinitionArn': 'def:1'}}
+
+    efs.after_create = pending
+    ecs.register_task_definition.side_effect = register
+    result = create(skip=skip)
+    if not skip:
+        ecs.register_task_definition.assert_called_once()
+    assert efs.points[result['accessPointId']]['LifeCycleState'] == 'available'
+    assert len(efs.tokens) == 1
+
+
+def test_caller_can_retry_after_readiness_timeout(workspace):
+    efs, _, create = workspace
+    efs.after_create = lambda ap: ap.update(LifeCycleState='creating')
+    with pytest.raises(handler.HandoverFailedError) as exc:
+        create(skip=True)
+    assert exc.value.status_code == 503
+    ap, = efs.points.values()
+    ap['LifeCycleState'] = 'available'
+    assert create(skip=True)['accessPointId'] == ap['AccessPointId']
+    assert len(efs.tokens) == 1
+
+
+def test_token_is_bounded_and_scoped_to_workspace(workspace):
+    efs, _, create = workspace
+    # Delimiter concatenation would conflate the first two workspaces.
+    for fs, cluster, inv in [('fs-a', 'a-b', 'c'), ('fs-a', 'a', 'b-c'),
+                             ('fs-b', 'a', 'b-c')]:
+        create(skip=True, efs_filesystem_id=fs, cluster_id=cluster, investigation_id=inv)
+    assert all(isinstance(t, str) and 1 <= len(t) <= 64 for t in efs.tokens)
+    assert len(set(efs.tokens)) == 3
+
+
+def test_overlapping_empty_lookups_use_same_token_and_mount(workspace):
+    efs, ecs, create = workspace
+    winner = {}
+    efs.before_create = lambda: winner.update(create(user='bob'))
+    result = create(skip=True)
+    assert len(efs.tokens) == 2
+    assert efs.tokens[0] and efs.tokens[0] == efs.tokens[1]
+    assert list(efs.points) == [result['accessPointId']] == [winner['accessPointId']] == [mounted_ap(ecs)]
+    ecs.run_task.assert_called_once()
+
+
+def test_retry_after_lost_create_response_and_stale_list(workspace):
+    efs, ecs, create = workspace
+
+    def lose_response(ap):
+        efs.after_create = None
+        raise ReadTimeoutError(endpoint_url='mock-efs')
+
+    efs.after_create = lose_response
+    with pytest.raises(ReadTimeoutError):
+        create(skip=True)
+    original, = efs.points
+    efs.stale_lists = 1
+    result = create(user='bob')
+    assert efs.tokens[0] and set(efs.tokens) == {efs.tokens[0]}
+    assert list(efs.points) == [original] == [result['accessPointId']] == [mounted_ap(ecs)]
+
+
+@pytest.mark.parametrize('condition', ['timeout', 'duplicate', 'mixed-duplicate', 'closing', 'deleting'])
+def test_unsafe_workspace_refused_before_handover(workspace, condition):
+    efs, ecs, create = workspace
+    original = create(skip=True)['accessPointId']
+    ap = efs.points[original]
+    ap['LifeCycleState'] = 'deleting' if condition == 'deleting' else 'creating'
+    if condition == 'duplicate':
+        ap['LifeCycleState'] = 'available'
+    if condition in ('duplicate', 'mixed-duplicate'):
+        efs.points['fsap-other'] = dict(ap, AccessPointId='fsap-other', LifeCycleState='available')
+    if condition == 'closing':
+        ap['Tags'].append({'Key': 'AuditCloseRequest', 'Value': 'pending'})
+    with patch.object(handler, 'find_running_tasks_for_investigation', return_value=['old']), \
+            patch.object(handler, 'verify_handover'), pytest.raises(handler.HandoverFailedError) as err:
+        create()
+    assert err.value.status_code in (409, 503)
+    assert len(efs.tokens) == 1
+    ecs.stop_task.assert_not_called()
+    ecs.register_task_definition.assert_not_called()
+    ecs.run_task.assert_not_called()
+
+
+@pytest.mark.parametrize('peer', [False, True], ids=['alone', 'with-running-peer'])
+@pytest.mark.parametrize('failure', ['register', 'run-exception', 'run-failures', 'tag'])
+def test_post_provision_failure_preserves_recoverable_workspace(workspace, peer, failure):
+    efs, ecs, create = workspace
+    winner = {}
+
+    def fail(**kwargs):
+        # Publish the winner before unwinding. Distinct IDs expose a rollback
+        # that stops the wrong task or deregisters the winner's definition.
+        operation.side_effect = None
+        ecs.run_task.return_value = {'tasks': [{'taskArn': 'task/winner'}]}
+        ecs.register_task_definition.return_value = {'taskDefinition': {'taskDefinitionArn': 'def:winner'}}
+        if peer:
+            winner.update(create(user='bob'))
+            winner['mount'] = mounted_ap(ecs)
+        if failure == 'run-failures':
+            return {'failures': [{'reason': 'injected failure'}]}
+        raise ClientError({'Error': {'Code': 'Injected', 'Message': 'injected failure'}}, failure)
+
+    operation = {'register': ecs.register_task_definition, 'run-exception': ecs.run_task,
+                 'run-failures': ecs.run_task, 'tag': ecs.tag_resource}[failure]
+    ecs.run_task.return_value = {'tasks': [{'taskArn': 'task/loser'}]}
+    ecs.register_task_definition.return_value = {'taskDefinition': {'taskDefinitionArn': 'def:loser'}}
+
+    operation.side_effect = fail
+    with pytest.raises(Exception, match='injected failure'):
+        create()
+    assert len(efs.tokens) == 1
+    if failure == 'tag':
+        ecs.stop_task.assert_called_once()
+        assert ecs.stop_task.call_args.kwargs['task'] == 'task/loser'
+    else:
+        ecs.stop_task.assert_not_called()
+    if failure != 'register':
+        ecs.deregister_task_definition.assert_called_once_with(taskDefinition='def:loser')
+    else:
+        ecs.deregister_task_definition.assert_not_called()
+    if peer:
+        assert list(efs.points) == [winner['accessPointId']] == [winner['mount']]
+    ap, = efs.points.values()
+    tags = {t['Key']: t['Value'] for t in ap['Tags']}
+    assert tags['ManagedBy'] == 'rosa-boundary-lambda' and tags['CreatedAt']
+    assert create(skip=True)['accessPointId'] == ap['AccessPointId']
+    assert len(efs.tokens) == 1
 
 
 class TestMinimumTaskTimeout:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one readiness command through Boundary's CLI and a local controlling PTY.
 
-Linux, Python standard library only. Authenticate/configure OCM separately.
+Linux or macOS, Python standard library only. Authenticate/configure OCM separately.
 Never create, stop or close tasks/investigations; never retry remote commands.
 """
 
@@ -64,8 +64,8 @@ def arguments():
         parser.error("invalid profile name")
     if not re.fullmatch(r"[0-9a-f]{32}", args.session):
         parser.error("--session must be the 32-character task ID returned by Boundary")
-    if not sys.platform.startswith("linux"):
-        parser.error("this controlling-terminal helper supports Linux only")
+    if sys.platform not in ("linux", "darwin"):
+        parser.error("this controlling-terminal helper supports Linux and macOS only")
     return args
 
 
@@ -95,20 +95,24 @@ def child_exited(pid):
 
 def stop_group(process):
     """Bound local CLI/plugin cleanup; never signal a remote task."""
-    for sig, grace in ((signal.SIGTERM, TERM_GRACE), (signal.SIGKILL, KILL_GRACE)):
+    def signal_group(sig):
         try:
             os.killpg(process.pid, sig)
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # macOS returns EPERM when the reserved leader is the group's only (zombie) member.
+            if sys.platform != "darwin" or not child_exited(process.pid):
+                raise
+
+    for sig, grace in ((signal.SIGTERM, TERM_GRACE), (signal.SIGKILL, KILL_GRACE)):
+        signal_group(sig)
         deadline = time.monotonic() + grace
         while not child_exited(process.pid) and time.monotonic() < deadline:
             time.sleep(0.02)
         if child_exited(process.pid):
             # Kill lingering same-group plugin children before releasing the PID.
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            signal_group(signal.SIGKILL)
             return process.wait(timeout=KILL_GRACE)
     return None
 
@@ -170,7 +174,7 @@ def run(args):
                 except OSError as exc:
                     if exc.errno != errno.EIO or event.data != "terminal":
                         raise
-                    chunk = b""  # Linux PTY EOF.
+                    chunk = b""  # Some PTYs signal EOF with EIO instead of an empty read.
                 if not chunk:
                     selector.unregister(event.fileobj)
                     continue

@@ -5,8 +5,12 @@ description: Explains how the Boundary CLI authenticates SREs against Keycloak v
 tags: [identity, oidc, pkce, device-code-flow, aws-sts, authentication, cli]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-02T00:39:02.440Z
 sources:
+  - id: openwiki-source-84177eee21b0f3eb77df526a
+    resource: repo://deploy/regional/iam.tf
+  - id: openwiki-source-d176128a85129af793772942
+    resource: repo://deploy/regional/lambda-create-investigation.tf
   - id: openwiki-source-73fb9fed3b2d2567893f6d9c
     resource: repo://internal/auth/callback.go
   - id: openwiki-source-d8e76337d241d645fdbde114
@@ -29,7 +33,11 @@ sources:
     resource: repo://internal/cmd/start_session.go
   - id: openwiki-source-ed952cc20b88f9a9e8bbf0c3
     resource: repo://internal/config/config_test.go
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+  - id: openwiki-source-a6037a5955153e01dc60d90b
+    resource: repo://internal/lambda/client.go
+  - id: openwiki-source-253b57ec87256e726a724093
+    resource: repo://lambda/create-investigation/handler.py
+generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
 ---
 
 # Identity and access architecture
@@ -89,7 +97,7 @@ If STS rejects a *cached* token with a recognized auth error — `isAuthError` m
 
 This is a two-stage flow: the invoker credential authorizes the Lambda invocation only, while the returned/configured SRE role credential is used for ECS task waiting, credential configuration, and ECS Exec. By contrast, `investigation create` only ever authenticates with the invoker role: it makes a single Lambda call that creates the investigation's EFS access point without launching an ECS task, so no second role assumption is needed.
 
-The Lambda Function URL itself is configured for AWS IAM authorization: the regional invoker policy grants `lambda:InvokeFunction` on the function ARN because the CLI uses direct Lambda SDK invocation, and the Lambda independently checks an OIDC token supplied in `X-OIDC-Token` (with a Bearer header fallback). A valid AWS invocation credential therefore does not replace application-level token validation — see [Keycloak and OIDC provider integration](../integrations/keycloak-deployment.md) for how the Lambda verifies that token and derives the ABAC identity it tags onto the launched ECS task, and [Credential lifecycle](../security/credential-lifecycle.md) for how the shared SRE role's trust policy and session-tag conditions are defined in Terraform.
+The CLI's normal path invokes the Lambda directly through the AWS SDK with `lambda:InvokeFunction`; the separately retained Function URL is configured for AWS IAM authorization and is not the CLI invocation path. For create/session actions, the CLI includes an OIDC token in the Lambda event and the handler validates it independently of AWS invocation authorization. The `get_config` action is intentionally read-only and does not require an application token: effective IAM invoke permission is its access boundary, and the response contains deployment settings including the shared SRE role ARN. See [configuration discovery](../../docs/architecture/config-discovery.md) for the disclosure boundary and [Keycloak and OIDC provider integration](../integrations/keycloak-deployment.md) for token validation and ABAC identity; [Credential lifecycle](../security/credential-lifecycle.md) covers the shared SRE role's trust policy and session-tag conditions.
 
 ```mermaid
 sequenceDiagram
@@ -111,6 +119,8 @@ sequenceDiagram
 *The CLI's two-stage role assumption for `session create`: an invoker-role credential authorizes the Lambda call, and a second, independently assumed SRE role credential authorizes ECS task access. A failed `AssumeRoleWithWebIdentity` against a cached token triggers exactly one forced-login retry through the same OIDC flow (not pictured).*
 
 ## Related pages
+
+For operator procedures, use the [user access guide](../../docs/runbooks/user-access-guide.md#getting-access) and [account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes). The user guide distinguishes [investigation management from task ownership](../../docs/runbooks/user-access-guide.md#investigation-management-versus-task-ownership).
 
 - [Credential lifecycle](../security/credential-lifecycle.md) — the account-level Terraform that defines the Keycloak OIDC provider(s), the shared SRE/invoker IAM roles, and their ABAC trust-policy conditions.
 - [Keycloak and OIDC provider integration](../integrations/keycloak-deployment.md) — realm/client configuration, required ID token claims, and the Lambda's own JWKS-based token validation.

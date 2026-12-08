@@ -54,10 +54,10 @@ sources:
     resource: repo://components/trusted-actions/tests/proxy-backplane/main.go
   - id: openwiki-source-8ea12a05c67ed54e49e49437
     resource: repo://Containerfile
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-03T16:03:06.462Z
 ---
 
 Trusted Actions exposes a single HTTP API, defined OpenAPI-first under
@@ -219,23 +219,22 @@ which one backs a given deployment.
 
 ## Container build and distribution
 
-The Trusted Actions server is built and shipped from its own
+The Trusted Actions **HTTP server** is built from its own
 [`components/trusted-actions/Containerfile`](../../components/trusted-actions/Containerfile),
-not from the repository-root `Containerfile`. The component's Containerfile
-is a small two-stage build: a `registry.access.redhat.com/hi/go` builder
-stage runs `go build -o bin/rosa-trusted-actions-server ./cmd/server`, and the
-resulting binary is copied into a `registry.access.redhat.com/hi/core-runtime`
-image (pinned by digest), which `EXPOSE`s port `8080`, runs as non-root user
-`1001`, and sets `ENTRYPOINT ["rosa-trusted-actions-server"]` — the same
-binary documented throughout this page.
+not from the repository-root `Containerfile`. The component file has two stages:
+a `registry.access.redhat.com/hi/go:latest` builder runs
+`go build -o bin/rosa-trusted-actions-server ./cmd/server`; the final stage
+copies that binary into a digest-pinned
+`registry.access.redhat.com/hi/core-runtime` image, exposes port `8080`, runs
+as non-root user `1001`, and sets `ENTRYPOINT ["rosa-trusted-actions-server"]`.
 
-The repository-root `Containerfile` is unrelated: it builds the `rosa-boundary`
-CLI's ephemeral SRE investigation container (an AWS ECS Fargate image with
-`ocm`, `backplane-cli`, `osdctl`, and optionally Claude Code baked in), not any
-Trusted Actions artifact. Treat the two Containerfiles as building and
-shipping entirely separate images; see
-[Trusted Actions architecture](../architecture/trusted-actions-overview.md)
-for how the two components relate within the monorepo.
+The repository-root `Containerfile` builds Boundary's ephemeral SRE
+investigation image and also includes the standalone `rta` HTTP client built
+from the Trusted Actions module; it does **not** build or embed the Trusted
+Actions server. The two files therefore ship separate artifacts: the Boundary
+image carries a client that calls a running server, while the component image
+runs that server. See [Trusted Actions architecture](../architecture/trusted-actions-overview.md)
+for how the components relate within the monorepo.
 
 ## Command-line entry points
 
@@ -280,13 +279,12 @@ flowchart LR
 
 ## Calling from Boundary
 
-Boundary ships the standalone `rta` HTTP client inside the operator image; it
-does not embed the TA server in the Boundary CLI. The repository-root
-[`Containerfile`](../../Containerfile) builds `rta` from this same-checkout
-`components/trusted-actions` source in its own `rta-builder` stage — a
-`registry.access.redhat.com/hi/go` image that runs `go build` against
-`cmd/rta` and `internal/` with `CGO_ENABLED=0` and `-trimpath`, embedding
-version/commit/build-date via `-ldflags -X` — and the final `rosa-boundary`
+Boundary's runtime image ships the standalone `rta` HTTP client, not the
+Trusted Actions server. The repository-root [`Containerfile`](../../Containerfile)
+builds `rta` from the same-checkout `components/trusted-actions` source in its
+own `rta-builder` stage. It copies the nested module's `cmd/rta`, `internal/`,
+and `VERSION`, then uses `CGO_ENABLED=0` and `go build -mod=readonly -trimpath`
+with version, commit, and build-date linker flags. The final `rosa-boundary`
 image copies only the resulting stripped, static `/out/rta` binary into
 `/usr/local/bin/rta`; the Go toolchain, source, and module cache never enter
 the final image.

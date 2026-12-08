@@ -34,7 +34,7 @@ func TestConfigListNoProfiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != "No profiles found. Run 'rosa-boundary config init --help' to create one.\n" {
+			if !strings.Contains(got, "No profiles found.") || !strings.Contains(got, "config sync-profiles --help") || !strings.Contains(got, "config init --help") {
 				t.Fatalf("config list-profiles = %q", got)
 			}
 		})

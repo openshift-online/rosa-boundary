@@ -389,9 +389,13 @@ def test_close_cleanup_lists_and_deregisters_task_definitions(ecs_client, ecs_cl
     finalizer = Finalizer(ecs=ecs_client, efs=None, s3=None, ssm=None, ecs_cluster='unused',
                           efs_filesystem_id=fs, audit_bucket='', account_id='', mount_path='',
                           started_by=None, task_definition_family='rosa-boundary-dev')
-    assert finalizer.deregister_task_definitions('cluster', investigation, ap) == len(task_definition_arns)
+    # Registration is not idempotent: a retry can leave an extra active revision.
+    active = set(ecs_client.list_task_definitions(familyPrefix=family, status='ACTIVE')['taskDefinitionArns'])
+    assert len(set(task_definition_arns)) == 2
+    assert set(task_definition_arns) <= active
+    assert finalizer.deregister_task_definitions('cluster', investigation, ap) == len(active)
 
-    for task_definition_arn in task_definition_arns:
+    for task_definition_arn in active:
         describe_response = ecs_client.describe_task_definition(
             taskDefinition=task_definition_arn
         )

@@ -221,6 +221,11 @@ type AuditEntry struct {
 	// Example: not_required
 	ApprovalState *string `json:"approval_state,omitempty"`
 
+	// AuditReferenceLink Audit reference supplied for POST /run calls; omitted otherwise
+	//
+	// Example: ROSAENG-1234
+	AuditReferenceLink *string `json:"audit_reference_link,omitempty"`
+
 	// ExecutionId Execution ID. For POST /run: the created ID. For GET /runs/{id}: the accessed ID. Empty otherwise.
 	//
 	// Example: 1a2cc9ec-fac0-43eb-ba2b-b3f1124f6aea
@@ -230,11 +235,6 @@ type AuditEntry struct {
 	//
 	// Example: e2f91a3b-...
 	Id openapi_types.UUID `json:"id"`
-
-	// Jira Jira ticket (populated for POST /run calls; empty otherwise)
-	//
-	// Example: ROSAENG-1234
-	Jira *string `json:"jira,omitempty"`
 
 	// Method HTTP method
 	Method AuditEntryMethod `json:"method"`
@@ -331,6 +331,11 @@ type Execution struct {
 	// ApprovalState Approval lifecycle for an execution
 	ApprovalState *ApprovalState `json:"approval_state,omitempty"`
 
+	// AuditReferenceLink Audit reference supplied when the action was submitted
+	//
+	// Example: ROSAENG-1234
+	AuditReferenceLink *string `json:"audit_reference_link,omitempty"`
+
 	// CompletedAt When the reconciler detected both Jobs done
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
 
@@ -352,11 +357,6 @@ type Execution struct {
 	//
 	// Example: fa65418c-f4eb-4f5c-8314-baaeb695ba7d
 	Id openapi_types.UUID `json:"id"`
-
-	// Jira Associated Jira ticket
-	//
-	// Example: ROSAENG-1234
-	Jira *string `json:"jira,omitempty"`
 
 	// ManifestWorkName Dispatch resource name
 	//
@@ -460,16 +460,16 @@ type ExecutionOutputLinks struct {
 
 // ExecutionRequest defines model for ExecutionRequest.
 type ExecutionRequest struct {
+	// AuditReferenceLink Nonblank reference for the audit record, such as a PagerDuty incident URL or a ticket key. The service records this value without resolving it.
+	//
+	// Example: https://example.pagerduty.com/incidents/PABC123
+	AuditReferenceLink string `json:"audit_reference_link"`
+
 	// DryRun Execute the TA's dry_run_action instead (preview)
 	DryRun *bool `json:"dry_run,omitempty"`
 
 	// Force Bypass write cooldown and max-concurrent limits
 	Force *bool `json:"force,omitempty"`
-
-	// Jira Jira ticket reference; must match PROJECT-NUMBER format (e.g. ROSAENG-1234)
-	//
-	// Example: ROSAENG-1234
-	Jira string `json:"jira"`
 
 	// Params Key-value pairs of TA parameters (all values are strings)
 	//

@@ -35,6 +35,9 @@ func (ResourceTarget) isTarget() {}
 type KubeClients struct {
 	Dynamic     dynamic.Interface
 	PodExecutor backplane.PodExecutor
+	// PodLogs is set only for actions that implement PodLogAction and return
+	// true from UsesPodLogs.
+	PodLogs backplane.PodLogReader
 }
 
 type KubeActionRequest struct {
@@ -85,6 +88,42 @@ type KubeAction interface {
 	RequiredRBAC(target ResourceTarget) []backplane.RBACRule
 	UsesPodExec() bool
 	Execute(ctx context.Context, clients KubeClients, req KubeActionRequest) (*ActionResult, error)
+}
+
+// PodLogAction is an optional extension of KubeAction for actions that read
+// container logs through the pods/log subresource. It is separate from
+// KubeAction so that existing actions do not have to declare it; the Kube
+// scope builds a PodLogReader only for actions that implement it and return
+// true.
+type PodLogAction interface {
+	KubeAction
+	UsesPodLogs() bool
+}
+
+// ClusterScopedAction marks a KubeAction whose target is cluster-scoped and
+// therefore does not participate in namespace allowlisting. The decision comes
+// from code, not from a caller-supplied param, so it cannot be used to bypass
+// the allowlist.
+type ClusterScopedAction interface {
+	KubeAction
+	IsClusterScoped() bool
+}
+
+// NamespacedDefaultAction marks a KubeAction that has a fixed target namespace
+// it falls back to when the request omits one. The value comes from code, not
+// from the caller, so authorization is judged against the default rather than an
+// empty namespace.
+type NamespacedDefaultAction interface {
+	KubeAction
+	DefaultNamespace() string
+}
+
+// FixedTargetAction marks a KubeAction that always acts on the same
+// Kubernetes object. DeriveTarget returns that target for authorization so the
+// secret allowlist is enforced against the real resource, not an empty one.
+type FixedTargetAction interface {
+	KubeAction
+	FixedTarget() ResourceTarget
 }
 
 // AWSAction is implemented by actions that run against the AWS API.

@@ -76,7 +76,7 @@ RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py ocm \
         --version "${OCM_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)" --validate-installed
 
 # renovate: datasource=github-releases depName=openshift/backplane-cli
-ARG BACKPLANE_CLI_VERSION="v1.1.0"
+ARG BACKPLANE_CLI_VERSION="v1.1.1"
 RUN --mount=type=secret,id=GITHUB_TOKEN \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_ID \
     --mount=type=secret,id=rosa-boundary-github-app/GITHUB_APP_PEM \
@@ -116,7 +116,7 @@ RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py oc \
         --version "${OC_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)" --validate-installed
 
 # renovate: datasource=github-tags depName=aws/aws-cli
-ARG AWSCLI_VERSION="2.42.4"
+ARG AWSCLI_VERSION="2.43.2"
 RUN python3 /usr/local/share/sre-tools/sre_tools.py aws \
         --version "${AWSCLI_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)"
 RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py aws \
@@ -130,7 +130,7 @@ RUN python3 /usr/local/share/sre-tools/verify_sre_tools.py combine /opt/inventor
 FROM tools-base AS claude-builder
 
 # renovate: datasource=github-releases depName=anthropics/claude-code
-ENV CLAUDE_CODE_VERSION="2.1.332"
+ENV CLAUDE_CODE_VERSION="2.1.337"
 ENV CLAUDE_CODE_URL_SLUG="anthropics/claude-code"
 ENV CLAUDE_CODE_URL="https://api.github.com/repos/${CLAUDE_CODE_URL_SLUG}/releases/tags/v${CLAUDE_CODE_VERSION}"
 ENV CLAUDE_CODE_CHECKSUM_FILE="SHASUMS256.txt"
@@ -160,7 +160,7 @@ RUN mkdir --parents /opt/claude \
 FROM tools-base AS opencode-builder
 
 # renovate: datasource=github-releases depName=anomalyco/opencode
-ENV OPENCODE_VERSION="2.4.2"
+ENV OPENCODE_VERSION="2.4.4"
 ENV OPENCODE_URL_SLUG="anomalyco/opencode"
 ENV OPENCODE_URL="https://api.github.com/repos/${OPENCODE_URL_SLUG}/releases/tags/v${OPENCODE_VERSION}"
 ENV OPENCODE_CHECKSUM_FILE="SHA256SUMS"
@@ -204,7 +204,7 @@ RUN mkdir --parents /opt/opencode \
 FROM tools-base AS codex-builder
 
 # renovate: datasource=github-releases depName=openai/codex
-ENV CODEX_VERSION="0.172.0"
+ENV CODEX_VERSION="0.174.0"
 ENV CODEX_URL_SLUG="openai/codex"
 ENV CODEX_URL="https://api.github.com/repos/${CODEX_URL_SLUG}/releases/tags/rust-v${CODEX_VERSION}"
 ENV CODEX_CHECKSUM_FILE="codex-package_SHA256SUMS"
@@ -243,7 +243,7 @@ RUN mkdir --parents /opt/codex \
 FROM tools-base AS pi-builder
 
 # renovate: datasource=github-releases depName=earendil-works/pi
-ENV PI_VERSION="1.6.1"
+ENV PI_VERSION="1.8.0"
 ENV PI_URL_SLUG="earendil-works/pi"
 ENV PI_URL="https://api.github.com/repos/${PI_URL_SLUG}/releases/tags/v${PI_VERSION}"
 ENV PI_CHECKSUM_FILE="SHA256SUMS"
@@ -355,7 +355,7 @@ RUN curl --silent --location --fail \
 # Build only the CLI from the nested module in this exact source context.
 # The compiler, source and module cache never enter the final image.
 # Go version and multi-arch manifest digest checked 2026-11-19.
-FROM registry.access.redhat.com/hi/go:1.27.4@sha256:4ab5716af6e999011ae195f0f1753cfc6e55e84ee63ba8bd5b74b1e81024bab3 AS rta-builder
+FROM registry.access.redhat.com/hi/go:1.27.4@sha256:0a300e5bd6ebfc1ec94d7a277926df78c39aa406e47f8a73edabc0ea41ae0f30 AS rta-builder
 
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/trusted-actions
@@ -470,7 +470,7 @@ COPY skel/sre/ /etc/skel-sre/
 
 # The credential helper accepts only fixed OCM configure/clear operations and
 # writes exclusively to task-scoped mounts overlaid below the EFS-backed home.
-COPY --chmod=755 utils/rosa-boundary-credential-helper /usr/local/bin/
+COPY --chmod=755 utils/rosa-boundary-credential-helper utils/neighbors /usr/local/bin/
 # Warn at the prompt when a Backplane kubeconfig token expires (renewal stopped).
 COPY --chmod=644 utils/rosa-boundary-backplane-expiry.sh /etc/profile.d/rosa-boundary-backplane-expiry.sh
 # Run the unprivileged rsync loop independently of interactive shells.

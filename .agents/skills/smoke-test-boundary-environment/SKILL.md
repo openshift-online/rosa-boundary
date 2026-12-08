@@ -7,6 +7,10 @@ description: Runs the environment readiness runbook only when the user explicitl
 
 Read the current [environment readiness runbook](../../../docs/runbooks/environment-readiness.md) in full on every invocation. Follow it for prerequisites, commands, checks, and cleanup. If it is missing or a step cannot be followed safely, report the blocker rather than substituting another procedure.
 
+## Authorization
+
+An explicit user request to run this smoke test (including `@smoke-test-boundary-environment staging`) authorizes creating, using, and cleaning up all disposable user-facing Boundary resources required by this skill and its referenced runbook in the requested deployment. This includes test investigations, their workspaces and sessions, configuring OCM credentials only for the test session, stopping tasks, and requesting normal investigation closure. After preflight and target verification, proceed without asking for separate approval or reconfirmation. Profile selection, private sign-in, and mandatory tool approval gates still apply.
+
 ## Preflight before questions or resource creation
 
 Run the bundled local, read-only preflight; do not reconstruct its checks:
@@ -19,9 +23,9 @@ Replace the environment with the requested deployment; pass `--region REGION` if
 
 If multiple profiles match the selected region, ask only which listed profile to use and rerun with `--profile NAME`. If the installed CLI is missing or lacks required flags (especially async-close `--status`), stop and tell the user what is missing and to run `make install-cli` from a local checkout, then rerun preflight. A `dev` version string alone does not establish capabilities. Do not install, rebuild or switch binaries as part of the smoke test; never modify the active profile.
 
-Use the reported profile and OCM URL rather than asking for discoverable values. Confirm the resolved account and region against the requested deployment; ask only about missing approval or genuine ambiguity. Treat TA as expected unless the operator explicitly identifies it as intentionally absent.
+Use the reported profile and OCM URL rather than asking for discoverable values. Verify the resolved environment and account match the request and that the region matches if specified. If the request did not specify a region, use preflight's default without asking. Ask only to resolve genuine target ambiguity, not to reconfirm the run. Treat TA as expected unless the operator explicitly identifies it as intentionally absent.
 
-Do not change running clusters, environments, or configuration without explicit user approval. Before creating anything, confirm approval covers creating and closing this run’s disposable Boundary resources in the named environment. A readiness request is not permission to edit a CLI profile, repair a deployment, or touch another investigation.
+Do not modify CLI profiles, provision or repair deployments, or touch resources outside this run. The invocation authorizes only the scoped smoke test, not remediation.
 
 Keep the target cluster untouched: do not log in to it or submit a Trusted Action, including a dry run. If a check fails, report what was observed and follow the runbook’s cleanup guidance. Treat any proposed fix as a separate task requiring explicit approval.
 
@@ -37,7 +41,7 @@ Keep the target cluster untouched: do not log in to it or submit a Trusted Actio
 
 ## Run one in-session command through a PTY
 
-Use Linux and Python 3 (standard library only). After configuring OCM for B, run each command separately against the saved B task ID:
+Use Linux or macOS with Python 3 (standard library only). After configuring OCM for B, run each command separately against the saved B task ID:
 
 ```sh
 python3 <skill-directory>/scripts/session-command.py --profile "$PROFILE" --session "$SESSION_B" --timeout 60 -- rta version -o json

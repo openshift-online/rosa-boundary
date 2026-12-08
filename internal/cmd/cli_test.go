@@ -175,7 +175,7 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 	// Check every public level: old task commands must not be reachable beneath
 	// a supported group, and no unexpected leaf can silently enter the contract.
 	assertCommandTree(t, root, map[string]any{
-		"config":        map[string]any{"init": nil, "list-profiles": nil, "use-profile": nil, "get": nil},
+		"config":        map[string]any{"init": nil, "list-profiles": nil, "use-profile": nil, "get": nil, "sync-profiles": nil},
 		"investigation": map[string]any{"create": nil, "list": nil, "close": nil},
 		"session": map[string]any{
 			"create": nil, "list": nil, "join": nil, "close": nil,

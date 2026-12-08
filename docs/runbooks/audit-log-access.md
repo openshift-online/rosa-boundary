@@ -2,9 +2,7 @@
 
 ## Overview
 
-This runbook explains how to access rosa-boundary audit logs stored in S3 without requiring
-administrator credentials. Audit logs include CloudWatch session logs and workspace artifacts
-synced from EFS after each investigation task stops.
+Use the approved S3 reader role to inspect a stopped task’s workspace upload. CloudWatch session transcripts require separate access. If you already have the role, [authenticate](#authenticate-to-aws) and [list the artifacts](#retrieve-audit-logs); otherwise request access below.
 
 ## Access Model
 
@@ -98,6 +96,8 @@ administrator access patterns and will fail with AccessDenied.
 
 ### List Investigations for a Cluster
 
+The examples below are read-only in AWS. Replace the sample identifiers with the approved cluster, investigation, account and region. Confirm `BUCKET` matches the regional Terraform `bucket_name` output before listing or downloading anything.
+
 ```bash
 CLUSTER_ID="rosa-stage-01"
 REGION="us-east-1"
@@ -133,7 +133,8 @@ aws s3 cp "s3://${BUCKET}/${CLUSTER_ID}/${INVESTIGATION_ID}/${DATE}/${TASK_ID}/a
 ### Download All Artifacts for an Investigation
 
 ```bash
-# Sync to local directory
+# Only on an approved encrypted volume; restrict access to new local files.
+umask 077
 mkdir -p ~/audit-review/${INVESTIGATION_ID}
 aws s3 sync "s3://${BUCKET}/${CLUSTER_ID}/${INVESTIGATION_ID}/" \
   ~/audit-review/${INVESTIGATION_ID}/ \
@@ -176,67 +177,62 @@ Session logs are stored in:
 - SSM session log group: Configured per deployment
 - Container log group: Configured per deployment
 
-Obtain the exact log group names from the deployment's Terraform outputs or regional README.
-
-## Complete Example Workflow
-
-```bash
-# 1. Authenticate to stage
-rh-aws-saml-login rosa-boundary-stage/150100906299-rosa-boundary-audit-reader
-
-# 2. Set variables
-export AWS_ACCOUNT="150100906299"
-export ENV="stage"
-export REGION="us-east-1"
-export CLUSTER_ID="rosa-stage-01"
-export INVESTIGATION_ID="INC-12345"
-export BUCKET="${AWS_ACCOUNT}-rosa-boundary-${ENV}-${REGION}"
-
-# 3. List all artifacts for the investigation
-aws s3 ls "s3://${BUCKET}/${CLUSTER_ID}/${INVESTIGATION_ID}/" --recursive --region "${REGION}"
-
-# 4. Identify the task ID and date from the output
-export TASK_ID="14e118838eaa4780968abbb4e4bef749"
-export DATE="20261021"
-
-# 5. Preview bash history for the selected attempt
-export ATTEMPT="<attempt UUID from this task's audit_sync event>"
-aws s3 cp "s3://${BUCKET}/${CLUSTER_ID}/${INVESTIGATION_ID}/${DATE}/${TASK_ID}/attempts/${ATTEMPT}/workspace/.bash_history" -
-
-# 6. Download all artifacts locally
-mkdir -p ~/audit-review/${INVESTIGATION_ID}
-aws s3 sync "s3://${BUCKET}/${CLUSTER_ID}/${INVESTIGATION_ID}/" \
-  ~/audit-review/${INVESTIGATION_ID}/ \
-  --region "${REGION}"
-
-# 7. Review artifacts
-ls -la ~/audit-review/${INVESTIGATION_ID}/
-```
-
-## Multi-Region Access
-
-The audit reader role grants access to buckets in all AWS regions where rosa-boundary is deployed:
-
-- `us-east-1` (US East - N. Virginia)
-- `us-east-2` (US East - Ohio)
-- `us-west-1` (US West - N. California)
-- `us-west-2` (US West - Oregon)
-
-Always specify the `--region` flag matching the bucket's region. If unsure, check with the
-cluster operator or try the primary region (`us-east-1`) first.
+Obtain exact log group names from the deployment's Terraform outputs or the deployed HCP Terraform workspace; `deploy/regional/outputs.tf` defines the regional outputs.
 
 ## Retention and Security
 
 - **Retention**: Audit artifacts follow the deployment's retention policy (consult your security team)
-- **Access logs**: All S3 access is logged via CloudTrail
+- **Access logs**: Confirm S3 data-event coverage with the account owner before relying on CloudTrail for object reads
 - **Downloaded artifacts**: Protect local copies according to your organization's data handling policies
 - **Sensitive data**: Audit logs may contain cluster identifiers, investigation IDs, and command history
   - Do not share outside authorized personnel
   - Store downloaded artifacts on encrypted volumes
   - Delete local copies when audit is complete
 
+## External policy, reader permissions, and verification
+
+The CLI uses direct SDK `lambda:InvokeFunction`, not a Function URL.
+Organization SCPs and other external controls can deny an otherwise allowed
+operation; this repository does not establish their effective live policy.
+Confirm the target account's SCP permits the SDK path and the required
+STS/ECS/SSM operations. Do not assume a Terraform plan proves that an OIDC
+session can use them.
+
+The SRE exec grant is not an audit-reader grant: it does not grant CloudWatch
+log reads or general audit-bucket object reads. Its narrow `_boundary-close/fsap-*/*.json`
+read grant is for close receipts only, not workspace artifacts. Independent `aws logs` / `aws s3`
+commands require an AWS CLI and a separately authorized operator/audit-reader
+identity in the correct account and Region. That identity needs scoped log,
+S3 and applicable KMS access approved by the deployment operator. Do not add
+long-lived credentials to the container or investigation workspace to obtain it.
+
+The [audit bucket policy](../../deploy/regional/s3.tf) denies non-TLS access;
+it is not a blanket deny of every non-task principal. Object Lock/versioning
+protect retained versions but do not supply reader permissions. Cross-account
+audit replication additionally requires the destination bucket, retention and
+bucket policy to be configured separately. Task logging and encryption grants
+are in [regional IAM](../../deploy/regional/iam.tf) and
+[the exec key policy](../../deploy/regional/kms.tf), not hand-created user
+policies from this guide.
+
+## Verification and limits
+
+For ordinary setup, follow [CLI authentication](../architecture/cli-authentication.md)
+and the [user access guide](user-access-guide.md).
+Review account trust, regional grants, Lambda claim checks and the close
+service's authorization together. Source and policy tests describe the intended controls;
+they do not prove deployed IAM, SCPs, or audit-reader access.
+
+A real enforcement test requires separate personal-dev authorization and
+known deployed artifacts. Include positive and negative group/UUID cases,
+another user's exec/stop denial, and separate audit retrieval. Do not use
+`aws ecs execute-command --dry-run` (there is no such option), or treat a
+successful shell connection as proof of audit sync. Use the
+[workflow's audit verification](investigation-workflow.md#verify-audit-evidence)
+and retain evidence without tokens or credentials.
+
 ## Related Documentation
 
 - [Investigation Workflow](investigation-workflow.md) — Creating and managing investigations
 - [User Access Guide](user-access-guide.md) — Initial CLI setup and configuration
-- [AWS IAM Policies](../configuration/aws-iam-policies.md) — IAM policy details
+- [Account trust and UUID changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes)

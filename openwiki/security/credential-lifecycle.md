@@ -4,8 +4,8 @@ title: Credential Lifecycle
 description: Explains how Boundary issues short-lived AWS credentials and identities — GitHub OIDC federation for CI/content publishing, Keycloak-federated IAM roles for SREs, and the shared-iam Terraform module that defines and scopes both — without ever storing long-lived AWS keys.
 tags: [credentials, iam, oidc, keycloak, github-actions, terraform, security]
 verified:
-  - by: openwiki/0.7.1
-    at: 2026-11-12T16:02:44.301Z
+  - by: openwiki/0.9.0
+    at: 2026-12-02T00:39:02.440Z
 sources:
   - id: openwiki-source-1d84986d55624099423b4413
     resource: repo://deploy/account/github-oidc.tf
@@ -13,6 +13,8 @@ sources:
     resource: repo://deploy/account/main.tf
   - id: openwiki-source-509075f8404cde427a1990b6
     resource: repo://deploy/account/modules/shared-iam/content-publishing.tf
+  - id: openwiki-source-e0e8c15f232fd81f46f03e41
+    resource: repo://deploy/account/modules/shared-iam/iam.tf
   - id: openwiki-source-d25a030029a9183fad61b582
     resource: repo://deploy/account/modules/shared-iam/lambda-invoker.tf
   - id: openwiki-source-c2905a327012a93813a2dd05
@@ -27,15 +29,15 @@ sources:
     resource: repo://deploy/account/tests/shared-iam.tftest.hcl
   - id: openwiki-source-03f3d05fc1af60a151214ce7
     resource: repo://deploy/account/variables.tf
-generated: { by: "openwiki/0.7.1", at: "2026-11-12T16:02:44.301Z" }
+generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
 ---
 
 # Credential Lifecycle
 
-Boundary never distributes long-lived AWS access keys. Every human and automated actor that needs AWS permissions gets them by federating an external identity token into a short-lived STS session, through one of two OIDC trust relationships that terminate in the account-global `shared-iam` Terraform module:
+Boundary never distributes long-lived AWS access keys. This page covers the caller-side, short-lived STS sessions created through two OIDC trust relationships in the account-global `shared-iam` Terraform module. Boundary workloads also use separate AWS service roles, such as the ECS task and execution roles; those are not OIDC-federated caller sessions.
 
 - **GitHub Actions OIDC** — CI workflows in three trusted source repositories assume per-repository publisher roles to push content, with no stored AWS secret in any workflow.
-- **Keycloak OIDC federation** — SREs (and a Lambda-invoking caller) assume a shared, attribute-based role using a Keycloak-issued JWT, with per-user isolation enforced through session tags rather than per-user IAM roles.
+- **Keycloak OIDC federation** — SREs assume the shared, attribute-based `sre_shared` role, while callers that invoke the Lambda assume the separate `lambda_invoker` role. Both use Keycloak-issued JWTs; session tags scope access without creating per-user IAM roles.
 
 This page covers only Boundary's own AWS-identity federation and role issuance. It is separate from Trusted Actions' JWT/OCM-based credential model (its own token validation and AMS checks), which is documented in [Trusted Actions authorization](../architecture/trusted-actions-authorization.md), and from the task-scoped OCM credential handoff for SRE sessions, which is a distinct mechanism from the AWS role vending described here. For how these roles fit into the broader identity architecture, see [Identity and Access](../architecture/identity-and-access.md); for the Keycloak realm/client side of the federation, see [Keycloak Deployment](../integrations/keycloak-deployment.md); for how the sessions these roles create are logged, see [Audit and Logging](../operations/audit-and-logging.md).
 
@@ -111,9 +113,11 @@ The role's trust policy has one `Allow` statement per configured Keycloak provid
 - `enable_uuid_allowlist` adds a `aws:RequestTag/uuid` condition restricting the session tag to an explicit `allowed_uuids` list. A `sre_shared` precondition fails the plan if the allowlist is enabled with an empty UUID list.
 - `enable_oidc_group_enforcement` adds a `aws:RequestTag/roles` condition requiring a specific `required_oidc_role` (default `ai-sd-sre`). A matching precondition fails the plan if group enforcement is enabled without a configured role.
 
-`aws_iam_role.lambda_invoker`, in `modules/shared-iam/lambda-invoker.tf`, renders the identical trust-policy shape (same providers, same audience/UUID/role conditions) so that an SRE's Keycloak token also yields SigV4 credentials for invoking the create-investigation Lambda's function URL. This is a first authentication layer at the AWS IAM/SigV4 level; the Lambda performs its own independent OIDC token validation afterward for application-level authorization. Its `max_session_duration` is fixed at the AWS minimum of 3,600 seconds, since its sessions are expected to be very short-lived regardless of the configurable `oidc_session_duration` used by `sre_shared`.
+`aws_iam_role.lambda_invoker`, in `modules/shared-iam/lambda-invoker.tf`, renders the identical trust-policy shape (same providers, same audience/UUID/role conditions) so that an SRE's Keycloak token also yields SigV4 credentials for invoking the create-investigation Lambda through the AWS SDK. This is a first authentication layer at the AWS IAM/SigV4 level; the Lambda performs its own independent OIDC token validation afterward for application-level authorization. Its `max_session_duration` is fixed at the AWS minimum of 3,600 seconds, since its sessions are expected to be very short-lived regardless of the configurable `oidc_session_duration` used by `sre_shared`.
 
 `sre_shared`'s `max_session_duration` is `var.oidc_session_duration` (default 3,600 seconds, validated to the AWS-allowed range of 3,600–43,200 seconds across every session-duration variable in this module).
+
+Use [account trust and UUID allowlist changes](../../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) for approvals and workspace inputs. For separate reader access and real enforcement checks, see the [audit access runbook](../../docs/runbooks/audit-log-access.md#external-policy-reader-permissions-and-verification).
 
 ## The shared-iam module as the issuance boundary
 

@@ -26,6 +26,8 @@ sources:
     resource: repo://components/trusted-actions/internal/store/postgres_iam.go
   - id: openwiki-source-57d2b1361ea439c3a9d8828b
     resource: repo://components/trusted-actions/internal/store/shared.go
+  - id: openwiki-source-0a4dbcd3f9f3b6e51a1a5f7a
+    resource: repo://components/trusted-actions/internal/store/sqlite.go
   - id: openwiki-source-1c3bf184f6289c69968a14d7
     resource: repo://components/trusted-actions/internal/store/store.go
   - id: openwiki-source-4f6d0f20d8e4f1405213641f
@@ -36,10 +38,10 @@ sources:
     resource: repo://components/trusted-actions/terraform/regional/cloudwatch.tf
   - id: openwiki-source-6955d983b4d48fea403e850a
     resource: repo://components/trusted-actions/terraform/regional/ecs.tf
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "pi", at: "2026-12-02T17:32:27.088Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-02T17:32:27.088Z
 ---
 
 # Trusted Actions audit and logging
@@ -51,7 +53,7 @@ Trusted Actions layers two audit mechanisms:
 - An HTTP middleware that writes one `models.AuditEntry` row per API request to the service's own database-backed store.
 - An `audit.Record` that the executor logs for every attempted action execution, regardless of how that execution turns out.
 
-Both ultimately surface as structured log lines that the regional Terraform pipeline ships out of CloudWatch into S3.
+Their persistence paths differ: `AuditEntry` rows are stored in the configured database and exposed through the API's `/audit` endpoint; they are not forwarded by Firehose. The per-execution `audit.Record` is emitted as a structured log line, and the regional CloudWatch subscription forwards only lines matching `msg == "audit record"` through Firehose to S3.
 
 ## The `audit.Record` shape
 
@@ -142,11 +144,11 @@ The per-request `AuditEntry` rows written by `NewAuditLogger` land in whichever 
 
 Despite returning different concrete backends, `newIAMPostgresStore` and `NewPostgresStore` both hand back the exact same `*PostgresStore` type, differing only in how the underlying `*sql.DB` authenticates its connections; both run the same `runMigrations(ctx, db, "postgres")` schema. **The store backend choice changes only how (and whether) a password reaches the database — it does not change the shape of persisted audit data.** All three backends implement the identical `store.Store` interface (`CreateAuditEntry`, `ListAuditEntries`, …) against the identical `audit_entries` column set defined once in `internal/store/shared.go`'s `auditColumns`/`buildAuditWhere`, and `models.AuditEntry` is serialized the same way regardless of backend. Likewise, the backend choice has no bearing on the separate `audit.Record` / CloudWatch → Firehose → S3 execution-log path described below: that path never touches the application database at all.
 
-`terraform/regional/ecs.tf`'s `container_environment` currently sets only `DATABASE_URL` (to the literal path `/data/trusted_actions.db`, not a `postgres://` DSN) and defines no `ROSA_TA_DB_*` variables, so every regional deployment still resolves to the **SQLite** branch above despite the IAM-Postgres and password-DSN Postgres code paths both being available. That file is not ephemeral container storage: the task definition declares a `sqlite-data` volume bound to host path `/mnt/ecs-data` and mounts it at `/data` in the app container, and the ECS service runs with `launch_type = "EC2"` and `desired_count = 1`. In practice this means:
+The checked-in `terraform/regional/ecs.tf` `container_environment` sets the database selector `DATABASE_URL` to `/data/trusted_actions.db` (a file path, not a `postgres://` DSN) and declares no `ROSA_TA_DB_*` variables. A task started with those repository-declared values selects the **SQLite** branch via `store.NewWithIAM`; this describes the checked-in configuration, not confirmed live HCP inputs or a running deployment. The task definition binds a `sqlite-data` volume to host path `/mnt/ecs-data` and mounts it at `/data`; the ECS service declares `launch_type = "EC2"` and `desired_count = 1`. If applied, this means:
 
-- The `audit_entries` table (written by `NewAuditLogger`) and the `executions` table both live in one SQLite file on the local disk of the single EC2 container instance backing the service — there is no managed database, replication, or automated backup in this Terraform for that file.
-- `SQLiteStore` additionally forces a single open connection (`db.SetMaxOpenConns(1)`) to avoid "database is locked" errors on the file, so all audit-entry and execution writes on a given task are serialized through that one connection.
-- Losing the EC2 instance or its host volume loses the full `AuditEntry` history and all `Execution` rows kept in the application database. The CloudWatch → Firehose → S3 copy of `audit.Record` log lines (below) is unaffected by this, since it is shipped continuously out of the container and never depends on the SQLite file — the two audit layers therefore have independent durability stories.
+- The `audit_entries` table (written by `NewAuditLogger`) and the `executions` table share one SQLite file on the local disk of the EC2 instance running the single desired task. This Terraform does not configure a managed database, replication, or backup for that file.
+- `SQLiteStore` forces a single open connection (`db.SetMaxOpenConns(1)`) to avoid "database is locked" errors, so audit-entry and execution writes on that task are serialized through one connection.
+- Losing the host volume, or rescheduling the task to a different host without restoring `/mnt/ecs-data`, can lose the `AuditEntry` history and `Execution` rows. The separate CloudWatch → Firehose → S3 path for `audit.Record` does not depend on the SQLite file, so the two audit layers have independent durability paths.
 
 The same `container_environment` block also sets `ROSA_TA_S3_BUCKET` (to the region's own `aws_s3_bucket.app`) and `ROSA_TA_S3_KEY_PREFIX` (`"trusted-actions"`), which populate `config.Config.S3Bucket`/`S3KeyPrefix`. No other application code path reads those two config fields back out — they are not where `AuditEntry` or `audit.Record` data is persisted. The bucket they name is, however, the same bucket the Firehose pipeline below writes audit log lines into (under `audit-logs/`) and that Terraform itself uses to distribute `config.yaml` (under `config/`) — one physical S3 bucket serves three unrelated purposes (an unused app-level storage slot, the Firehose audit-log sink, and Terraform's config object), reached through entirely different code paths.
 
@@ -182,16 +184,11 @@ The global IAM comment documents a known, accepted limitation: AWS ARN wildcards
 
 (repo://components/trusted-actions/terraform/regional/cloudwatch.tf, repo://components/trusted-actions/terraform/regional/audit_logs.tf, repo://components/trusted-actions/terraform/global/iam.tf#L1-L41, repo://components/trusted-actions/terraform/global/iam.tf#L219-L263)
 
-## Audit logging as one of two security controls
+## Audit coverage and authorization
 
-Trusted Actions' `ARCHITECTURE.md` lists exactly two controls under its Security section: account allowlisting and audit logging of all API calls with caller identity. In practice:
+The [reviewed architecture guide](../../components/trusted-actions/ARCHITECTURE.md#request-and-execution-boundary) distinguishes preventive authorization from audit evidence. The legacy `ROSA_TA_ALLOWED_ACCOUNTS` setting is parsed but not used to authorize requests; don't rely on it as an account allowlist.
 
-- `ROSA_TA_ALLOWED_ACCOUNTS` is loaded into configuration, but loading it is not an account authorization check. The executor instead enforces its configured cluster-region and scope policies.
-- **Audit logging** is the two-layer mechanism described above: the per-request `AuditEntry` store (persisted through whichever `store.Store` backend is configured — SQLite in the current regional deployment, as described in [From request to persisted record](#from-request-to-persisted-record-the-database-behind-auditentry)) and the per-execution `audit.Record` / CloudWatch → Firehose → S3 pipeline.
-
-The two controls are complementary, not interchangeable: allowlisting is a preventive control decided before a request is authorized, while the audit record set is a detective control recording what was attempted and its outcome — including attempts an allowlisted but unauthorized caller made and that were denied or skipped.
-
-(repo://components/trusted-actions/ARCHITECTURE.md#L179-L182, repo://components/trusted-actions/internal/config/config.go#L53-L53, repo://components/trusted-actions/internal/config/config.go#L257-L257, repo://components/trusted-actions/terraform/regional/ecs.tf#L21-L34)
+Request audit runs after identity extraction and before authorization. Rows can identify a caller denied by role policy, but do not cover requests rejected before the audit middleware, or the unauthenticated health endpoint. Request audit uses the configured database and is separate from the per-execution `audit.Record` stream. See [From request to persisted record](#from-request-to-persisted-record-the-database-behind-auditentry).
 
 ## Relationship to other pages
 

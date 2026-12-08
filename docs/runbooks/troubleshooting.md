@@ -169,6 +169,15 @@ Follow [User not found in group](#user-not-found-in-group) above.
 2. Verify Lambda has network access to ECS/IAM/EFS APIs
 3. Check Lambda execution role permissions
 
+When inspecting the configured `/aws/lambda/<project>-<stage>-create-investigation`
+log group, correlate messages to one invocation and treat subject/user fields as
+sensitive. Current handler messages include `Token validated for user:`
+(token validation), `User <name> not in any required group` (group
+rejection), `Launched ECS task:` (launch), and `Task launch failures:` or
+`Failed to launch ECS task:` (launch error). The Lambda uses the shared SRE role;
+there is no per-user role-creation event. For the actual outcome metric and the
+limits of what it measures, see [operations metrics](../configuration/operations-metrics.md).
+
 ### 4. AWS IAM Role Issues
 
 #### "AccessDenied" when assuming role
@@ -457,6 +466,62 @@ aws ecs execute-command \
 2. Check security groups allow NFS (port 2049)
 3. Verify subnets have EFS mount targets
 
+### Investigation close refuses multiple EFS access points
+
+If close dry-run reports that the investigation ID is **ambiguous**, or the close service reports **multiple access points share this workspace path**, do not retry with `--force`. Close cannot safely choose which access point (AP) to back up and remove. The recovery below is for a deployment operator who can establish that one AP served the workspace and the duplicate was unused. Never select an AP by age, name, or listing order.
+
+1. **Confirm the target and pause new sessions.** Coordinate with the investigation owners so nobody creates or joins sessions during recovery. Select the intended Boundary profile (`PROFILE`); independently confirm your operator AWS account (`aws sts get-caller-identity`), region (`REGION`), investigation filesystem (`FS_ID`) and deployment ECS cluster (`ECS_CLUSTER`). `CLUSTER_ID` is the ROSA cluster ID, **not** the ECS cluster; `ID` is the investigation ID. If there is already a close in progress, stop and coordinate with the deployment owner.
+
+2. **Inventory the filesystem before changing anything.** List all pages and lifecycle states, not just available APs. Record every AP matching either the workspace path or the identity tags:
+
+   ```bash
+   aws efs describe-access-points --region "$REGION" --file-system-id "$FS_ID" \
+     --query 'AccessPoints[].{AP:AccessPointId,FS:FileSystemId,Owner:OwnerId,State:LifeCycleState,Path:RootDirectory.Path,Tags:Tags}' --output json
+   ```
+
+   Check each candidate's owner account, filesystem, exact path `/<cluster-id>/<investigation-id>`, and tags: `ClusterID`, `InvestigationID`, `BoundaryResource=investigation`, and `ManagedBy=rosa-boundary-lambda`. Reconcile `oidc_sub` and `username` against the known creators. A matching path with conflicting tags (or vice versa) is an ownership conflict, not evidence of an unused AP.
+
+3. **Map tasks to APs before stopping them.** Inventory all users' affected tasks in ECS, including starting, running, stopping and recently stopped tasks. Use `aws ecs list-tasks` on the verified ECS cluster with desired status `RUNNING` and again with `STOPPED`; inspect task tags and actual status, not just desired status. For each relevant task, record the task ARN, exact task-definition ARN **including revision**, and its workspace volume:
+
+   ```bash
+   aws ecs describe-tasks --region "$REGION" --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --include TAGS \
+     --query 'tasks[].{Task:taskArn,Status:lastStatus,Definition:taskDefinitionArn,Tags:tags}'
+   aws ecs describe-task-definition --region "$REGION" --task-definition "$TASK_DEF_ARN" \
+     --query 'taskDefinition.volumes[?name==`sre-home`].efsVolumeConfiguration'
+   ```
+
+   The `fileSystemId` and `authorizationConfig.accessPointId` on the revision used by the working session identify the mount to **keep**. Cross-check all potentially referencing task-definition revisions, including active definitions without a current task (`aws ecs list-task-definitions`) and inactive revisions used by tasks. Inspect their EFS volumes for either AP ID; the latest family revision or an empty running-task list is not proof of non-use. If history is incomplete, another consumer may use the AP, or both IDs have references you cannot rule out, stop and escalate.
+
+4. **Quiesce and recheck.** Have users disconnect their ECS Exec shells. Stop each affected non-stopped session individually and wait for `STOPPED`:
+
+   ```bash
+   rosa-boundary --profile "$PROFILE" session close "$SESSION_ID" --wait
+   ```
+
+   Verify session audit evidence separately; `STOPPED` does not prove sync succeeded. Refresh the task, definition and AP inventories. Proceed only if the recorded mount is unambiguous, no new work has appeared, and you can positively identify a specific unused, unreferenced duplicate. Otherwise preserve the mappings and ask the deployment owner for review; do not delete anything.
+
+5. **Remove only the verified duplicate.** Under operator deletion authority, compare the selected `UNUSED_AP_ID` with the recorded keep ID one last time. Delete only that access point, never the filesystem, workspace directory, or mounted AP:
+
+   ```bash
+   aws efs delete-access-point --region "$REGION" --access-point-id "$UNUSED_AP_ID"
+   ```
+
+   Repeat the filesystem listing from step 2 until it succeeds and no longer lists the deleted ID. A successful delete response or a `deleting` state is not enough. If the listing does not converge to the single expected available AP, stop and escalate rather than deleting another AP.
+
+6. **Hand cleanup back to Boundary.** Run the non-mutating plan first:
+
+   ```bash
+   rosa-boundary --profile "$PROFILE" investigation close "$CLUSTER_ID" "$ID" --dry-run
+   ```
+
+   Verify the plan names the expected filesystem and retained AP and no unexpected sessions or definitions. Only then close normally, without force:
+
+   ```bash
+   rosa-boundary --profile "$PROFILE" investigation close "$CLUSTER_ID" "$ID" --wait
+   ```
+
+   If the wait ends early, use the same close command with `--status` instead of `--wait` to inspect the recorded outcome. An accepted request is not a completed close; leave backup verification and removal of the retained AP to the close service.
+
 ## Logs Collection
 
 ### Collect full diagnostic bundle
@@ -562,6 +627,6 @@ echo "Diagnostic bundle: $BUNDLE_DIR.tar.gz"
 ## Additional Resources
 
 - [Architecture Overview](../architecture/overview.md) - OIDC issuer, claims, and provider configuration
-- [AWS IAM Policies](../configuration/aws-iam-policies.md) - IAM role policies
+- [External policy, reader permissions, and verification](audit-log-access.md#external-policy-reader-permissions-and-verification)
 - [User Access Guide](user-access-guide.md) - End-user workflow
 - [Investigation Workflow](investigation-workflow.md) - Admin workflow

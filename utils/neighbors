@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+schema() {
+  cat <<'EOF'
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cluster neighbors",
+  "type": "object",
+  "required": ["cluster_id", "type", "neighbors"],
+  "additionalProperties": false,
+  "properties": {
+    "cluster_id": { "$ref": "#/$defs/id" },
+    "type": { "enum": ["management", "service", "hosted", "hive", "osd", "rosa_classic"] },
+    "neighbors": { "type": "object" }
+  },
+  "oneOf": [
+    { "properties": { "type": { "const": "management" }, "neighbors": {
+      "required": ["service_cluster", "hosted_clusters"], "additionalProperties": false,
+      "properties": { "service_cluster": { "$ref": "#/$defs/optional_id" }, "hosted_clusters": { "$ref": "#/$defs/ids" } }
+    } } },
+    { "properties": { "type": { "const": "service" }, "neighbors": {
+      "required": ["management_clusters"], "additionalProperties": false,
+      "properties": { "management_clusters": { "$ref": "#/$defs/ids" } }
+    } } },
+    { "properties": { "type": { "const": "hosted" }, "neighbors": {
+      "required": ["management_cluster", "service_cluster"], "additionalProperties": false,
+      "properties": { "management_cluster": { "$ref": "#/$defs/optional_id" }, "service_cluster": { "$ref": "#/$defs/optional_id" } }
+    } } },
+    { "properties": { "type": { "const": "hive" }, "neighbors": {
+      "required": ["managed_clusters"], "additionalProperties": false,
+      "properties": { "managed_clusters": { "$ref": "#/$defs/ids" } }
+    } } },
+    { "properties": { "type": { "enum": ["osd", "rosa_classic"] }, "neighbors": {
+      "required": ["hive"], "additionalProperties": false,
+      "properties": { "hive": { "$ref": "#/$defs/optional_id" } }
+    } } }
+  ],
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "optional_id": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }
+  }
+}
+EOF
+}
+
+# Emit one compact record per item; don't assume the API honors the requested page size.
+list() {
+  local path=$1 page=1 response count
+  shift
+  while :; do
+    response=$(ocm get "$path" --parameter "page=$page" --parameter size=100 "$@") || return
+    count=$(jq -er '(.items // if (.size | tostring) == "0" then [] else null end) |
+      if type == "array" then length else error("Expected an OCM item list") end' <<<"$response") || return
+    ((count > 0)) || break
+    jq -c '.items[]' <<<"$response" || return
+    page=$((page + 1))
+  done
+}
+
+filter() {
+  local path=$1 search=$2
+  shift 2
+  list "$path" --parameter "search=$search" "$@"
+}
+
+# These values are interpolated into OCM's SQL-like search syntax.
+search_value() {
+  [[ $1 =~ ^[a-zA-Z0-9_-]+$ ]] || fail 'Invalid identifier for OCM search'
+  printf '%s\n' "$1"
+}
+
+one() {
+  jq -cs 'if length <= 1 then .[0] else error("Ambiguous OCM lookup") end'
+}
+
+cluster_ids() {
+  jq -cs --arg self "$id" '[.[].id | strings | select(. != "" and . != $self)] | unique'
+}
+
+# Match API authorities, not the shard name (multiple shards can use one Hive).
+hive_data='def authority: try (capture("^https?://(?<host>[^/]+)").host | ascii_downcase) catch null;'
+clusters=/api/clusters_mgmt/v1/clusters
+shards=/api/clusters_mgmt/v1/provision_shards
+management=/api/osd_fleet_mgmt/v1/management_clusters
+service=/api/osd_fleet_mgmt/v1/service_clusters
+
+case "${1:-}:$#" in
+schema:1)
+  schema
+  exit
+  ;;
+for:2) input=$(search_value "$2") ;;
+*) fail "Usage: neighbors for \$CLUSTER_ID | neighbors schema" ;;
+esac
+
+ocm whoami >/dev/null || fail 'Authenticate first: ocm login --use-auth-code'
+match=$(filter "$clusters" "id='$input' or external_id='$input'" | one)
+[[ $match != null ]] || fail "Cluster not found: $input"
+id=$(search_value "$(jq -er '.id | strings' <<<"$match")")
+cluster=$(ocm get "$clusters/$id")
+
+mc=$(filter "$management" "cluster_id='$id'" | one)
+if [[ $mc != null ]]; then
+  type=management
+  parent=$(jq -r '.parent.id // empty' <<<"$mc")
+  sc=null
+  if [[ -n $parent ]]; then
+    parent=$(search_value "$parent")
+    sc=$(ocm get "$service/$parent")
+  fi
+  name=$(search_value "$(jq -er '.name | strings' <<<"$cluster")")
+  hosted=$(filter "$clusters" "hypershift.management_cluster='$name'" | cluster_ids)
+  neighbors=$(jq -cn --argjson sc "$sc" --argjson hosted "$hosted" \
+    '{service_cluster: ($sc.cluster_management_reference.cluster_id | select(. != "") // null), hosted_clusters: $hosted}')
+elif [[ $(jq -r '.hypershift.enabled // false' <<<"$cluster") == true ]]; then
+  type=hosted
+  provision_shard=$(ocm get "$clusters/$id/provision_shard")
+  mc_name=$(jq -r '.management_cluster // empty' <<<"$provision_shard")
+  shard=$(jq -er '.id | strings | select(length > 0)' <<<"$provision_shard")
+  mc=null
+  if [[ -n $mc_name ]]; then
+    mc_name=$(search_value "$mc_name")
+    mc=$(filter "$management" "name='$mc_name'" | one)
+  fi
+  sc=$(list "$service" | jq -c --arg shard "$shard" 'select(.provision_shard_reference.id == $shard)' | one)
+  neighbors=$(jq -cn --argjson mc "$mc" --argjson sc "$sc" \
+    'def cluster_id: .cluster_management_reference.cluster_id | select(. != "") // null;
+    {management_cluster: ($mc | cluster_id), service_cluster: ($sc | cluster_id)}')
+else
+  sc=$(filter "$service" "cluster_id='$id'" | one)
+  if [[ $sc != null ]]; then
+    type=service
+    children=$(filter "$management" "parent.cluster_id='$id'" |
+      jq -cs '[.[].cluster_management_reference.cluster_id | strings | select(. != "")] | unique')
+    neighbors=$(jq -cn --argjson children "$children" '{management_clusters: $children}')
+  else
+    host=$(jq -r "$hive_data"' .api.url | strings | authority // empty' <<<"$cluster")
+    hive_shards='[]'
+    if [[ -n $host ]]; then
+      hive_shards=$(list "$shards" | jq -cs --arg host "$host" "$hive_data"'
+        [.[] | select((.hive_config.server | strings | authority) == $host) | .id] | unique')
+    fi
+    if [[ $hive_shards != '[]' ]]; then
+      type=hive
+      shard_ids=$(jq -r '.[]' <<<"$hive_shards")
+      managed=$(
+        while IFS= read -r hive_shard; do
+          hive_shard=$(search_value "$hive_shard") || exit 1
+          filter "$clusters" "provision_shard_id='$hive_shard'" || exit 1
+        done <<<"$shard_ids" | cluster_ids
+      )
+      neighbors=$(jq -cn --argjson managed "$managed" '{managed_clusters: $managed}')
+    else
+      case $(jq -r '.product.id' <<<"$cluster") in
+      osd) type=osd ;;
+      rosa) type=rosa_classic ;;
+      *) fail 'Unsupported cluster type' ;;
+      esac
+      hive=null
+      host=$(ocm get "$clusters/$id/provision_shard" | jq -r "$hive_data"' .hive_config.server | strings | authority // empty')
+      if [[ -n $host ]]; then
+        # shortcut: find Hive candidates by the hive* name convention, use an authoritative registry when available.
+        hive=$(filter "$clusters" "name like 'hive%'" |
+          jq -c --arg host "$host" "$hive_data"' select((.api.url | strings | authority) == $host) | .id' | one)
+      fi
+      neighbors=$(jq -cn --argjson hive "$hive" '{hive: $hive}')
+    fi
+  fi
+fi
+
+jq -cn --arg id "$id" --arg type "$type" --argjson neighbors "$neighbors" \
+  '{cluster_id: $id, type: $type, neighbors: $neighbors}'

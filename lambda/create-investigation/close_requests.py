@@ -22,14 +22,13 @@ audit evidence. A recorded request is a request, not a decision.
 
 The record contract is shared with ``lambda/reap-investigations``. The two
 Lambdas ship as separate artifacts, so the constants, key layout and
-authorization matrix are declared in both and pinned together by
+authorization matrix for each are pinned together by
 ``tests/unit/test_close_records_contract.py`` and
 ``tests/unit/test_close_authorization_contract.py``.
 """
 
 import json
 import logging
-import os
 import re
 import uuid
 from contextlib import closing
@@ -38,9 +37,21 @@ from datetime import datetime, timedelta, timezone
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
-logger = logging.getLogger(__name__)
+from investigation_store import (
+    CONTROL_PREFIX,
+    IDENTIFIER_PATTERN as IDENTIFIER_PATTERN,
+    MANAGED_BY,
+    MANAGED_BY_LAMBDA,
+    TAG_MANAGED,
+    TAG_REQUEST as TAG_REQUEST,
+    TAG_SEAL,
+    investigation_admission_block,
+    requests_prefix,
+    safe_segment,
+    status_key,
+)
 
-CONTROL_PREFIX = '_boundary-close'
+logger = logging.getLogger(__name__)
 
 REQUEST_SCHEMA_VERSION = 1
 INTENT_SCHEMA_VERSION = 1
@@ -48,12 +59,6 @@ INTENT_SCHEMA_VERSION = 1
 KIND_REQUEST = 'close_request'
 KIND_INTENT = 'auto_close_intent'
 KIND_STATUS = 'close_status'
-
-TAG_SEAL = 'AuditCloseSeal'
-TAG_MANAGED = 'AuditCloseManagedBy'
-TAG_REQUEST = 'AuditCloseRequest'
-MANAGED_BY = 'rosa-boundary-reaper'
-MANAGED_BY_LAMBDA = 'rosa-boundary-lambda'
 
 STOP_NONE = 'none'
 STOP_SESSION_TASK = 'session_task'
@@ -83,7 +88,6 @@ TERMINAL_STATUSES = (STATUS_COMPLETED, STATUS_RETAINED)
 
 REQUEST_TOKEN_PATTERN = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
-IDENTIFIER_PATTERN = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._-]*$')
 ACCESS_POINT_PATTERN = re.compile(r'^fsap-[0-9a-f]{8,}$')
 TASK_ID_PATTERN = re.compile(r'^[0-9a-f]{32}$|^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
 
@@ -95,41 +99,6 @@ ACTIONS = ('close_session', 'request_close', 'close_status', 'register_auto_clos
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def workspace_admission_block(tags, now=None):
-    """Workspace-level reasons Create and Join must refuse admission."""
-    if TAG_SEAL in tags:
-        if tags.get(TAG_MANAGED) == MANAGED_BY:
-            return 'Workspace is closing: an automated close is in progress for audit finalization'
-        return 'Workspace sealed for audit verification; contact the operator'
-    if TAG_REQUEST in tags:
-        return 'Workspace is closing: close request recorded'
-    created = tags.get('CreatedAt')
-    if not created:
-        return ('Legacy investigation workspace is retiring; start a new investigation ID'
-                if tags.get('ManagedBy') == MANAGED_BY_LAMBDA else None)
-    try:
-        instant = datetime.fromisoformat(created.replace('Z', '+00:00'))
-        if instant.tzinfo is None:
-            raise ValueError('missing offset')
-        lifetime = timedelta(hours=float(os.environ.get('INVESTIGATION_EXPIRY_HOURS', '168')))
-        if (now or datetime.now(timezone.utc)) >= instant + lifetime:
-            return 'Investigation has expired; start a new investigation ID'
-    except (AttributeError, ValueError, OverflowError):
-        return 'Cannot verify investigation expiry; admission refused'
-    return None
-
-
-def safe_segment(value: str) -> str:
-    if not isinstance(value, str) or not IDENTIFIER_PATTERN.match(value) or '/' in value:
-        raise ValueError('unsafe key segment')
-    return value
-
-
-def requests_prefix(cluster_id: str, investigation_id: str) -> str:
-    return (f'{CONTROL_PREFIX}/requests/{safe_segment(cluster_id)}/'
-            f'{safe_segment(investigation_id)}/')
 
 
 def request_stamp(moment: str) -> str:
@@ -176,11 +145,6 @@ def intent_key(cluster_id: str, investigation_id: str, task_id: str) -> str:
     if not TASK_ID_PATTERN.match(task_id or ''):
         raise ValueError('task id is not an ECS task identifier')
     return intents_prefix(cluster_id, investigation_id) + task_id + '.json'
-
-
-def status_key(cluster_id: str, investigation_id: str) -> str:
-    return (f'{CONTROL_PREFIX}/status/{safe_segment(cluster_id)}/'
-            f'{safe_segment(investigation_id)}.json')
 
 
 def encode_record(record: dict) -> bytes:
@@ -643,6 +607,8 @@ def handle_request_close(body, identity, config, clients):
 
     request_token = str(uuid.uuid4())
     requested_at = now_iso()
+    creator_tags = investigation['tags']
+    pagerduty_incident_id = creator_tags.get('PagerDutyIncidentID', '')
     record = {
         'schema_version': REQUEST_SCHEMA_VERSION,
         'kind': KIND_REQUEST,
@@ -654,7 +620,9 @@ def handle_request_close(body, identity, config, clients):
         'access_point_path': investigation['path'],
         # Provenance only. Creating an investigation never confers permanent
         # authority over it.
-        'original_creator_sub': investigation['tags'].get('oidc_sub', ''),
+        'original_creator_sub': creator_tags.get('oidc_sub', ''),
+        'original_creator_origin': 'pagerduty' if pagerduty_incident_id else '',
+        'original_creator_incident_id': pagerduty_incident_id,
         'observed_holder_sub': observation.get('holder_sub') or '',
         'requester_sub': identity['sub'],
         'requester_username': identity.get('username', ''),
@@ -697,7 +665,7 @@ def handle_register_auto_close(body, identity, config, clients):
     cluster_id = body['cluster_id']
     investigation_id = body['investigation_id']
     task_id = body.get('task_id', '')
-    if not isinstance(task_id, str) or not TASK_ID_PATTERN.match(task_id):
+    if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
         raise CloseRequestError(400, 'task_id must be an ECS task identifier')
     stop_scope = body.get('stop_scope', STOP_SESSION_TASK)
     if stop_scope not in (STOP_SESSION_TASK, STOP_INVESTIGATION):
@@ -747,12 +715,12 @@ def handle_cancel_auto_close(body, identity, config, clients):
     cluster_id = body['cluster_id']
     investigation_id = body['investigation_id']
     task_id = body.get('task_id', '')
-    if not isinstance(task_id, str) or not TASK_ID_PATTERN.match(task_id):
+    if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
         raise CloseRequestError(400, 'task_id must be an ECS task identifier')
     key = intent_key(cluster_id, investigation_id, task_id)
     existing = _get_json(clients['s3'], config['audit_bucket'], key, config['account_id'])
     if not existing or existing.get('kind') != KIND_INTENT:
-        return {'action': 'cancel_auto_close', 'cancelled': False,
+        return {'action': 'cancel_auto_close', 'cancelled': False, 'task_id': task_id,
                 'message': 'No auto-close intent is recorded for this task.'}
     if existing.get('requester_sub') != identity['sub']:
         raise CloseRequestError(403, 'only the SRE that recorded an auto-close intent '
@@ -859,7 +827,7 @@ def handle_close_status(body, identity, config, clients):
         # Positive proof for newer CLI clients: never join an old task on the
         # strength of a different AP now occupying its investigation path.
         'join_access_point_id': (investigation['access_point_id'] if investigation
-                                 and investigation['available'] and not workspace_admission_block(tags)
+                                 and investigation['available'] and not investigation_admission_block(tags)
                                  and status_record is None
                                  and not request_keys else ''),
         'seal': seal_state,

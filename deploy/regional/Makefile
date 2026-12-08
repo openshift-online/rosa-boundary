@@ -22,7 +22,6 @@ endif
 export TF_VAR_keycloak_issuer_url        := $(shell source $(ENV_FILE) 2>/dev/null && echo $$KEYCLOAK_ISSUER_URL)
 export TF_VAR_stage_keycloak_issuer_url  := $(shell source $(ENV_FILE) 2>/dev/null && echo $$STAGE_KEYCLOAK_ISSUER_URL)
 export TF_VAR_stage_oidc_client_id       := $(shell source $(ENV_FILE) 2>/dev/null && echo $$STAGE_OIDC_CLIENT_ID)
-export TF_VAR_stage_keycloak_thumbprint  := $(shell source $(ENV_FILE) 2>/dev/null && echo $$STAGE_KEYCLOAK_THUMBPRINT)
 # ABAC tag key: defaults to 'uuid' matching OIDC principal_tags.uuid and Terraform variables.tf.
 # Legacy deployments using 'username' tag can override via .env: TF_VAR_abac_tag_key=username
 export TF_VAR_abac_tag_key               := $(shell source $(ENV_FILE) 2>/dev/null && echo $${TF_VAR_abac_tag_key:-uuid})
@@ -38,9 +37,8 @@ help:
 	@echo "  init          - Initialize Terraform"
 	@echo "  validate      - Validate Terraform configuration"
 	@echo "  plan          - Show Terraform execution plan"
-	@echo "  apply         - Build Lambda deps, then apply Terraform changes"
+	@echo "  apply         - Apply Terraform changes"
 	@echo "  destroy       - Destroy all infrastructure"
-	@echo "  build-lambda  - Build Lambda dependencies (required before apply)"
 	@echo "  lambda        - Update Lambda function only"
 	@echo "  show-env      - Display environment variables from .env"
 	@echo ""
@@ -76,13 +74,8 @@ plan:
 	export TF_VAR_keycloak_issuer_url="$$KEYCLOAK_ISSUER_URL" && \
 	terraform plan
 
-.PHONY: build-lambda
-build-lambda: ## Build Lambda dependencies (required before apply)
-	@echo "Building Lambda dependencies..."
-	@cd ../../lambda/create-investigation && make build
-
 .PHONY: apply
-apply: build-lambda
+apply:
 	@echo "Applying Terraform changes..."
 	@source $(ENV_FILE) && \
 	export TF_VAR_keycloak_issuer_url="$$KEYCLOAK_ISSUER_URL" && \
@@ -101,13 +94,12 @@ destroy:
 	fi
 
 .PHONY: lambda
-lambda: build-lambda  ## Update Lambda function only
+lambda: ## Update Lambda function only
 	@echo "Deploying Lambda function..."
 	@source $(ENV_FILE) && \
 	export TF_VAR_keycloak_issuer_url="$$KEYCLOAK_ISSUER_URL" && \
 	terraform apply \
-		-target=aws_lambda_function.create_investigation_zip \
-		-target=aws_lambda_function.create_investigation_image \
+		-target=aws_lambda_function.create_investigation \
 		-target=aws_lambda_function_url.create_investigation \
 		-target=aws_lambda_permission.create_investigation_url \
 		-auto-approve

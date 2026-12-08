@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:347b5b66b1d9c996a80c413e1364da1a0faa2f5b983fbf69cfe0b9e329edc103",
+  "pageVersion": "sha256:39814744d78841daeac4955be21859751192980dea63c4927159e5bfc6acdd7b",
   "claims": [
     {
       "id": "claim_7edddde747824182be3063aaf40fc1e9",
@@ -99,16 +99,6 @@
       ]
     },
     {
-      "id": "claim_720e4f80431441749e7168a3de0ffb36",
-      "statement": "Trusted Actions' ARCHITECTURE.md Security section names exactly two controls: account allowlisting through configuration and audit logging of all API calls with caller identity.",
-      "evidence": [
-        {
-          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L182-L186",
-          "version": "repo-lines-v1:sha256:a920779186151dc58240b69e502ba86d83454392c04cd6fa18bc048e6077f53b:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzgzNDA0ZmQ4NmMzZDVjNDU5OTk5YWFjZWMwNDc4NzZkMDM2Y2U3MWNhM2IzZTQ4ODhmZjg0ODA5ZjlmOWY2NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmM5OTRiZTNiOTNiYjkyMzk2MTFiODVkMjIwZmQ5YmQyMzI0MzdjZDE2M2E0YzUxZGE4NzI4YzdhZThmOWE4OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjcxNWI4YmUwM2NlZjI2Y2JmODlmZWJlYWYxZWQ2ZjNjZjhmODk5ZjEyYzU1ZjdhODZjY2M0OTJlMzJkZmFlZiJ9"
-        }
-      ]
-    },
-    {
       "id": "claim_9ccd07800fa24ddd8ddeb40174a6c3ff",
       "statement": "The configured account list is loaded, not enforced by the executor. It is distinct from the cluster-region gate.",
       "evidence": [
@@ -138,29 +128,33 @@
     },
     {
       "id": "claim_00822a374808446cbb9b1c58cf32b897",
-      "statement": "The checked-in regional ECS configuration (terraform/regional/ecs.tf) sets only DATABASE_URL to the literal SQLite path /data/trusted_actions.db and defines no ROSA_TA_DB_* IAM-token environment variables, so store.NewWithIAM's selection logic resolves every regional deployment to the SQLiteStore backend even though the codebase also supports an IAM-authenticated Postgres backend and a password-DSN Postgres backend.",
+      "statement": "The checked-in Trusted Actions regional ECS configuration sets `DATABASE_URL=/data/trusted_actions.db` and declares no `ROSA_TA_DB_*` variables, so, if the server receives those declared values, `store.NewWithIAM` selects SQLite. The Terraform source does not establish live HCP workspace settings or a currently running deployment; the server code also supports IAM-token and password-DSN Postgres backends.",
       "evidence": [
         {
           "resource": "repo://components/trusted-actions/internal/store/store.go#L57-L69",
           "version": "repo-lines-v1:sha256:db7487160b11d9d52963c6e90233185b8c55afb1651cc287cf1a5b20ca4326f2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2NWRiYTM5MjU4MDZhYTA4Y2M5MjkyMGM2NThjNWQ1OGU2ZjZhODJlZmJkOTFmNTE2NTY1ZWM5NGMxMTgzMjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzNDQ0ZDNjNDViNDM1NGQzY2JiNWQ3OWZmZTYzOTdhMThhZWRjZjk4ZjBiNDg3YTg3YTI0Zjg0OGU0N2E2YmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjExMTIxOTYwZmVkMjc3ODNjNTkwZmJmMmJlNTVhNTMxMTFlMDBlMzBmNDUzZjZkZGI4N2Q2NjcyZDY3NjM5MjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM4MzEwNDNiMjhjMGZhOGVhNDcxMzAzNTU0ZDdhZDNjZTk3OWQyMGQyNzUyZWZjNjBjZDRiMGYzNDczNGUzMTIifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/terraform/regional/ecs.tf#L21-L36",
-          "version": "repo-lines-v1:sha256:006a6bdcd63fc78c0f1f66c245558d360f56e373094920bc52472234f0a2320b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxYjgyNDI4YTkwMjk3MmE4MzY1ZTc0ODBlNzAyMzZhOWE3MGRjMGQ4NWY5N2Q0NWMzYmU4ZDg5NzM1ZDg0NWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIxM2I2OGI0OTIxYmY0M2JkZGZiOWEwNDhjYWRmNWU3OTRlZTY4YzYzOWI4NzkxMjc1Y2IxYzc2ODI3OWY4YWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlNDVkOThlZjEyZDllMGFmNmZkYjI0MTY3ZWQyMWQzYzcwZGI4ZjU5OTM0MTUzOTgxNWE1ZWUxNjg3NTg3MjIifQ"
+          "resource": "repo://components/trusted-actions/terraform/regional/ecs.tf#L21-L64",
+          "version": "repo-lines-v1:sha256:54187e482890bf8f5b75056bcd2d1f93c97d3f593544f4c6fb2de7f6b1d918c7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxYjgyNDI4YTkwMjk3MmE4MzY1ZTc0ODBlNzAyMzZhOWE3MGRjMGQ4NWY5N2Q0NWMzYmU4ZDg5NzM1ZDg0NWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4OWEzZTk5NGUyOTNhZjgwODg4OGE2ZWE2MDcxNGU1Y2NhYTI1YzcxOTBjZDk4M2Q1ZDk2NDViNzY5YzRkYzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIxM2I2OGI0OTIxYmY0M2JkZGZiOWEwNDhjYWRmNWU3OTRlZTY4YzYzOWI4NzkxMjc1Y2IxYzc2ODI3OWY4YWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk0NTcxN2EwZTgyNWU1ZDMzNzU1MWYwZWQwNWZmZmI2ZWQwNGIyZjIxNjgyMzEwMmZmNGFiNGEzMmIwYjQ0MGIifQ"
         }
       ]
     },
     {
       "id": "claim_b94e6cdd697a43d0a2f6f5efdcae764e",
-      "statement": "The SQLite database file backing AuditEntry and Execution persistence is stored on a Docker volume (sqlite-data) bound to host path /mnt/ecs-data on the single EC2 container instance running the Trusted Actions ECS service (aws_ecs_service.app sets desired_count = 1, launch_type = \"EC2\"), so losing that instance or its host volume loses all persisted audit entries and execution records with no redundancy or backup configured in this Terraform.",
+      "statement": "The checked-in Trusted Actions regional ECS configuration binds the `sqlite-data` volume to host path `/mnt/ecs-data`, mounts it at `/data`, and declares an EC2 service with `desired_count = 1`. If applied with SQLite selected, the database file resides on the host running that task; the Terraform does not configure database replication or backup, so losing that host storage or rescheduling without restoring it can lose the persisted AuditEntry and Execution rows. This is configuration evidence, not confirmation of the live host or workspace.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/terraform/regional/ecs.tf#L152-L164",
-          "version": "repo-lines-v1:sha256:0ddb0baae034b88f63d78c1d1684f570a170ec5a083b3a80706f9a1a1200744d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5N2FlN2IxNDdmNDU4YjYyN2EzNTgzZmYxNDMxZDQzYmU0MDE2NDcyN2EwYjhhNGYyYjA2NDU5OTgwN2ExODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzOGQzMjk0MWM5YmE0NWMzZWJjZmYwYzkyNmQxZmQwMWFiYjliZDQ4MGNhYjc3Y2ZmY2ZhNGQ1MGU2MjQzMjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViZWVkMmM3ZDgxYmUwMTMyMmI3ODBjMjUxMGUyZTMxMDNkZjI2MzUyNDRiMDk5ZDFhYTVhNWZmN2ExMjUyNTUifQ"
+          "resource": "repo://components/trusted-actions/internal/store/sqlite.go#L33-L57",
+          "version": "repo-lines-v1:sha256:4d7a3765ce3a2de4b8c1e24f2f57a92b450e2c71a74fbe30c95e57716b2a2fe2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlYzIxNGIzNzAyN2RkZjg2ZmFkYWEwY2IyMzdkMWIxZTZmMDFjNGI3YmI1ZDNlYzA2OTkxODU2M2U5Y2ZiMTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZiN2ExZTZmOTMwYTRlOGFiYjQwNDAwNGQxNDNlMDk0NzRhMGJjN2M0YWQxOTA0MTEzM2M1M2ViZmYzZjg2ZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk3MmQ5ZjlhOGEwMzAzZWUzODg1YjFjMDY4ZDZmYzQyNTg1OWE5YzVhZTMyMjBmM2JhMmU0N2ZiZDNiYmMwNjIifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/terraform/regional/ecs.tf#L79-L146",
-          "version": "repo-lines-v1:sha256:afbf481f280968d8c48a89a408d44277b98f10f05c90ce3fdd3c52d126415476:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlNDEzODY2ZWRkZDVkMmNiMGE3NmY4NmJmMzkzYzViZjFjN2I3MDM0ZjBmNzY3ODY5ZTdlNjRlNGQ4NmEzMGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4N2JiZDBmOTNiY2Y1ZmE4ODAwYjFlYTkxMTJjZDIxNWQ1ZTk4YmYyY2VlZTBkMWEzMTlmNGM1ZTI5MzViMGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3OGIyNjE2NmI5Mjg4ZmU3NDljMWIxZWRjZjUzM2VlMDA0YTExYmQxMmQ5NzFmYzljZDdmMzBiNjNlN2M4N2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY3YWU1NTIwMGIyYzk3YzQwM2MxZWIwNzFiNGVlYmFiMzM3OGM3NjAzZTlkNzcxYTQ1YTMyYzhlOWZlMjIzNDgifQ"
+          "resource": "repo://components/trusted-actions/terraform/regional/ecs.tf#L151-L164",
+          "version": "repo-lines-v1:sha256:86e5b158bb2c463b405b170178df9c00145945309e141368fed15d186e805e05:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk5MzRkYjQ0NmQxZGQzYzIyYWE4OWFmZTVkZGVhMWE5N2MyMjAyZDViYjM2ZWNlNDlkNDQ1ZDAzZGI2ZDRmZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViZWVkMmM3ZDgxYmUwMTMyMmI3ODBjMjUxMGUyZTMxMDNkZjI2MzUyNDRiMDk5ZDFhYTVhNWZmN2ExMjUyNTUifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/terraform/regional/ecs.tf#L78-L145",
+          "version": "repo-lines-v1:sha256:caf19baa9d4655beb66c93f5cdc96587a003b7c9a2a5dba5e001545fae32c885:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwZWZlZjdhODVjMDE2OGM5Y2M0OTUwYmM3Y2Q5YjNhZjU4NTFmYjNiY2E0NWI0NTllOTY2NWEzMDhjMTljOTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwNGZhNmUwNjZjNzMzMGVmNzcyMmExOTM2ZGU0NzFjNDY4Yjc0MTY1MDhkOGIxZWZmNmNhMTJlNjlmN2FlODcifQ"
         }
       ]
     },
@@ -295,10 +289,32 @@
           "version": "repo-lines-v1:sha256:f2c6eeb12bcd7cf724e542983512502e3a1970fa56c536439695e66971ac799b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlYzJiMDRjN2M5ZjFmNDEzYWU4MGJiNzgzOTIwYjJjNjcyMDEyYTE4YjdkNjA2YzExNTBjNmZkODE3YTI0MTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY1ZTNjNTFlNjZkOWYyNDc2OWZhMGZmMzBhNjNiNWFlODRhNzc3YzNiOTBkNGMwYzM5YTllNjg0YmExYmRiMzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
         }
       ]
+    },
+    {
+      "id": "claim_f9720d30361442f4a1d45cb3a01cfcc5",
+      "statement": "The legacy ROSA_TA_ALLOWED_ACCOUNTS environment setting is parsed but not wired into authorization; identity extraction precedes request auditing, which wraps authorization and can capture denials but cannot audit requests rejected before it.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/ARCHITECTURE.md#L11-L11",
+          "version": "repo-lines-v1:sha256:5e8a1ef3eda8df3e7bd5d71526ec8ea4808cdaf205442677617e0b935691ced7:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWU4YTFlZjNlZGE4ZGYzZTdiZDVkNzE1MjZlYzhlYTQ4MDhjZGFmMjA1NDQyNjc3NjE3ZTBiOTM1NjkxY2VkNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWU4YTFlZjNlZGE4ZGYzZTdiZDVkNzE1MjZlYzhlYTQ4MDhjZGFmMjA1NDQyNjc3NjE3ZTBiOTM1NjkxY2VkNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTI2OTZkOTY0NTkxZWZkNDkyYzBhOTNiYWMxZGI2Njc2YzhjZjRkYWVjMTY4OTQ1NzM5ZTBkZTQ0ODhkNmE1ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2MyOTg4MzUzZDE1YWJhMDlhNjA3M2Q0MmZjOTZkNmVkYTI4Zjg0ZDgwYjViZGQyOTYzMGRmMTRjZGMxMzM1MyJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L411-L425",
+          "version": "repo-lines-v1:sha256:49a4debbe67023cdd9d8f97ceda82160433749daa2f00effedc52545f5cce89f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlZjkxMmQ5ZTk3OTc0NjI3YmI2Zjk5ZTlmMTEyNGNjNmY3NmNiZDljOTE5MzBiN2M1ODIwZDk1YjRkYWMwNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1OTczNTcyY2Y0ZjEwZWVjNjcxYTNmZDhjZTJiOGViN2RiODRmOTllZTllMmY5YWY2N2E4NjE0M2FmMWJhMmYifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L253-L259",
+          "version": "repo-lines-v1:sha256:ca07a54a6214a6c96c2948a851d12439acd87d4a2fbac9176d574245231ae49e:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA2MWZkNzQyN2Y3NzU3YWU5N2RiZTkwYTE0MDk1OWJkNTYyMjdjZGIxMzZlODJmZTFiMDNiMDBlOTg2NmZjNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTY5MjJlZjliY2Y5ZTZiNTAzYTc5YzY3ZmMzMGIwMTQ5NGU3ZDYwYzIyYzIzMjUxY2FmZDVjYjA2ZDZjNjFlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjRiYTg0ZjQ0OTM4Yjk5YjM0YmE5YmY5MTJmNWYzOTM5NzlhMTA1YmVlYTdmZDJlOWMyYzQ2ODVkMDEzZjA5OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzVkYWFlZWY4NTA4MDI0NTk5NDIzY2I1ZjcwMzJkMWUzY2Q3YTJjZGNlNzkwMWRiNDk5MWI4ZWE1ODI4ODhlOSJ9"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/middleware/audit.go",
+          "version": "repo-file-v1:sha256:52bb8999ec51771e6ce499c6c3754aa8a74fdef70d03dcd60796347d418faad0"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-26T16:03:02.488Z"
+    "at": "2026-12-02T17:32:27.088Z"
   }
 }

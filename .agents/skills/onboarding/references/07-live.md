@@ -39,15 +39,13 @@ remains canonical for configuration and full instructions.
 | Account identities | `make -C deploy/account init`, `make -C deploy/account validate`, `make -C deploy/account plan` | `make -C deploy/account apply` |
 | Network, if new or changing | `make -C deploy/network init`, `make -C deploy/network validate`, `make -C deploy/network plan` | `make -C deploy/network apply` |
 | Task image | Inspect the approved existing image's platform/digest and pull access, or use the root Makefile's approved build target | Publish/copy only to the approved destination if needed; do not create ECR resources merely because an image is on Quay. |
-| Regional workload | Complete private tfvars/`.env`; `make -C deploy/regional init`, `make -C deploy/regional validate`, `make -C deploy/regional plan` | `make -C deploy/regional apply` (builds Lambda dependencies first) |
+| Regional workload | Complete private tfvars/`.env`; `make -C deploy/regional init`, `make -C deploy/regional validate`, `make -C deploy/regional plan` | `make -C deploy/regional apply` |
 
 An ECS task image can use a reachable public registry; verify private-subnet
 egress and runtime pull access rather than assuming an ECR mirror is required.
-Lambda Image packaging has separate ECR/seeding requirements; the ECS task image
-is not a Lambda artifact. For ZIP packaging, build through
-`make -C deploy/regional build-lambda` before reviewing package hashes in the plan.
-The apply target rebuilds dependencies: verify deployed code hashes against the
-approved artifacts, and do not assume rebuilds are byte-for-byte identical.
+The ECS task image is not a Lambda artifact. For the regional Lambda ZIP, review the source members,
+archive hash and exact regional layer ARN in the plan. Verify the deployed code
+hash and attached layer against those approved values; no local build is needed.
 
 For each root, present account/Region, resource counts, replacements/deletions,
 IAM/trust changes, audit/retention effects and costs before requesting approval.
@@ -74,29 +72,11 @@ does not prove login, task image pulling, ABAC or audit delivery.
 
 ## Manual published-content smoke setup
 
-After regional deployment and before claiming content/skill discovery works,
-follow [manually seed personal-dev content](../../../../docs/runbooks/seed-dev-content.md).
-The infrastructure does not populate sample published content.
-
-- Resolve the content bucket, region and source-prefix map from the owning
-  regional outputs; never use the audit bucket. For replication, publish only
-  in the approved primary region. Confirm the authorized writer for each source.
-- Present the four exact synthetic object keys, cost/visibility scope and cleanup
-  plan. Ask for upload approval and **halt until the user responds**. Do not
-  upload from an investigation role or widen its read-only permissions.
-- Manually add a reviewed skill plus a relative text asset using
-  `<skills-prefix>/<collection>/skills/<skill>/SKILL.md`, and harmless marker
-  text under the configured SOP and managed-notifications prefixes. These are
-  visibility fixtures, not executable payloads or real notifications.
-- Verify S3 objects, S3 Files-mounted content, and both `~/.agents/skills/` and
-  `~/.claude/skills/` namespaced links separately. Allow mount visibility and a
-  reconciliation pass (60 seconds by default); empty source directories alone
-  neither prove a fault nor prove health.
-- Verify actual client discovery/reload separately from symlink existence.
-  Model invocation and investigation creation still need separate approval.
-- With cleanup approval, delete only the recorded fixture keys; verify mounted
-  removal and stale-link cleanup without touching personal skills. Record
-  versioned-bucket delete markers and any incomplete cleanup/replication gaps.
+Use the [personal-dev seeding and live-discovery runbook](../../../../docs/runbooks/seed-dev-content.md)
+after regional deployment. Present the exact fixture keys, cost/visibility scope
+and cleanup plan, then ask for upload approval and **halt until the user
+responds**. Follow the runbook’s separate approval gates and record the live
+verification and cleanup results before claiming discovery works.
 
 ## Optional account configuration helper
 

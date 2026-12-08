@@ -73,6 +73,7 @@ func joinSession(cmd *cobra.Command, args []string,
 		}
 	}
 	// Check durable close state before registering intent or opening ECS Exec.
+	progressFor(cmd.Context()).phase(1, "Looking up session")
 	target, err := resolveTarget(cmd.Context(), ecsClient, sessionID)
 	if err != nil {
 		return err
@@ -81,6 +82,7 @@ func joinSession(cmd *cobra.Command, args []string,
 		return err
 	}
 	newService := func(ctx context.Context) (closeService, error) { return serviceFor(ctx, cmd, authRes) }
+	progressFor(cmd.Context()).phase(2, "Checking investigation access")
 	service, err := newService(cmd.Context())
 	if err != nil {
 		return fmt.Errorf("cannot verify close status; session was not joined: %w", err)
@@ -110,6 +112,7 @@ func joinSession(cmd *cobra.Command, args []string,
 
 	format, _ := commandOutput(cmd)
 	outcome := afterAttachedSession(cmd.Context(), newService, func() (sessionCloseTarget, error) { return target, nil }, format == "json")
+	progressFor(cmd.Context()).pause()
 	return disconnectedSessionResult(cmd, sessionID, outcome)
 }
 
@@ -178,6 +181,7 @@ type attachOCM struct {
 	admit   func(context.Context) error
 	renewal *ocmRenewal
 	setup   func(context.Context) *ocmRenewal
+	ready   func()
 }
 
 func (a *attachOCM) takeWorker() func(context.Context) {
@@ -217,6 +221,8 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 		}
 	}()
 	// Check task status
+	progress := progressFor(ctx)
+	progress.phase(2, "Checking session readiness")
 	output.Status("Checking session status...")
 	task, err := ecsClient.DescribeTask(ctx, sessionID)
 	if err != nil {
@@ -254,6 +260,7 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 	}
 	defer func() { _ = tty.Close() }()
 	if attachment.setup != nil {
+		progress.phase(3, "Configuring OCM credentials")
 		attachment.renewal = attachment.setup(ctx)
 	}
 	if err := ctx.Err(); err != nil {
@@ -268,8 +275,10 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 	}
 
 	// Start ECS Exec session
-	output.Status("\nConnecting to session...")
-	fmt.Fprintln(os.Stderr)
+	if attachment.ready == nil {
+		output.Status("\nConnecting to session...")
+	}
+	progress.phase(4, "Preparing interactive shell")
 
 	session, err := ecsClient.ExecuteCommand(ctx, sessionID, container, command)
 	if err != nil {
@@ -281,6 +290,12 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 	}
 
 	err = withAttachmentRenewal(ctx, attachment.takeWorker(), func(ctx context.Context) error {
+		progress.pause()
+		if attachment.ready != nil {
+			attachment.ready()
+		} else {
+			fmt.Fprintln(os.Stderr)
+		}
 		return awsclient.RunSessionManagerPluginWithStreams(ctx, region, session, creds, tty, tty, tty)
 	})
 	if ctx.Err() != nil {

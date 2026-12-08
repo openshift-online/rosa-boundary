@@ -1,18 +1,28 @@
 ---
 type: testing-guide
 title: Trusted Actions testing and CI
-description: Describes the Trusted Actions component's unit, integration, and mock-dependency testing strategy, its Make targets, Postgres/LocalStack-RDS IAM-token test tooling, and its Codecov patch-coverage gate, plus the Konflux Tekton pipelines that build and push its image on PR and push events in this monorepo.
-tags: [trusted-actions, testing, ci, codecov, coverage, integration-tests, backplane, postgres, iam-auth, tekton, go]
+description: Describes the Trusted Actions component's unit, integration, and mock-dependency testing strategy, its Make targets, the db-bootstrap-orchestrator Lambda and masterdsn package tests, Postgres/LocalStack-RDS IAM-token test tooling, and its Codecov patch-coverage configuration, plus the Konflux Tekton pipelines that build and push its image on PR and push events in this monorepo.
+tags: [trusted-actions, testing, ci, codecov, coverage, integration-tests, backplane, postgres, iam-auth, tekton, go, lambda, masterdsn]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-03T16:03:06.462Z
 sources:
+  - id: openwiki-source-c6f2d5ea8ce979df43729c48
+    resource: repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml
   - id: openwiki-source-eebdf2baefd63a03b1cb3b5e
     resource: repo://.tekton/rosa-trusted-actions-pull-request.yaml
   - id: openwiki-source-12238a6f88dc834f61553058
     resource: repo://.tekton/rosa-trusted-actions-push.yaml
   - id: openwiki-source-5f7022cb75865b779a5792a0
     resource: repo://codecov.yml
+  - id: openwiki-source-01ae5ae66a80d7a06f977f12
+    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/lock.go
+  - id: openwiki-source-fc773c3acbd708952a26a7a6
+    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main_test.go
+  - id: openwiki-source-9fab516eeb778d84eeb6976d
+    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main.go
+  - id: openwiki-source-158453b4abb4715ec3eff52e
+    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md
   - id: openwiki-source-3051f255965c31db61eae3a3
     resource: repo://components/trusted-actions/codecov.yml
   - id: openwiki-source-3171b915c13566ad7c807787
@@ -37,6 +47,10 @@ sources:
     resource: repo://components/trusted-actions/internal/config/config_test.go
   - id: openwiki-source-25960f1da7fae36f9a10e870
     resource: repo://components/trusted-actions/internal/config/config.go
+  - id: openwiki-source-aab5610e49d7e923319e332e
+    resource: repo://components/trusted-actions/internal/masterdsn/masterdsn_test.go
+  - id: openwiki-source-fef809b547d74a8346e2a4d5
+    resource: repo://components/trusted-actions/internal/masterdsn/masterdsn.go
   - id: openwiki-source-6fa73d968628eb0b312bf0ee
     resource: repo://components/trusted-actions/internal/rta/command_test.go
   - id: openwiki-source-8be4fe66d49e4dbda11c48b0
@@ -55,7 +69,7 @@ sources:
     resource: repo://components/trusted-actions/tests/mock-backplane/README.md
   - id: openwiki-source-9ba09077ca542d7f7f8c02fd
     resource: repo://components/trusted-actions/tests/proxy-backplane/README.md
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 ---
 
 ## Scope and where these tests live
@@ -96,7 +110,7 @@ components/trusted-actions` from the repository root.
 
 | Target | What it does |
 | --- | --- |
-| `make test` | Generates OpenAPI code, compiles (but does not run) the `tests/actions` integration tests under the `integration` build tag to catch build breakage early, then runs `go test -v ./...` (SQLite-backed store tests only; Postgres-backed store tests require `TEST_POSTGRES_URL` and are opt-in via `make test-postgres`). |
+| `make test` | Generates OpenAPI code, compiles (but does not run) the `tests/actions` integration tests under the `integration` build tag to catch build breakage early, then runs `go test -v ./...` (SQLite-backed store tests only; Postgres-backed store tests require `TEST_POSTGRES_URL` and are opt-in via `make test-postgres`). This `./...` sweep also covers `cmd/db-bootstrap-orchestrator` and `internal/masterdsn`, described below. |
 | `make test-race` | Runs `go test -race -v ./...` for the same unit test set with the Go race detector enabled. |
 | `make test-coverage` | Runs `go test -coverprofile=coverage.out ./...` and renders `coverage.html` via `go tool cover -html`. |
 | `make test-postgres` | Starts an ephemeral Postgres container via `docker-compose.test.yml` (`make test-postgres-up`), runs `go test -v -count=1 ./internal/store/...` against it with `TEST_POSTGRES_URL` set, then tears the container down (`make test-postgres-down`) — including when the tests themselves fail. |
@@ -106,8 +120,11 @@ components/trusted-actions` from the repository root.
 | `make test-actions-proxy` | Runs the subset of `tests/actions` tests matched by `-run Proxy` against the proxy Backplane server (`make proxy-backplane`), which requires a real `KUBECONFIG`. |
 | `make itest-up` / `make itest-run` / `make itest-down` | Wrap the `integration/` podman-compose end-to-end harness (see below). |
 
-`make test` is the baseline unit-test gate; `make test-coverage` is the local
-equivalent of the CI coverage step described below.
+`make test` is the baseline local unit-test target; `make test-coverage`
+generates a local report. The checked-in monorepo Konflux pipelines below do
+not run either target, so these Make recipes do not establish a CI test or
+coverage job. Verify any external CI/Codecov integration and actual results
+before treating one as an active gate.
 
 ### Postgres test tooling: two separate Compose files
 
@@ -186,7 +203,7 @@ shape, validity window, DSN assembly, and loud failure on a partial
 `internal/store/postgres_iam_test.go`, covered below, which runs under plain
 `make test` with no LocalStack or network dependency at all.
 
-## Coverage: Codecov patch-coverage gate
+## Coverage: documented expectation and Codecov configuration
 
 Per `TESTING.md`, `CONTRIBUTING.md`, and
 [`docs/adding-a-trusted-action.md`](../../components/trusted-actions/docs/adding-a-trusted-action.md),
@@ -210,17 +227,17 @@ sets an auto/informational project and patch target for the Boundary side of
 the repository and does not define a Trusted-Actions-specific handlers/config
 gate.
 
-**Documentation and config currently disagree on the actual number.**
-`components/trusted-actions/codecov.yml` itself sets
-`coverage.status.patch.default.target` to `50%` (its own header comment reads
-"Enforces >=50% patch coverage on all PRs"), not 80% — so the patch-coverage
-threshold Codecov mechanically enforces is lower than the 80% bar stated in
-`TESTING.md`, `CONTRIBUTING.md`, and `docs/adding-a-trusted-action.md`.
-Contributors should still target 80% as the project's documented expectation,
-but should not assume Codecov will fail a PR whose patch coverage falls
-between 50% and 80%; check the current `codecov.yml` value directly rather
-than relying on either number as the ground truth for what CI will actually
-gate on.
+**The contributor docs and Codecov configuration disagree.** The component
+`codecov.yml` sets `coverage.status.patch.default.target` to `50%` (and a
+`1%` threshold; its header comment says "Enforces >=50% patch coverage on all
+PRs"), while `TESTING.md`, `CONTRIBUTING.md`, and
+`docs/adding-a-trusted-action.md` state an 80% requirement. The YAML describes
+a configured target; it does not prove Codecov is wired to this monorepo's PRs,
+that a coverage report is uploaded, or that the status is an active gate. The
+checked-in Konflux pipelines below do not run the Go test or coverage targets.
+Contributors should still aim for the documented 80%, and verify current CI
+bindings and results before claiming which coverage gate is actually
+applied.
 
 Generate a local coverage report with:
 
@@ -297,6 +314,91 @@ Three representative packages illustrate these conventions in practice:
   partial `ROSA_TA_DB_HOST`/`PORT`/`NAME`/`USER`/`AWS_REGION` contract fails
   loudly, naming the missing variable, instead of silently falling back to
   the password-DSN or SQLite path.
+
+## Lambda bootstrap tests: `db-bootstrap-orchestrator` and `masterdsn`
+
+[`cmd/db-bootstrap-orchestrator`](../../components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md)
+is an AWS Lambda function, invoked synchronously by Terraform via
+`aws_lambda_invocation`, that applies the Trusted Actions database bootstrap
+from inside the account: it fetches the cluster's RDS-managed master secret
+at runtime with the function's own IAM role, composes a master DSN, connects
+to Aurora over the function's VPC attachment, and runs the idempotent
+bootstrap SQL in `internal/store.BootstrapDatabase` (creating the
+`trusted_actions_app` role, granting `rds_iam`/`CREATEDB`, and transferring
+ownership). A single-run lock (`lock.go`, a conditional DynamoDB put/delete)
+prevents two concurrent invocations from racing; any failure — secret fetch,
+DSN composition, connection, SQL, or timeout — fails the invocation and
+therefore the Terraform apply. The DSN-composition logic is shared with the
+server's own `bootstrap` subcommand through the
+[`internal/masterdsn`](../../components/trusted-actions/internal/masterdsn/masterdsn.go)
+package, so both entry points turn an RDS master secret's raw JSON into the
+same `pgx` keyword/value DSN.
+
+Both packages' unit tests follow the same stdlib-only, table-driven
+conventions described above and need no real AWS, Postgres, or LocalStack
+dependency:
+
+- **`cmd/db-bootstrap-orchestrator/main_test.go`** tests the handler's
+  request-validation and fetch+DSN path in isolation, substituting a
+  `fakeFetcher` (implementing the small `secretFetcher` interface) for the
+  real AWS SDK `secretsmanager` client:
+  - `TestRequestValidation` table-tests that a complete invocation `request`
+    (cluster name, master-secret ARN, lock table name, DB host/port/name)
+    validates, and that removing any one required field is rejected.
+  - `TestBuildAndApplyFetchesSecretAndBuildsDSN` drives `buildAndApply` with
+    a fake secret JSON and asserts that it requested the correct secret ARN
+    and composed a DSN containing the expected `host`, `port`, `dbname`,
+    `user`, `password`, `sslmode='verify-full'`, and `sslrootcert` fields.
+    Because `buildAndApply` also attempts the real Postgres connection with
+    no live database available in this test, the test explicitly tolerates
+    only a connection-shaped failure (`connecting with master credentials`,
+    `connection refused`, or `dial tcp`) and fails on anything else, so a
+    bug in secret-fetch or DSN composition cannot hide behind an expected
+    network error.
+  - `TestBuildAndApplyRejectsBadSecret` asserts that malformed secret JSON
+    is rejected before any connection is attempted.
+  - `TestInvocationPayloadShape` round-trips the exact JSON payload shape
+    Terraform's `bootstrap.tf` sends (`cluster_name`, `master_secret_arn`,
+    `lock_table_name`, `db_host`, `db_port`, `db_name`,
+    `ssl_rootcert_path`) through `encoding/json` into the `request` struct,
+    guarding against a field-name mismatch between Terraform and Go silently
+    dropping a value.
+
+  There is no dedicated test file for `lock.go`'s DynamoDB locking logic;
+  the lock path is exercised only indirectly (through the handler's
+  acquire/release calls) and is not unit-tested against a fake or real
+  DynamoDB in this package.
+
+- **`internal/masterdsn/masterdsn_test.go`** tests `FromMasterSecret`
+  directly: `TestFromMasterSecretQuotesHostilePassword` asserts that a
+  password containing a single quote, a backslash, and a space is carried
+  into the DSN using `pgx`'s single-quoted keyword-argument escaping
+  (backslash-doubling inside single quotes) rather than shell- or
+  URL-style quoting, since an RDS-generated password can contain any of
+  those characters; `TestFromMasterSecretIncludesTLS` checks that
+  `SSLMode`/`SSLRoot` coordinates are rendered as `sslmode='...'` and
+  `sslrootcert='...'`; and `TestFromMasterSecretRejectsIncomplete` asserts
+  that a secret missing its password, or secret JSON that fails to parse,
+  is rejected rather than producing a DSN with an empty credential.
+
+Run both packages' tests together with, from `components/trusted-actions/`:
+
+```bash
+go test ./cmd/db-bootstrap-orchestrator/ ./internal/masterdsn/
+```
+
+This command is documented in
+[`cmd/db-bootstrap-orchestrator/README.md`](../../components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md)
+as the targeted way to exercise the Lambda bootstrap logic; because both
+packages are part of the same Go module, plain `make test`'s `go test -v
+./...` sweep (see the Make targets table above) also covers them, so there
+is no separate `test-*` Make target dedicated to this Lambda. Image
+packaging and delivery for this function go through their own, separate
+Konflux pipelines (`.tekton/rosa-trusted-actions-lambda-pull-request.yaml`
+and `.tekton/rosa-trusted-actions-lambda-push.yaml`), distinct from the
+`rosa-trusted-actions` server-image pipelines described below; like those
+pipelines, they build and scan the container image and do not themselves
+invoke `go test`.
 
 ## Integration tests
 
@@ -425,12 +527,17 @@ that the fixture-based mock cannot represent.
 ## CI pipelines: Konflux Tekton PipelineRuns in `.tekton/`
 
 Two Konflux Tekton `PipelineRun` definitions build and push the Trusted
-Actions container image on GitHub events against this monorepo:
+Actions server container image on GitHub events against this monorepo:
 
 | File | Trigger | Output image |
 | --- | --- | --- |
 | [`.tekton/rosa-trusted-actions-pull-request.yaml`](../../.tekton/rosa-trusted-actions-pull-request.yaml) | `pull_request` events targeting `main` | `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions:on-pr-{{revision}}` (expires after 5 days) |
 | [`.tekton/rosa-trusted-actions-push.yaml`](../../.tekton/rosa-trusted-actions-push.yaml) | `push` events to `main` | `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions:{{revision}}` |
+
+(The `db-bootstrap-orchestrator` Lambda image described above has its own,
+separate pair of pipelines —
+`.tekton/rosa-trusted-actions-lambda-pull-request.yaml` and
+`.tekton/rosa-trusted-actions-lambda-push.yaml` — not detailed here.)
 
 Both PipelineRuns are adapted for the component's monorepo location: the
 `build.appstudio.openshift.io/repo` annotation points at
@@ -455,16 +562,20 @@ an active signal. See
 caveats around it.
 
 Either way, the pipeline build step itself only builds and pushes the
-container image per `Containerfile` and does **not** invoke `go test`,
-`make test`, or any other Go unit-test target from
-`components/trusted-actions/Makefile` — Go unit tests, coverage, and the
-integration/Backplane harnesses described above are a separate, Make-driven
-concern that is not wired into these Tekton pipelines. Treat the Make
-targets and harnesses on this page as the authoritative way to exercise
-Trusted Actions' tests, and verify current CI/build activity (this
-monorepo's Konflux pipelines vs. any still-active system tied to the
-original `openshift-online/rosa-trusted-actions` repository) directly rather
-than assuming either one is authoritative.
+container image per `Containerfile`, runs vulnerability/SAST scans
+(`roxctl-scan`, `sast-snyk-check`, `clamav-scan`, `sast-shell-check`,
+`sast-unicode-check`, `rpms-signature-scan`), and certification preflight
+checks (`ecosystem-cert-preflight-checks`, `deprecated-base-image-check`) —
+it does **not** invoke `go test`, `make test`, or any other Go unit-test
+target from `components/trusted-actions/Makefile` (including the
+`db-bootstrap-orchestrator`/`masterdsn` command above). Go unit tests,
+coverage, and the integration/Backplane harnesses described on this page are
+a separate, Make-driven concern that is not wired into these Tekton
+pipelines. Treat the Make targets and harnesses on this page as the
+authoritative way to exercise Trusted Actions' tests, and verify current
+CI/build activity (this monorepo's Konflux pipelines vs. any still-active
+system tied to the original `openshift-online/rosa-trusted-actions`
+repository) directly rather than assuming either one is authoritative.
 
 ## Related pages
 

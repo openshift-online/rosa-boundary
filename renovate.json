@@ -154,10 +154,17 @@
   ],
   "packageRules": [
     {
+      "description": "Wait seven days before proposing dependency updates",
+      "matchPackageNames": ["*"],
+      "minimumReleaseAge": "7 days",
+      "internalChecksFilter": "strict"
+    },
+    {
       "description": "Keep the existing Boundary runtime-base update policy unchanged",
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["Containerfile"],
       "matchPackageNames": ["registry.access.redhat.com/ubi9/ubi"],
+      "minimumReleaseAge": "7 days",
       "enabled": false
     },
     {
@@ -165,11 +172,12 @@
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["Containerfile"],
       "matchPackageNames": ["registry.access.redhat.com/hi/go"],
+      "minimumReleaseAge": "7 days",
       "automerge": false,
       "platformAutomerge": false
     },
     {
-      "description": "Review stable coding agent updates; retain inherited release age",
+      "description": "Review stable coding agent updates",
       "matchManagers": [
         "custom.regex"
       ],
@@ -179,6 +187,7 @@
         "openai/codex",
         "earendil-works/pi"
       ],
+      "minimumReleaseAge": "7 days",
       "automerge": false,
       "groupName": null,
       "ignoreUnstable": true,
@@ -228,6 +237,7 @@
       "matchManagers": ["gomod"],
       "matchFileNames": ["components/trusted-actions/go.mod"],
       "matchPackageNames": ["github.com/dprotaso/go-yit"],
+      "minimumReleaseAge": "7 days",
       "enabled": false
     },
     {
@@ -241,7 +251,15 @@
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["components/trusted-actions/Containerfile"],
       "matchPackageNames": ["registry.access.redhat.com/hi/core-runtime"],
+      "minimumReleaseAge": "7 days",
       "matchUpdateTypes": ["digest"],
+      "automerge": false,
+      "platformAutomerge": false
+    },
+    {
+      "description": "Temporarily stop automerge for TA terraform PRs to test automatic stage deployment",
+      "matchManagers": ["terraform"],
+      "matchFileNames": ["hcp-terraform/rosa-trusted-actions/main.tf"],
       "automerge": false,
       "platformAutomerge": false
     },
@@ -253,7 +271,7 @@
       "groupName": "github-actions"
     },
     {
-      "description": "Separate reviewed SRE tool pin updates; retain inherited release age",
+      "description": "Separate reviewed SRE tool pin updates",
       "matchManagers": [
         "custom.regex"
       ],
@@ -265,6 +283,7 @@
         "aws/aws-cli",
         "openshift/oc"
       ],
+      "minimumReleaseAge": "7 days",
       "automerge": false,
       "groupName": null,
       "ignoreUnstable": true,
@@ -278,6 +297,7 @@
       "matchPackageNames": [
         "mikefarah/yq"
       ],
+      "minimumReleaseAge": "7 days",
       "allowedVersions": ">=4.0.0 <5.0.0"
     },
     {
@@ -288,6 +308,7 @@
       "matchPackageNames": [
         "aws/aws-cli"
       ],
+      "minimumReleaseAge": "7 days",
       "allowedVersions": ">=2.0.0 <3.0.0"
     },
     {
@@ -304,6 +325,7 @@
       "matchFileNames": [
         "/^Containerfile$/"
       ],
+      "minimumReleaseAge": "7 days",
       "minimumReleaseAgeBehaviour": "timestamp-optional",
       "allowedVersions": ">=4.0.0 <5.0.0"
     }

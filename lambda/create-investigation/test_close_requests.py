@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+from workspace_test_support import mock_ready_create
 from botocore.exceptions import ClientError
 
 import close_requests
@@ -277,6 +278,8 @@ def test_an_idle_record_names_the_running_tasks_owner_without_making_them_holder
     record = harness.s3.json_at(harness.request_key_for(result['request_token']))
     assert re.fullmatch(close_requests.REQUEST_TOKEN_PATTERN, result['request_token'])
     assert record['original_creator_sub'] == CREATOR
+    assert record['original_creator_origin'] == ''
+    assert record['original_creator_incident_id'] == ''
     assert record['authorization_basis'] == close_requests.STATE_IDLE
     assert record['requester_sub'] == OTHER_SRE
     assert record['observed_holder_sub'] == ''
@@ -284,6 +287,25 @@ def test_an_idle_record_names_the_running_tasks_owner_without_making_them_holder
     assert record['observation']['active_sessions'] == 0
     assert record['observation']['task_owner_subs'] == [HOLDER]
     assert record['observation']['nonterminal_task_ids'] == [TASK_ID]
+
+
+@pytest.mark.parametrize('trigger', close_requests.TRIGGERS)
+def test_pagerduty_creator_provenance_is_recorded_separately_from_requester(trigger):
+    harness = Harness(pages=[access_point_page(tags={
+        'ClusterID': CLUSTER,
+        'InvestigationID': INVESTIGATION,
+        'ManagedBy': 'rosa-boundary-lambda',
+        'PagerDutyIncidentID': 'P123456',
+    })])
+    result = harness.dispatch('request_close', {'trigger': trigger}, sub=OTHER_SRE)
+    record = harness.s3.json_at(harness.request_key_for(result['request_token']))
+
+    assert record['original_creator_sub'] == ''
+    assert record['original_creator_origin'] == 'pagerduty'
+    assert record['original_creator_incident_id'] == 'P123456'
+    assert record['requester_sub'] == OTHER_SRE
+    assert record['authorization_basis'] == close_requests.STATE_IDLE
+    assert len(harness.s3.put_calls) == 1
 
 
 def test_explicit_request_does_not_reuse_a_session_callback_token():
@@ -684,7 +706,7 @@ def test_close_marker_distinguishes_managed_from_legacy_seals():
     cases = [
         ({'CreatedAt': datetime.now(timezone.utc).isoformat()}, None),
         ({close_requests.TAG_REQUEST: 'token'}, 'close request recorded'),
-        ({}, 'Legacy investigation workspace is retiring'),
+        ({}, 'Legacy investigation is retiring'),
         ({close_requests.TAG_SEAL: 'x'}, 'sealed for audit verification'),
         ({close_requests.TAG_SEAL: 'x',
           close_requests.TAG_MANAGED: close_requests.MANAGED_BY}, 'automated close'),
@@ -704,8 +726,8 @@ def test_configured_expiry_is_inclusive(monkeypatch):
     created = datetime.now(timezone.utc)
     tags = {'CreatedAt': created.isoformat()}
     boundary = created + timedelta(hours=2)
-    assert not close_requests.workspace_admission_block(tags, boundary - timedelta(microseconds=1))
-    assert 'expired' in close_requests.workspace_admission_block(tags, boundary)
+    assert not close_requests.investigation_admission_block(tags, boundary - timedelta(microseconds=1))
+    assert 'expired' in close_requests.investigation_admission_block(tags, boundary)
 
 
 @pytest.mark.parametrize('stamp', ['2000-01-01T00:00:00Z', 'not a timestamp'])
@@ -758,7 +780,7 @@ def test_a_retiring_workspace_cannot_be_reused_for_handover():
             'ClusterID': CLUSTER, 'InvestigationID': INVESTIGATION,
             'ManagedBy': 'rosa-boundary-lambda'})
         with pytest.raises(handler.HandoverFailedError, match='retiring'):
-            handler.find_existing_access_point('fs-1', CLUSTER, INVESTIGATION)
+            handler.find_existing_access_point(efs, 'fs-1', CLUSTER, INVESTIGATION)
 
 
 @pytest.mark.parametrize('skip', [True, False])
@@ -831,12 +853,11 @@ def test_close_racing_creation_retains_the_ap_named_by_the_request(accepted_afte
 
     with patch('boto3.client') as s3, patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs') as ecs, patch.object(handler, 'sts'), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          side_effect=mutation('definition', 'def-1')) as register:
         s3.return_value.list_objects_v2.side_effect = listing
-        efs.create_access_point.side_effect = mutation('ap', {'AccessPointId': ACCESS_POINT})
+        mock_ready_create(efs, ACCESS_POINT, mutation('ap', None))
         ecs.run_task.side_effect = mutation('launch', {'tasks': [{'taskArn': 'arn:task/late'}]})
         ecs.tag_resource.side_effect = mutation('tag', {})
         with pytest.raises(handler.HandoverFailedError) as failure:
@@ -1016,11 +1037,89 @@ def test_a_close_action_never_emits_a_task_creation_metric(authenticated_lambda,
     assert 'TaskCreationRequests' not in capsys.readouterr().out
 
 
-def test_a_marker_observed_before_launch_discards_an_access_point_it_created():
-    """A second access point on the path would make every later close refuse
-    the workspace as ambiguous."""
+@pytest.fixture
+def idle_session_aws(monkeypatch):
+    target = task()
+    target['startedBy'] = handler.investigation_started_by(CLUSTER, INVESTIGATION)
+    target['createdAt'] = datetime.now(timezone.utc) - timedelta(hours=2)
+    target['tags'].extend({'key': k, 'value': v} for k, v in {
+        'cluster_id': CLUSTER, 'investigation_id': INVESTIGATION,
+        'access_point_id': ACCESS_POINT, 'task_timeout': '3600',
+    }.items())
+    harness = Harness(tasks=[target])
+    monkeypatch.setattr(handler, 'ecs', harness.ecs)
+    monkeypatch.setattr(handler, 'efs', harness.efs)
+    monkeypatch.setattr(handler, 'ssm', harness.ssm)
+    monkeypatch.setattr(close_requests, '_s3', lambda: harness.s3)
+    return harness
+
+
+def test_close_request_log_distinguishes_new_and_duplicate(authenticated_lambda, idle_session_aws, capsys):
+    for duplicate in (False, True):
+        result = handler.lambda_handler(close_event(username='forged', request_token='forged'), None)
+        assert result['statusCode'] == 200
+        request_token = json.loads(result['body'])['request_token']
+        assert idle_session_aws.request_key_for(request_token)
+        event = json.loads(capsys.readouterr().out)
+        assert event == {
+            'event': 'close_action_accepted', 'Action': 'request_close',
+            'ActorUsername': 'alice', 'ECSCluster': 'test-cluster',
+            'ClusterID': CLUSTER, 'InvestigationID': INVESTIGATION,
+            'RequestToken': request_token, 'Status': 'accepted', 'Duplicate': duplicate,
+        }
+    assert len(idle_session_aws.s3.put_calls) == 1
+
+
+def test_auto_close_logs_distinguish_missing_and_persisted_intent(authenticated_lambda, idle_session_aws, capsys):
+    for action, outcome, writes in (
+        ('cancel_auto_close', {'Cancelled': False}, 0),
+        ('register_auto_close', {'Registered': True}, 1),
+        ('cancel_auto_close', {'Cancelled': True}, 2),
+    ):
+        result = handler.lambda_handler(close_event(action=action, task_id=TASK_ID, request_token='forged'), None)
+        assert result['statusCode'] == 200
+        assert json.loads(result['body'])['task_id'] == TASK_ID
+        assert len(idle_session_aws.s3.put_calls) == writes
+        assert json.loads(capsys.readouterr().out) == {
+            'event': 'close_action_accepted', 'Action': action, 'ActorUsername': 'alice',
+            'ECSCluster': 'test-cluster', 'ClusterID': CLUSTER, 'InvestigationID': INVESTIGATION,
+            'TaskID': TASK_ID, **outcome,
+        }
+
+
+def test_close_session_log_names_the_task_and_stop_request(authenticated_lambda, idle_session_aws, capsys):
+    result = handler.lambda_handler(close_event(action='close_session', task_id=TASK_ID), None)
+    assert result['statusCode'] == 200
+    idle_session_aws.ecs.stop_task.assert_called_once()
+    event = json.loads(capsys.readouterr().out)
+    assert (event['Action'], event['TaskID'], event['Status']) == ('close_session', TASK_ID, 'stop_requested')
+    assert 'RequestToken' not in event
+
+
+@pytest.mark.parametrize('action', ['register_auto_close', 'cancel_auto_close'])
+def test_invalid_intent_task_has_no_accepted_event(authenticated_lambda, idle_session_aws, capsys, action):
+    result = handler.lambda_handler(close_event(action=action, task_id=TASK_ID + '\n'), None)
+    assert result['statusCode'] == 400
+    assert idle_session_aws.s3.put_calls == []
+    assert capsys.readouterr().out == ''
+
+
+def test_status_poll_has_no_close_action_log(authenticated_lambda, capsys):
+    with patch.object(close_requests, 'dispatch', return_value={'status': 'completed'}):
+        handler.lambda_handler(close_event(action='close_status'), None)
+    assert capsys.readouterr().out == ''
+
+
+def test_close_action_log_failure_preserves_response(authenticated_lambda):
+    with patch.object(close_requests, 'dispatch', return_value={'ok': True}), \
+            patch('builtins.print', side_effect=OSError('log unavailable')):
+        assert handler.lambda_handler(close_event(), None)['statusCode'] == 200
+
+
+def test_a_marker_observed_before_launch_preserves_the_shared_access_point():
+    """A close may already reference the AP returned to this creator."""
+
     with patch.object(handler, 'close_marker', return_value='closing'), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          return_value='task-def-arn'), \
@@ -1028,20 +1127,21 @@ def test_a_marker_observed_before_launch_discards_an_access_point_it_created():
             patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs'):
         sts.get_caller_identity.return_value = {'Account': '1'}
-        efs.create_access_point.return_value = {'AccessPointId': ACCESS_POINT}
-        with pytest.raises(handler.HandoverFailedError):
+        mock_ready_create(efs, ACCESS_POINT)
+        with pytest.raises(handler.HandoverFailedError, match='closing') as exc:
             handler.create_investigation_task(
                 cluster='test-cluster', task_def='boundary', oidc_sub=HOLDER,
                 username='alice', abac_tag_key='username', abac_tag_value='alice',
                 investigation_id=INVESTIGATION, cluster_id=CLUSTER, subnets=['subnet'],
                 security_group='sg', efs_filesystem_id='fs-1')
-        efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
+        assert exc.value.status_code == 409
+        efs.create_access_point.assert_called_once()
+        efs.delete_access_point.assert_not_called()
 
 
-def test_a_marker_observed_after_launch_discards_an_access_point_it_created():
+def test_a_marker_observed_after_launch_preserves_the_shared_access_point():
     markers = [None, 'closing']
     with patch.object(handler, 'close_marker', side_effect=lambda *a: markers.pop(0)), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          return_value='task-def-arn'), \
@@ -1049,7 +1149,7 @@ def test_a_marker_observed_after_launch_discards_an_access_point_it_created():
             patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs') as ecs:
         sts.get_caller_identity.return_value = {'Account': '1'}
-        efs.create_access_point.return_value = {'AccessPointId': ACCESS_POINT}
+        mock_ready_create(efs, ACCESS_POINT)
         ecs.run_task.return_value = {'tasks': [{'taskArn': 'arn:task/late'}], 'failures': []}
         with pytest.raises(handler.HandoverFailedError):
             handler.create_investigation_task(
@@ -1058,13 +1158,12 @@ def test_a_marker_observed_after_launch_discards_an_access_point_it_created():
                 investigation_id=INVESTIGATION, cluster_id=CLUSTER, subnets=['subnet'],
                 security_group='sg', efs_filesystem_id='fs-1')
         ecs.stop_task.assert_called_once()
-        efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
+        efs.delete_access_point.assert_not_called()
 
 
 def test_an_unreadable_marker_before_launch_fails_closed_and_cleans_up():
     with patch.object(handler, 'close_marker', side_effect=ClientError(
             {'Error': {'Code': 'Throttling'}}, 'DescribeAccessPoints')), \
-            patch.object(handler, 'find_existing_access_point', return_value=None), \
             patch.object(handler, 'find_running_tasks_for_investigation', return_value=[]), \
             patch.object(handler, 'register_investigation_task_definition',
                          return_value='task-def-arn'), \
@@ -1072,7 +1171,7 @@ def test_an_unreadable_marker_before_launch_fails_closed_and_cleans_up():
             patch.object(handler, 'efs') as efs, \
             patch.object(handler, 'ecs') as ecs:
         sts.get_caller_identity.return_value = {'Account': '1'}
-        efs.create_access_point.return_value = {'AccessPointId': ACCESS_POINT}
+        mock_ready_create(efs, ACCESS_POINT)
         with pytest.raises(ClientError):
             handler.create_investigation_task(
                 cluster='test-cluster', task_def='boundary', oidc_sub=HOLDER,
@@ -1081,4 +1180,4 @@ def test_an_unreadable_marker_before_launch_fails_closed_and_cleans_up():
                 security_group='sg', efs_filesystem_id='fs-1')
         ecs.run_task.assert_not_called()
         ecs.deregister_task_definition.assert_called_once_with(taskDefinition='task-def-arn')
-        efs.delete_access_point.assert_called_once_with(AccessPointId=ACCESS_POINT)
+        efs.delete_access_point.assert_not_called()

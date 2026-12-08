@@ -12,16 +12,36 @@ sources:
     resource: repo://Containerfile
   - id: openwiki-source-f1bd1e0a9201f149b775a09c
     resource: repo://deploy/regional/ecs.tf
+  - id: openwiki-source-d176128a85129af793772942
+    resource: repo://deploy/regional/lambda-create-investigation.tf
+  - id: openwiki-source-b1c5e619d9ef5b51db452442
+    resource: repo://deploy/regional/Makefile
+  - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
+    resource: repo://deploy/regional/variables.tf
+  - id: openwiki-source-1724e81afde1a8458f94c1d4
+    resource: repo://docs/runbooks/bedrock-model-access.md
+  - id: openwiki-source-7f16d584a88188947188b888
+    resource: repo://docs/runbooks/seed-dev-content.md
+  - id: openwiki-source-527b127f4d59725c0085dfbf
+    resource: repo://docs/staging-deployment.md
   - id: openwiki-source-e9906b078522ed0a08c64ff1
     resource: repo://entrypoint.sh
+  - id: openwiki-source-81722021d767635aca673ab8
+    resource: repo://hcp-terraform/rosa-boundary/main.tf
+  - id: openwiki-source-ded7ace1e37f1ab771ccaf0b
+    resource: repo://lambda/create-investigation/Containerfile
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
+  - id: openwiki-source-6c9f901a7d367d4339f0d8d1
+    resource: repo://tests/shell/skill-sync.bats
+  - id: openwiki-source-f308bdb3354c19fc9e788969
+    resource: repo://utils/rosa-boundary-agent-defaults.py
   - id: openwiki-source-b0f7f81c1a17ef6effaafbe9
     resource: repo://utils/rosa-boundary-skill-sync.sh
-generated: { by: "openwiki/0.9.0", at: "2026-11-26T16:03:02.488Z" }
+generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-26T16:03:02.488Z
+    at: 2026-12-03T16:03:06.462Z
 ---
 
 # Container image and task runtime
@@ -34,7 +54,13 @@ The root Makefile's `build-amd64` and `build-arm64` targets each invoke `podman 
 
 The Containerfile pins its UBI 9 base image by digest (`ARG BASE_IMAGE=registry.access.redhat.com/ubi9/ubi@sha256:...`), a pin that Renovate keeps current rather than tracking a floating tag, and defines ten stages: `tools-base`, `sre-tools`, `claude-builder`, `opencode-builder`, `codex-builder`, `pi-builder`, `search-builder`, `tmux-builder`, `rta-builder`, and a `final` production stage that alone is shipped. `tools-base` installs `github_dl` (`build/github_dl.py`) and `platform_convert` (`build/platforms.sh`) and asserts that `TARGETARCH` matches what `platform_convert` reports for the architecture Podman actually built for, failing the build rather than mislabeling a host-architecture binary. Per the Containerfile's own header comment, `sre-tools` and the four coding-agent builders (`claude-builder`, `opencode-builder`, `codex-builder`, `pi-builder`) all depend on `tools-base`; `search-builder` also derives from `tools-base`; `tmux-builder` depends solely on `BASE_IMAGE`; and `rta-builder` depends on neither, instead starting `FROM` its own digest-pinned Red Hat Go build image (`registry.access.redhat.com/hi/go:<version>@sha256:...`, tracked and bumped independently of `BASE_IMAGE`). With BuildKit or `podman build --layers`, stages 2 through 9 therefore run in parallel once their respective dependencies complete, instead of strictly serializing all nine non-`final` stages.
 
-Trusted Actions, a separate component under `components/trusted-actions/`, ships its own `Containerfile` and Make targets (a Go build image layered onto a minimal runtime image) that this page and the root Makefile do not build or cover; see that component's own build tooling for details.
+Trusted Actions is a separate component under `components/trusted-actions/`. Its **server image** uses that component's own [`Containerfile`](../../components/trusted-actions/Containerfile) and [`Makefile`](../../components/trusted-actions/Makefile); the root Boundary build does not build or ship the server. The root image separately bundles only the `rta` HTTP client from the same module in `rta-builder`. See the [Trusted Actions API](../integrations/trusted-actions-api.md) and [deployment guide](../infrastructure/trusted-actions-deployment.md) for the server/client and deployment boundaries.
+
+### Create-investigation Lambda packaging
+
+The create-investigation Lambda is another separate artifact: [`lambda/create-investigation/Containerfile`](../../lambda/create-investigation/Containerfile) builds a UBI 9 Minimal/Python 3.11 image with `awslambdaric`, not the Boundary ECS image or the Trusted Actions server image.
+
+`lambda_package_type` in the regional Terraform defaults to `Zip`. The local regional Makefile's `apply` target runs `build-lambda` before Terraform, and the ZIP-mode `archive_file` packages the handler source and dependencies. Image mode uses the Lambda-specific Containerfile and an immutable 40-character commit-SHA tag in the account's regional ECR repository. The checked-in HCP workspace map declares `Image` and commit-SHA pins for its regional workspaces; these are Git declarations, not evidence of effective live HCP settings or a deployed image. See the [regional Lambda packaging and image safety guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety) and the [staging image-delivery procedure](../../docs/staging-deployment.md#container-image-updates).
 
 ## Tool installation and verification
 
@@ -52,38 +78,64 @@ The entrypoint's `main()` overrides `HOME=/root` for the privileged setup phase,
 
 `verify_credential_mounts` checks that `/home/sre/.config/ocm` and `/home/sre/.kube` are each a task-scoped mount point and not backed by an `nfs*` filesystem, failing closed with a descriptive error if either check fails; `initialize_credential_mounts` then creates both directories with `sre:sre` ownership and mode `0700`. These two steps are kept as separate functions because `HOME` and `~` resolve to `/root` while the entrypoint itself runs privileged, so the Fargate-mounted paths under `/home/sre` must be named explicitly. Once both steps succeed, `main()` swaps in the real shutdown handling — `trap cleanup TERM INT HUP` and `trap 'cleanup $?' EXIT` — so every later exit path, signaled or not, now runs the same cleanup sequence described below.
 
-`main()` then runs `prepare_home` (through `startup_step`), which writes a localhost kubeconfig when `KUBE_PROXY_PORT` is set (so `oc`/`kubectl` target an enabled kube-proxy sidecar) and copies `/etc/skel-sre` into `/home/sre` without overwriting existing user files (`cp -rn`, idempotent on later runs). `start_skill_reconciler` then launches `/usr/local/libexec/rosa-boundary-skill-sync.sh` as `sre` (via `runuser --user sre -- env HOME=/home/sre bash ...`) in the background unless `BOUNDARY_SKILLS_ENABLED` is explicitly set to a value other than `1`; the helper polls `/opt/rosa-content/rosa-claude-plugins` on a lock-protected, configurable interval (`BOUNDARY_SKILL_RECONCILE_INTERVAL`, default 60s, accepted range 5–86400s) and symlinks each published collection's skills into both `~/.claude/skills` and `~/.agents/skills` under a `boundary--<collection>--<skill>` name, removing only the links it manages when a skill is retired and leaving unrelated or conflicting entries untouched.
+`main()` then runs `prepare_home` (through `startup_step`), which writes a localhost kubeconfig when `KUBE_PROXY_PORT` is set (so `oc`/`kubectl` target an enabled kube-proxy sidecar) and copies `/etc/skel-sre` into `/home/sre` without overwriting existing user files (`cp -rn`, idempotent on later runs). It then starts the [optional skill reconciler](#managed-skill-reconciliation).
 
 If Bedrock is enabled (`CLAUDE_CODE_USE_BEDROCK`, default on), `main()` auto-detects `AWS_REGION` from the ECS task metadata's task ARN when `AWS_REGION` is unset, falling back to `us-east-1` if detection fails or times out (bounded by `METADATA_SECONDS`, 3s). `configure_agent_defaults` then seeds credential-free agent settings as `sre` via the bundled `rosa-boundary-agent-defaults.py` helper whenever Bedrock is selected (`BOUNDARY_AI_USE_BEDROCK`, defaulting to `CLAUDE_CODE_USE_BEDROCK`); a failure in this optional helper only warns and lets startup continue. `main()` also warns if no S3 audit destination is configured and prints an informational `TASK_TIMEOUT` notice (enforcement itself lives outside the entrypoint, in a periodic reaper Lambda). Finally, `main()` backgrounds the requested command (default `sleep infinity`) as `sre` via `runuser -u sre -- "${@:-sleep infinity}" &`, records its PID as `CHILD_PID`, and blocks on `wait "$CHILD_PID"` so the root shell stays alive to handle signals; when the child exits, `main()` calls `cleanup` with the workload's exit code.
 
-<!-- openwiki: mermaid parse failed and this diagram was converted to a text fence so it does not break rendering. Fix the diagram source and restore the mermaid fence. Parser error: Heuristic: an unescaped angle bracket inside a label breaks rendering; rephrase the label. -->
-```text
+```mermaid
 flowchart TD
-    Start["main starts as root, HOME=/root"]
-    TrapEarly["early trap: TERM/INT/HUP during<br/>mount setup logs unverified and exits 1"]
-    VerifyMounts["startup_step verify_credential_mounts"]
-    FailClosed["print error, exit nonzero,<br/>no workload started"]
-    InitMounts["startup_step initialize_credential_mounts"]
-    ArmCleanup["trap cleanup on TERM/INT/HUP<br/>and on EXIT"]
-    PrepareHome["startup_step prepare_home:<br/>kube-proxy config, skeleton copy"]
-    StartReconciler["start_skill_reconciler unless<br/>BOUNDARY_SKILLS_ENABLED=0"]
-    Bedrock["detect AWS_REGION,<br/>configure_agent_defaults"]
-    DropPriv["runuser -u sre -- COMMAND,<br/>CHILD_PID=background PID"]
-    WaitChild["wait CHILD_PID,<br/>root shell blocks here"]
-    Cleanup["cleanup: re-arm TERM/INT/HUP to no-op,<br/>disarm EXIT trap"]
-    SignalChild["kill -TERM CHILD_PID,<br/>stop_skill_reconciler"]
-    AwaitWriters["await_writers: up to ~3s for<br/>child and helper to actually exit"]
-    Watchdog["outer timeout: SHUTDOWN_SECONDS=105s,<br/>kill-after KILL_GRACE_SECONDS=2s"]
-    SyncS3["sync_to_s3: aws s3 sync bounded<br/>by MAX_SYNC_SECONDS=85s"]
-    Report["write report.json,<br/>status=unverified"]
-    ExitFinal["exit with workload code<br/>or transfer code"]
+    Start["main starts as root, HOME is root"]
+    TrapEarly["early signal trap during mount setup"]
+    VerifyMounts["verify task-scoped credential mounts"]
+    FailClosed["missing or EFS-backed mount: exit before workload"]
+    InitMounts["initialize credential mount directories"]
+    ArmCleanup["arm cleanup for signals and normal exit"]
+    PrepareHome["prepare home and seed skeleton"]
+    StartReconciler["start optional skill reconciler"]
+    Bedrock["detect Region and configure optional agent defaults"]
+    DropPriv["launch requested command as sre"]
+    WaitChild["root waits for workload child"]
+    Cleanup["cleanup signals managed writers"]
+    AwaitWriters["briefly wait for workload and helper"]
+    Watchdog["bounded shutdown watchdog"]
+    SyncS3["best-effort S3 sync"]
+    Report["write report with unverified status"]
+    ExitFinal["exit with workload code, else sync result"]
 
     Start --> TrapEarly --> VerifyMounts
-    VerifyMounts -- fails --> FailClosed
-    VerifyMounts -- ok --> InitMounts --> ArmCleanup --> PrepareHome --> StartReconciler --> Bedrock --> DropPriv --> WaitChild
-    WaitChild -- "normal exit or trapped signal" --> Cleanup --> SignalChild --> AwaitWriters --> Watchdog --> SyncS3 --> Report --> ExitFinal
+    VerifyMounts -- fail --> FailClosed
+    VerifyMounts -- pass --> InitMounts --> ArmCleanup --> PrepareHome --> StartReconciler --> Bedrock --> DropPriv --> WaitChild
+    WaitChild -- normal exit or signal --> Cleanup --> AwaitWriters --> Watchdog --> SyncS3 --> Report --> ExitFinal
 ```
-*Entrypoint control flow: a single `cleanup()` function now handles both the normal workload exit and any trapped `SIGTERM`/`SIGINT`/`SIGHUP`, so both paths signal the workload and skill reconciler, wait briefly for them to exit, and reach the same bounded, unverified S3 sync before the container exits.*
+*Entrypoint control flow: normal workload exit and trapped signals converge on the same bounded cleanup and explicitly unverified S3 sync.*
+
+The ECS task definition sets `AWS_REGION` directly for ECS Exec and supplies
+`ANTHROPIC_MODEL` from the shared Claude profile plus a separate
+`BOUNDARY_CODEX_BEDROCK_MODEL` for Codex. The initializer prefers `AWS_REGION`,
+then `AWS_DEFAULT_REGION`, then `us-east-1` (pi uses its AWS SDK region chain).
+It seeds missing pi and OpenCode settings from `ANTHROPIC_MODEL` and configures
+the native `amazon-bedrock-runtime` provider for Codex only when its separate
+Responses-compatible model is set. With `BOUNDARY_AI_USE_BEDROCK` unset or
+empty, seeding follows `CLAUDE_CODE_USE_BEDROCK` (default on); explicit `1`
+enables seeding independently of the Claude switch. The helper uses an atomic
+no-overwrite link from a mode-0600 temporary file, preserves existing settings
+including OpenCode JSONC, and warns on missing model settings or per-agent
+filesystem errors. These are credential-free startup defaults, not enforced
+providers or proof of a live Bedrock response. See the [Bedrock access guide](../../docs/runbooks/bedrock-model-access.md#reusing-an-existing-investigation-home)
+for using a persistent home and the [regional runtime reference](../infrastructure/regional-runtime.md#bedrock-access-and-approved-models)
+for access policy.
+
+## Managed skill reconciliation
+
+After home setup, the entrypoint starts `runuser` with an explicit `HOME=/home/sre` to run the Bash helper as `sre`, independently of workload startup and interactive shells. It starts when `BOUNDARY_SKILLS_ENABLED` is unset, empty, or `1` and the helper is readable. The helper expects the default `/opt/rosa-content/rosa-claude-plugins` [mount path](../infrastructure/regional-runtime.md#published-content-storage); changing the configured S3 prefix does not reconfigure that lookup. `BOUNDARY_SKILL_RECONCILE_INTERVAL` defaults to 60 seconds and accepts an integer from 5 through 86400. Invalid configuration exits only the helper; it is not restarted automatically.
+
+Each pass scans `<collection>/skills/<skill>/SKILL.md` without following symlinks at those four levels. A manifest is not needed. It maintains absolute whole-directory links named `boundary--<collection>--<skill>` in both `~/.claude/skills/` and `~/.agents/skills/`. There is no staging copy or rsync; links expose edits once visible through S3 Files and preserve relative assets and scripts. Only namespaced links pointing below the content root both literally and after normalization count as managed, even if they dangle. It warns and preserves conflicts. A missing or inaccessible source preserves links; a readable empty source removes stale managed links. If a link update fails, stale cleanup for that destination is skipped without rolling back earlier updates. Listings and mutations are not atomic.
+
+Both destinations share a nonblocking per-home `~/.boundary-skills.lock`, outside the discovery roots. The helper rejects symlinked lock files, discovery roots and skills directories. A failed destination does not block the other; failures warn and retry on later passes. Tasks sharing the EFS home must see the same source tree; the lock does not reconcile different snapshots or concurrent user edits. The [personal-dev runbook](../../docs/runbooks/seed-dev-content.md#managed-skills-troubleshooting-and-client-discovery) covers the old lock migration, conflicts, and actual client discovery and reload. The helper neither validates published instructions nor grants additional AWS permissions.
+
+On shutdown the helper trap interrupts its background sleep. There is no per-operation filesystem timeout in the helper; the entrypoint allows only a bounded writer grace before audit sync. With `--no-follow-symlinks`, audit sync does not copy published targets into escrow.
+
+Focused local checks: [skill-sync Bats tests](../../tests/shell/skill-sync.bats) (use GNU utilities), `shellcheck entrypoint.sh utils/rosa-boundary-skill-sync.sh`, and `make test-github-dl` for existing build contracts. These do not exercise live EFS locking, S3 Files propagation or client discovery.
 
 ## Shutdown and the audit-sync watchdog
 

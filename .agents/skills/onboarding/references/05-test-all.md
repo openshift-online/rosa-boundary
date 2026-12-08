@@ -6,7 +6,7 @@ gates prove they work. Read [scope and result semantics](../../../../docs/testin
 and current Makefile/scripts/test_all.py before execution.
 
 Inspect git status. Explain that this is lengthy, downloads dependencies, creates
-local images/emulated resources, runs both architectures plus Lambda builds,
+local images/emulated resources, builds the workspace image for both architectures,
 and may rewrite files through pre-commit. Ask approval and resolve protection of
 unrelated edits; **halt until the user responds**. Then run `make test-all`
 from the root with the project tools on PATH. Do not replace it with make check,

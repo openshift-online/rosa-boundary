@@ -3,6 +3,7 @@ package backplane
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -72,7 +73,7 @@ func TestBackplaneProvider_RequestAccess(t *testing.T) {
 	defer server.Close()
 
 	tokenFunc := func(_ context.Context) (string, error) { return "test-token", nil }
-	provider, err := NewBackplaneProvider(logrus.New(), server.URL, tokenFunc)
+	provider, err := NewBackplaneProvider(logrus.New(), server.URL, "", tokenFunc)
 	if err != nil {
 		t.Fatalf("unexpected error creating provider: %v", err)
 	}
@@ -105,7 +106,7 @@ func TestBackplaneProvider_RequestAccessError(t *testing.T) {
 	defer server.Close()
 
 	tokenFunc := func(_ context.Context) (string, error) { return "test-token", nil }
-	provider, err := NewBackplaneProvider(logrus.New(), server.URL, tokenFunc)
+	provider, err := NewBackplaneProvider(logrus.New(), server.URL, "", tokenFunc)
 	if err != nil {
 		t.Fatalf("unexpected error creating provider: %v", err)
 	}
@@ -152,5 +153,108 @@ func TestBuildCreateRequest_SplitsRules(t *testing.T) {
 	}
 	if rolesByNS["openshift-config"] != 1 {
 		t.Errorf("expected 1 rule for openshift-config, got %d", rolesByNS["openshift-config"])
+	}
+}
+func TestNewBackplaneProvider_InvalidProxyURL(t *testing.T) {
+	tokenFunc := func(_ context.Context) (string, error) { return "test-token", nil }
+	_, err := NewBackplaneProvider(logrus.New(), "https://backplane.example.com", "://nope", tokenFunc)
+	if err == nil {
+		t.Fatal("expected error for invalid proxy URL, got nil")
+	}
+}
+
+func TestBackplaneProvider_ProxyWired(t *testing.T) {
+	var gotProxy bool
+	bpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(bpclient.CreateTrustedActionResult{
+			InstanceId: "get--test-uuid-1234",
+			ProxyUri:   "/backplane/trustedaction/cluster-123/get--test-uuid-1234/",
+		})
+	}))
+	defer bpSrv.Close()
+
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotProxy = true
+		fwdReq, err := http.NewRequestWithContext(r.Context(), r.Method, r.URL.String(), r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		for k, vv := range r.Header {
+			for _, v := range vv {
+				fwdReq.Header.Add(k, v)
+			}
+		}
+		resp, err := http.DefaultTransport.RoundTrip(fwdReq)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		for k, vv := range resp.Header {
+			for _, v := range vv {
+				w.Header().Add(k, v)
+			}
+		}
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	defer proxySrv.Close()
+
+	tokenFunc := func(_ context.Context) (string, error) { return "test-token", nil }
+	provider, err := NewBackplaneProvider(logrus.New(), bpSrv.URL, proxySrv.URL, tokenFunc)
+	if err != nil {
+		t.Fatalf("unexpected error creating provider: %v", err)
+	}
+
+	rules := []RBACRule{{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get"}}}
+	if _, err := provider.requestAccess(context.Background(), "cluster-123", "get", rules); err != nil {
+		t.Fatalf("requestAccess through proxy failed: %v", err)
+	}
+	if !gotProxy {
+		t.Error("expected backplane request to go through proxy, but proxy was not hit")
+	}
+
+	cfg, err := provider.requestAccessAndConfig(context.Background(), "cluster-123", "get", rules)
+	if err != nil {
+		t.Fatalf("requestAccessAndConfig failed: %v", err)
+	}
+	if cfg.Proxy == nil {
+		t.Fatal("expected rest.Config.Proxy to be set")
+	}
+	req, _ := http.NewRequest(http.MethodGet, "https://backplane.example.com/foo", nil)
+	u, err := cfg.Proxy(req)
+	if err != nil {
+		t.Fatalf("Proxy func failed: %v", err)
+	}
+	if u == nil || u.String() != proxySrv.URL {
+		t.Fatalf("expected proxy URL %q, got %v", proxySrv.URL, u)
+	}
+}
+
+func TestBackplaneProvider_NoProxyLeavesDirect(t *testing.T) {
+	bpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(bpclient.CreateTrustedActionResult{
+			InstanceId: "get--test-uuid-1234",
+			ProxyUri:   "/backplane/trustedaction/cluster-123/get--test-uuid-1234/",
+		})
+	}))
+	defer bpSrv.Close()
+
+	tokenFunc := func(_ context.Context) (string, error) { return "test-token", nil }
+	provider, err := NewBackplaneProvider(logrus.New(), bpSrv.URL, "", tokenFunc)
+	if err != nil {
+		t.Fatalf("unexpected error creating provider: %v", err)
+	}
+	cfg, err := provider.requestAccessAndConfig(context.Background(), "cluster-123", "get", nil)
+	if err != nil {
+		t.Fatalf("requestAccessAndConfig failed: %v", err)
+	}
+	if cfg.Proxy != nil {
+		t.Error("expected no proxy on rest.Config, got non-nil Proxy func")
 	}
 }

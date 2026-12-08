@@ -28,9 +28,9 @@ properties:
     $ref: ./Scope.yaml
   type:
     $ref: ./ActionType.yaml
-  jira:
+  audit_reference_link:
     type: string
-    description: Associated Jira ticket
+    description: Audit reference supplied when the action was submitted
     example: ROSAENG-1234
   approval_state:
     $ref: ./ApprovalState.yaml

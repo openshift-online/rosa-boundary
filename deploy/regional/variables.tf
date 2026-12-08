@@ -124,28 +124,6 @@ variable "stage" {
   }
 }
 
-variable "bedrock_monthly_budget_usd" {
-  description = "Monthly USD budget for account-wide Amazon Bedrock charges; notifications only, no spend cutoff."
-  type        = number
-  default     = 1000
-
-  validation {
-    condition     = var.bedrock_monthly_budget_usd > 0
-    error_message = "The Bedrock monthly budget must be greater than zero."
-  }
-}
-
-variable "bedrock_budget_notification_email" {
-  description = "Email destination for Bedrock monthly budget alerts at 50%, 80%, and 100% of actual spend."
-  type        = string
-  default     = "rosa-boundary-access@redhat.com"
-
-  validation {
-    condition     = can(regex("^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$", var.bedrock_budget_notification_email))
-    error_message = "The Bedrock budget notification destination must be an email address."
-  }
-}
-
 variable "retention_days" {
   description = "Retention period in days (must be valid for both S3 Object Lock and CloudWatch Logs)"
   type        = number
@@ -157,30 +135,40 @@ variable "retention_days" {
   }
 }
 
+# ROSAENG-77141
+variable "disable_audit_default_retention" {
+  description = "Disposable personal dev deployments only: omit the audit bucket's Object Lock default retention rule. Object Lock stays enabled on the bucket, and versioning, audit writes and CloudWatch Logs retention (retention_days) are unchanged. This affects only the default retention applied to future writes; object versions already written keep the retention they were given and are not modified."
+  type        = bool
+  default     = false
+
+  # Rejected here so a staging or production plan fails before anything is
+  # rendered and reports the real reason. The Object Lock configuration in
+  # s3.tf carries a matching precondition as a backstop: the audit bucket's
+  # WORM guarantee is not optional outside a throwaway account.
+  validation {
+    condition     = !var.disable_audit_default_retention || var.stage == "dev"
+    error_message = "disable_audit_default_retention is only supported when stage is \"dev\": staging and production must keep the audit bucket's Object Lock default retention rule."
+  }
+}
+
 variable "container_image" {
   description = "Container image URI for rosa-boundary"
   type        = string
 }
 
-variable "lambda_package_type" {
-  description = "Packaging type for the create-investigation Lambda. Use 'Zip' for traditional deployment (default), 'Image' for container image deployment (required for HCP Terraform remote execution). See docs/runbooks/lambda-zip-to-image-migration.md for migration steps."
-  type        = string
-  default     = "Zip"
+variable "powertools_layer_revision" {
+  description = "Approved AWS Powertools Python 3.11 x86_64 layer revision for create-investigation ZIP in this region. Null means no approval."
+  type        = number
+  default     = null
 
   validation {
-    condition     = contains(["Zip", "Image"], var.lambda_package_type)
-    error_message = "lambda_package_type must be either 'Zip' or 'Image'."
+    condition     = var.powertools_layer_revision == null ? true : (var.powertools_layer_revision > 0 && floor(var.powertools_layer_revision) == var.powertools_layer_revision)
+    error_message = "Powertools layer revision must be a positive integer or null."
   }
 }
 
-variable "lambda_image_tag" {
-  description = "Immutable commit SHA tag for the create-investigation Lambda image in ordinary same-account regional ECR. Required when lambda_package_type is 'Image'. Lambda resolves the tag to a digest at deploy time."
-  type        = string
-  default     = ""
-}
-
 variable "lambda_ecr_destination_source_region" {
-  description = "Source Region for the ordinary Lambda ECR image repository. When nonempty, create a matching destination repository in this Region; leave empty in the source Region, where the account root owns the repository. Does not switch the Lambda image URI."
+  description = "Source Region for the ordinary Lambda ECR image repository. When nonempty, create a matching destination repository in this Region; leave empty in the source Region, where the account root owns the repository."
   type        = string
   default     = ""
 
@@ -273,27 +261,10 @@ variable "keycloak_issuer_url" {
   type        = string
 }
 
-variable "keycloak_thumbprint" {
-  description = "SHA1 thumbprint of Keycloak TLS certificate"
-  type        = string
-  sensitive   = true
-}
-
 variable "oidc_client_id" {
   description = "Keycloak client ID for AWS integration"
   type        = string
   default     = "rosa-boundary-sre"
-}
-
-variable "oidc_session_duration" {
-  description = "Max session duration for OIDC role (seconds). Must be >= 3600 (AWS IAM minimum)."
-  type        = number
-  default     = 3600 # 1 hour - AWS IAM minimum
-
-  validation {
-    condition     = var.oidc_session_duration >= 3600 && var.oidc_session_duration <= 43200
-    error_message = "oidc_session_duration must be between 3600 (1 hour, AWS minimum) and 43200 seconds (12 hours)"
-  }
 }
 
 variable "abac_tag_key" {
@@ -308,12 +279,6 @@ variable "stage_keycloak_issuer_url" {
   default     = ""
 }
 
-variable "stage_keycloak_thumbprint" {
-  description = "SHA1 thumbprint of the stage OIDC provider TLS certificate."
-  type        = string
-  default     = ""
-}
-
 variable "stage_oidc_client_id" {
   description = "Client ID for the stage OIDC provider (audience claim)."
   type        = string
@@ -322,12 +287,6 @@ variable "stage_oidc_client_id" {
 
 variable "prod_keycloak_issuer_url" {
   description = "Optional production OIDC provider issuer URL (e.g. https://auth.redhat.com/auth/realms/EmployeeIDP). Leave empty to skip."
-  type        = string
-  default     = ""
-}
-
-variable "prod_keycloak_thumbprint" {
-  description = "SHA1 thumbprint of the production OIDC provider TLS certificate."
   type        = string
   default     = ""
 }
@@ -414,40 +373,6 @@ variable "_deletion_approvals" {
     reason     = optional(string)
   }))
   default = []
-}
-
-variable "enable_uuid_allowlist" {
-  description = "Enable UUID-based allowlist on EmployeeIDP (stage/prod) OIDC trust statements. When true, only users whose rhatUUID appears in allowed_uuids can assume the SRE shared and Lambda invoker roles. The dev Keycloak trust statement is unaffected."
-  type        = bool
-  default     = false
-}
-
-variable "allowed_uuids" {
-  description = "Allowlist of rhatUUID values permitted to assume the SRE shared and Lambda invoker roles via EmployeeIDP OIDC providers. Only enforced when enable_uuid_allowlist is true. UUIDs come from the principal_tags.uuid claim in the EmployeeIDP JWT (retrievable via: ldapsearch -x -H ldaps://ldap.corp.redhat.com -b 'ou=users,dc=redhat,dc=com' '(uid=<kerberos_uid>)' rhatUUID)."
-  type        = list(string)
-  default     = []
-
-  validation {
-    condition     = alltrue([for uuid in var.allowed_uuids : can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", uuid))])
-    error_message = "Each allowed_uuids entry must be a valid UUID (lowercase hex with dashes)."
-  }
-}
-
-variable "enable_oidc_group_enforcement" {
-  description = "Enforce OIDC role-based group membership on SRE shared and Lambda invoker trust policies. When true, AssumeRoleWithWebIdentity requires the caller's aws:RequestTag/roles session tag (from the EmployeeIDP principal_tags.roles JWT claim) to equal required_oidc_role."
-  type        = bool
-  default     = true
-}
-
-variable "required_oidc_role" {
-  description = "EmployeeIDP realm role required for role assumption when enable_oidc_group_enforcement is true. The value must match the single principal_tags.roles value emitted by the EmployeeIDP AWS session-tags mapper."
-  type        = string
-  default     = "ai-sd-sre"
-
-  validation {
-    condition     = var.required_oidc_role == "" || length(trimspace(var.required_oidc_role)) > 0
-    error_message = "required_oidc_role must not be blank when set."
-  }
 }
 
 variable "reaper_schedule_minutes" {

@@ -207,6 +207,17 @@ itest-run: ## Start the server against the kind cluster and smoke test the 'get'
 itest-down: ## Tear down the kind cluster and ministack, removing generated artifacts
 	./integration/itest-down.sh
 
+export AUDIT_REFERENCE_LINK
+.PHONY: smoke-test-trustedactions
+smoke-test-trustedactions: ## Run the staging rta smoke test end-to-end from your workstation
+	@if [ -z "$(CLUSTER)" ]; then \
+		echo "usage: make smoke-test-trustedactions CLUSTER=<classic-cluster-id> [HCP_CLUSTER=<hcp-cluster-id>] [AUDIT_REFERENCE_LINK=<reference>] [PROFILE=stage]"; \
+		echo "       Creates a stage session, runs tests/staging/rta-smoke.sh inside it and cleans up."; \
+		echo "       See tests/staging/README.md."; \
+		exit 2; \
+	fi; \
+	PROFILE=$(PROFILE) ./tests/staging/run-staging.sh "$(CLUSTER)" "$(HCP_CLUSTER)" "$${AUDIT_REFERENCE_LINK}"
+
 .PHONY: test-api
 test-api: ## Test API endpoints (requires server to be running)
 	@echo "Testing API endpoints..."

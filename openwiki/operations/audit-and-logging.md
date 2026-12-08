@@ -32,8 +32,8 @@ sources:
     resource: repo://deploy/regional/s3.tf
   - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
     resource: repo://deploy/regional/variables.tf
-  - id: openwiki-source-906e68a1845a7f4a2e8058f4
-    resource: repo://docs/configuration/aws-iam-policies.md
+  - id: openwiki-source-327add65ab0a535ca004da6a
+    resource: repo://docs/configuration/operations-metrics.md
   - id: openwiki-source-96d2d2466918222634b57b14
     resource: repo://docs/runbooks/audit-log-access.md
   - id: openwiki-source-e9906b078522ed0a08c64ff1
@@ -42,20 +42,26 @@ sources:
     resource: repo://hcp-terraform/rosa-boundary/main.tf
   - id: openwiki-source-253b57ec87256e726a724093
     resource: repo://lambda/create-investigation/handler.py
+  - id: openwiki-source-dee88de5f65c3f85b9074174
+    resource: repo://lambda/create-investigation/test_handler.py
+  - id: openwiki-source-695b5bbccdfdc4ce5aa3154a
+    resource: repo://lambda/reap-investigations/boundary_close_records.py
   - id: openwiki-source-53ded000b5419d48efde6aba
     resource: repo://lambda/reap-investigations/close_finalization.py
   - id: openwiki-source-d796a031add13f67891a2f24
     resource: repo://lambda/reap-investigations/handler.py
+  - id: openwiki-source-13a9df7e50feb98129809599
+    resource: repo://lambda/reap-investigations/test_close_finalization.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
   - id: openwiki-source-11b94eb82fd3f4795e9f0e3b
     resource: repo://tests/localstack/integration/test_s3_audit.py
   - id: openwiki-source-b696734e098932f3853bbb51
     resource: repo://tests/shell/entrypoint.bats
-generated: { by: "pi", at: "2026-11-25T19:00:35.491Z" }
+generated: { by: "pi", at: "2026-12-02T16:51:57.013Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-25T19:00:35.491Z
+    at: 2026-12-02T16:51:57.013Z
 ---
 
 # ROSA Boundary auditing and logging flows
@@ -112,7 +118,7 @@ aws s3 cp "s3://<audit-bucket>/<cluster-id>/<investigation-id>/<date>/<task-id>/
   --region "${REGION}"
 ```
 
-The task role is scoped for audit-bucket **writes** (`PutObject` to most of the bucket, plus `ListBucket`); it is explicitly **denied** `PutObject` to `_boundary-close/*` (the service-owned close prefix) and to `*/*/reaper-final-backup/*` (the reaper's own backup prefix), so a task cannot forge a close receipt or overwrite a reaper backup with its own evidence. The task role is not a reader role for any of this. The [access runbook](../../docs/runbooks/audit-log-access.md#access-model) describes a separately managed `rosa-boundary-audit-reader` role for read-only S3 access, requested through an app-interface user-role assignment and used through SAML login. It warns not to use `--assume-uid` with the scoped role. [`docs/configuration/aws-iam-policies.md`](../../docs/configuration/aws-iam-policies.md) reiterates that the SRE ECS Exec grant is not an audit-reader grant — it does not itself provide CloudWatch Logs or audit-bucket object reads — and that a separately authorized operator/audit-reader identity with scoped log, S3, and KMS access is required; it does not restate the `rosa-boundary-audit-reader` role's own policy document, which lives in the runbook above. Separately, the operator/SRE exec identity is granted narrow `s3:GetObject` read access to `_boundary-close/fsap-*/*.json` only, so it can read back a close receipt it (or another operator) wrote — this is unrelated to bulk workspace-artifact retrieval. Do not broaden the investigation task role or use administrator credentials merely to read artifacts.
+The task role is scoped for audit-bucket **writes** (`PutObject` to most of the bucket, plus `ListBucket`); it is explicitly **denied** `PutObject` to `_boundary-close/*` (the service-owned close prefix) and to `*/*/reaper-final-backup/*` (the reaper's own backup prefix), so a task cannot forge a close receipt or overwrite a reaper backup with its own evidence. The task role is not a reader role for any of this. The [access runbook](../../docs/runbooks/audit-log-access.md#access-model) describes a separately managed `rosa-boundary-audit-reader` role for read-only S3 access, requested through an app-interface user-role assignment and used through SAML login. It warns not to use `--assume-uid` with the scoped role. The same runbook's [external policy and reader guidance](../../docs/runbooks/audit-log-access.md#external-policy-reader-permissions-and-verification) explains that the SRE ECS Exec grant is not an audit-reader grant. CloudWatch transcripts and workspace artifacts need separately authorized access to their respective services and applicable KMS keys. Separately, the operator/SRE exec identity is granted narrow `s3:GetObject` read access to `_boundary-close/fsap-*/*.json` only, so it can read back a close receipt it (or another operator) wrote — this is unrelated to bulk workspace-artifact retrieval. Do not broaden the investigation task role or use administrator credentials merely to read artifacts.
 
 CloudTrail Event history can be searched by event name, user, and time; availability and S3 data-event coverage depend on the account/organization trail configuration. The runbook's access procedure and general CloudTrail wording are not evidence that object-level reads or writes are being captured in the selected account.
 
@@ -139,15 +145,21 @@ The `rosa-boundary-prod-account` HCP Terraform workspace (`deploy/account`) sets
 
 - EFS is persistent investigation workspace storage, not an audit log or file-change journal. ECS task tags are useful correlation metadata but are not a substitute for retained CloudWatch/CloudTrail records.
 - This repository provisions CloudWatch groups for ECS, Lambda, and Bedrock, but does not provision an AWS CloudTrail trail/event data store. Confirm account-level CloudTrail coverage with the AWS account owner rather than assuming every API call or S3 object access is recorded.
-- The repository deploys Keycloak on OpenShift, but does not configure a central Keycloak authentication-event export in this AWS logging stack. The docs' operator-log command (`oc logs -n keycloak deployment/rhbk-operator`) is for troubleshooting the operator, not a complete end-user login audit history.
+- Boundary configures trust in an external identity provider; it does not deploy Keycloak. Personal development uses an approved existing instance, while staging and production use Red Hat EmployeeIDP. This AWS logging stack does not configure a central Keycloak authentication-event export, so it does not provide end-user login history.
 - The Go CLI's OIDC token cache is operational credential state, not an audit trail. Similarly, Container Insights provides ECS telemetry/metrics and should not be mistaken for terminal or API audit records.
 - Shell (`bats`) and LocalStack integration tests exercise the shutdown-sync watchdog, correlation checks, and the S3 audit bucket's sync exclusion behavior — not real ECS Exec transcript delivery, production CloudTrail configuration, or Bedrock account-wide payload capture; those require deployed-environment checks.
 - The `rosa-boundary-prod-account` workspace pre-authorizes `us-east-1` and `us-west-2` as Bedrock logging source Regions, and both `rosa-boundary-prod-regional-us-east-1` and `rosa-boundary-prod-regional-us-west-2` workspaces now exist for the `deploy/regional` stack, each with its own CloudWatch/KMS Bedrock-invocation destination and large-payload bucket. All prod account, network, and regional workspaces set `execution_mode = "remote"` with `auto_apply = true` and `auto_apply_run_trigger = true` — only the one-time `rosa-boundary-prod-aws-creds` bootstrap workspace still requires a manually triggered and approved run. Treat auto-apply as "applies automatically once merged," not as "already applied": confirm each workspace's latest HCP Terraform run status before relying on either prod Region's ECS/Lambda/Bedrock audit pipeline as live.
-- The [task-creation EMF metric](../../docs/configuration/operations-metrics.md) (`ROSABoundary`/`TaskCreationRequests`, with an optional `ActorUUID` log property) is an operations/cost signal published from the create-investigation Lambda's own CloudWatch log stream. It is not an audit record: it carries no OIDC subject, request ID, investigation ID, cluster ID, task ARN, or error text, and a Lambda timeout or crash can suppress emission entirely. Use the create-investigation Lambda's audit-relevant log messages (identity, authorization outcome, resource lifecycle) from this page's evidence inventory for investigation, not the metric.
+- The [task-creation metric contract](../../docs/configuration/operations-metrics.md#task-creation-contract) describes `ROSABoundary`/`TaskCreationRequests`, an EMF count of authorized workflow attempts by `ECSCluster` and `Outcome`, not a readiness or closure signal. The optional `ActorUUID` is a log property, not a metric dimension or Prometheus label. The event has no OIDC subject, request ID, investigation ID, requested ROSA cluster ID, task ARN, or error text, and a Lambda timeout or crash can suppress emission. Use the Lambda's audit-relevant log messages in the evidence inventory for investigations, not metric counts. The same guide explains [how to read the sampled Grafana charts](../../docs/configuration/operations-metrics.md#read-the-charts).
 
 ## Reading close evidence
 
-The three functions have separate retention-controlled log groups. Task reaper logs distinguish stops from deferrals. The investigation sweep logs discovery errors and summary counts. Logs help diagnose retries; they do not establish successful verification. The finalizer copies the workspace and verifies its contents before cleanup. A service-issued receipt identifies the verified attempt and records cleanup separately. Terraform sets INVESTIGATION_EXPIRY_HOURS from investigation_grace_period_hours; both defaults are 168 hours. Sweep eligibility distinguishes idle from expired investigations. Missing CreatedAt means expired; an invalid timestamp is logged as an error. TA emits its own structured audit records routed via CloudWatch and Firehose to its audit bucket, separate from Boundary transcripts and workspace evidence. TaskCreationRequests measures outcomes by ECS cluster. The optional ActorUUID is a log property, not a metric dimension or proof of investigation closure.
+The three Lambda functions have separate retention-controlled log groups. Task reaper logs distinguish stops from deferrals; the investigation sweep logs discovery errors and summary counts. These logs help diagnose retries, but do not establish successful verification.
+
+Verified close is separate from the best-effort shutdown sync. The finalizer writes an attempt-specific manifest, copies the measured workspace to that attempt's S3 prefix, independently verifies the copy, then rechecks task idleness and workspace contents before cleanup. It publishes a service receipt only for a verified attempt; the receipt references its manifest and verification evidence and records directory retention, access-point deletion, task-definition removal, and cleanup completion separately. Its assurance is `observed-quiescence`, not a guarantee that writes after the final observation were excluded.
+
+Terraform sets `INVESTIGATION_EXPIRY_HOURS` from `investigation_grace_period_hours`; both defaults are 168 hours. Sweep eligibility distinguishes idle from expired investigations: missing `CreatedAt` means expired, while an invalid timestamp is logged as an error.
+
+Trusted Actions emits its own structured audit records through CloudWatch and Firehose to its audit bucket, separate from Boundary transcripts and workspace evidence. `TaskCreationRequests` measures outcomes by ECS cluster. The optional `ActorUUID` is a log property, not a metric dimension or proof of investigation closure.
 
 ## Related pages
 

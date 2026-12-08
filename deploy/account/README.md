@@ -9,37 +9,53 @@ This baseline adds no audit-reader role and does not manage organization access.
 
 `enable_lambda_ecr_source` (off by default) manages the ordinary, private
 `rosa-boundary/create-investigation-lambda` ECR repository in the account
-provider Region. The staging account workspace enables it in `us-east-1` and
-requires manual approval before applying plans. `us-east-1` is the Git-managed workspace's
-`aws_region`, not an independent Lambda source-region variable: changing it also requires
+provider Region. The Git-managed staging account declaration enables it in
+`us-east-1`; this does not establish the live workspace value or apply gate.
+Verify the HCP workspace settings and runs before relying on either.
+`us-east-1` is the declared workspace's `aws_region`, not an independent Lambda source-region variable: changing it also requires
 coordinated app-interface ECR registration and Konflux release-destination and
 credential changes. The repository uses AES256 encryption, immutable tags,
-scan-on-push and a 25-tagged-image retention policy; `force_delete` is disabled.
+and scan-on-push; `force_delete` is disabled. The source and replica each
+expire tagged artifacts more than 90 days after push, including separately
+tagged `.sbom` and `.att` manifests. The policy does not protect deployed or
+rollback digests. Before applying the change, preview the policy in both Regions
+and stop if it selects a deployed or rollback digest or its required metadata.
+A clean preview is a point-in-time check; an image still in use can age out later.
 Same-account publication relies on IAM permissions of the generated ECR
 credential's role; no cross-account repository policy is configured.
 
 `replication` (null by default) configures a single
 registry-wide, prefix-filtered ECR replication rule from the source repository
 to the listed Regions in the same account. Stage the `us-west-2` destination
-repository first; only after that workspace applies, set the account workspace
-`replication.destinations` to include `us-west-2` in a separate PR. Staging workspaces require manual
-applies; approve them in dependency order rather than assuming ordering within
-a single meta-workspace change.
-The filter is a **prefix**, not an exact repository-name match. ECR replication
+repository first; only after the destination repository is applied, set the
+account workspace `replication.destinations` to include `us-west-2` in a
+separate PR. Verify the destination's live HCP run and apply settings before
+enabling the source rule; workspace ordering is not guaranteed within a single
+meta-workspace change. See [Staging Deployment](../../docs/staging-deployment.md)
+for the distinction between Git declarations and effective HCP settings.
+The filters are **prefixes**, not exact repository-name matches, and cover both
+Lambda repositories in this account: Boundary's `create-investigation-lambda`
+and Trusted Actions' `rosa-trusted-actions-lambda` (created by
+`components/trusted-actions/terraform/global`, which owns no replication
+configuration of its own — the resource is a registry singleton and this root
+is its only owner). ECR replication
 configuration is a whole-registry singleton: before merging an enabling change,
 confirm its plan does not replace unrelated rules. If other rules already exist,
 import the existing configuration into this account state and model all rules
 together instead of overwriting them. This configuration does not manage the
-regional Lambda image URI or destination ECR repositories. The existing Quay
-pull-through-cache rule and Lambda image URI remain in the regional root.
+regional Lambda image URI or destination ECR repositories. The account root
+owns the ordinary Lambda source repository; regional states can own destination
+repositories in additional Regions. The Lambda URI uses the ordinary regional
+ECR repository and immutable pin, not a Quay pull-through cache.
 For a new account or repository, check for an existing repository in the
 account/Region (import instead of creating a duplicate), verify account and
 Region, and confirm the credential role's push scope **before enabling** this
-resource. Review and explicitly approve the account's AWS resource plan before
-applying; keep automatic applies disabled (see
-[`docs/staging-deployment.md`](../../docs/staging-deployment.md)); the meta-workspace
-speculative plan only shows the variable change. A Terraform plan does not
-prove an image push.
+resource. Review the account's AWS resource plan before applying. The
+meta-workspace speculative plan only shows the workspace-variable change, not
+the downstream AWS resource plan. If a human apply gate is required, follow the
+[staging gate procedure](../../docs/staging-deployment.md#how-a-code-change-becomes-live)
+and verify the effective HCP settings before merging; do not assume the Git
+declaration is already live. A Terraform plan does not prove an image push.
 
 [`../regional`](../regional/README.md) owns ECS, EFS, S3, KMS, CloudWatch Logs,
 Lambda functions, resource policies, and the **regional inline permission grants**
@@ -104,6 +120,37 @@ or account ownership of regional buckets/keys. Keep workspace apply gates
 unchanged, review downstream resource plans, and apply in dependency order.
 Changing the primary Region also changes the account provider endpoint used
 for model agreements: treat that as a migration, not a replication-only toggle.
+
+### Activation, approvals and verification
+
+1. **Account first.** Review provider ownership, subjects and publishing workflow
+   triggers/permissions, then apply the [account identities](#content-publishing-identities-provider-modes-subjects-and-sequencing).
+   Account role creation alone grants no content access from this configuration.
+2. **Regional storage and grants next.** Apply the source and, when needed, the
+   destination regional buckets. Wire `content_publisher_role_arns` from the
+   account outputs into the **source** only; use path-less ARNs and match each
+   role to its configured prefix. See [regional IAM grants](../../docs/configuration/aws-iam-policies.md#published-content-grants-regional)
+   for the policy scopes. Never give publisher grants to a replica or publishing
+   permissions to a workload role.
+3. **Replication before publishing when required.** Use the destination outputs
+   and source replication role above; review and apply that handoff separately.
+   Confirm the destination bucket, exact prefix map, and same-Region destination
+   key before enabling the source rules. Verify the source rules and their IDs;
+   no rule in a replica is expected.
+4. **Approve the first publisher run only after checking the handoff.** For HCP,
+   review the meta-workspace and downstream plans, check effective apply settings
+   and verify the merged variable change was reconciled and the source regional
+   run attached all expected policies. Use the [staging apply-gate procedure](../../docs/staging-deployment.md#how-a-code-change-becomes-live)
+   if a human gate is required. After separate approval for the publishing
+   workflow and its exact source tree and destination, verify it can assume the
+   expected role via GitHub OIDC and publish with SSE-KMS to its own prefix.
+   The publisher command shape is `aws s3 sync <reviewed-source>/ s3://<source-bucket>/<prefix>/ --delete --sse aws:kms`.
+   `--delete` removes destination-only objects; review deletions before a run. Verify approved objects in the source and, if replication is
+   enabled, check their arrival in the replica without writing there. Use
+   [personal-dev seeding](../../docs/runbooks/seed-dev-content.md) for synthetic
+   fixtures and workload/agent discovery checks, not to publish to staging or
+   production. A merge, rendered policy test or successful plan does not prove
+   live IAM attachment, GitHub OIDC, S3/KMS permissions or replica visibility.
 
 Offline topology/handoff regression checks (no providers or credentials):
 
@@ -192,6 +239,54 @@ the Makefile does not interpolate flags into shell commands. State/backend
 configuration and HCP workspace wiring are outside this baseline. Never reuse
 the regional backend/state.
 
+### OIDC trust and UUID allowlist changes
+
+The [account root](main.tf) passes `enable_uuid_allowlist` (default `false`)
+and `allowed_uuids` (default empty) to [shared IAM](modules/shared-iam/variables.tf).
+These are account inputs, not regional trust settings. The legacy declarations
+in the regional root do not control either trust policy.
+
+The [SRE](modules/shared-iam/oidc.tf) and
+[Lambda-invoker](modules/shared-iam/lambda-invoker.tf) roles allow
+`sts:AssumeRoleWithWebIdentity` and `sts:TagSession` for each configured
+provider ARN and its own audience. On **every** emitted statement (primary
+and optional stage/production), `enable_oidc_group_enforcement` requires
+`aws:RequestTag/roles` to equal `required_oidc_role`, and
+`enable_uuid_allowlist` requires `aws:RequestTag/uuid` to match an entry in
+`allowed_uuids`. Each switch removes only its own condition when disabled.
+These checks use ID-token `https://aws.amazon.com/tags` → `principal_tags`.
+EmployeeIDP's `uuid` tag is the person's `rhatUUID`, not their username or OIDC
+`sub`. The UUID condition is `StringEquals` with a list of accepted values,
+not `ForAnyValue:StringEquals`: the [request-tag key is single-valued](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-single-vs-multi-valued-context-keys.html). STS
+denies a missing or unlisted UUID, including from a personal Keycloak issuer
+that does not emit the tag. The allowlist is an interim control; group-derived
+session tags support managing access via identity-provider membership instead.
+The Lambda's own token checks remain separate.
+
+1. Confirm the requested access or removal and target account with the
+   deployment operator. Verify the directory identity before approving an entry.
+   From the corporate network, look up `rhatUUID` via anonymous LDAP (no bind credentials):
+
+   ```bash
+   ldapsearch -x -H ldaps://ldap.corp.redhat.com \
+     -b "ou=users,dc=redhat,dc=com" "(uid=<kerberos_uid>)" rhatUUID
+   ```
+
+2. For Git-managed deployments, submit a reviewed PR to the owning **account**
+   workspace in [the HCP definitions](../../hcp-terraform/rosa-boundary/main.tf)
+   (for staging, `rosa-boundary-stage-account`, not the regional workspace).
+   Let the meta-workspace reconcile it; do not edit settings via the HCP UI,
+   API or MCP. For local deployments, set the inputs in the account root's
+   tfvars. Entries must be lowercase hyphenated UUIDs and the plan rejects an
+   enabled empty list. Treat employee UUIDs as personal identifiers: avoid
+   adding or copying them into public Git, examples, or review evidence;
+   agree on an approved non-public input path with the workspace owner.
+3. Review both rendered role trusts for the intended provider, audience and
+   tag conditions, confirm the account apply, then follow
+   [access enforcement verification](../../docs/runbooks/audit-log-access.md#verification-and-limits).
+   Use the [user access guide](../../docs/runbooks/user-access-guide.md#getting-access)
+   for group and login requirements.
+
 ### Optional metrics-read role: sequencing and trust
 
 Both halves are off by default and must be enabled in two separate, reviewed
@@ -230,6 +325,41 @@ recreating a trusted caller role breaks trust until the policy is re-applied.
 Supply the caller ARNs through a workspace **variable set**, not by inlining
 them in the Git-managed meta-workspace definition, when the caller's account and
 role name should not be published in this repository.
+
+**Permissions** ([regional grant](../regional/iam.tf)). Exactly four read actions, and nothing else:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:ListMetrics",
+        "cloudwatch:GetMetricData",
+        "cloudwatch:GetMetricStatistics",
+        "tag:GetResources"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+CloudWatch metric reads cannot be scoped by resource ARN, which is why
+`Resource` is `*`. The AWS managed `CloudWatchReadOnlyAccess` policy is
+deliberately **not** used: it also grants logs and autoscaling reads this role
+has no reason to hold.
+
+`tag:GetResources` is the Resource Groups Tagging API, which collectors use for
+tag-based metric discovery. Unlike the three `cloudwatch:` actions it is
+cross-service by nature: it returns the ARNs and tag keys/values of tagged
+resources across services, though it exposes no service configuration or data.
+Grant it only while a discovery job needs it.
+
+No `Describe`/`List` permission for any other AWS service is granted, so a
+collector that needs metrics from another service still requires a reviewed
+change to this grant, not a configuration change on the caller's side.
 
 ### Content publishing identities: provider modes, subjects and sequencing
 
@@ -303,6 +433,9 @@ where `*` and `?` are metacharacters. `StringLike` with a value containing no
 metacharacter behaves like `StringEquals`; the hazard is the combination, not
 either alone. Keep `StringEquals`.
 
+The separate content replication role trusts only `s3.amazonaws.com`, without
+conditions, like the audit replication role; the two must not share grants.
+
 Separate identities per repository are deliberate: one shared publisher would
 let a compromised workflow in one repository write another's content once
 grants exist.
@@ -325,16 +458,16 @@ rotation liability rather than a control. That is a property of this
 configuration only: it does **not** predict that referencing or importing a
 provider in a particular account produces an empty plan. **Before applying,
 inventory that account's existing OIDC providers, choose the mode, and review
-the resulting plan.** The Git-managed Boundary workspaces require manual
-applies (`auto_apply = false` and `auto_apply_run_trigger = false` in
-`hcp-terraform/rosa-boundary/main.tf`). Explicitly approve each account plan
-before applying; a merge alone does not create these identities.
+the resulting plan.** The Git-managed HCP definitions declare different apply
+settings for different workspaces; they do not prove the effective live
+settings. Check the target workspace and queued runs, and use the
+[staging gate procedure](../../docs/staging-deployment.md#how-a-code-change-becomes-live)
+if a manual approval gate is required. A merge alone does not create these
+identities.
 
-Enable in this order, matching the content design's apply order: account
-identities, then regional content buckets and scoped grants, then source
-replication configuration, then the first publisher runs. Reverse it to
-withdraw: remove the regional grants before deleting the identities here, or
-the role delete conflicts with its attached policy. Removing a publisher source
+Follow the [activation order](#activation-approvals-and-verification). Reverse
+it to withdraw: remove the regional grants before deleting the identities here,
+or the role delete conflicts with its attached policy. Removing a publisher source
 from the map destroys its role. The dedicated replication identity has no
 enablement flag; deleting it requires an explicit account configuration change.
 
@@ -390,10 +523,12 @@ account role deletion must be coordinated with every consuming region. Removing
 one region's grants must not remove another region's policies or common
 attachments. Review a destroy plan with the same care as deployment.
 
-The staging account workspace now owns the imported shared identities and
-account-wide resources and requires manual approval of applies. The handoff procedure
-above is historical for staging; do not run it again against the current state.
-For a new deployment with existing resources still in regional state, keep both
+The account root is the Git-managed owner for the staging shared identities
+and account-wide resources. The staging handoff procedure above is historical;
+do not run it again against the current state. The workspace declarations do
+not prove the live state or current apply gate: verify the target HCP workspace,
+its run history, and the current state before any further transfer. For a new
+deployment with existing resources still in regional state, keep both
 workspaces gated until the reviewed release/import is complete. Workspace
 registration does not transfer ownership; mocked tests do not prove live
 state-transfer safety.

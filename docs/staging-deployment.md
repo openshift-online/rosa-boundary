@@ -1,8 +1,8 @@
 # Staging Deployment via HCP Terraform
 
-The staging deployment of rosa-boundary runs in a dedicated AWS account (`rosa-boundary-stage`, `150100906299`) managed entirely through [HCP Terraform](https://app.terraform.io/app/hp-platform-engineering) (Terraform Cloud). Infrastructure changes are proposed, reviewed, and applied through the same PR workflow used for code changes -- no manual `terraform apply` runs.
+The staging deployment of rosa-boundary runs in a dedicated AWS account (`rosa-boundary-stage`, `150100906299`) managed through [HCP Terraform](https://app.terraform.io/app/hp-platform-engineering) (Terraform Cloud). Git changes are proposed and reviewed through PRs; whether a resulting HCP run auto-applies or waits for approval depends on the effective live workspace settings. Check HCP settings and run history rather than treating this document or the Git-managed declarations as proof of deployed state.
 
-This document covers the architecture of the HCP Terraform integration, how changes flow from code to deployed infrastructure, how users gain access, and the workspace layout.
+This document covers the HCP Terraform integration, how changes flow from code to infrastructure, how users gain access, and the workspace layout.
 
 ## Table of Contents
 
@@ -74,21 +74,11 @@ Changes cascade downward via run triggers: a successful apply at L1 triggers L2,
 
 Merging to `main` has two different effects:
 
-- **Infrastructure:** HCP Terraform plans changes to affected workspaces.
-  Account and regional stacks in staging and production auto-apply successful
-  plans. Production networks and staging `us-west-2` network also auto-apply;
-  staging `us-east-1` network and both AWS-credentials workspaces require
-  manual apply. Check the resulting runs: a merge alone does not prove the
-  infrastructure changed successfully.
-- **Container images:** Relevant source changes trigger Konflux builds. An
-  eligible automatic Boundary release publishes the ECS image to Quay and the
-  Lambda image to the staging and production source ECR repositories in `us-east-1`;
-  each account replicates its Lambda image to `us-west-2`. This makes images
-  available but does **not** deploy them. To use a new image in either
-  environment, separately review and merge its commit-SHA pin in
-  [`hcp-terraform/rosa-boundary/main.tf`](../hcp-terraform/rosa-boundary/main.tf).
-  Staging and production have separate pins; neither is a promotion of the
-  other. Check the HCP runs and deployed image after the pin change.
+- **Infrastructure:** HCP Terraform plans changes to affected workspaces. All four regional workspaces must hold both VCS and run-trigger applies during the ZIP rollout. These are desired
+  settings in Git, not confirmation of effective live HCP settings. Check the
+  actual workspace settings, queued runs, and last-applied run before relying
+  on an approval gate or claiming a change is live.
+- **Artifacts:** ECS uses a Konflux-built container. Regional Terraform builds the `create-investigation` ZIP from the checkout. A release to a container registry does not update this function.
 
 ### Infrastructure Changes (Terraform)
 
@@ -98,7 +88,8 @@ The workload workspaces are VCS-connected to the `openshift-online/rosa-boundary
 2. **Speculative plan runs automatically** on any workspace whose `working_directory` contains changed files. HCP Terraform posts the plan output as a PR check.
 3. **Review and merge** the PR through normal GitHub review.
 4. **VCS trigger fires** on merge to `main`, queuing a plan on the affected workspace(s).
-5. **Affected account and regional workspaces auto-apply** successful plans in staging and production, including runs triggered by the meta-workspace. Production networks and staging `us-west-2` network also auto-apply; staging `us-east-1` network and both AWS-credentials workspaces have manual apply. Check the owning workspace definition before relying on any approval gate.
+5. HCP applies or holds each plan according to the **effective live** workspace
+   settings. Check all four regional gates before the shared-root change; a speculative plan or Git declaration is not an effective apply gate.
 
 For a PR changing `hcp-terraform/rosa-boundary/main.tf`, the meta-workspace
 speculative plan shows changes to HCP workspace settings or variables, **not**
@@ -107,7 +98,7 @@ AWS resource plan needs human approval before apply, first gate the affected
 workload workspace through a separate reviewed PR setting both
 `auto_apply = false` and `auto_apply_run_trigger = false`. Verify HCP has
 reconciled both settings and inspect queued runs before relying on the gate;
-restore auto-apply after reviewing and applying the downstream change. Do not
+keep rollout gates in place through verification and rollback readiness. Do not
 assume a post-merge run can be held once auto-apply is enabled.
 
 A meta-workspace apply can still trigger no-change runs in workload workspaces;
@@ -118,40 +109,9 @@ separately in the meta-workspace.
 
 ### Container Image Updates
 
-The Konflux push pipelines are path-filtered: a merge that changes only docs
-or Terraform does not necessarily build a new image. The ECS and Lambda
-components can have **different commit SHAs**. A qualifying automatic release
-publishes the Lambda image to both accounts' ordinary ECR source repositories;
-the account-owned replication rules copy new images to their `us-west-2`
-repositories. Replication is asynchronous and does not backfill older images.
-Before selecting a Lambda pin, verify its image and a usable rollback are
-available in **each target account and Region**, with the expected architecture.
-The Lambda URI uses the ECR repository in its own account and Region, not a
-Quay pull-through cache. The ECS task image continues to come from Quay.
+For ECS, verify the Konflux build, released Quay image and commit SHA. Update `container_image` in the intended Git-managed workspace declarations, review the meta-workspace and downstream regional plans, then verify the deployed task definition and runtime. A release alone does not deploy an image.
 
-The staging and production regional configurations reference Konflux-built images:
-
-- **rosa-boundary container**: `quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:<commit-sha>`
-- **Lambda container**: `<account>.dkr.ecr.<region>.amazonaws.com/rosa-boundary/create-investigation-lambda:<commit-sha>`
-
-To deploy a new container image version:
-
-1. Confirm the relevant Konflux build and automatic release succeeded; for
-   Lambda, also confirm replication to the intended destination Regions.
-2. Open a PR updating the selected SHA in `hcp-terraform/rosa-boundary/main.tf`:
-   `container_image` for ECS or `lambda_image_tag` for Lambda, in the desired
-   staging and/or production regional workspaces. Review the meta-workspace
-   speculative plan; it shows workspace-variable changes, **not** the downstream
-   ECS task definition or Lambda resource plan. Gate a regional workspace first
-   as described above if its AWS plan needs approval before apply.
-3. Merge the pin PR, check the meta-workspace and affected regional HCP runs,
-   then verify the deployed image and representative runtime behavior. A
-   successful release, replication, or merge alone is not deployment evidence.
-
-For changes to ECR replication itself, review account-wide rule ownership and
-deploy a new destination repository before enabling its replication rule; see
-the [account-root ECR configuration](../deploy/account/ecr-lambda.tf) and
-[regional destination configuration](../deploy/regional/ecr-lambda-destination.tf).
+For `create-investigation`, staging and production in both `us-east-1` and `us-west-2` use the source ZIP and regional Powertools layer, not an ECR pin. Follow the [coordinated cutover](runbooks/create-investigation-zip-cutover.md) for hosted artifact checks, manual regional approvals and prior-revision recovery.
 
 ### Workspace Definition Changes (L2)
 
@@ -161,7 +121,7 @@ Changes to workspace configuration itself (adding variables, changing auto-apply
 
 ## Workspaces
 
-All workspaces live in the **`rosa-boundary`** project within the **`hp-platform-engineering`** HCP Terraform organization and are connected to the `openshift-online/rosa-boundary` GitHub repository. The workload workspace definitions pin **Terraform 1.16.0**, while the Terraform configurations declare a wider compatibility constraint of **`>= 1.15, < 2.0`**. The `meta-rosa-rosa-boundary` workspace runtime is managed separately by infra-platform.
+The Git-managed definitions declare these workspaces in the **`rosa-boundary`** project within the **`hp-platform-engineering`** HCP Terraform organization, connected to `openshift-online/rosa-boundary`. The workload definitions declare **Terraform 1.16.0**, while the Terraform configurations accept **`>= 1.15, < 2.0`**. These are repository declarations, not a read of live HCP configuration: verify workspace settings, variable sets, and run history before operating. The per-workspace tables below describe the committed declarations, not a live HCP snapshot. The `meta-rosa-rosa-boundary` runtime is managed separately by infra-platform.
 
 ### rosa-boundary-stage-network
 
@@ -196,18 +156,21 @@ This workspace additionally requires the `rosa-boundary-tfe-creds` variable set 
 | **Purpose** | Shared IAM/OIDC resources, Bedrock budget and model agreements |
 | **Variable sets** | `rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds` |
 
-The account workspace has **separate state** from regional and now owns the
-shared IAM/OIDC identities, Bedrock budget and model agreements. The staging
-release/import handoff is complete. See [`../deploy/account/README.md`](../deploy/account/README.md)
-for the ownership contract and the historical migration procedure; do not
-repeat that procedure against the current staging state.
+The Git declaration directs the account workspace to the account root, whose
+state is separate from regional and owns the shared IAM/OIDC identities,
+Bedrock budget, and model agreements. The repository records the staging
+release/import handoff as complete; that record is not evidence of current live
+state or a successful HCP run. Verify the workspace's state and run history
+before any ownership change. See [`../deploy/account/README.md`](../deploy/account/README.md)
+for the ownership contract and historical handoff; do not repeat that procedure
+against the current staging deployment.
 
 ### rosa-boundary-stage-regional
 
 | Attribute | Value |
 |-----------|-------|
 | **Working directory** | `deploy/regional/` |
-| **Auto-apply / run-trigger auto-apply** | Yes / Yes |
+| **Auto-apply / run-trigger auto-apply** | No / No (ZIP cutover preparation) |
 | **Purpose** | Core infrastructure: ECS, EFS, Lambda, IAM, KMS, S3, CloudWatch |
 | **Variable sets** | `rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds` |
 
@@ -216,9 +179,8 @@ The primary regional workload workspace. Deploys the ECS Fargate cluster, EFS fi
 The regional root retains resource-scoped IAM policies; shared roles, OIDC
 providers, the Bedrock budget, and model agreements were released to the account
 workspace under ROSAENG-68790. The Git-managed regional
-`account_role_name_prefix` and `legacy_policy_region` variables preserve the
-shared-role and policy-name contract. Both staging regional workspaces now
-auto-apply successful VCS and run-trigger plans.
+`account_role_name_prefix` and `legacy_policy_region` declarations preserve the
+shared-role and policy-name contract. Keep both auto-apply paths disabled across all four regional workspaces during cutover. Verify effective settings and queued runs.
 
 ### meta-rosa-rosa-boundary (L2)
 
@@ -327,43 +289,25 @@ This opens a browser for SSO authentication and stores a token in `~/.terraform.
 
 ## Workspace Variables
 
-Workspace variables for the staging deployment are defined as code in `hcp-terraform/rosa-boundary/main.tf`, not set manually in the HCP Terraform UI. This file is the source of truth, which keeps variable values version-controlled and reviewable through PRs.
+The Git-managed workspace declarations and variable assignments for staging live in `hcp-terraform/rosa-boundary/main.tf`; treat them as the desired configuration to change through PRs, not as evidence of current live HCP values. The live workspace can lag or drift, and sensitive or shared inputs can come from variable sets. Inspect HCP settings and the last-applied run before relying on any value.
 
 ### Content publishing permissions
 
-The `rosa-boundary-stage-regional` workspace supplies
-`content_publisher_role_arns` for all three account-owned publisher roles.
-The regional root attaches the grants; creating the roles in the account
-workspace alone does not authorize publishing. The replica workspace does not
-receive publisher ARNs.
+Follow the [shared content handoff](../deploy/account/README.md#shared-replication-topology-and-content-handoff)
+for activation order, approvals, policy references and live verification.
+In the Git-managed definitions, `rosa-boundary-stage-regional` and
+`rosa-boundary-prod-regional-us-east-1` each receive the three publisher ARNs
+for their own account; neither west replica receives publisher ARNs. The staging east
+regional source workspace requires manual apply; check the effective HCP settings and
+applied policies before publishing.
 
-Production uses the same source-only handoff in
-`rosa-boundary-prod-regional-us-east-1`, with the three
-`rosa-boundary-prod-publisher-*` roles from account `514903006123`.
-Production workflows must target their matching prefix in
-`514903006123-rosa-boundary-prod-us-east-1-content`; do not publish directly
-to the `us-west-2` replica. The production source regional workspace is also
-configured to auto-apply, so review its plan before rollout and verify the
-publisher policies are attached before running production publishing.
-
-Publish to the role's matching destination prefix, for example:
-
-```bash
-aws s3 sync ./ops-sop/ s3://150100906299-rosa-boundary-stage-us-east-1-content/ops-sop/ --delete --sse aws:kms
-```
-
-The policy allows `s3:ListBucket` only with that prefix, and `s3:PutObject`,
-`s3:DeleteObject`, and `s3:AbortMultipartUpload` only beneath it. It allows
-`kms:GenerateDataKey` and `kms:Decrypt` on the regional AWS-managed S3 key
-only through S3 with that prefix's object encryption context. These cover
-listing, uploads, deletion, multipart uploads and failed-upload cleanup;
-no bucket-root listing, object download, ACL or tagging grants are needed.
-
-After merging a publisher handoff change, verify the meta-workspace has
-reconciled the variable and the source regional run has attached the policies
-before rerunning publishing. Review both plans: staging source regional runs
-are configured to auto-apply. Mocked tests do not prove live policy attachment
-or GitHub OIDC and S3/KMS enforcement.
+For destination review, the staging `ops-sop` prefix is
+`s3://150100906299-rosa-boundary-stage-us-east-1-content/ops-sop/`.
+Production's `rosa-boundary-prod-publisher-*` roles are in account
+`514903006123` and target their respective prefixes in
+`514903006123-rosa-boundary-prod-us-east-1-content`, not the `us-west-2`
+replica. Confirm the actual bucket and prefix against the owning regional
+outputs before approving a publisher run.
 
 ### Updating Regional Workspace Variables
 
@@ -371,13 +315,17 @@ To change a variable for `rosa-boundary-stage-regional`:
 
 1. Update the matching entry in the `rosa-boundary-stage-regional.variables` list in [`hcp-terraform/rosa-boundary/main.tf`](../hcp-terraform/rosa-boundary/main.tf). Add an entry there when introducing a new workspace variable.
 2. Open, review, and merge a PR. The `meta-rosa-rosa-boundary` workspace applies the definition and reconciles the regional workspace through the HCP Terraform API.
-3. Review the meta-workspace speculative plan before merge and the resulting regional run; staging plans with changes auto-apply when successful. Gate the regional workspace first if the downstream AWS resource plan needs approval before apply.
+3. Review the meta-workspace speculative plan before merge and inspect the resulting regional run. Verify the live settings for the specific region. If the downstream AWS plan needs a human approval gate, establish and verify that gate before merging the resource change.
 
-Do **not** create, edit, or delete these variables directly in the HCP Terraform UI, API, or Terraform HCP MCP tools. Direct edits create drift from the Git source of truth and can be reverted by the next meta-workspace apply. HCP Terraform access may be used to inspect the current state and to review or approve runs; when inspection finds drift, correct `main.tf` rather than the live workspace.
+Do **not** create, edit, or delete Git-managed variables directly in the HCP Terraform UI, API, or Terraform HCP MCP tools. Such edits diverge from the desired Git declaration and may be overwritten by a later meta-workspace apply. Use HCP to inspect the effective live settings, variables, and runs; reconcile intentional changes through a PR, then verify that the meta-workspace applied them.
 
 ### rosa-boundary-stage-regional Variables
 
-| Variable | Value | Notes |
+The table below records the current Git-managed declarations, not verified
+live HCP values. Check the workspace and last-applied run before using a value
+for an operational change.
+
+| Variable | Declared value | Notes |
 |----------|-------|-------|
 | `aws_account_id` | `150100906299` | Provider deployment guard |
 | `aws_region` | `us-east-1` | |
@@ -386,11 +334,9 @@ Do **not** create, edit, or delete these variables directly in the HCP Terraform
 | `subnet_ids` | `["subnet-0042826174855e520", "subnet-0f9392e3159168d6f"]` | Private subnets from network workspace |
 | `container_image` | `quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:<sha>` | Konflux-built, pinned to commit SHA |
 | `keycloak_issuer_url` | `https://auth.redhat.com/auth/realms/EmployeeIDP` | Red Hat SSO (EmployeeIDP) |
-| `keycloak_thumbprint` | *(sensitive)* | SHA1 thumbprint of IdP TLS certificate |
 | `required_groups` | `["ai-sd-sre"]` | OIDC groups authorized to create investigations |
 | `abac_tag_key` | `uuid` | ECS task tag key for ABAC isolation |
-| `lambda_package_type` | `Image` | Container image packaging (required for HCP Terraform remote execution) |
-| `lambda_image_tag` | `<sha>` | Konflux-built Lambda image in ordinary regional ECR, pinned to full commit SHA |
+| `powertools_layer_revision` | `44` | Version of the regional Python 3.11/x86_64 layer; verify ARN, hash and attach permission per target |
 | `default_tags` | *(account-specific)* | Organization-standard FinOps tags applied via provider `default_tags`; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `ignored_tag_keys` | *(account-specific)* | Tag keys excluded from Terraform reconciliation; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `log_retention_days` | *(account-specific)* | Must match the retention enforced by the account's external integrations |
@@ -422,11 +368,21 @@ The `default_tags` variable (`map(string)`, default `{}`) is passed to the AWS p
 
 Use this for tags where Terraform is the **authoritative source** — tags this deployment owns and should enforce on every apply.
 
+The four tags Red Hat's [resource tagging policy](https://source.redhat.com/departments/products_and_global_engineering/red_hat_public_cloud_services/public_cloud_services_wiki/resource_tagging_policy) requires — `app-code`, `cost-center`, `service-phase`, and `managed_by_integration` — belong here, together with `owner` and `service-name`. Their authoritative values are the `organization.tags` on the account's app-interface file (`data/aws/rosa-boundary-{stage,prod}/account.yml`); stage and prod differ, so copy each separately rather than assuming they match.
+
+Staging's `app-code` is currently `UNKNOWN`. That is the placeholder FinOps has assigned to the account, not a resolved attribution; declaring it keeps Terraform consistent with the account metadata until a real code is issued, at which point only the workspace variable changes.
+
+`managed_by_integration` is the ownership marker. It names the owning component (`rosa-boundary` or `rosa-trusted-actions`) so that AppSRE integrations — notably `aws-cloudwatch-log-retention` — can tell the resource is reconciled elsewhere.
+
+Provider default tags reach every resource type that exposes a `tags` attribute. Configuration sub-resources that have no tag surface of their own (`aws_s3_bucket_policy`, `aws_route_table_association`, `aws_iam_role_policy_attachment`, `aws_cloudwatch_log_stream` and similar) carry no tags and cannot be tagged.
+
 ### Ignored Tag Keys
 
 The `ignored_tag_keys` variable (`list(string)`, default `[]`) is passed to the AWS provider's `ignore_tags` block. Tag keys listed here are excluded from Terraform's reconciliation entirely — Terraform will not report drift for these tags and will not attempt to remove them.
 
-Use this for tags that are managed by external systems (FinOps integrations, app-interface, AWS Config rules) or tags that do not yet have an authoritative value in this deployment.
+Use this only for tags genuinely owned elsewhere — currently `app` and `organization`, which are applied at the AWS Organizations payer level (`organizationAccountTags` on `/aws/rhcontrol/account.yml`) rather than by this deployment.
+
+> **`ignore_tags` wins over `default_tags`.** A key listed in `ignored_tag_keys` is stripped from `tags_all` even when `default_tags` sets it, so Terraform never writes it. Listing a required policy tag here therefore does not merely hide drift — it makes the tag impossible to apply. Never list `app-code`, `cost-center`, `service-phase`, `service-name`, or `managed_by_integration`.
 
 ### Enforced Settings
 
@@ -438,8 +394,8 @@ These values are set as workspace variables in the meta-workspace alongside `def
 
 When onboarding a new AWS account or environment:
 
-1. Identify which tags the account's external integrations apply to resources.
-2. Determine which of those tags this deployment should own (`default_tags`) versus ignore (`ignored_tag_keys`).
+1. Copy the account's `organization.tags` from its app-interface file into `default_tags`, and add `managed_by_integration` for the owning component.
+2. Identify any further tags the account's external integrations apply, and add only those to `ignored_tag_keys` — never a required policy tag (see above).
 3. Check whether settings like log retention are enforced at values different from the Terraform defaults, and set workspace variables accordingly.
 4. After the meta-workspace applies the new variables, confirm the regional workspace plan shows no residual drift.
 
@@ -479,12 +435,12 @@ This pattern applies at every layer -- bootstrap workspaces, meta-workspaces, an
 | **State** | Local `.tfstate` or S3 backend | HCP Terraform remote state |
 | **Variables** | `.env` + `terraform.tfvars` (gitignored) | Defined as code in `hcp-terraform/rosa-boundary/main.tf` |
 | **AWS credentials** | Local AWS CLI profile or env vars | OIDC dynamic credentials via variable set |
-| **Lambda packaging** | ZIP (built locally by `make apply` via `build-lambda`) | Container image from ordinary ECR in the Lambda's account and Region (HCP Terraform cannot run local build scripts) |
-| **Apply gate** | Immediate | Account and regional plans auto-apply in staging and production; network and AWS-credentials exceptions are listed above |
+| **Lambda packaging** | Source-only ZIP assembled by Terraform | Source-only ZIP assembled by regional Terraform; pinned regional layer |
+| **Apply gate** | Local apply runs when invoked | Effective HCP workspace settings control apply; the committed declaration is not proof of live settings |
 | **Backend config** | `cloud.tf` or local state | Set externally by meta-workspace; no `cloud.tf` in workload directories |
 | **ECS task image** | ECR (manually pushed) | Quay (Konflux-built, pinned by commit SHA) |
 
-The `Makefile` and `.env` workflow in `deploy/regional/` remains a local-development convenience. HCP Terraform does not use them -- it runs `terraform init` and `terraform plan/apply` directly in the working directory with variables supplied through workspace configuration and variable sets.
+The `Makefile` and `.env` workflow in `deploy/regional/` remain local-development conveniences. HCP Terraform does not use them: it runs Terraform remotely with variables supplied through workspace configuration and variable sets. Inspect the live workspace and last-applied run to confirm what configuration is effective.
 
 ---
 

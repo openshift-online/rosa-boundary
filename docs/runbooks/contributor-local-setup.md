@@ -201,50 +201,7 @@ value is causing license activation failures. The image version is selected in
 [tests/localstack/compose.yml](../../tests/localstack/compose.yml), not by a globally
 installed LocalStack CLI.
 
-On macOS, initialize a Podman machine once if you do not already have one:
-
-```bash
-podman machine init
-podman machine start
-```
-
-On rootless Linux, enable the socket:
-
-```bash
-systemctl --user enable --now podman.socket
-```
-
-Start LocalStack from the repository root:
-
-```bash
-make localstack-up
-```
-
-On macOS, if GNU `timeout` is not on your shell's PATH, use this invocation
-instead (unlike `make test-shell`, startup does not adjust PATH automatically):
-
-```bash
-PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH" make localstack-up
-```
-
-Integration tests check live HTTP health and required-service readiness before
-running. You can assert readiness yourself with `make localstack-ready`; a stale
-tracker file cannot bypass the check. Missing/unhealthy LocalStack is a failure,
-not an accepted skip.
-
-The Compose wrapper discovers the active Podman engine's socket, including its
-path inside the macOS VM. Do not hardcode your user ID or globally change
-`XDG_RUNTIME_DIR`. For diagnosis:
-
-```bash
-make localstack-logs
-# Or bypass Compose entirely:
-podman logs --tail=100 localstack_localstack_1
-```
-
-Exit code 55 with "License activation failed" means you need to check the token
-and workspace entitlement; increasing the startup timeout will not fix it.
-See the [LocalStack guide](../../tests/localstack/README.md) for details.
+Follow [start, readiness, logs and shutdown](../testing.md#start-check-inspect-and-stop-localstack) to run LocalStack. See [troubleshooting](../testing.md#troubleshooting) if startup fails.
 
 ## 3. Arrange access for the full Terraform/build checks
 
@@ -270,10 +227,41 @@ Terraform!" banner. Module access is proven only by `make test-all`.
 Do not change staging workspace variables directly in HCP or run local staging
 applies. Follow the reviewed Git/PR delivery path.
 
+## Build the Boundary image
+
+From the repository root, with Podman and an authenticated GitHub CLI:
+
+```bash
+(
+  GITHUB_TOKEN="$(gh auth token)" || exit
+  export GITHUB_TOKEN
+  make REQUIRE_GITHUB_TOKEN=true build-amd64
+) &&
+make verify-image-tools TOOL_IMAGE=rosa-boundary:latest-amd64
+```
+
+Select the intended GitHub account with `gh auth token --user <username>` if
+needed. The Makefile does not source `.env` or forward `GH_TOKEN`; it passes
+`GITHUB_TOKEN` as a Podman secret. Alternatively, export approved GitHub App
+credentials (`GITHUB_APP_ID`, `GITHUB_APP_PEM`, and `GITHUB_APP_INSTALL_ID`).
+Never pass credentials as build arguments or commit them.
+
+Use `make build-arm64` for an ARM64 target or `make all` to build both and create
+a manifest, with the same credentials. Tool versions come from the
+[Containerfile](../../Containerfile), not session settings. Verify each image
+you intend to use; an AMD64 check does not validate ARM64.
+
+The build compiles the bundled `rta` client from the same checkout, not a release
+binary. Local builds stamp the source commit and its timestamp (`-dirty` on
+the commit if the checkout is modified). Konflux stamps the resolved clone
+commit; its build date is `unknown` unless supplied. See the
+[image acceptance checks](../testing.md#trusted-actions-cli-installation-acceptance)
+for verifying provenance and the [regional configuration](../../deploy/regional/README.md#trusted-actions-cli-endpoint)
+for configuring and using the client.
+
 ## Local container build problems (Linux)
 
-These affect the `container-build-both-architectures` and `lambda-container-build`
-gates of `make test-all`. **No Red Hat subscription or RHEL registration is
+These affect the `container-build-both-architectures` gate of `make test-all`. **No Red Hat subscription or RHEL registration is
 needed**; the images use free UBI repositories.
 
 **`Permission denied` on `/verify-src/...` during the image build (SELinux).** On a
@@ -312,9 +300,7 @@ Resolve failed or blocked gates and rerun to completion; never count skips as
 verified coverage. Review changes made by hooks before committing.
 
 For shorter loops use `make test` or `make check`; neither replaces the full run.
-After testing, follow the [LocalStack Quick Start](../../tests/localstack/README.md#quick-start)
-for shutdown without volume deletion. `make localstack-down` requests deletion
-of Compose-managed volumes; do not use it when preservation is intended.
+After testing, follow the [LocalStack shutdown instructions](../testing.md#start-check-inspect-and-stop-localstack).
 
 Local gates do not prove live AWS behavior. Continue with
 [personal-dev bootstrap](personal-dev-bootstrap.md) and separately approved live

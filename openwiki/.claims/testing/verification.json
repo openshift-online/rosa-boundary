@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e2351650ea6684f7e4a3ec775be379b5a97191002717537500061b238904e0ef",
+  "pageVersion": "sha256:23e47e288b353812e7e54bdf1c1bef40400933c9f8e7111f750c5d0e4e59949e",
   "claims": [
     {
       "id": "claim_20f7ff5a69cd43e8aa9ad2bbc0f4f2ee",
@@ -95,7 +95,7 @@
           "version": "repo-lines-v1:sha256:491b71b9c141ff0b8ca5123f872ccf5c6a4291b263c9253f02cb7b3a8ba61303:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiOWY4NTE2NjAzYTYzY2I3ZGZlYjI0YTgzZGEwOWQxZjRiNTY0ZTY5Y2FmODlmMzE0MWFmMTFiYzA2ODBjZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhMDM5Nzc3NDcxMzUxZjNjODE3MTQxZjM5MDFlNDBiMjNiOTJjY2Y0YTM5Y2NjNjEyYmI5ZDM4NjU4YjY1OTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5ZjkzMDgzYzE5NzEyMWI5ODI3MDBiYThhZmFiZDE3MjJjZjFkM2U3NDA0NTA5ZTgwZWZhMjcyNDdmNjJmMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhMmU4ODYyNGFlYzc1MzBiMGFhOGI4NDcwMmRhZmRjZTNjNDYwMWYwNTE1YjIxNWQ0NzJlODA2YWQ0ZTczODYifQ"
         },
         {
-          "resource": "repo://deploy/account/tests/ecr-lambda.tftest.hcl#L96-L114",
+          "resource": "repo://deploy/account/tests/ecr-lambda.tftest.hcl#L97-L115",
           "version": "repo-lines-v1:sha256:75f919568b758bb630764c39c69a7ab24ca204f00d120e639a10a944cb9fd690:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNDE5ODZkZjBlNDdlNjdiZjkxODZmMWZlZjdkNGUzY2NlNDFlMmZhODJjNTUzNmI0Njg3MDdhMjM4NjA2ZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYjk2YTdhMmZmNTFkZDViYWE1OGEzOGE3NTAyYjkwMjNkYTFhNDY1NmI4NmM5MzdjNTBjNzM3M2RjNmUxY2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMzMWViODc5Y2RhYWViYzZjYTdhNDc5YjU3ZTUzN2U4YjYzZjM3MjUwN2YzYjg0YzIxODIwOTRkMWM4YjliNmMifQ"
         },
         {
@@ -134,15 +134,15 @@
     },
     {
       "id": "claim_4b56942eacf040919a25c4bff3e2b6bb",
-      "statement": "The regional mocked ECR destination suite checks opt-in ordinary ECR repository settings and lifecycle retention, image-mode Lambda URI with SHA-tag validation even without a local destination repository, ZIP mode without image URI, and rejection of a destination in the account source Region; it does not assert a Quay pull-through rule.",
+      "statement": "The regional mocked ECR destination suite checks opt-in ordinary ECR repository settings (immutability, force_delete, AES256 encryption, scan-on-push) and a 90-day tagged-image expiration lifecycle policy (countType sinceImagePushed, countUnit days, countNumber 90) matching the source repository's retention, image-mode Lambda URI with SHA-tag validation even without a local destination repository, ZIP mode without image URI, and rejection of a destination in the account source Region; it does not assert a Quay pull-through rule.",
       "evidence": [
         {
           "resource": "repo://deploy/regional/lambda-create-investigation.tf#L11-L23",
           "version": "repo-lines-v1:sha256:d02668db4143c57e87f0ccc95cab5df2fb82e0aee45fd447ce58d646de9f4908:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2YWQwZDE4MzZhYzA1MjUxN2ZmZDk0ZGRiMWE1NDI3NDhmOWQ0MTJhNDM1NTdiMjQ1MjAxNmM1ZmIxZWU5MDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2MjY3OTM1ZmM2MzM0NjVkODQ4YjQwYTRlZDY5NjdlN2I3YTMyM2Y4MWNkNTNjMTEwYWUyMTAyOTY4N2FhMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQxNWNkMTAyNGZkN2ZhOWM1MDBkZmRmZmRmZGFkMTVkNWNmNjBlZDM1MmE3OTgwZTc3YjJmNGExNTVlMGE0ODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4MmYwMmE0YTlkMmE4NGYwZjEwOGZkNTQwMTkxMGNlMzEyNzgwYjhkMTI3YjFmZTZlMzcwYTY5NjIwMGI5NmMifQ"
         },
         {
-          "resource": "repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl#L70-L151",
-          "version": "repo-lines-v1:sha256:edee2bb08204f129c27b78eb4f3ad6673cec7e54d7a26e1b16edc084541d08ba:eyJzZWxlY3RlZExpbmVDb3VudCI6ODIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhODUxNTljZWQwYjk1NzVjY2YzNWE4NDE1MDdkNjg0YzViNzM5YThhNTg2OGI5ODMyYWYxOTU1MWI5YTExMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNTJlY2M3MWUwNmYwMjAzZjIzYzJhZTlkMzA1NDJiYTY1NjNkNmNmMjg2MjM1YjdjODVhZGI3ZWI4MDdjODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl#L70-L153",
+          "version": "repo-lines-v1:sha256:fa74ea978274b49c62bfde8cd0c653bcca608480cb8af563726332e745ef9e8e:eyJzZWxlY3RlZExpbmVDb3VudCI6ODQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhODUxNTljZWQwYjk1NzVjY2YzNWE4NDE1MDdkNjg0YzViNzM5YThhNTg2OGI5ODMyYWYxOTU1MWI5YTExMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNTJlY2M3MWUwNmYwMjAzZjIzYzJhZTlkMzA1NDJiYTY1NjNkNmNmMjg2MjM1YjdjODVhZGI3ZWI4MDdjODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
@@ -172,17 +172,81 @@
     },
     {
       "id": "claim_34d9bd5cb31748e389d4f3693ad28fc1",
-      "statement": "Close-finalization tests distinguish a verified empty workspace from a missing workspace, check receipt binding to the attempt, and ensure attached shells block sealing. They exercise the finalizer locally, not live Fargate or IAM.",
+      "statement": "Close-finalization unit tests cover an existing empty workspace (an empty evidence manifest) and a never-mounted workspace (explicitly workspace_present=false with no entries). The receipt test checks observed-quiescence, the request token, attempt-specific manifest and verification references, and a limitation noting that later writes are not excluded. A separate attached-session test expects WAITING_FOR_TASKS and verifies no seal or task stop occurs. The suite uses a temporary workspace, fake S3, and mocked ECS/EFS/SSM clients; it does not prove live Fargate/IAM behavior or exclude later workspace writes.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L248-L335",
-          "version": "repo-lines-v1:sha256:b88f8f7a51307c5fa05a33a2e9cf552624b653c838697542da8ba59fe901b06f:eyJzZWxlY3RlZExpbmVDb3VudCI6ODgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NjQ0MGNkOTI2NWFiNGFmNzg0M2QzMTVlNzVlN2E1MWYxNmRjMDZmNDJlY2M4NmU4YTAyYzcxZDJlOGMyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0ZTYzMjRkMjRkNWNjYmE1ZmYwYmNjMThjOGYyODU4OTZkNDM4OTQ2MTQwMDg3NWQ4N2M2YjZjOTQ1YzRmY2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNzdhYTE2NTQwMTI4YmJhYTQwY2IzMzViOGJiNDNkYmYzZWFlY2ViM2QxZDc4ZjIyNzk5M2YxOTcwYWNkZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlZjg4ZDlmMjM2MmFjMWFiOTdlNWFjYjM4Nzg1ZjEzZjI1MmFkYmY5MzYzNzdjOTBhNjU1YWQyMmFmNzcwNTMifQ"
+          "resource": "repo://lambda/reap-investigations/close_finalization.py#L1-L20",
+          "version": "repo-lines-v1:sha256:f1858b42fe5255514721e2bccbbbe7df5beeaa1dc50cb1c22aafd42d35bd81c0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5NzM5OTZiMjU1N2NiNDZjYmRhNmRmN2RiNzE2MDY5NmU2NTA5ZjllYzJlZWZkOWU1N2ZmNTM2NzVhNmJmYjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0MjU2MWE5NTQ3N2M0YTgwMGQzYWIyOTJmMmUxMjFmN2UzMWFjMWJlY2ZmNGQwZjU2MWQwZTRlYzQ0YzE4YzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjliMGNkNmMzOGFjYjEwZWUyNTg2MjEwZTZmZTIyNTE2MjlkZjk5ODZiNmJmYjMyMzdmOWQ2M2I4N2ZmZjMzNTcifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L1-L24",
+          "version": "repo-lines-v1:sha256:fae4d8f167b9bdbf7877e228f2540323a30c05a163d93712d1abe24904194208:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1MGVlNzBjMmRlNzQ1YjhkZWZhNTM5YzgzZTQ3Y2YxYTc2NjkyZTdmM2JkNzI2MmI4ODQwNTFjN2UzYTdjMjIifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L249-L280",
+          "version": "repo-lines-v1:sha256:c982f48685ca7d2842b16ebb10f890f376df888a7f085c221b4b4401b234d91e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NjQ0MGNkOTI2NWFiNGFmNzg0M2QzMTVlNzVlN2E1MWYxNmRjMDZmNDJlY2M4NmU4YTAyYzcxZDJlOGMyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwNDIzMjY5ODU3N2MzZmExOTBiNmE3MGJiMjVjM2Y3Njk0Njg5OGNkYjA2YjFhYzQzN2QzM2U3MzI1MmM0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNzdhYTE2NTQwMTI4YmJhYTQwY2IzMzViOGJiNDNkYmYzZWFlY2ViM2QxZDc4ZjIyNzk5M2YxOTcwYWNkZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NjNkMjRkZjRhYzcyZTc3MzU3Mjc5MGU2NTA2ZWVjYmExMWMyMzA5ZTM1NGZjNDczZTU1NGJjMzdkODIwOGYifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L288-L308",
+          "version": "repo-lines-v1:sha256:4ea67811b1d031480d7fc980986edcba1d3d3d1ef39ffaf28c8195229a99a689:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhZTYzMDc1ZTc5ZmNmNWRiZDAwOTUwNzc2ZDBhOGY0MzZlYmM2ZWEyZDhmZWZkNjY1NmZhOTBlZmJjZTY2MzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjYjU3NTMzYWVhMmZmMDIzN2U3YjI5ZjIwYWIxNzJjM2E0NjczOWYyY2QyNTJmM2ExMDdlNjc0NTM1YzA5MDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4YjgyZmFkNzcyNmMyNTRiYzFkMjE5ODkyYjVkMTAzY2FiNGQwYWU4ZmYxODE2OWVkY2I3MWY1MGY3NWMxZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5ZjhlYjM1YTkxZTY1YjkxYTRkYmZlNGNkNjQ1ZGFkMjcxMDlhMjYxNDA4NWY2Mjk1NmU4Mzg5ZWU4MmE2ZTEifQ"
+        },
+        {
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L341-L348",
+          "version": "repo-lines-v1:sha256:9f7056dd1fa26e4bf2802a1ff5d4148c8d951b0d711ecd7421927bb9951f0991:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzk5MjY1YmNlYzRhODhiOWI2YjgwMDcxYjY4ZTEwMWUwOWIxZDc5MjBkNjQ1MTkyOTk2ZTBiZGFmYzY3OWEzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmNlMTUyNTA2NTdhZWRiNGFiN2ZlYzY1MWI1ODJkZjM1YWJkNzIzZThkMmViYTMwNGU0MTI4ZjliNGJkMWYwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGJhZTk3ZmYwZGExNzdmNjNlMDVkYTc0ODlhZmE0YWU4ZjQwMTM0MWE3ZmNkYjg2Y2UyYzZmODg1NjEwNThmMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzJmMTcxYmJkNjZiOTI0MTdiNmY5NDZlZGNhNDk4ZGYwNTViOTY0OTY2YWVmYTQ0MTM2ZDY0YTAzYTg4ZTk0ZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e86dcee6b2c64da1a4e6f252661447df",
+      "statement": "The create-investigation handler suite covers the token-free get_config response, while the Go SDK client's request/response contract has a separate test suite run with `go test ./internal/lambda`; the Lambda contributor guide links both focused suites and their code entry points.",
+      "evidence": [
+        {
+          "resource": "repo://internal/lambda/client_test.go#L193-L248",
+          "version": "repo-lines-v1:sha256:b7db8f5a4089f05054dcd1a39f56113e71de647e3334976cdc54d91f851d5c92:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU1NWY4ZDY1YzE4NjEwZWZlNDcwOWNlYjM5YjVkMzRiMGVhZGMxOWQ3MTBkMmI5MGI3NTg1NWJjZmEyZTAwMjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhiN2ZmNTM5YmZkMDY1Njk0ZjQ2OWIyZjA5ZDBiNDJkZTJmYTM1YTQzMTRlNjE3MTJkODBkYTUyZWU2MDc3NDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzZWUwN2MzMTQ4NzM3Yzc0YjJkNjE5MjhkZWM3ZTViNjZkZmNiZTk0NDAzOTI3NjdmNGE4YTdhNzZjZjMyNGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkyMDFlMzUzYjEwZWRkOGI5OWJiNmM3ODU1ZjEwYWEwMjBhYTNlMWMxMzYzOTBkYTVkMTBiNjBhYTk4OTVlYTkifQ"
+        },
+        {
+          "resource": "repo://internal/lambda/client_test.go#L65-L100",
+          "version": "repo-lines-v1:sha256:833dd38aa8490043aff4af40e5781be66268363ae90b3dad9bb4aaba5467e315:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyMjgxNzNlMWE3NzcyYTc3OTQzNTQ4YWM3ODgwYjQyZTM0NzRkOGM4NWI1MWIzNjQ4YTJkOWZiYmMwMWFjYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1ZDQ1ZjUyYzdiMmViNTc2Y2FmOWE2ZTRlODVhMWI5ZDI4MmQwOWE4MzdhNzI0MWJmZGIzYzFkNmU0MzRjZTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjZTZjZjA2ZjdlNTIyYWJlNTMzNDc3YTk4YWM3MGRmZTcxZDljNjg5MDRhODQ4MTY3NTRjZjM5ZjNhN2UwMjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlYmJlYzgzYTVmNzdlZDEyNmIwM2ZhMzc2ODYyNmQ1MWY0ZWNmMTQzMjU2MGQ4Y2Q4YTBjYjMyNzA4MTdiNWMifQ"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/README.md#L7-L29",
+          "version": "repo-lines-v1:sha256:64d71a7381bad8267483ab14d1806d87429cc3bc169c65d78ad109b12c310bc0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYjQ4MDcwYTFjZTk1MTNhMzFjYjliMjk4MDc5YWE4MjdjMWZjODcwZDJjNDZhYmVkMmMzMGRhZGY1OTgyZmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmNmE0MDUyZTQ5YmE3NzNkMmIzOTRhNTcxNTQ3M2Q1MWJhZDFmMzhiNjUwYWUyNzc5ZTJmZWI3M2RhODYxYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxMDM2MjA2YTIyYmRmM2NlYmFhMTRmNjYzYzUxMGI3M2U0OTA1ZjhiZjc1YTdjZTBhOTkwZjY5MzRkYWRkYjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIzNjgwZjc3NDRiMjNlNzRmYTY2YWZmNzBmNmU1NTlhZGNjOTgzMjJkMThkOWE5Njg0MzVkYzUwNGUwNDZiOGQifQ"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/test_handler.py#L3153-L3278",
+          "version": "repo-lines-v1:sha256:eac4144421142b0c459f84e4409f0b8172b33410b2d0e21a4f3575b891289874:eyJzZWxlY3RlZExpbmVDb3VudCI6MTI2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkY2VmODZkNWQyNTI5NzQyNjE1MmQ3NGViMDMyOTFmNWI3YTFiMGYyNTkwZjZjZTBkZjc0NWE0YzRhNTVkNzk0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3ZTZjNDEyNDdhMTNiMTljNmVjZmI5MTY3OTYxZWZiZGUxZmRhNjNlYWY2MGI4NDE2ZjBhNTZmY2Y1OTMyZjQ5IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzMTI1MzczMjc0ODg2ZGY5ZjdkMjIzNmQ5MDY5OWMzZWVjNzRjOTYwMjcyOTc4ZTVmYmRjZGE3ZDVlZjJhYzdiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI2ZGQ0NzkzNmU0Njk1MzE0OGE2ZmFkMDRlMzgwN2ZhYjBlMTY4NDVkNTE2OTJhYWM2MTA4ZTY2ODJlODVkODVhIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_feb91f25d5dd4412ac19b0826a9000ea",
+      "statement": "The LocalStack ready hook creates networking and records IDs in SSM for fixture discovery; pytest asserts live readiness before client setup and dependent tests, and the test-only CLI uses the localstack build tag and isolated synthetic identity rather than the contributor's SSO state.",
+      "evidence": [
+        {
+          "resource": "repo://docs/testing.md#L243-L255",
+          "version": "repo-lines-v1:sha256:979ed44b4057ff0d495fd074a2cbdcdd50edbbf5bf0dfc94c7b3109980bd487e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhOWQ5NWNlZDY3NjkyYmQ1MjU3YzY5ZTNjOTY0ZGQ2OTNmODM2YzY5YzQyOGJlYmRmYzg1NWVkMTM2NDQzMTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4NTg4Y2MzNTFjMDFlNDczNzk3ZTY0NWJlOWRhY2M5ZGI4ZDQ2YjE4OTBmODk0NTg3NDhhNDA4N2MzYWViZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5NmYyZWY1N2RiZjJjNTQxOTU1MGIzMWQzMWRlNDA3ZmY5YjBjMWUyOWE3MDVhNDZhMjFiNDBhZDBiZDkxZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA1ZTVlMjk3ZGVlNmM0MTdhNzRhMjVjZmQ4OWZmZmU0ZDhiYjNmMjlkNTU0ZTVlNjE1M2UwZTgwNmE0ZWQ2NDkifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/conftest.py#L169-L225",
+          "version": "repo-lines-v1:sha256:6a71698c3d9e47f36b68ab681d9f11c0f23aa1557399d79031f60e6c46afee9f:eyJzZWxlY3RlZExpbmVDb3VudCI6NTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0YjQxYWE3NzE3YTcyYmZhMDM1OTBjYWZhOWE0ZDRhNTU2YjEyZjExNTVhZDJhYTRlMTBkMmE4M2ZmOTFkNWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0Y2ZmMGVjMmMxMjg2MDUxNTQ3YmU5NDk3MzMyZjU1YTJjZWFkOTczMzEyYWUyODljMDlmOTc4NjY2MmFiOGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyMmVmNmMyNzQzYTA1YTExOTQ1YzM1MjA2N2RkMzE4MTM5M2I2MDJiZjdmNTg2NjdjZmQxMWUzYWYzYmIwYzgifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/conftest.py#L27-L47",
+          "version": "repo-lines-v1:sha256:17f66dea9fcfddabd7af67e2884f756a9501904dbee13725194f27c205dbe38c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlNmYwYzY2MzFkYmY5OGU1ZDM4ZGUxMDkzMDEzY2YzZDk3MDcyNDEwMjJlYzM3ZGRlOTRkMjNiMDg2MzIwZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA4NWE0NTE2OGFkMzM5ZDI3MzZiOWMyOTUzZTllOWY0M2RkMDJiNTI0Mjk1ODE4ZGU1MDZhYTkyN2JiZjE1YWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1NTFlNTRmMjk4NzVlYzY3MzY4NmMzMjAyODZkNmEyYTc1NWZjMzg2YzVkZTgyODY0YzBiOGJkYWY1NTVlYmUifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/conftest.py#L361-L416",
+          "version": "repo-lines-v1:sha256:6bd9fd805bf3fd1746d07a76c0b78ebad1a158d20bc3acdbd764f95e89dbc271:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljOTkwMmFlNjI5MTQwNDAwYzA0YTkxNDAxNTZjODJiMzk1N2RkOGUxMmYxMjRkZDRmNGI1MjY3NDA0NDhhYTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwNmZlNGE4Zjk2NjEyZGE3ZTE1N2UwODAwMGZjNjY1MjBjYjlmMWI2NDBkMzNlYTI4ODcyOTc1M2NlYWMwNjEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU0Y2ZmMGVjMmMxMjg2MDUxNTQ3YmU5NDk3MzMyZjU1YTJjZWFkOTczMzEyYWUyODljMDlmOTc4NjY2MmFiOGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://tests/localstack/init-aws.sh",
+          "version": "repo-file-v1:sha256:1511135c470b406cea74131715aa2555d6277c7f25a985344f8f9f15994998af"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-11-25T19:00:35.491Z"
+    "at": "2026-12-03T16:03:06.462Z"
   }
 }

@@ -14,14 +14,22 @@ Mintmaker is the sole version updater for the root Go modules and the Python Lam
 
 ## Mintmaker (Renovate)
 
-Mintmaker is a Konflux-hosted service built on [Renovate](https://docs.renovatebot.com/). The documented base schedule is four hours, with PRs signed by the `red-hat-konflux` GitHub app. Configuration lives in [`renovate.json`](../renovate.json). Actual cadence, deployed Renovate version, inherited release-age policy, and service-side enforcement need service evidence; local configuration alone does not prove them.
+Mintmaker is a Konflux-hosted service built on [Renovate](https://docs.renovatebot.com/). The documented base schedule is four hours, with PRs signed by the `red-hat-konflux` GitHub app. Configuration lives in [`renovate.json`](../renovate.json).
+
+A catch-all rule sets a seven-day minimum release age with strict filtering.
+Package-specific rules repeat the interval because the SAST check evaluates
+each rule independently. Actual cadence, deployed Renovate version, and
+service-side enforcement need service evidence; local configuration alone
+does not prove them.
 
 ### Python dependency updates
 
 Mintmaker's `pep621` manager is enabled for the create-investigation Lambda's
 `pyproject.toml` and `uv.lock`. It groups non-major Python updates and leaves
 major updates separate. Python updates are **not automerged**, despite the
-repository-wide Renovate automerge setting.
+repository-wide Renovate automerge setting. The root [`pyproject.toml`](../pyproject.toml)
+also applies a seven-day uv cooldown when resolving its development and LocalStack
+dependencies.
 
 Mintmaker's Python coverage was verified in [PR #411](https://github.com/openshift-online/rosa-boundary/pull/411): it updated both the manifest and lockfile, and the Lambda build, unit tests, and integration tests passed. Dependabot's Python version-update configuration has therefore been retired. This does not affect GitHub Dependabot alerts, which remain controlled by repository security settings.
 
@@ -31,8 +39,8 @@ The image ships four coding agents — Claude Code, OpenCode, the OpenAI Codex
 CLI and pi — as native upstream release archives. Each is pinned separately by
 one annotated `*_VERSION` **ENV** in `Containerfile` and tracked by one
 dedicated `custom.regex` manager. All four share a single review policy:
-`automerge: false`, ungrouped, `ignoreUnstable: true`, and the inherited
-release-age policy with publication timestamps required. This is separate from
+`automerge: false`, ungrouped, `ignoreUnstable: true`, and a seven-day
+minimum release age with publication timestamps required. This is separate from
 the six-tool SRE contract below, which uses `ARG` pins and an inventory.
 
 | Agent | Containerfile ENV | GitHub releases source | Release tag | Required integrity |
@@ -46,7 +54,17 @@ Each builder stage downloads one architecture-specific asset through the same
 authenticated, checksum-verifying `github_dl` helper the SRE tools use. The
 three new stages name the asset exactly (`--exact_asset`); Claude Code still
 uses the helper's older unique-substring selector (`--platform`). Read
-`Containerfile` for the current pins; do not duplicate them here.
+`Containerfile` for the current pins; do not duplicate them here. For upstream
+configuration, consult the corresponding release's pi provider/settings docs,
+[OpenCode Bedrock provider docs](https://opencode.ai/docs/providers/#bedrock),
+and Codex's built-in provider and AWS authentication implementation.
+
+Historical Bedrock review references (not current pins): pi 1.5.2
+[providers](https://github.com/earendil-works/pi/blob/v1.5.2/packages/coding-agent/docs/providers.md)
+and [settings](https://github.com/earendil-works/pi/blob/v1.5.2/packages/coding-agent/docs/settings.md),
+OpenCode 2.3.0 [provider configuration](https://github.com/anomalyco/opencode/blob/v2.3.0/packages/core/src/config/plugin/provider.ts),
+and Codex 0.169.0 [built-in providers](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/model-provider-info/src/lib.rs)
+and [native AWS authentication](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/model-provider/src/amazon_bedrock/auth.rs).
 
 Three of the four need an `extractVersionTemplate`, because their repositories
 publish releases that must never become a pin — a prefixed tag, a sibling
@@ -136,13 +154,13 @@ reliable publication timestamp. An approved exception sets
 `minimumReleaseAgeBehaviour: "timestamp-optional"` **only** for `openshift/oc`,
 using `custom.regex` and `custom.openshift-stable` in the root `Containerfile`.
 This allows oc updates without a timestamp instead of keeping them pending
-forever. It does not override the inherited release-age interval: if the
-datasource supplies a timestamp later, that interval applies normally. The other
+forever. If the datasource supplies a timestamp later, the seven-day
+minimum release age applies normally. The other
 five tools retain `timestamp-required`; all six retain human review and
 `automerge: false`.
 
 Local tests exercise rule matching and the real Renovate age gate with an
-inherited three-day delay, including negative scope checks. They do not establish
+seven-day delay, including negative scope checks. They do not establish
 deployed Mintmaker behavior; confirm service compatibility and hosted update PRs.
 If the updater cannot track a tool reliably, explain that narrow limitation
 rather than adding updater infrastructure.
@@ -153,11 +171,12 @@ See [focused acceptance](testing.md#sre-tool-pin-migration-acceptance). Earlier 
 test, and build results do **not** validate the reduced six-tool change. Recheck
 latest stable selections and rerun affected checks against the revised source.
 
-ARM enablement, base-image changes, pipeline platform requests, promotion
+Base-image changes, pipeline platform requests, promotion
 redesign, operational ownership projects, and deployments are outside this
 tool-installation scope. Report architecture and hosted-service limitations
-honestly; neither a local build nor these docs proves ARM support, deployed
-Mintmaker behavior, staging, or production validation.
+honestly; the base and builder digests are multi-arch manifests, but neither
+these docs nor a local build proves deployed Mintmaker behavior, staging, or
+production validation.
 
 ### Configuration Guide
 

@@ -127,12 +127,18 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         token = oidc_token
 
         # Validate environment configuration
-        missing_vars = []
-        for var_name in ['KEYCLOAK_URL', 'KEYCLOAK_REALM', 'KEYCLOAK_CLIENT_ID',
-                         'ECS_CLUSTER', 'TASK_DEFINITION',
-                         'SUBNETS', 'SECURITY_GROUP', 'EFS_FILESYSTEM_ID', 'SHARED_ROLE_ARN']:
-            if not globals()[var_name] or (var_name == 'SUBNETS' and not SUBNETS[0]):
-                missing_vars.append(var_name)
+        required_config = {
+            'KEYCLOAK_URL': KEYCLOAK_URL,
+            'KEYCLOAK_REALM': KEYCLOAK_REALM,
+            'KEYCLOAK_CLIENT_ID': KEYCLOAK_CLIENT_ID,
+            'ECS_CLUSTER': ECS_CLUSTER,
+            'TASK_DEFINITION': TASK_DEFINITION,
+            'SUBNETS': SUBNETS and SUBNETS[0],
+            'SECURITY_GROUP': SECURITY_GROUP,
+            'EFS_FILESYSTEM_ID': EFS_FILESYSTEM_ID,
+            'SHARED_ROLE_ARN': SHARED_ROLE_ARN,
+        }
+        missing_vars = [name for name, value in required_config.items() if not value]
 
         if missing_vars:
             logger.error(f"Missing required environment variables: {missing_vars}")

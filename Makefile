@@ -159,7 +159,7 @@ test: ## Run Go coverage, Lambda, build-helper, and Bats tests
 # LocalStack must already be running; TEST_ALL_ARGS=--require-complete rejects skips.
 TEST_ALL_ARGS ?=
 test-all: ## All local suites, lint/format, Terraform, and LocalStack checks
-	python3 scripts/test_all.py $(TEST_ALL_ARGS)
+	uv run --group localstack python scripts/test_all.py $(TEST_ALL_ARGS)
 
 # Keep quality gates sequential: pre-commit may rewrite files and uv may sync.
 check: ## Run tests, strict lint, Staticcheck, and pre-commit (may modify files)

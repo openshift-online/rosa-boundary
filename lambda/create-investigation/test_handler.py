@@ -110,6 +110,19 @@ def auth_request(monkeypatch):
     return invoke, create
 
 
+@pytest.mark.parametrize('name,value', [('ECS_CLUSTER', None), ('SUBNETS', []), ('SUBNETS', [''])])
+def test_missing_required_config(auth_request, fetch_keys, monkeypatch, name, value):
+    invoke, create = auth_request
+    monkeypatch.setattr(handler, name, value)
+
+    result = invoke('unused-token')
+
+    assert result['statusCode'] == 500
+    assert json.loads(result['body']) == {'error': 'Lambda configuration error'}
+    fetch_keys.assert_not_called()
+    create.assert_not_called()
+
+
 @pytest.mark.parametrize('key,options,fetch', [
     (PRIMARY, {'issuer': 'https://untrusted.test'}, False),
     (STAGE, {'issuer': STAGE.rstrip('/'), 'audience': 'stage'}, False),

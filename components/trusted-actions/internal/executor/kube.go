@@ -30,26 +30,39 @@ func (s *KubeScope) Supports(action actions.Action) bool {
 	return ok
 }
 
-// DeriveTarget builds a Kubernetes target purely from the params, so it never
-// fails and needs neither the context nor the rest of the request.
+// DeriveTarget builds a Kubernetes target from the request. Generic
+// get/patch/delete targets come purely from params and are always namespaced,
+// so authorization rejects one that names no namespace. Actions with fixed
+// scope declare it via optional interfaces:
+//
+//   - actions.ClusterScopedAction (e.g. describe-nodes): always cluster-scoped,
+//     bypassing the namespace allowlist by code, not by caller input.
+//   - actions.NamespacedDefaultAction (e.g. list-alerts): falls back to the
+//     action's default namespace when none is supplied, so authorization sees
+//     the real namespace rather than an empty one.
 func (s *KubeScope) DeriveTarget(_ context.Context, req Request) (actions.Target, error) {
+	if a, ok := req.Action.(actions.FixedTargetAction); ok {
+		return a.FixedTarget(), nil
+	}
 	params := req.Params
+	ns := params["namespace"]
+	clusterScoped := false
+	if a, ok := req.Action.(actions.ClusterScopedAction); ok && a.IsClusterScoped() {
+		// Drop a caller-supplied namespace: a cluster-scoped resource has
+		// none, and letting one through would make the namespace allowlist
+		// judge a target that does not exist.
+		clusterScoped = true
+		ns = ""
+	} else if a, ok := req.Action.(actions.NamespacedDefaultAction); ok && ns == "" {
+		ns = a.DefaultNamespace()
+	}
 	return actions.ResourceTarget{
-		Group:     params["group"],
-		Version:   params["version"],
-		Resource:  params["resource"],
-		Name:      params["name"],
-		Namespace: params["namespace"],
-		// ClusterScoped is intentionally never derived from a missing
-		// namespace param: whether the target resource type is actually
-		// cluster-scoped is not something a caller-supplied (or absent)
-		// value can be trusted to declare. Doing so previously let a
-		// caller bypass the namespace allowlist entirely, since
-		// authorization.Authorize's "namespace required" check never
-		// fires once ClusterScoped is true. Until cluster-scoped targets
-		// can be derived from something the caller doesn't control (e.g.
-		// action/resource metadata), treat every derived target as
-		// namespaced.
+		Group:         params["group"],
+		Version:       params["version"],
+		Resource:      params["resource"],
+		Name:          params["name"],
+		Namespace:     ns,
+		ClusterScoped: clusterScoped,
 	}, nil
 }
 

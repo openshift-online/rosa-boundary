@@ -847,7 +847,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "internal_fqdn"
-          value       = ""
+          value       = "rosa-trusted-actions.rosav1.devshift.net"
           category    = "terraform"
           description = "Prod Private Hosted Zone FQDN — must match rosa-trusted-actions-prod-global. Leave empty until DNS is ready."
         },

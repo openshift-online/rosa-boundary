@@ -1,9 +1,18 @@
-# Approve the EC2-fleet deletions in this root's next apply: the iam-db-auth 02
+# Approve state-address migrations in this root's next apply: the iam-db-auth 02
 # cutover retired the EC2 host fleet (Fargate/awsvpc migration, Aurora replaces
-# the SQLite volume), so this workspace's plan proposes destroying these
-# state-only resources. The rosa-deletion-protection policy checks this exact
-# address and expiry. Applies to every regional workspace using this root.
+# the SQLite volume), and the enable_aurora toggle makes the Aurora SG
+# conditional — its legacy unindexed address is replaced by
+# aws_security_group.aurora[0]. The rosa-deletion-protection policy checks this
+# exact address and expiry. Applies to every regional workspace using this root.
 _deletion_approvals = [
+  {
+    address    = "aws_security_group.aurora"
+    expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address    = "aws_security_group.aurora[0]"
+    expires_at = "2026-12-18T00:00:00Z"
+  },
   {
     address    = "aws_ebs_volume.sqlite"
     expires_at = "2026-12-18T00:00:00Z"

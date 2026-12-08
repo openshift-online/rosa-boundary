@@ -2,8 +2,11 @@ package rta
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"strings"
 	"time"
 
@@ -345,10 +348,13 @@ func waitForCompletion(ctx context.Context, progress io.Writer, client *Client, 
 	for {
 		select {
 		case <-ctx.Done():
-			return exec, fmt.Errorf("timed out waiting for execution %s (last status: %s)", exec.Id, exec.Status)
+			return exec, fmt.Errorf("waiting for execution %s (last status: %s): %w", exec.Id, exec.Status, ctx.Err())
 		case <-ticker.C:
 			updated, err := client.GetExecution(ctx, exec.Id.String())
 			if err != nil {
+				if retryablePollError(err) {
+					continue
+				}
 				return exec, fmt.Errorf("poll execution: %w", err)
 			}
 			exec = updated
@@ -357,4 +363,13 @@ func waitForCompletion(ctx context.Context, progress io.Writer, client *Client, 
 			}
 		}
 	}
+}
+
+func retryablePollError(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout
+	}
+	var transportErr net.Error
+	return errors.As(err, &transportErr) || errors.Is(err, io.ErrUnexpectedEOF)
 }

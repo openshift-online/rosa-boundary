@@ -166,16 +166,62 @@ func TestScriptRun_ExecutionResults(t *testing.T) {
 	}
 }
 
+func TestScriptRun_SkipsAfterUnknownOutcome(t *testing.T) {
+	for _, failPoll := range []bool{false, true} {
+		name := "submission"
+		if failPoll {
+			name = "polling"
+		}
+		t.Run(name, func(t *testing.T) {
+			id := uuid.New()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case basePath + "/get/run":
+					if failPoll {
+						_ = json.NewEncoder(w).Encode(openapi.Execution{Id: id, Status: "running"})
+					} else {
+						http.Error(w, "bad gateway", http.StatusBadGateway)
+					}
+				case basePath + "/runs/" + id.String():
+					http.Error(w, "forbidden", http.StatusForbidden)
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+
+			path := writeScriptFile(t, `parallel_groups:
+  reads:
+    - {name: first, action: get, on_error: continue}
+    - {name: next, action: never, on_error: continue}
+`)
+			stdout, err := execute(t, "script", "run", path, "--cluster=c", "-l", "OHSS-1234", "--token=test", "--server="+server.URL, "--timeout=8s")
+			if !errors.Is(err, ErrReported) {
+				t.Fatalf("expected a failed batch, got %v", err)
+			}
+			var doc struct {
+				Groups map[string][]scriptResult `json:"parallel_groups"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+				t.Fatalf("invalid JSON report %q: %v", stdout, err)
+			}
+			got := doc.Groups["reads"]
+			if len(got) != 2 || got[0].Result != "error" || !strings.Contains(got[0].Error, "outcome unknown") || got[1].Result != "skipped" {
+				t.Fatalf("expected an unknown outcome and skipped successor: %s", stdout)
+			}
+		})
+	}
+}
+
 func scriptTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	firstID := uuid.New()
 	var firstRequests atomic.Int32
+	var polls atomic.Int32
 	var polled atomic.Bool
 	bothSubmitted := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer test" {
-			t.Error("request did not use the configured token")
-		}
 		path := strings.TrimPrefix(r.URL.Path, basePath)
 		encoder := json.NewEncoder(w)
 		switch {
@@ -206,6 +252,12 @@ func scriptTestServer(t *testing.T) *httptest.Server {
 			}
 			_ = encoder.Encode(openapi.Execution{Id: id, Status: status})
 		case path == "/runs/"+firstID.String():
+			if polls.Add(1) == 1 {
+				// Simulate a connection dropping before the full response arrives.
+				w.Header().Set("Content-Length", "100")
+				w.WriteHeader(http.StatusOK)
+				return
+			}
 			polled.Store(true)
 			_ = encoder.Encode(openapi.Execution{Id: firstID, Status: "timed_out"})
 		case strings.HasSuffix(path, "/output"):
@@ -220,6 +272,9 @@ func scriptTestServer(t *testing.T) *httptest.Server {
 
 func checkScriptRequest(t *testing.T, r *http.Request, path string) {
 	t.Helper()
+	if r.Header.Get("Authorization") != "Bearer test" {
+		t.Error("request did not use the configured token")
+	}
 	var req openapi.ExecutionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.TargetCluster != "c" || req.AuditReferenceLink != "https://example.pagerduty.com/incidents/PABC123" {
 		t.Errorf("invalid execution request: %+v (%v)", req, err)

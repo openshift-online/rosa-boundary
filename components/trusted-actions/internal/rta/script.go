@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -44,6 +45,8 @@ type scriptResult struct {
 	Execution *openapi.Execution       `json:"execution,omitempty"`
 	Output    *openapi.ExecutionOutput `json:"output"`
 	Error     string                   `json:"error,omitempty"`
+
+	outcomeUnknown bool
 }
 
 func (g *commandGroup) scriptCommands() *cobra.Command {
@@ -179,7 +182,9 @@ func runScript(ctx context.Context, client *Client, spec scriptSpec, request ope
 				}
 				result := runScriptAction(ctx, client, request, *a)
 				groupResults[i] = result
-				if result.Result != "succeeded" && a.OnError == "stop" {
+				if result.outcomeUnknown {
+					skip = fmt.Sprintf("entry %q may still be running", a.Name)
+				} else if result.Result != "succeeded" && a.OnError == "stop" {
 					skip = fmt.Sprintf("entry %q stopped this group", a.Name)
 				}
 			}
@@ -194,12 +199,20 @@ func runScriptAction(ctx context.Context, client *Client, request openapi.Execut
 	result := scriptResult{Name: a.Name, Result: "error"}
 	execution, err := client.CreateExecution(ctx, a.Action, request)
 	if err != nil {
-		result.Error = err.Error()
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 && apiErr.StatusCode != http.StatusRequestTimeout {
+			result.Error = err.Error()
+			return result
+		}
+		// The server may have accepted the POST before the client got an error.
+		result.outcomeUnknown = true
+		result.Error = fmt.Sprintf("submission outcome unknown: %s", err)
 		return result
 	}
 	result.Execution, err = waitForCompletion(ctx, io.Discard, client, execution)
 	if err != nil {
-		result.Error = err.Error()
+		result.outcomeUnknown = true
+		result.Error = fmt.Sprintf("execution outcome unknown: %s", err)
 		return result
 	}
 

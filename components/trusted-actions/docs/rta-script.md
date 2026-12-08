@@ -36,8 +36,12 @@ requests; the API still validates each action and its parameters at submission.
 
 Groups run concurrently; entries within a group run in order. `stop` skips the
 rest of that group after an error; it does not stop other groups. `continue`
-moves to the next entry even if the CLI could not confirm the previous entry's
-outcome. A client timeout or tracking error does not cancel a submitted execution.
+moves to the next entry after the previous execution finishes or the server
+rejects its submission. The CLI retries transient status check failures until the
+batch deadline. If the CLI cannot confirm the previous execution has finished or
+was rejected, it reports the unknown outcome and skips the rest of that group.
+It does not retry submissions, which could run an action twice if the server
+accepted the first request. A client timeout does not cancel a submitted execution.
 
 Stdout contains one JSON document. Batch reports preserve the `parallel_groups`
 keys and action list order. Each entry has `name`, `result`, and `output` (the

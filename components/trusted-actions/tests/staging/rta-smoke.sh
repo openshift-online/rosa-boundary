@@ -3,7 +3,7 @@
 # Runs INSIDE a Boundary task (RTA_SERVER, rta and OCM creds are ambient there);
 # see README.md.
 #
-# Usage: rta-smoke.sh <classic-cluster-id> [hcp-cluster-id] [jira-ticket]
+# Usage: rta-smoke.sh <classic-cluster-id> [hcp-cluster-id] [audit-reference]
 #
 # The AWS reads must run against BOTH flavors: backplane-cli hands back
 # credentials through a different flow for HCP (local SRE assume-role chain)
@@ -12,10 +12,10 @@
 set -uo pipefail
 
 : "${RTA_SERVER:?not set — this Boundary deployment has no rta_server_url configured}"
-[[ $# -ge 1 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [jira-ticket]" >&2; exit 2; }
+[[ $# -ge 1 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [audit-reference]" >&2; exit 2; }
 classic=$1
 hcp=${2:-}
-jira=${3:-ROSAENG-76793}
+audit_reference=${3:-ROSAENG-76793}
 [[ -n "$hcp" && "$hcp" == "$classic" ]] && {
     echo "classic and hcp cluster ids are identical — pass an HCP cluster or omit the argument" >&2
     exit 2
@@ -33,7 +33,7 @@ ID=""        # last value extracted by run_id
 run() {
     local name=$1; shift
     local reason
-    if rta action run "$@" --cluster "$CURRENT" --jira "$jira" >"$TMP_OUT" 2>"$TMP_ERR"; then
+    if rta action run "$@" --cluster "$CURRENT" --audit-reference-link "$audit_reference" >"$TMP_OUT" 2>"$TMP_ERR"; then
         echo "ok: $name"
     else
         # The CLI's error line omits the reason when the server left the
@@ -52,7 +52,7 @@ run() {
 show() {
     local name=$1 count=$2 sample=$3; shift 3
     local out status n s
-    if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --jira "$jira" 2>"$TMP_ERR"); then
+    if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --audit-reference-link "$audit_reference" 2>"$TMP_ERR"); then
         echo "FAIL: $name ($(tail -n 2 "$TMP_ERR" | tr '\n' ' '))"
         fail=$((fail + 1))
         return 1
@@ -76,7 +76,7 @@ run_id() {
     local name=$1 filter=$2; shift 2
     local out status
     ID=""
-    if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --jira "$jira" 2>/dev/null); then
+    if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --audit-reference-link "$audit_reference" 2>/dev/null); then
         echo "FAIL: $name (command failed)"
         fail=$((fail + 1))
         return 1
@@ -152,7 +152,7 @@ else
 fi
 
 # negative: a param the resource rejects must fail, not return a wider result
-if rta action run aws-get --cluster "$classic" --jira "$jira" --param resource=route53-hosted-zones --param filters=x >/dev/null 2>&1; then
+if rta action run aws-get --cluster "$classic" --audit-reference-link "$audit_reference" --param resource=route53-hosted-zones --param filters=x >/dev/null 2>&1; then
     echo "FAIL: rejected param succeeded"; fail=$((fail + 1))
 else
     echo "ok: rejected param"

@@ -194,7 +194,7 @@ ok "get action succeeded (execution $EXEC_ID)"
 
 # --- 5. Test: describe-nodes action ---
 log "Running 'describe-nodes' action (all nodes)"
-run_action "describe-nodes" '{"target_cluster": "local", "jira": "ITEST-1"}'
+run_action "describe-nodes" '{"target_cluster": "local", "audit_reference_link": "ITEST-1"}'
 get_output "$EXEC_ID"
 
 node_count=$(echo "$EXEC_OUTPUT" | jq '.resources | length')
@@ -217,7 +217,7 @@ ok "describe-nodes action succeeded: $node_count node(s), first node '$first_nod
 
 # Test: describe-nodes with a specific node name
 log "Running 'describe-nodes' action (single node: $first_node_name)"
-run_action "describe-nodes" "{\"target_cluster\": \"local\", \"jira\": \"ITEST-2\", \"params\": {\"name\": \"$first_node_name\"}}"
+run_action "describe-nodes" "{\"target_cluster\": \"local\", \"audit_reference_link\": \"ITEST-2\", \"params\": {\"name\": \"$first_node_name\"}}"
 get_output "$EXEC_ID"
 
 single_node_count=$(echo "$EXEC_OUTPUT" | jq '.resources | length')
@@ -231,7 +231,7 @@ ok "describe-nodes (single node) succeeded (execution $EXEC_ID)"
 
 # --- 6. Test: get-pull-secret-email action ---
 log "Running 'get-pull-secret-email' action"
-run_action "get-pull-secret-email" '{"target_cluster": "local", "jira": "ITEST-3"}'
+run_action "get-pull-secret-email" '{"target_cluster": "local", "audit_reference_link": "ITEST-3"}'
 get_output "$EXEC_ID"
 
 email=$(echo "$EXEC_OUTPUT" | jq -r '.resources[0].email')
@@ -242,7 +242,7 @@ ok "get-pull-secret-email action succeeded: email=$email (execution $EXEC_ID)"
 
 # --- 7. Test: list-alerts action ---
 log "Running 'list-alerts' action (firing alerts)"
-run_action "list-alerts" '{"target_cluster": "local", "jira": "ITEST-4", "params": {"namespace": "openshift-monitoring", "state": "firing"}}'
+run_action "list-alerts" '{"target_cluster": "local", "audit_reference_link": "ITEST-4", "params": {"namespace": "openshift-monitoring", "state": "firing"}}'
 get_output "$EXEC_ID"
 
 critical_count=$(echo "$EXEC_OUTPUT" | jq '.resources[0].alerts.critical | length')
@@ -255,7 +255,7 @@ ok "list-alerts action succeeded: $critical_count critical, $warning_count warni
 
 # Test: list-alerts with severity filter
 log "Running 'list-alerts' action (critical only)"
-run_action "list-alerts" '{"target_cluster": "local", "jira": "ITEST-5", "params": {"namespace": "openshift-monitoring", "state": "firing", "severity": "critical"}}'
+run_action "list-alerts" '{"target_cluster": "local", "audit_reference_link": "ITEST-5", "params": {"namespace": "openshift-monitoring", "state": "firing", "severity": "critical"}}'
 get_output "$EXEC_ID"
 
 critical_only=$(echo "$EXEC_OUTPUT" | jq '.resources[0].alerts.critical | length')

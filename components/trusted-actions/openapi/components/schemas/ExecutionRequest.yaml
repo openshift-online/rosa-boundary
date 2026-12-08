@@ -1,19 +1,19 @@
 type: object
 required:
   - target_cluster
-  - jira
+  - audit_reference_link
 properties:
   target_cluster:
     type: string
     description: Target cluster identifier
     example: id-12345
-  jira:
+  audit_reference_link:
     type: string
+    minLength: 1
     description: >-
-      Jira ticket reference; must match PROJECT-NUMBER format
-      (e.g. ROSAENG-1234)
-    pattern: '^[A-Z]+-\d+$'
-    example: ROSAENG-1234
+      Nonblank reference for the audit record, such as a PagerDuty incident URL
+      or a ticket key. The service records this value without resolving it.
+    example: https://example.pagerduty.com/incidents/PABC123
   params:
     type: object
     additionalProperties:

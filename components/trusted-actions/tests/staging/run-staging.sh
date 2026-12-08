@@ -3,7 +3,7 @@
 # creates a Boundary stage session, uploads rta-smoke.sh into it over ECS
 # Exec and runs it, then closes the session and investigation.
 #
-# Usage: run-staging.sh <classic-cluster-id> [hcp-cluster-id] [jira-ticket]
+# Usage: run-staging.sh <classic-cluster-id> [hcp-cluster-id] [audit-reference]
 # Env:   PROFILE (default stage), ROSA_BOUNDARY (CLI path; default: repo
 #        bin/rosa-boundary, then PATH), SMOKE_KEEP=1 (leave the session and
 #        investigation open for debugging), SMOKE_VERBOSE=1 (show Boundary
@@ -38,13 +38,14 @@
 # and hiding them would hang the run.
 set -euo pipefail
 
-[[ $# -ge 1 && $# -le 3 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [jira-ticket]" >&2; exit 2; }
-classic=$1 hcp=${2:-} jira=${3:-ROSAENG-76793}
+[[ $# -ge 1 && $# -le 3 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [audit-reference]" >&2; exit 2; }
+classic=$1 hcp=${2:-} audit_reference=${3:-ROSAENG-76793}
 profile=${PROFILE:-stage}
 verbose=${SMOKE_VERBOSE:-0}
 
-# Arguments end up inside an sh -c '...' string, so they must be inert.
-for arg in "$classic" "$hcp" "$jira"; do
+# Cluster IDs are interpolated into sh -c; encode the reference separately
+# so URLs and other text cannot change the command.
+for arg in "$classic" "$hcp"; do
     [[ -z "$arg" || "$arg" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid argument: $arg" >&2; exit 2; }
 done
 
@@ -191,7 +192,8 @@ if [[ -z "$verify" || "$verify" != "${#payload}" ]]; then
     exit 1
 fi
 
-inner="base64 -d /tmp/rta-smoke.sh.b64 | gunzip > /tmp/rta-smoke.sh && runuser --user=sre -- bash /tmp/rta-smoke.sh $classic $hcp $jira"
+reference_b64=$(printf %s "$audit_reference" | base64 | tr -d '\n')
+inner="base64 -d /tmp/rta-smoke.sh.b64 | gunzip > /tmp/rta-smoke.sh && runuser --user=sre -- bash /tmp/rta-smoke.sh $classic \"$hcp\" \"\$(printf %s $reference_b64 | base64 -d)\""
 echo "==> Running smoke test in the session"
 echo
 # The session does not carry the script's exit status back, so the runner

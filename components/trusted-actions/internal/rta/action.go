@@ -14,7 +14,7 @@ import (
 func (g *commandGroup) actionCommands() *cobra.Command {
 	action := parent("action", "List, describe, and run trusted actions",
 		"Discover available trusted actions and execute them against ROSA clusters.",
-		"  rta action list\n  rta action describe get\n  rta action run get --cluster 1234 --jira OHSS-1234")
+		"  rta action list\n  rta action describe get\n  rta action run get --cluster 1234 --audit-reference-link OHSS-1234")
 
 	action.AddCommand(
 		g.actionListCommand(),
@@ -133,14 +133,15 @@ func (g *commandGroup) actionDescribeCommand() *cobra.Command {
 }
 
 func (g *commandGroup) actionRunCommand() *cobra.Command {
+	const auditReferenceFlag = "audit-reference-link"
 	cmd := &cobra.Command{
 		Use:   "run <action>",
 		Short: "Execute a trusted action on a cluster",
 		Long:  "Submit an action for execution. By default, waits for completion and displays the output.",
-		Example: `  rta action run get --cluster 1234 --jira OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
-  rta action run get --cluster 1234 --jira OHSS-1234 --param group=apps --param version=v1 --param resource=deployments --param namespace=openshift-monitoring
-  rta action run describe-nodes --cluster 1234 --jira OHSS-1234
-  rta action run get --cluster 1234 --jira OHSS-1234 --param resource=pods --no-wait
+		Example: `  rta action run get --cluster 1234 --audit-reference-link OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
+  rta action run get --cluster 1234 -l OHSS-1234 --param group=apps --param version=v1 --param resource=deployments --param namespace=openshift-monitoring
+  rta action run describe-nodes --cluster 1234 -l OHSS-1234
+  rta action run get --cluster 1234 -l OHSS-1234 --param resource=pods --no-wait
 
 Parameters are action-specific. Use 'rta action describe <action>' to see
 available parameters, their defaults, and which ones are required. For get,
@@ -170,11 +171,11 @@ set version explicitly.`,
 			dryRun := boolFlag(cmd, "dry-run")
 			force := boolFlag(cmd, "force")
 			req := openapi.ExecutionRequest{
-				TargetCluster: fromFlag(cmd, "cluster"),
-				Jira:          fromFlag(cmd, "jira"),
-				Params:        params,
-				DryRun:        &dryRun,
-				Force:         &force,
+				TargetCluster:      fromFlag(cmd, "cluster"),
+				AuditReferenceLink: fromFlag(cmd, auditReferenceFlag),
+				Params:             params,
+				DryRun:             &dryRun,
+				Force:              &force,
 			}
 
 			exec, err := client.CreateExecution(ctx, args[0], req)
@@ -256,13 +257,13 @@ set version explicitly.`,
 		},
 	}
 	cmd.Flags().String("cluster", "", "Target cluster ID (required)")
-	cmd.Flags().String("jira", "", "Associated Jira ticket, e.g. OHSS-1234 (required)")
+	cmd.Flags().StringP(auditReferenceFlag, "l", "", "Audit reference, such as a PagerDuty incident URL or Jira ticket key (required)")
 	cmd.Flags().StringSlice("param", nil, "Action parameter as key=value (repeatable)")
 	cmd.Flags().Bool("force", false, "Override safety preconditions")
 	cmd.Flags().Bool("dry-run", false, "Preview the action without executing")
 	cmd.Flags().Bool("no-wait", false, "Return immediately after submission")
 	_ = cmd.MarkFlagRequired("cluster")
-	_ = cmd.MarkFlagRequired("jira")
+	_ = cmd.MarkFlagRequired(auditReferenceFlag)
 	addOutputFormatFlag(cmd)
 	return cmd
 }

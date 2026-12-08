@@ -334,7 +334,6 @@ for an operational change.
 | `subnet_ids` | `["subnet-0042826174855e520", "subnet-0f9392e3159168d6f"]` | Private subnets from network workspace |
 | `container_image` | `quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:<sha>` | Konflux-built, pinned to commit SHA |
 | `keycloak_issuer_url` | `https://auth.redhat.com/auth/realms/EmployeeIDP` | Red Hat SSO (EmployeeIDP) |
-| `keycloak_thumbprint` | *(sensitive)* | SHA1 thumbprint of IdP TLS certificate |
 | `required_groups` | `["ai-sd-sre"]` | OIDC groups authorized to create investigations |
 | `abac_tag_key` | `uuid` | ECS task tag key for ABAC isolation |
 | `powertools_layer_revision` | `44` | Version of the regional Python 3.11/x86_64 layer; verify ARN, hash and attach permission per target |

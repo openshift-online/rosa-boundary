@@ -28,7 +28,6 @@ variables {
   vpc_id               = "vpc-00000000000000000"
   subnet_ids           = ["subnet-00000000000000000"]
   keycloak_issuer_url  = "https://auth.example.com/realms/sre"
-  keycloak_thumbprint  = "0000000000000000000000000000000000000000"
   required_groups      = ["sre-team"]
   enable_kube_proxy    = false
 }

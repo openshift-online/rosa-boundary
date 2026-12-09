@@ -125,6 +125,41 @@ Both CLI commands invoke the same Lambda (`create-investigation`). The differenc
 
 The access point creation is idempotent. If an access point already exists with matching `ClusterID`/`InvestigationID` tags, it is reused regardless of which command is run.
 
+### PagerDuty-triggered investigation (no session)
+
+When PagerDuty intake is enabled, the primary region receives the incident, but the cluster's configured route determines where Boundary creates the workspace. In this example the route points to `us-east-2`. No SRE session starts.
+
+```mermaid
+sequenceDiagram
+    participant PD as PagerDuty
+    box Primary region (us-east-1)
+        participant EB as EventBridge partner rule
+        participant Q as SQS intake queue
+        participant I as Intake Lambda
+        participant SSM as SSM Parameter Store
+    end
+    box Investigation region (us-east-2)
+        participant C as PagerDuty creator Lambda
+        participant EFS as Regional EFS
+    end
+
+    PD->>EB: incident.trigger for an approved service
+    EB->>Q: Enqueue the event
+    Q->>I: Deliver the event
+    I->>I: Recheck the event and service
+    I->>SSM: Read short-lived PagerDuty credential
+    I->>PD: Fetch the incident's alert pages
+    PD-->>I: Alert details
+    I->>I: Resolve one cluster and look up its approved route
+    I->>C: Invoke with incident ID and cluster ID
+    C->>C: Check that the investigation ID is not retired
+    C->>EFS: Create or reuse the workspace access point for this incident
+    EFS-->>C: Access point ID
+    C-->>I: Investigation ID and access point ID
+```
+
+There is no fallback region. If another investigation owns the name `pd-<incident-id>`, the creator leaves it alone. The dead-letter queue is for diagnosis, not replay. For the manual fallback, see [When a PagerDuty investigation wasn't created](../../deploy/regional/README.md#when-a-pagerduty-investigation-wasnt-created).
+
 ## Lifecycle
 
 ### Active Use

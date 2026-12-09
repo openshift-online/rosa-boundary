@@ -36,7 +36,7 @@ variable "vpc_id" {
 }
 
 variable "private_subnet_ids" {
-  description = "IDs of two existing private subnets in different AZs. [0] hosts the ECS EC2 instance; both are used by the internal ALB."
+  description = "IDs of two existing private subnets in different AZs. Used by the internal ALB, the Fargate tasks, and the Aurora subnet group."
   type        = list(string)
   default     = []
   validation {
@@ -90,10 +90,16 @@ variable "container_image" {
   type        = string
 }
 
-variable "instance_type" {
-  description = "EC2 instance type for the ECS host."
-  type        = string
-  default     = "t3.micro"
+variable "task_cpu" {
+  description = "Fargate task-level CPU units."
+  type        = number
+  default     = 1024
+}
+
+variable "task_memory" {
+  description = "Fargate task-level memory, in MiB."
+  type        = number
+  default     = 2048
 }
 
 # ── DNS & TLS ─────────────────────────────────────────────────────────────────
@@ -229,7 +235,7 @@ variable "ocm_base_url" {
 }
 
 variable "jwk_cert_url" {
-  description = "JWK certificate URL for JWT validation (ROSA_TA_JWK_CERT_URL)"
+  description = "JWKS URL for JWT validation (ROSA_TA_JWK_CERT_URL). Must be a stable, unauthenticated endpoint (e.g. the IdP's openid-connect/certs URL) — never a presigned S3 URL: those embed a session token and expire within days, after which every task silently fails to load keys and all authenticated requests return 401."
   type        = string
   default     = "https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/certs"
 }
@@ -240,18 +246,34 @@ variable "allowed_accounts" {
   default     = ""
 }
 
+# ── Database selection ──────────────────────────────────────────────────────
+# SQLite (default, enable_aurora = false) keeps EC2/EBS. Aurora when true.
+variable "enable_aurora" {
+  description = "Use Aurora PostgreSQL + IAM DB auth (true) vs SQLite on EC2/EBS (false). Default false keeps prod on SQLite; set true only in stage."
+  type        = bool
+  default     = false
+}
+
+# ── Database (Aurora PostgreSQL, IAM database authentication) ─────────────────
+#
+# The master password is NOT a variable: RDS owns it (manage_master_user_password)
+# and rotates the secret every 7 days by default. The application authenticates
+# with IAM tokens as trusted_actions_app — see rds.tf and docs/deployment.md.
 
 
-# ── Phase 2 placeholders ──────────────────────────────────────────────────────
-
+variable "instance_type" {
+  description = "EC2 instance type for the ECS host (SQLite mode, enable_aurora = false)."
+  type        = string
+  default     = "t3.micro"
+}
 variable "db_username" {
-  description = "Aurora master username (Phase 2)"
+  description = "Aurora master username. Reserved for bootstrap and break-glass; the application connects as trusted_actions_app."
   type        = string
   default     = "trusted_actions"
 }
 
 variable "db_name" {
-  description = "Aurora database name (Phase 2)"
+  description = "Aurora database name."
   type        = string
   default     = "trusted_actions"
 }
@@ -267,4 +289,104 @@ variable "lambda_ecr_destination_source_region" {
     condition     = var.lambda_ecr_destination_source_region == "" || can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", var.lambda_ecr_destination_source_region))
     error_message = "Specify an explicit source region or leave empty to disable the destination repository."
   }
+}
+
+variable "db_instance_class" {
+  description = "Instance class for each Aurora cluster instance."
+  type        = string
+  default     = "db.t4g.medium"
+}
+
+variable "db_instance_count" {
+  description = "Number of Aurora cluster instances (writer + readers)."
+  type        = number
+  default     = 2
+}
+
+variable "db_engine_version" {
+  description = "Aurora PostgreSQL engine version, pinned explicitly (never a floating major-only prefix). Must be a version still creatable in the region — AWS removes deprecated minors from CreateDBCluster (16.4 was removed; verified creatable 2026-11-27: 16.15)."
+  type        = string
+  default     = "16.15"
+}
+
+variable "db_backup_retention_period" {
+  description = "Number of days to retain automated Aurora backups."
+  type        = number
+  default     = 7
+}
+
+variable "db_preferred_backup_window" {
+  description = "Preferred daily window for automated Aurora backups (UTC)."
+  type        = string
+  default     = "03:00-04:00"
+}
+
+variable "db_deletion_protection" {
+  description = "Whether to enable deletion protection on the Aurora cluster. Set true in prod."
+  type        = bool
+  default     = false
+}
+
+variable "db_skip_final_snapshot" {
+  description = "Whether to skip the final snapshot when the Aurora cluster is destroyed. Set false in prod."
+  type        = bool
+  default     = true
+}
+
+variable "db_performance_insights_enabled" {
+  description = "Whether to enable Performance Insights on Aurora cluster instances."
+  type        = bool
+  default     = true
+}
+
+variable "db_kms_key_id" {
+  description = "KMS key ID/ARN for Aurora storage encryption. Empty string uses the default AWS-managed key."
+  type        = string
+  default     = ""
+}
+
+variable "db_bootstrap_enabled" {
+  description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which fetches the RDS-managed master secret itself, applies the idempotent bootstrap SQL against Aurora, and fails the apply unless it succeeds. Default false; re-enabling is safe — the bootstrap SQL is idempotent. While true, the ECS service's desired count is held at db_bootstrap_desired_count."
+  type        = bool
+  default     = false
+}
+
+variable "db_bootstrap_lambda_image" {
+  description = "ECR image URI (with digest) of the db-bootstrap-orchestrator Lambda. Lambda pulls container images from ECR in this account and region only, so the Konflux-published quay image (built from cmd/db-bootstrap-orchestrator/Containerfile) is delivered into this account's ECR by the approved Konflux release — see deployment.md. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.enable_aurora || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
+    error_message = "db_bootstrap_lambda_image is required whenever enable_aurora = true (the function is managed even with db_bootstrap_enabled = false) and must be an ECR digest reference (<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…) — Lambda cannot pull from quay or other registries."
+  }
+}
+
+variable "service_desired_count" {
+  description = "Steady-state desired task count for the ECS service (used whenever db_bootstrap_enabled = false, i.e. after the bootstrap gate is lifted)."
+  type        = number
+  default     = 2
+}
+
+variable "db_bootstrap_desired_count" {
+  description = "Desired task count used while db_bootstrap_enabled = true — the gate that can hold a fresh deployment at zero tasks until the bootstrap has succeeded. Defaults to the steady-state count so enabling the bootstrap never stops an already-running service; set 0 on a greenfield deployment that must stay down until the bootstrap is verified, then disable the gate (or raise the count) in a follow-up apply."
+  type        = number
+  default     = 2
+}
+
+variable "hcp_apply_role_arn" {
+  description = "ARN of the HCP Terraform dynamic-credential role for this workspace's applies. When set, it is granted exactly lambda:InvokeFunction on the db-bootstrap-orchestrator function (resource-based permission) so aws_lambda_invocation can run from HCP. Empty for local Terraform CLI usage, where the caller's own credentials already need the invoke."
+  type        = string
+  default     = ""
+}
+
+# tflint-ignore: terraform_unused_declarations
+variable "_deletion_approvals" {
+  description = "Time-limited deletion approvals for the rosa-deletion-protection OPA policy. Each entry must specify the full Terraform resource address and an RFC 3339 expiration timestamp. The reason field is not evaluated by the policy but serves as inline documentation."
+  type = list(object({
+    address    = string
+    expires_at = string
+    reason     = optional(string)
+  }))
+  default = []
 }

@@ -1,20 +1,22 @@
 data "aws_ssm_parameter" "ecs_ami" {
-  name = "/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id"
+  count = var.enable_aurora ? 0 : 1
+  name  = "/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id"
 }
 
 # Looks up the AZ of an externally-provided private subnet so the EBS volume
 # can be placed in the same AZ. Skipped when Terraform manages the VPC —
 # the AZ is read directly from aws_subnet.private_a[0] in that case.
 data "aws_subnet" "private_a" {
-  count = local.create_vpc ? 0 : 1
+  count = var.enable_aurora ? 0 : (local.create_vpc ? 0 : 1)
   id    = var.private_subnet_ids[0]
 }
 
 resource "aws_instance" "ecs_host" {
-  ami                    = data.aws_ssm_parameter.ecs_ami.value
+  count                  = var.enable_aurora ? 0 : 1
+  ami                    = data.aws_ssm_parameter.ecs_ami[0].value
   instance_type          = var.instance_type
   subnet_id              = local.private_subnet_a
-  vpc_security_group_ids = [aws_security_group.ec2.id]
+  vpc_security_group_ids = [aws_security_group.ec2[0].id]
   iam_instance_profile   = local.global.iam_instance_profile_name
 
   user_data = templatefile("${path.module}/templates/userdata.sh.tpl", {
@@ -40,8 +42,9 @@ resource "aws_instance" "ecs_host" {
 }
 
 resource "aws_volume_attachment" "sqlite" {
+  count        = var.enable_aurora ? 0 : 1
   device_name  = "/dev/sdf"
-  volume_id    = aws_ebs_volume.sqlite.id
-  instance_id  = aws_instance.ecs_host.id
+  volume_id    = aws_ebs_volume.sqlite[0].id
+  instance_id  = aws_instance.ecs_host[0].id
   force_detach = false
 }

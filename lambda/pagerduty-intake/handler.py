@@ -6,6 +6,7 @@ import os
 import random
 import re
 import time
+from typing import Any, Protocol, TypedDict
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import boto3
@@ -22,6 +23,32 @@ CREATOR_CONNECT_TIMEOUT = 2
 CREATOR_READ_TIMEOUT = 35
 
 
+class SQSRecord(TypedDict):
+    body: str
+    messageId: str
+
+
+class SQSEvent(TypedDict):
+    Records: list[SQSRecord]
+
+
+class BatchItemFailure(TypedDict):
+    itemIdentifier: str
+
+
+class SQSBatchResponse(TypedDict):
+    batchItemFailures: list[BatchItemFailure]
+
+
+PagerDutyEvent = TypedDict(
+    "PagerDutyEvent", {"source": str, "detail-type": str, "detail": dict[str, Any]}
+)
+
+
+class RemainingTimeContext(Protocol):
+    def get_remaining_time_in_millis(self) -> int: ...
+
+
 class IntakeError(Exception):
     """Safe to put in logs; never interpolate third-party payloads."""
 
@@ -29,11 +56,11 @@ class IntakeError(Exception):
 class NoRedirect(HTTPRedirectHandler):
     """Never forward the PagerDuty bearer token to a redirected origin."""
 
-    def redirect_request(self, *args, **kwargs):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
         return None
 
 
-def incident_id(event):
+def incident_id(event: PagerDutyEvent) -> str:
     # The EventBridge rule filters first; recheck at the SQS consumer boundary.
     if event["source"] != os.environ["EVENT_SOURCE"] or event["detail-type"] != DETAIL_TYPE:
         raise IntakeError("unexpected event source or type")
@@ -49,7 +76,7 @@ def incident_id(event):
     return value
 
 
-def access_token():
+def access_token() -> str:
     """Read a short-lived OAuth token refreshed outside Boundary; never cache it."""
     parameter = boto3.client("ssm").get_parameter(
         Name=os.environ["TOKEN_PARAMETER"], WithDecryption=True
@@ -71,7 +98,7 @@ def access_token():
     return token
 
 
-def fetch_page(incident, token, offset):
+def fetch_page(incident: str, token: str, offset: int) -> dict[str, object]:
     base = os.environ["API_BASE_URL"]
     request = Request(
         f"{base}/incidents/{incident}/alerts?limit={PAGE_SIZE}&offset={offset}",
@@ -87,7 +114,7 @@ def fetch_page(incident, token, offset):
     raise IntakeError("PagerDuty alerts request failed")
 
 
-def resolve_cluster(incident, token):
+def resolve_cluster(incident: str, token: str) -> str:
     """Use one unambiguous cluster ID across all pages, not an alert's region."""
     cluster = None
     offset = 0
@@ -126,7 +153,7 @@ def resolve_cluster(incident, token):
     raise IntakeError("PagerDuty alert pagination limit exceeded")
 
 
-def destination(incident, routes):
+def destination(incident: str, routes: dict[str, str]) -> tuple[str, str]:
     """Resolve each delivery using the current alerts and approved routes."""
     cluster = resolve_cluster(incident, access_token())
     if cluster not in routes:
@@ -134,7 +161,7 @@ def destination(incident, routes):
     return cluster, routes[cluster]
 
 
-def process(event, context):
+def process(event: PagerDutyEvent, context: RemainingTimeContext) -> None:
     incident = incident_id(event)
     cluster, function = destination(incident, json.loads(os.environ["ROUTES"]))
     region = function.split(":")[3]
@@ -177,9 +204,9 @@ def process(event, context):
     LOG.info("Investigation ready: investigation=%s access_point=%s region=%s", investigation, ap, region)
 
 
-def lambda_handler(event, context):
+def lambda_handler(event: SQSEvent, context: RemainingTimeContext) -> SQSBatchResponse:
     """Report only failed records for SQS to retry, then dead-letter for diagnosis."""
-    failures = []
+    failures: list[BatchItemFailure] = []
     for record in event["Records"]:
         try:
             process(json.loads(record["body"]), context)

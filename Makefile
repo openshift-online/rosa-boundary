@@ -187,10 +187,10 @@ test-shell: ## Run shell runtime and LocalStack startup regression tests (no con
 # Lambda unit testing
 .PHONY: test-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation
 
-test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-pagerduty-create-investigation ## Type-check and run all Lambda unit tests
+test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-pagerduty-create-investigation test-lambda-pagerduty-intake ## Type-check and run all Lambda unit tests
 
-.PHONY: typecheck-lambda test-lambda-pagerduty-create-investigation
-# Match the managed Lambda runtime, not the root development Python.
+.PHONY: typecheck-lambda test-lambda-pagerduty-create-investigation test-lambda-pagerduty-intake
+# Use the locked Lambda tooling projects, not the root development Python.
 LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck uv run --locked --python 3.14 --no-dev --group typecheck
 # Match the Terraform ZIP inputs. The Prow test image need not contain .git.
 LAMBDA_CREATE_SOURCE = $(addprefix lambda/create-investigation/,handler.py close_requests.py investigation_store.py)
@@ -200,14 +200,18 @@ LAMBDA_REAP_INVESTIGATIONS_SOURCE = $(filter-out $(wildcard lambda/reap-investig
 # Keep existing datetime serialization unchanged; deprecations are not type errors.
 TY_CHECK = ty check --ignore deprecated
 
-typecheck-lambda: ## Type-check the Python 3.14 Lambda production source
+typecheck-lambda: ## Type-check Lambda production source against each managed runtime
 	$(LAMBDA_TY) --project lambda/create-investigation $(TY_CHECK) $(LAMBDA_CREATE_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --extra-search-path lambda/common lambda/pagerduty-create-investigation/handler.py lambda/common
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_TASKS_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_INVESTIGATIONS_SOURCE)
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --python-version 3.11 lambda/pagerduty-intake/handler.py
 
 test-lambda-pagerduty-create-investigation: ## Run PagerDuty creator Lambda unit tests
 	uv run --project lambda/create-investigation --locked --python 3.14 pytest lambda/pagerduty-create-investigation
+
+test-lambda-pagerduty-intake: ## Run PagerDuty intake Lambda unit tests
+	cd lambda/pagerduty-intake && $(LAMBDA_TY) --project ../typecheck python -m unittest test_handler -v
 
 test-lambda-reap-tasks: ## Run reap-tasks Lambda unit tests
 	@echo "Running reap-tasks unit tests..."

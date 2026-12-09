@@ -610,7 +610,7 @@ module "rosa_trusted_actions" {
           key         = "lambda_ecr_destination_source_region"
           value       = "us-east-1"
           category    = "terraform"
-          description = "Opt in to Terraform management of this region's Lambda ECR destination repository. The replication rule (Boundary account root, us-east-1 source) already auto-created rosa-trusted-actions/rosa-trusted-actions-lambda here via the default template (MUTABLE, no lifecycle, no scanning) on the first replicated push; setting this variable lets the apply adopt it into the managed shape: IMMUTABLE, scan-on-push, 25-image retention. The import block in ecr-lambda-destination.tf handles the existing repository; leave empty in the source region (us-east-1 regional owns nothing there — the global root does)."
+          description = "Opt in to managing this region's Lambda ECR destination. Replication from the us-east-1 source may create it first with default settings; Terraform imports it into the managed configuration (immutable tags, scan-on-push, 25-image retention). Leave empty in us-east-1, where the global root owns the source repository."
         },
         {
           key         = "enable_aurora"

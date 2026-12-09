@@ -5,7 +5,7 @@ description: Guide to choosing among ROSA Boundary's Go unit tests, Lambda Pytho
 tags: [testing, terraform, tftest, localstack, go, bats, ci, mock-provider, lambda]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-09T19:57:27.384Z
 sources:
   - id: openwiki-source-7afccf6bb50a66b861c2b750
     resource: repo://deploy/account/Makefile
@@ -27,8 +27,6 @@ sources:
     resource: repo://deploy/account/tests/shared-iam.tftest.hcl
   - id: openwiki-source-45c9b8ed543efe3e46e09b07
     resource: repo://deploy/account/tests/test_replication_topology.py
-  - id: openwiki-source-d176128a85129af793772942
-    resource: repo://deploy/regional/lambda-create-investigation.tf
   - id: openwiki-source-b1c5e619d9ef5b51db452442
     resource: repo://deploy/regional/Makefile
   - id: openwiki-source-92cccd8107e9e4386a317d7a
@@ -37,10 +35,14 @@ sources:
     resource: repo://deploy/regional/tests/content-files.tftest.hcl
   - id: openwiki-source-e331ce49d4745096eb9b7376
     resource: repo://deploy/regional/tests/content-storage.tftest.hcl
+  - id: openwiki-source-238ac8037aac0420ff1e4103
+    resource: repo://deploy/regional/tests/create-investigation-package.tftest.hcl
   - id: openwiki-source-d47764bc2ef3fe0e490a1747
     resource: repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl
   - id: openwiki-source-1599d372a558b44029d5589b
     resource: repo://deploy/regional/tests/iam-ownership.tftest.hcl
+  - id: openwiki-source-e0d1dba87aa9213350b1234a
+    resource: repo://docs/ci-cd.md
   - id: openwiki-source-bf27fb010957bd7d3b81f9b1
     resource: repo://docs/testing.md
   - id: openwiki-source-ded3d190842e36f33354f2a1
@@ -49,15 +51,15 @@ sources:
     resource: repo://lambda/create-investigation/README.md
   - id: openwiki-source-dee88de5f65c3f85b9074174
     resource: repo://lambda/create-investigation/test_handler.py
-  - id: openwiki-source-53ded000b5419d48efde6aba
-    resource: repo://lambda/reap-investigations/close_finalization.py
   - id: openwiki-source-13a9df7e50feb98129809599
     resource: repo://lambda/reap-investigations/test_close_finalization.py
+  - id: openwiki-source-012f2c78e3b1446dfc35803f
+    resource: repo://Makefile
   - id: openwiki-source-cc51d0899e030946c3f99112
     resource: repo://tests/localstack/conftest.py
   - id: openwiki-source-1c1c2de527c4db3ccc0cb677
     resource: repo://tests/localstack/init-aws.sh
-generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
+generated: { by: "pi", at: "2026-12-09T19:57:27.384Z" }
 ---
 
 # Testing and verification
@@ -71,7 +73,7 @@ to CI:
 | Suite | Framework | Scope | Touches real AWS? |
 | --- | --- | --- | --- |
 | Go unit tests | `go test` (standard library `testing`) | CLI commands, Lambda invocation client, config derivation, AWS endpoint plumbing | No |
-| Lambda unit tests | pytest (`create-investigation`) / `unittest` (`reap-tasks`, `reap-investigations`) | The three Lambda handlers, with `moto`/mocked `boto3` clients | No |
+| Lambda type checks and unit tests | Python 3.14: `ty`, pytest and `unittest` | Production source and four Lambda unit suites with mocked AWS clients | No |
 | Terraform `.tftest.hcl` suites | `terraform test` with `mock_provider "aws"` | `deploy/account` and `deploy/regional` root configuration shape: IAM ownership, S3/content storage, ECR/Lambda wiring, input-variable guards | No (mocked plan/apply only) |
 | LocalStack integration tests | pytest (`tests/localstack/integration/`) | AWS service interactions against LocalStack Pro's emulated APIs | No (emulated AWS) |
 | Shell/Bats suites | Bats (`tests/shell/`, plus `tests/localstack/ci-run.bats`/`compose.bats`) | Credential helper, entrypoint watchdog, agent-instructions/skill-sync tooling, mocked Podman socket discovery | No |
@@ -138,8 +140,8 @@ In source order, `scripts/test_all.py` runs:
   JUnit report, classified `PASS`/`FAIL`/`INCOMPLETE` the same way.
 - `python-syntax` (compiles every tracked `.py` file), optional
   `validate-findings`/`findings-to-sarif.py` conversion when a root
-  `adversary-findings.json` exists, both-architecture `make build` and `make
-  build-lambda-image` (no image push), and finally `make pre-commit` restricted
+  `adversary-findings.json` exists, both-architecture `make build` (no image
+  push), and finally pre-commit restricted
   to tracked files.
 
 **What `scripts/test_all.py` does not cover:** AWS deployments, investigation
@@ -183,14 +185,18 @@ builds. `scripts/test_all.py` runs it explicitly with `-run
 
 Close-finalization unit tests cover an existing empty workspace (an empty evidence manifest) and a never-mounted workspace (explicitly `workspace_present=false` with no entries). The receipt test checks `observed-quiescence`, the request token, attempt-specific manifest and verification references, and a limitation noting that later writes are not excluded. A separate attached-session test expects `WAITING_FOR_TASKS` and verifies no seal or task stop occurs. These tests use a temporary workspace, a fake S3 store, and mocked ECS/EFS/SSM clients; they do not prove live Fargate/IAM behavior or exclude later workspace writes.
 
-Each Lambda (`create-investigation`, `reap-tasks`, `reap-investigations`) has a
-`test_handler.py` co-located with its `handler.py`:
+The root `make test-lambda` gate runs production type checks and all four
+Lambda unit suites under Python 3.14. It does not use Prow's separate
+[LocalStack integration runner](../../docs/ci-cd.md#prow-localstack).
+
+Run the whole gate or an individual target:
 
 ```bash
 make test-lambda-create-investigation   # pytest (via uv), uses moto + unittest.mock
 make test-lambda-reap-tasks             # unittest (via uv), mocked boto3 clients
 make test-lambda-reap-investigations    # unittest (via uv), mocked boto3 clients
-make test-lambda                        # all three
+make test-lambda-pagerduty-create-investigation  # pytest (via uv)
+make test-lambda                        # type checks and all four suites
 ```
 
 `create-investigation`'s suite uses pytest with `moto` for AWS mocking and
@@ -363,19 +369,20 @@ absent by default; when configured, the destination mirrors source
 immutability, `force_delete`, `AES256` encryption, scan-on-push, and a 90-day
 tagged-image expiration lifecycle policy (`countType = sinceImagePushed`,
 `countUnit = days`, `countNumber = 90`) — the same retention window asserted
-for the account root's source repository in `ecr-lambda.tftest.hcl`. Image
-mode resolves the ordinary account/Region ECR URI and wires the image Lambda
-to it, including when no destination repository is declared in this
-workspace. Additional runs reject non-SHA or mutable image tags, keep ZIP
-mode free of ECR image wiring, and reject a destination in the source Region.
-The suite does **not** assert a Quay pull-through cache rule.
+for the account root's source repository in `ecr-lambda.tftest.hcl`. The
+suite rejects a destination in the source Region and checks that the reapers
+do not require create-investigation layer approval. It does **not** assert a
+Quay pull-through cache rule.
+
+**`create-investigation-package.tftest.hcl`** separately checks the source ZIP
+on managed Python 3.14/x86_64, the regional Powertools layer ARN, and rejection
+of missing or invalid revisions and unsupported Regions. These mocked plans
+do not verify layer access or deployment in AWS.
 
 ### Running the Terraform suites
 
 The account Makefile exposes `make --directory=deploy/account test`
-(`terraform test`). The regional root's `Makefile` defines `init`, `fmt`,
-`validate`, `plan`, `apply`, `build-lambda`, `destroy`, and `lambda` targets but
-**no `test` target**, so `deploy/regional/tests/*.tftest.hcl` must be run with
+(`terraform test`). The regional root's `Makefile` has **no `test` target**, so `deploy/regional/tests/*.tftest.hcl` must be run with
 `terraform test` directly from `deploy/regional` — do not assume a `make test`
 invocation exists there, and `make validate` does not exercise the test files.
 `scripts/test_all.py`'s `terraform_checks` runs both roots' suites in a

@@ -15,7 +15,15 @@ All four regional workspaces run from `deploy/regional`. None of the three Pytho
 
 Before cutover, have the workspace owner inspect the effective repository/branch, working directory, automatic VCS run settings, watched paths and apply policy. In an approved isolated HCP-backed ZIP workspace with the same delivery settings, test a change **only** to `lambda/create-investigation/handler.py`, then independently to `close_requests.py` and `lambda/common/investigation_store.py`. Each must queue a VCS plan for the expected commit without a manual run. Record the configuration version, run ID and changed code hash; verify all three archived members match the checkout. If any edit fails to trigger or any file is unavailable at plan time, stop. Have the workspace owner review any filter or upload-scope correction separately and repeat the checks.
 
-## Candidate evidence — inspected, not approved
+## Current candidate: Python 3.14
+
+[Regional Terraform](../../deploy/regional/lambda-create-investigation.tf)
+uses the managed Python 3.14 runtime on x86_64 and selects the
+`AWSLambdaPowertoolsPythonV3-python314-x86_64` layer with an explicitly
+configured regional revision. Qualify that exact runtime, layer and archive
+before rollout; the evidence below is from the previous runtime.
+
+## Historical candidate evidence — Python 3.11 only
 
 The [3.41.0 install table](https://docs.aws.amazon.com/powertools/python/3.41.0/getting-started/install/) lists `arn:aws:lambda:<region>:017000801446:layer:AWSLambdaPowertoolsPythonV3-python311-x86_64:44` in `us-east-1` and `us-west-2`. Read-only `GetLayerVersionByArn` from personal dev returned Python 3.11/x86_64 and the same code SHA-256 (`jB2xwPLZaIeQ5B5ayVHNaj8s3OWym2hGhtf1u2YFUIo=`) in both Regions. The downloaded east artifact matched that hash. It contains Powertools 3.41.0 (including `utilities.auth`), PyJWT 2.15.1 and cryptography 50.0.2 (`cp311-abi3-manylinux2014_x86_64`), but **not urllib3**. The release's `jwt` extra requires `urllib3>=2.7.0,<3`.
 
@@ -25,7 +33,7 @@ With the layer mounted under `/opt` in a local amd64 Lambda Python 3.11 image (d
 
 ## Qualify before touching the serving name
 
-1. Use an isolated target or a separately named candidate with equivalent scoped invocation permissions and its own IAM Function URL. Verify the exact AWS-published layer ARN, SHA and attach permission for that account/Region and the deployed Python runtime/x86_64. Inspect the archive: only `handler.py`, `close_requests.py`, and `investigation_store.py` at the root, contents identical to the approved revision.
+1. Use an isolated target or a separately named candidate with equivalent scoped invocation permissions and its own IAM Function URL. Verify the exact AWS-published layer ARN, SHA and attach permission for that account/Region and Python 3.14/x86_64. Inspect the archive: only `handler.py`, `close_requests.py`, and `investigation_store.py` at the root, contents identical to the approved revision.
 2. Require a clean hosted plan and its **matching apply after the normal approval boundary**. The archive is generated at plan time: a local plan or speculative run does not prove the apply worker has it. Compare deployed `CodeSha256` with the plan's base64 SHA-256, and record actual runtime, architecture and layer version. If apply cannot read the archive, stop; do not substitute a locally built ZIP.
 3. Check cold imports and HTTPS JWKS retrieval with the managed SDK/urllib3. Check representative ID tokens from every enabled issuer without logging them: exact issuer spelling and audience, RS256 with nonempty `kid`, no unsupported critical header or detached payload, numeric `exp` (and `nbf`/`iat` if present), nonblank subject, groups and tag mapping. Do not substitute a Cognito access token. Test discovery and an authenticated disposable investigation (launch, status, close) via the real CLI, with each configured issuer. Verify signed Function URL access, unsigned/IAM denial and group/ABAC denials without side effects. Record redacted results, audit evidence and cleanup; `get_config` alone skips token verification. Do not promote on missing evidence.
 

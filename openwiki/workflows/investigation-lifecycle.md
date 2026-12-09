@@ -5,22 +5,14 @@ description: Traces workspace creation, task launch and handover, shell admissio
 tags: [investigations, lifecycle, ecs, efs, workflow, garbage-collection, lambda, container-build, audit-escrow]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:05:26.727Z
+    at: 2026-12-09T19:38:18.773Z
 sources:
-  - id: openwiki-source-d26615a0354c146aa6f23c2c
-    resource: repo://deploy/account/ecr-lambda.tf
-  - id: openwiki-source-b84818c3b6429e491a77175c
-    resource: repo://deploy/regional/ecr-lambda-destination.tf
   - id: openwiki-source-84177eee21b0f3eb77df526a
     resource: repo://deploy/regional/iam.tf
   - id: openwiki-source-d176128a85129af793772942
     resource: repo://deploy/regional/lambda-create-investigation.tf
   - id: openwiki-source-81b84da9542934c33f2e42d7
     resource: repo://deploy/regional/lambda-reap-investigations.tf
-  - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
-    resource: repo://deploy/regional/variables.tf
-  - id: openwiki-source-527b127f4d59725c0085dfbf
-    resource: repo://docs/staging-deployment.md
   - id: openwiki-source-e9906b078522ed0a08c64ff1
     resource: repo://entrypoint.sh
   - id: openwiki-source-d2f66eb6a0ccf1ed7a35e866
@@ -41,14 +33,8 @@ sources:
     resource: repo://internal/lambda/client.go
   - id: openwiki-source-70a3031fdf4da368d171605a
     resource: repo://lambda/common/investigation_store.py
-  - id: openwiki-source-ded7ace1e37f1ab771ccaf0b
-    resource: repo://lambda/create-investigation/Containerfile
   - id: openwiki-source-253b57ec87256e726a724093
     resource: repo://lambda/create-investigation/handler.py
-  - id: openwiki-source-ae0e11fbe7ed89eafcab9312
-    resource: repo://lambda/create-investigation/Makefile
-  - id: openwiki-source-a26915e357fc9eaad3cc4090
-    resource: repo://lambda/create-investigation/pyproject.toml
   - id: openwiki-source-dee88de5f65c3f85b9074174
     resource: repo://lambda/create-investigation/test_handler.py
   - id: openwiki-source-53ded000b5419d48efde6aba
@@ -57,7 +43,7 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-04T19:05:26.727Z" }
+generated: { by: "pi", at: "2026-12-09T19:38:18.773Z" }
 ---
 
 # Investigation lifecycle
@@ -150,29 +136,11 @@ expiry; ending the wait does not cancel the request. See
 [verified closure](verified-closure.md) for how the reaper verifies the copy
 and reports cleanup.
 
-## How the Lambda itself reaches ECS: packaging and container build
+## The create-investigation Lambda deployment artifact
 
-For create and session operations, the CLI invokes `create-investigation` directly through the Lambda SDK with invoker-role SigV4 credentials and an OIDC token that the handler validates independently. It does not use the separately retained Function URL, which regional Terraform protects with AWS IAM authorization. The read-only `get_config` action is an intentional exception: it requires IAM invocation permission but no application token, and returns allowlisted deployment settings including the shared SRE role ARN. The handler and Go client contract tests cover these boundaries; see [identity and access](../architecture/identity-and-access.md#two-stage-assumption-for-session-create), [config discovery](../../docs/architecture/config-discovery.md), and the [Lambda contributor entry point](../../lambda/create-investigation/README.md). The Lambda's own deployment artifact is independent of the [Fargate task image](../runtime/container-image.md) it launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf) selects ZIP or image packaging through `lambda_package_type`:
+For create and session operations, the CLI invokes `create-investigation` directly through the Lambda SDK with invoker-role SigV4 credentials and an OIDC token that the handler validates independently. It does not use the separately retained Function URL, which regional Terraform protects with AWS IAM authorization. The read-only `get_config` action is an intentional exception: it requires IAM invocation permission but no application token, and returns allowlisted deployment settings including the shared SRE role ARN. The handler and Go client contract tests cover these boundaries; see [identity and access](../architecture/identity-and-access.md#two-stage-assumption-for-session-create), [config discovery](../../docs/architecture/config-discovery.md), and the [Lambda contributor entry point](../../lambda/create-investigation/README.md). The Lambda's own deployment artifact is independent of the [Fargate task image](../runtime/container-image.md) it launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf) is ZIP-only: `aws_lambda_function.create_investigation` runs on managed Python 3.14/x86_64. Terraform archives `handler.py`, `close_requests.py`, and the shared `investigation_store.py` at the ZIP root and attaches an explicitly pinned regional Powertools layer. No local dependency build is required.
 
-- **ZIP (default):** `aws_lambda_function.create_investigation_zip` uses the managed Python 3.11 runtime. Terraform archives `handler.py`, `close_requests.py`, and the shared `investigation_store.py` at the ZIP root and uses an explicitly pinned regional Powertools layer. No local dependency build is required.
-- **Image:** `aws_lambda_function.create_investigation_image` uses an ordinary ECR URI in the Lambda's own account and Region and requires a lowercase 40-character commit-SHA tag. The account root owns the source ECR repository; the regional root can declare a matching destination repository in another Region. Both the source and any opt-in destination repository carry the same `aws_ecr_lifecycle_policy`: it expires any tagged image more than 90 days after it was pushed, regardless of whether a Lambda function still references that image tag, so an operator pinning an older SHA must confirm the tag has not aged out before relying on it for deployment or rollback. Build, release, replication, and Terraform pinning are separate steps. Checked-in HCP declarations select Image mode and SHA pins, but do not prove effective live settings, image availability, or deployment.
-
-For local ZIP packaging and image rollback safeguards, see the [regional packaging guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety) and the [ZIP cutover runbook](../../docs/runbooks/create-investigation-zip-cutover.md). For current HCP image delivery, use [Staging Deployment](../../docs/staging-deployment.md#container-image-updates); for a missing deployed artifact, use the [deleted-image recovery runbook](../../docs/runbooks/recover-deleted-lambda-image.md).
-
-The [Lambda Containerfile](../../lambda/create-investigation/Containerfile) uses
-Konflux-compatible, digest-pinned UBI9 Minimal in both stages to keep the glibc ABI
-compatible with compiled wheels. The builder exports runtime-only requirements
-from `uv.lock` with `uv export --frozen --no-dev --no-emit-project` and installs
-them in `/deps`. The final stage installs the Python 3.11 interpreter, copies
-dependencies and source into `/var/task`, and runs `handler.lambda_handler`
-through `awslambdaric`, the Lambda Runtime Interface Client. The image omits a
-`USER` directive and relies on Lambda's non-root runtime identity, not the
-separate Fargate container's `sre` user.
-
-The [Lambda Makefile](../../lambda/create-investigation/Makefile) targets
-`build-image` and `push-image` build and publish the optional image. Both
-packages ship the same handler and helpers. Packaging does not change the
-trigger, authorization, workspace provisioning, or task launch logic.
+Use the [ZIP cutover runbook](../../docs/runbooks/create-investigation-zip-cutover.md) to qualify the exact ZIP, runtime, and layer. Rollback to an image requires a prior image-capable revision and the retained regional image digest; there is no current package selector.
 
 ## Related pages
 

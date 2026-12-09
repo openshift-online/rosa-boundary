@@ -45,7 +45,7 @@ func (g *commandGroup) resolveToken(cmd *cobra.Command) ([]ClientOption, error) 
 		}),
 		WithCleaner(func() {
 			if err := bpConn.Close(); err != nil {
-				fmt.Printf("error closing OCM connection: %v\n", err)
+				fmt.Fprintf(cmd.ErrOrStderr(), "error closing OCM connection: %v\n", err)
 			}
 		}),
 	}, nil

@@ -2,7 +2,11 @@ package rta
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"strings"
 	"time"
 
@@ -133,7 +137,6 @@ func (g *commandGroup) actionDescribeCommand() *cobra.Command {
 }
 
 func (g *commandGroup) actionRunCommand() *cobra.Command {
-	const auditReferenceFlag = "audit-reference-link"
 	cmd := &cobra.Command{
 		Use:   "run <action>",
 		Short: "Execute a trusted action on a cluster",
@@ -191,7 +194,7 @@ set version explicitly.`,
 				return nil
 			}
 
-			exec, err = g.waitForCompletion(ctx, cmd, client, exec)
+			exec, err = waitForCompletion(ctx, cmd.ErrOrStderr(), client, exec)
 			if err != nil {
 				return err
 			}
@@ -257,7 +260,7 @@ set version explicitly.`,
 		},
 	}
 	cmd.Flags().String("cluster", "", "Target cluster ID (required)")
-	cmd.Flags().StringP(auditReferenceFlag, "l", "", "Audit reference, such as a PagerDuty incident URL or Jira ticket key (required)")
+	cmd.Flags().StringP(auditReferenceFlag, "l", "", auditReferenceHelp)
 	cmd.Flags().StringSlice("param", nil, "Action parameter as key=value (repeatable)")
 	cmd.Flags().Bool("force", false, "Override safety preconditions")
 	cmd.Flags().Bool("dry-run", false, "Preview the action without executing")
@@ -301,18 +304,25 @@ func parseParams(cmd *cobra.Command, action string) (*map[string]string, error) 
 		params[parts[0]] = parts[1]
 	}
 
+	return executionParams(action, params), nil
+}
+
+func executionParams(action string, params map[string]string) *map[string]string {
 	// An empty version is never a valid Kubernetes API version, so
 	// --param version= counts as omitted rather than reaching the server.
 	// v1 is only assumed for the core group: named groups version
 	// independently, so guessing could target the wrong API.
 	if params["version"] == "" && params["group"] == "" && takesDefaultVersion(action) {
+		if params == nil {
+			params = make(map[string]string)
+		}
 		params["version"] = defaultKubeAPIVersion
 	}
 
 	if len(params) == 0 {
-		return nil, nil
+		return nil
 	}
-	return &params, nil
+	return &params
 }
 
 func (g *commandGroup) requestContext(cmd *cobra.Command) (context.Context, context.CancelFunc) {
@@ -320,7 +330,7 @@ func (g *commandGroup) requestContext(cmd *cobra.Command) (context.Context, cont
 	return context.WithTimeout(cmd.Context(), timeout)
 }
 
-func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command, client *Client, exec *openapi.Execution) (*openapi.Execution, error) {
+func waitForCompletion(ctx context.Context, progress io.Writer, client *Client, exec *openapi.Execution) (*openapi.Execution, error) {
 	terminal := map[openapi.ExecutionStatus]bool{
 		"succeeded": true,
 		"failed":    true,
@@ -330,7 +340,7 @@ func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command
 		return exec, nil
 	}
 
-	fmt.Fprintf(cmd.ErrOrStderr(), "Waiting for execution %s...\n", exec.Id)
+	fmt.Fprintf(progress, "Waiting for execution %s...\n", exec.Id)
 
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -338,10 +348,13 @@ func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command
 	for {
 		select {
 		case <-ctx.Done():
-			return exec, fmt.Errorf("timed out waiting for execution %s (last status: %s)", exec.Id, exec.Status)
+			return exec, fmt.Errorf("waiting for execution %s (last status: %s): %w", exec.Id, exec.Status, ctx.Err())
 		case <-ticker.C:
 			updated, err := client.GetExecution(ctx, exec.Id.String())
 			if err != nil {
+				if retryablePollError(err) {
+					continue
+				}
 				return exec, fmt.Errorf("poll execution: %w", err)
 			}
 			exec = updated
@@ -350,4 +363,13 @@ func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command
 			}
 		}
 	}
+}
+
+func retryablePollError(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout
+	}
+	var transportErr net.Error
+	return errors.As(err, &transportErr) || errors.Is(err, io.ErrUnexpectedEOF)
 }

@@ -19,7 +19,7 @@ ocm login
 
 `--audit-reference-link` (or `-l`) accepts a PagerDuty incident URL, a Jira ticket key, or another nonblank audit reference. The server records it without opening the link. API clients must send `audit_reference_link` instead of `jira`; use matching CLI and server versions.
 
-The CLI waits for the result. Use `rta --help` and `rta <command> --help` for options and output formats. For a prebuilt binary, use the [original repository's releases](https://github.com/openshift-online/rosa-trusted-actions/releases) until the monorepo release path is ready. Do not rely on the imported GoReleaser targets for local builds; see [contributor guidance](AGENTS.md#working-in-this-component).
+The CLI waits for the result. To run several actions from one YAML file, see [`rta script run`](docs/rta-script.md). Use `rta --help` and `rta <command> --help` for options and output formats. For a prebuilt binary, use the [original repository's releases](https://github.com/openshift-online/rosa-trusted-actions/releases) until the monorepo release path is ready. Do not rely on the imported GoReleaser targets for local builds; see [contributor guidance](AGENTS.md#working-in-this-component).
 
 To run the server locally, follow [Running locally](DEVELOPMENT.md#running-locally). For deployed environments, see the [Trusted Actions deployment guide](docs/deployment.md).
 

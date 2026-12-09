@@ -37,4 +37,32 @@ _deletion_approvals = [
     address    = "aws_vpc_security_group_ingress_rule.ec2_from_alb"
     expires_at = "2026-12-18T00:00:00Z"
   },
+  {
+    address = "aws_ebs_volume.sqlite[0]",
+    expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_ecs_task_definition.app",
+    expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_instance.ecs_host[0]",
+    expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_security_group.ec2[0]",
+    expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_volume_attachment.sqlite[0]",
+    expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_vpc_security_group_egress_rule.alb_to_ec2[0]",
+    expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_vpc_security_group_ingress_rule.ec2_from_alb[0]",
+    expires_at = "2026-12-18T00:00:00Z"
+  }
 ]

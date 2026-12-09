@@ -37,15 +37,16 @@ uv run --group localstack pre-commit install
 ```
 
 - `mise install` installs the tool versions selected in [mise.toml](../../mise.toml),
-  including Python.
+  including Python 3.14, which matches the Lambda runtime.
 - `mise deps` installs project dependencies through the configured uv and Go
   providers. This command is experimental; use a recent mise release that
   supports it. The repository enables the required experimental setting.
 - `uv sync --group localstack` explicitly includes the optional integration-test
   dependencies from the root [pyproject.toml](../../pyproject.toml) and [uv.lock](../../uv.lock).
   No separate `pip install` or virtualenv activation is needed for the test targets.
-  The nested LocalStack project remains only as a Python 3.11 CI-install adapter;
-  it reads this same dependency group and is not another local setup step.
+  The [nested LocalStack project](../../tests/localstack/pyproject.toml) is only
+  a compatibility adapter for Prow's separate integration runner. It reads
+  this same dependency group and is not another local setup step.
 - Pre-commit installation enables the repository's hooks for future commits.
   Hooks can rewrite files; review the resulting diff.
 

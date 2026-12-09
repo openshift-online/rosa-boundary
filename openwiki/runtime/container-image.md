@@ -14,22 +14,12 @@ sources:
     resource: repo://deploy/regional/ecs.tf
   - id: openwiki-source-d176128a85129af793772942
     resource: repo://deploy/regional/lambda-create-investigation.tf
-  - id: openwiki-source-b1c5e619d9ef5b51db452442
-    resource: repo://deploy/regional/Makefile
-  - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
-    resource: repo://deploy/regional/variables.tf
   - id: openwiki-source-1724e81afde1a8458f94c1d4
     resource: repo://docs/runbooks/bedrock-model-access.md
   - id: openwiki-source-7f16d584a88188947188b888
     resource: repo://docs/runbooks/seed-dev-content.md
-  - id: openwiki-source-527b127f4d59725c0085dfbf
-    resource: repo://docs/staging-deployment.md
   - id: openwiki-source-e9906b078522ed0a08c64ff1
     resource: repo://entrypoint.sh
-  - id: openwiki-source-81722021d767635aca673ab8
-    resource: repo://hcp-terraform/rosa-boundary/main.tf
-  - id: openwiki-source-ded7ace1e37f1ab771ccaf0b
-    resource: repo://lambda/create-investigation/Containerfile
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
   - id: openwiki-source-6c9f901a7d367d4339f0d8d1
@@ -38,10 +28,10 @@ sources:
     resource: repo://utils/rosa-boundary-agent-defaults.py
   - id: openwiki-source-b0f7f81c1a17ef6effaafbe9
     resource: repo://utils/rosa-boundary-skill-sync.sh
-generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
+generated: { by: "pi", at: "2026-12-09T19:38:18.773Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-09T19:38:18.773Z
 ---
 
 # Container image and task runtime
@@ -58,9 +48,7 @@ Trusted Actions is a separate component under `components/trusted-actions/`. Its
 
 ### Create-investigation Lambda packaging
 
-The create-investigation Lambda is another separate artifact: [`lambda/create-investigation/Containerfile`](../../lambda/create-investigation/Containerfile) builds a UBI 9 Minimal/Python 3.11 image with `awslambdaric`, not the Boundary ECS image or the Trusted Actions server image.
-
-`lambda_package_type` in the regional Terraform defaults to `Zip`. The local regional Makefile's `apply` target runs `build-lambda` before Terraform, and the ZIP-mode `archive_file` packages the handler source and dependencies. Image mode uses the Lambda-specific Containerfile and an immutable 40-character commit-SHA tag in the account's regional ECR repository. The checked-in HCP workspace map declares `Image` and commit-SHA pins for its regional workspaces; these are Git declarations, not evidence of effective live HCP settings or a deployed image. See the [regional Lambda packaging and image safety guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety) and the [staging image-delivery procedure](../../docs/staging-deployment.md#container-image-updates).
+The create-investigation Lambda is separate from the Boundary ECS image and the Trusted Actions server image. [Regional Terraform](../../deploy/regional/lambda-create-investigation.tf) deploys it as a source-only ZIP on managed Python 3.14/x86_64 with an explicitly pinned regional Powertools layer. There is no image packaging selector. See the [ZIP cutover runbook](../../docs/runbooks/create-investigation-zip-cutover.md) for qualification and rollback to a prior image-capable revision.
 
 ## Tool installation and verification
 

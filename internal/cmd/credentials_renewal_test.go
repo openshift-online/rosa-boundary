@@ -94,6 +94,72 @@ func TestRenewalStopsOnConflictAndUsesConfirmedGeneration(t *testing.T) {
 	}
 }
 
+func TestStandaloneRenewalReturnsRefreshFailure(t *testing.T) {
+	now := time.Unix(1000, 0)
+	r := ocmRenewal{
+		expiry: now.Add(15 * time.Minute),
+		refresh: func(context.Context, *ocm.AttachmentGrant) (ocm.Token, error) {
+			return ocm.Token{}, errors.New("secret canary in provider error")
+		},
+		install: func(context.Context, *awsclient.TemporaryCredentials, ocm.Token, string, string) error {
+			t.Fatal("installed after a failed refresh")
+			return nil
+		},
+	}
+	err := r.runUntilStopped(context.Background(), func() time.Time { return now }, func(context.Context, time.Duration) bool { return true })
+	if err == nil || !strings.Contains(err.Error(), "online refresh failed") || strings.Contains(err.Error(), "secret canary") {
+		t.Fatalf("expected a sanitized failure, got %v", err)
+	}
+}
+
+func TestStandaloneRenewalReturnsCancellationWithoutFailure(t *testing.T) {
+	now := time.Unix(1000, 0)
+	ctx, cancel := context.WithCancel(context.Background())
+	r := ocmRenewal{
+		expiry: now.Add(15 * time.Minute),
+		refresh: func(context.Context, *ocm.AttachmentGrant) (ocm.Token, error) {
+			t.Fatal("refreshed after cancellation")
+			return ocm.Token{}, nil
+		},
+	}
+	wait := func(ctx context.Context, _ time.Duration) bool {
+		cancel()
+		return false
+	}
+	if err := r.runUntilStopped(ctx, func() time.Time { return now }, wait); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context cancellation, got %v", err)
+	}
+}
+
+func TestStandaloneRenewalContinuesAcrossCycles(t *testing.T) {
+	now := time.Unix(1000, 0)
+	cycles := 0
+	last := "g0"
+	ctx, cancel := context.WithCancel(context.Background())
+	r := ocmRenewal{
+		expiry:     now.Add(15 * time.Minute),
+		generation: last,
+		refresh: func(context.Context, *ocm.AttachmentGrant) (ocm.Token, error) {
+			return ocm.Token{AccessToken: "t", Expiry: now.Add(15 * time.Minute)}, nil
+		},
+		install: func(_ context.Context, _ *awsclient.TemporaryCredentials, _ ocm.Token, generation, expected string) error {
+			if expected != last || generation == expected {
+				t.Fatalf("cycle %d: generation chain broke: expected=%q new=%q last=%q", cycles, expected, generation, last)
+			}
+			last = generation
+			cycles++
+			if cycles == 3 {
+				cancel()
+			}
+			return nil
+		},
+	}
+	err := r.runUntilStopped(ctx, func() time.Time { return now }, func(ctx context.Context, _ time.Duration) bool { return ctx.Err() == nil })
+	if cycles != 3 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cycles=%d err=%v; want 3 renewals then cancellation", cycles, err)
+	}
+}
+
 func TestRenewalDoesNotInstallMissingExpiryOrOnCancellation(t *testing.T) {
 	for _, cancelDuringRefresh := range []bool{false, true} {
 		ctx, cancel := context.WithCancel(context.Background())

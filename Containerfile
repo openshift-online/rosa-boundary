@@ -471,6 +471,8 @@ COPY skel/sre/ /etc/skel-sre/
 # The credential helper accepts only fixed OCM configure/clear operations and
 # writes exclusively to task-scoped mounts overlaid below the EFS-backed home.
 COPY --chmod=755 utils/rosa-boundary-credential-helper utils/neighbors /usr/local/bin/
+# Warn at the prompt when a Backplane kubeconfig token expires (renewal stopped).
+COPY --chmod=644 utils/rosa-boundary-backplane-expiry.sh /etc/profile.d/rosa-boundary-backplane-expiry.sh
 # Run the unprivileged rsync loop independently of interactive shells.
 COPY --chmod=755 utils/rosa-boundary-skill-sync.sh /usr/local/libexec/rosa-boundary-skill-sync.sh
 # Seed provider defaults without persisting AWS credential material.

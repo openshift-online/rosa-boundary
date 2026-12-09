@@ -56,10 +56,14 @@ command:
   can contain cluster or account details.
 - If OCM setup failed, run the suggested configure command once the task is
   RUNNING. If only Backplane login failed, retry the printed Backplane command
-  **inside the task**. Stop the task if it is not needed.
+  **inside the task**. Only `session create` runs Backplane login automatically.
+  If you configure OCM later, use the `ocm backplane login -- '<cluster-id>'`
+  command printed by configure or `session join --renew-ocm`. Stop the task if
+  it is not needed.
 
 `--no-wait` reports launch only: it skips attachment, injection and Backplane
-login. Explicit `--with-credentials ocm` is incompatible with it. A failed
+login. Its OCM warning provides follow-up commands for both steps. Explicit
+`--with-credentials ocm` is incompatible with it. A failed
 RUNNING wait returns nonzero but the task may already exist; inspect
 `session list --status all` before retrying.
 
@@ -204,6 +208,9 @@ them, then renew during the attachment:
 # Configure once on a RUNNING task (fresh OCM token)
 ./bin/rosa-boundary --profile "$PROFILE" session credentials configure ocm "$SESSION_ID" --ocm-url production
 
+# Keep renewing in the foreground without a shell; Ctrl+C stops renewal
+./bin/rosa-boundary --profile "$PROFILE" session credentials configure ocm "$SESSION_ID" --ocm-url production --auto-renew
+
 # Immediate removal; also removes credential-derived ~/.kube/config
 ./bin/rosa-boundary --profile "$PROFILE" session credentials clear ocm "$SESSION_ID"
 ```
@@ -215,6 +222,12 @@ Operational notes:
 - If renewal stops, the shell stays open and the CLI prints a profile-qualified
   manual configure command on stderr. Disconnect cancels the local worker without
   clearing credentials or stopping the task.
+- `configure ocm --auto-renew` keeps renewing while the workstation command runs,
+  even without an attached shell. Stopping the command does not clear credentials.
+- On a compatible task image, configure and renewal also update existing
+  Backplane kubeconfig tokens for the same issuer and subject without changing
+  contexts or creating a missing kubeconfig. When the current Backplane token
+  expires, the shell prints a one-time warning with recovery commands.
 - A manual `clear` or `configure` prevents the old renewal worker from replacing
   those credentials again.
 - Omitting a session ID returns a `selection_required` result with

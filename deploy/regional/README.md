@@ -62,6 +62,27 @@ Regional Terraform packages `create-investigation` only as a ZIP: `handler.py`, 
 
 Follow the [four-workspace cutover and rollback gates](../../docs/runbooks/create-investigation-zip-cutover.md) before replacing a serving Image. Preserve the specific regional rollback digests and prior image-capable revision; do not delete live repositories as part of cutover.
 
+## When a PagerDuty investigation wasn't created
+
+PagerDuty intake pre-creates a workspace as a convenience; it does not start a
+session. Don't wait for intake or resend the event. With the profile for the
+expected Boundary region, use `investigation list --cluster-id <cluster-id>`
+to check for `pd-<incident-id>` first: creation may have succeeded even if
+intake never received confirmation. If the workspace is missing and you need
+it, use the normal [`investigation create` workflow](../../docs/runbooks/investigation-workflow.md)
+to create it without starting a task.
+
+The dead-letter queue (DLQ) is for diagnosis, not replay. It receives both
+events EventBridge couldn't deliver to intake and messages that exhausted SQS
+processing retries. Inspect EventBridge error attributes for delivery failures
+or the intake Lambda logs for processing failures. Fix the cause for subsequent
+deliveries; there is no backfill of dead-lettered events.
+
+Before enabling intake, assign an owner to monitor the DLQ's
+`ApproximateNumberOfMessagesVisible` metric. This module configures no alarm
+or notification destination. Revisit recovery if intake ever does more than
+pre-create an investigation.
+
 ## Investigation and regional service references
 
 Use the reviewed [investigation workflow](../../docs/runbooks/investigation-workflow.md)

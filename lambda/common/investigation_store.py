@@ -102,6 +102,12 @@ def require_durable_admission(client, cluster_id: str, investigation_id: str) ->
                     'Investigation has a durable close record; start a new investigation ID',
                     status_code=409)
     except (ClientError, BotoCoreError, KeyError, ValueError) as error:
+        response = error.response if isinstance(error, ClientError) else {}
+        logging.getLogger(__name__).warning(
+            'Durable admission lookup failed: lookup=%s exception=%s code=%s request_id=%s',
+            'requests' if prefix == requests else 'status', type(error).__name__,
+            response.get('Error', {}).get('Code', '-'),
+            response.get('ResponseMetadata', {}).get('RequestId', '-'))
         raise HandoverFailedError('Cannot verify durable close state', status_code=503) from error
 
 

@@ -786,7 +786,7 @@ def test_a_retiring_workspace_cannot_be_reused_for_handover():
 @pytest.mark.parametrize('skip', [True, False])
 @pytest.mark.parametrize('record,expected', [('request', 409), ('status', 409), ('denied', 503),
                                              ('incomplete', 503)])
-def test_durable_admission_precedes_workspace_lookup_and_all_mutations(skip, record, expected):
+def test_durable_admission_precedes_workspace_lookup_and_all_mutations(skip, record, expected, caplog):
     requests = close_requests.requests_prefix(CLUSTER, INVESTIGATION)
     status = close_requests.status_key(CLUSTER, INVESTIGATION)
 
@@ -794,7 +794,8 @@ def test_durable_admission_precedes_workspace_lookup_and_all_mutations(skip, rec
         assert (Bucket, ExpectedBucketOwner, MaxKeys) == ('test-audit', '123456789012', 1)
         assert Prefix in (requests, status)
         if record == 'denied':
-            raise ClientError({'Error': {'Code': 'AccessDenied'}}, 'ListObjectsV2')
+            raise ClientError({'Error': {'Code': 'AccessDenied'},
+                               'ResponseMetadata': {'RequestId': 'request-123'}}, 'ListObjectsV2')
         if record == 'incomplete':
             return {}
         key = requests + 'unparsed' if record == 'request' else status
@@ -811,6 +812,10 @@ def test_durable_admission_precedes_workspace_lookup_and_all_mutations(skip, rec
                 investigation_id=INVESTIGATION, cluster_id=CLUSTER, subnets=['subnet'],
                 security_group='sg', efs_filesystem_id='fs-1', skip_task=skip)
         assert failure.value.status_code == expected
+        if record == 'denied':
+            assert str(failure.value) == 'Cannot verify durable close state'
+            assert ('Durable admission lookup failed: lookup=requests exception=ClientError '
+                    'code=AccessDenied request_id=request-123') in caplog.messages
         assert not efs.mock_calls and not ecs.mock_calls
 
 

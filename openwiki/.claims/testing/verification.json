@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:23e47e288b353812e7e54bdf1c1bef40400933c9f8e7111f750c5d0e4e59949e",
+  "pageVersion": "sha256:ca212544239d7ff2a652fd673af71ca9653273c01ec8040ecbfd368bd435c1ea",
   "claims": [
     {
       "id": "claim_20f7ff5a69cd43e8aa9ad2bbc0f4f2ee",
-      "statement": "deploy/regional/tests/claude_default_model.tftest.hcl verifies the claude_default_model <-> bedrock_model_agreements consistency guard in variables.tf: claude_default_model must be a known Bedrock inference-profile ID (a key in local.claude_inference_profile_foundation_models) that resolves to a foundation model present in bedrock_model_agreements, and bare foundation-model IDs are rejected even if that foundation model is itself approved. The suite uses mock_provider \"aws\" plus override_data for aws_partition and per-subnet AZ/VPC/route-table data to satisfy the module's Bedrock-endpoint and subnet_outbound_routing preconditions, so each plan run fails or succeeds only on the claude_default_model validation under test. Re-reading lines 93-136 confirms the run blocks (default_sonnet55_profile_succeeds, haiku55_requires_matching_agreement, approved_sonnet55_us_profile_succeeds, approved_sonnet55_eu_profile_succeeds) exercise exactly this validation with no other AWS behavior asserted.",
+      "statement": "The mocked regional Claude model tests cover approved inference profiles, missing Bedrock agreements, and rejection of bare foundation-model IDs. They verify Terraform configuration, not live Bedrock access.",
       "evidence": [
         {
           "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L1-L27",
           "version": "repo-lines-v1:sha256:2f32815b4330c9079c73732d135b10f2c882b1f4e0f1229611567b0387b9e4a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyNzIxNTI3NDVjYTMwZjViMjRhODljMTU0ZTAxMWFiMDQ4NjJhNGYwMTZlNTJlMDhlZjAzMDRlMjNiM2I3YmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY2MTEwY2IzOWEwZDgzMmY1MWMzODRiMmM2ZTQ0NDE4YjM4NTQ2YzNkNjk3OTQwYzdlYjJjNDNiNDNhNjE0ZmIifQ"
         },
         {
-          "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L53-L91",
-          "version": "repo-lines-v1:sha256:fe37e80eb80f6ba25a42dfbeda73f94d95f3a0765aec7de77bf64aff19dd0dc2:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmYzIxMTRkNmMzZjc5ZDhlODQ1NGRlYzZjYzBmZWU5NDc2MzcyOTBiZTZiOTdhMGFlZGE2YWYyYzlkNDllM2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ0ZDJjZGE0Yjc0NjJmN2I1NWZlZjhkYzMyZGE4N2E1MWE0YzYzMjMwNzcwMTQ4NTQ5NmY4YWZmNmU1OWYyNjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNhY2Q2NGQ3MWUwMjY0M2E4MzcxNjE1N2Y3MTE1NjFjODZjNTRhNDkyZDljMWM1MDIxNDhjYWMzZjI5MTljYjIifQ"
+          "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L187-L223",
+          "version": "repo-lines-v1:sha256:b2a356442b532c5704255506e63d2f1c288097503e6a7cc58bddd21625c38159:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5OTU4NDVjM2FlNjQ5MGQwMDEzYWNiMzJkYjZhN2Y4YTdlY2M1MTFmODFmNmYxNzhlYjFjMTZjM2M2MDY2NTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L93-L136",
-          "version": "repo-lines-v1:sha256:f01a33697a482bf863bdb4f5c64ffa62e55ea1e3321db1d2486bb2e6f4ea4899:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2ZWRhYmZjODg3M2Q4MGFhMDBkY2QxNWU5NWY0Njc1MjZlNmNlNTczNzZhYWFkMTc1OGU0YzM0NDlkYTVmZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkyYmMwNTBhYmE3OTM5NDQ2MjA2ZDQ0NDg4ODRlYzkwOGJlM2JkZGZmZjE0MzFjOTMyMWZiZTkwOTViY2M1NTEifQ"
+          "resource": "repo://deploy/regional/tests/claude_default_model.tftest.hcl#L94-L138",
+          "version": "repo-lines-v1:sha256:4de7006bb1630c52064ab82809a89840b37f9ba7c0b47c511800848419be1b62:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExNGY0NjRhMTk0MjU0ZjRmMWE0YzdjYzFlODg1ZDVkNjMwODRkZTFmNDVlY2Y2NGIxNzRmYmM4Njk0NGRiMzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFjNGE0MjU5N2E1MjQ0NzljNGUyMTkxNWJiMTFmNTFlZTdhZWUxY2E5MzBlMDMxYzg3MTg3YTI4OTllMzYwMTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkN2NjOTA3ZDBhZDg1NzE1YjQ0OTgwOGQ3OWU5MGJiZTUzZDE2ZGY1Zjk0M2ZhYjE1NDk5YWFmMWQ4ZjUwMTUifQ"
         }
       ]
     },
@@ -25,11 +25,11 @@
       "statement": "Mocked regional IAM tests enforce account ownership of shared roles, allow the regional content-files exception, and verify inline policy scopes, access-point restrictions and non-colliding regional policy names.",
       "evidence": [
         {
-          "resource": "repo://deploy/regional/tests/iam-ownership.tftest.hcl#L105-L314",
-          "version": "repo-lines-v1:sha256:d8989ed42b4029e32902bd4e92f1a93558165ba5fea8d259cb016ead5bd52b4d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4ZWNjMjE3MmIzYTNkZjNiZjE1ZjYxZDdjMjdmNTNlMWMxNjIyZjQ3MDg3YjdmNDQ4NDhhMzI2ZTgyMzVmZWQzIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIxMDUyZWNjNzFlMDZmMDIwM2YyM2MyYWU5ZDMwNTQyYmE2NTYzZDZjZjI4NjIzNWI3Yzg1YWRiN2ViODA3Yzg3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIxNTc2ZjE2ZGYyYThlYjIyODQ5ZjI5NWZhODU2NzQxZmE4OGUzMmIxNzIxZGZjODUyMDMyMDVlMzQ5OTEyYTkxIn0"
+          "resource": "repo://deploy/regional/tests/iam-ownership.tftest.hcl#L105-L336",
+          "version": "repo-lines-v1:sha256:fcd283c0c1a6bad5ee066b8d395654b6b1f65a48599a8afa41d2cee2ddd5d9ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4ZWNjMjE3MmIzYTNkZjNiZjE1ZjYxZDdjMjdmNTNlMWMxNjIyZjQ3MDg3YjdmNDQ4NDhhMzI2ZTgyMzVmZWQzIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIxMDUyZWNjNzFlMDZmMDIwM2YyM2MyYWU5ZDMwNTQyYmE2NTYzZDZjZjI4NjIzNWI3Yzg1YWRiN2ViODA3Yzg3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIxNTc2ZjE2ZGYyYThlYjIyODQ5ZjI5NWZhODU2NzQxZmE4OGUzMmIxNzIxZGZjODUyMDMyMDVlMzQ5OTEyYTkxIn0"
         },
         {
-          "resource": "repo://deploy/regional/tests/iam-ownership.tftest.hcl#L315-L371",
+          "resource": "repo://deploy/regional/tests/iam-ownership.tftest.hcl#L337-L393",
           "version": "repo-lines-v1:sha256:b97be0dc9cd008aa4776e6825a1488c16abe83245d404d866fb36e5b3d84b823:eyJzZWxlY3RlZExpbmVDb3VudCI6NTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliOWFiYjUwMDhhYjgxYjNjNGI3YmY4OGVhMjE3MGVhNThiNjEwMThjYWE0MmNjMGUxMzY2ZGRlNTY1MWMzMzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFiNTAzMDQwMmU3Nzg1M2Q5MDgwZTkzNmEwMDViZjI5NGRmY2Q3ODEwMjg4MDFkNmM2YzhkYjczZjM3NjNjYTEifQ"
         }
       ]
@@ -119,44 +119,40 @@
       "statement": "deploy/regional/tests/content-storage.tftest.hcl is a 36-run mock-provider suite covering the per-Region content bucket and its unconditional task read grant, opt-in publisher/replication grants gated on role ARNs and destinations, Region-suffixed policy names, multi-destination replication-rule priority uniqueness, an extensive set of content_prefixes input-validation rejections (overlapping, duplicate, reserved-bootstrap, wildcard, whitespace, colon, and IAM-policy-syntax prefixes; path-qualified or cross-account role ARNs; grants placed on the wrong role), and content-replica-side validation of populated/unpopulated topology, bucket metadata, and key Region.",
       "evidence": [
         {
-          "resource": "repo://deploy/regional/tests/content-storage.tftest.hcl#L662-L748",
+          "resource": "repo://deploy/regional/tests/content-storage.tftest.hcl#L663-L749",
           "version": "repo-lines-v1:sha256:0b154e851c9ef882c391aa798a556aa9fb8c21b287aa7844f1d67488a9a9c230:eyJzZWxlY3RlZExpbmVDb3VudCI6ODcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5MDI2MWQ4NjgyMzZlMThmM2VjOGNiZWJjMTJhZWJjNjIyYzRkMWUxZmQ1ZTNjOWJhZGEyMGViYzRjZDMzNmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhMGE4ZWZiYmMyOTUyNGE4YmYyZmQ4OTljY2U5MDQ4YjdjNWRlMmI0YjNiODRlMWQzMWM1ODUxNTUzYWEyYWEifQ"
         },
         {
-          "resource": "repo://deploy/regional/tests/content-storage.tftest.hcl#L104-L126",
+          "resource": "repo://deploy/regional/tests/content-storage.tftest.hcl#L105-L127",
           "version": "repo-lines-v1:sha256:5b26e63db6d1467768286e512202d95d5732207b2a9760e575dc1d1719d5eb3d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJlNWIyOTc4NTI5OWNlNzM4ODNmMWQzNDQ4ZmI3Y2NmOWJiNjkxMTQyODBkNDI1Y2Y5YTIxZGQyNDVkYzQzZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhYjFmZTE3NGE1ZTg2ZTI2N2FjZjlkMTc0YzA4NzQ2ZGUzZjgyY2ZhNWQ2NTNkZjMzMzIzNDBmMzU2YjI5YWQifQ"
         },
         {
-          "resource": "repo://deploy/regional/tests/content-storage.tftest.hcl#L1016-L1063",
+          "resource": "repo://deploy/regional/tests/content-storage.tftest.hcl#L1017-L1064",
           "version": "repo-lines-v1:sha256:e996f91cf34eade099c7c20739dcbd3efd97dfb4c50335b712f7e234e29d58cd:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4ZjY0NjgxMmE0YmFkZjlkZmZkNjg1ZWM4MTBkZWFmODIwMDRhODVkY2Q2YmZjZDdiYmE0NGVmNWRmZTkxNDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyOGY0NmM2N2EzMmY5ODQxZDc4NTE2ZWE1OWYxZGRkMmYwMGJlNmIzNGJiZWYyYWVkYjQwOTgzMmNiN2I2NGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiMjBkYTg1YmU2YjZkYmQzMDJjZTVhMDU2YjczYmYzODJiNGJkY2E3NjllMmRkOGEwODE3ZDNjNmRhNDJmNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxMTJlNjllMmM5ZGMyN2M5ZTYxZDdiYTVjYTQwNGUwMDJjNTg0NjhlZWEzMjE3ODBlZGM4Y2VjMjIyYmQ4NTEifQ"
         }
       ]
     },
     {
       "id": "claim_4b56942eacf040919a25c4bff3e2b6bb",
-      "statement": "The regional mocked ECR destination suite checks opt-in ordinary ECR repository settings (immutability, force_delete, AES256 encryption, scan-on-push) and a 90-day tagged-image expiration lifecycle policy (countType sinceImagePushed, countUnit days, countNumber 90) matching the source repository's retention, image-mode Lambda URI with SHA-tag validation even without a local destination repository, ZIP mode without image URI, and rejection of a destination in the account source Region; it does not assert a Quay pull-through rule.",
+      "statement": "The mocked ECR destination suite checks opt-in repository and retention settings, rejects duplicating the account repository in the source Region, and verifies that reapers do not require create-investigation layer approval.",
       "evidence": [
         {
-          "resource": "repo://deploy/regional/lambda-create-investigation.tf#L11-L23",
-          "version": "repo-lines-v1:sha256:d02668db4143c57e87f0ccc95cab5df2fb82e0aee45fd447ce58d646de9f4908:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2YWQwZDE4MzZhYzA1MjUxN2ZmZDk0ZGRiMWE1NDI3NDhmOWQ0MTJhNDM1NTdiMjQ1MjAxNmM1ZmIxZWU5MDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2MjY3OTM1ZmM2MzM0NjVkODQ4YjQwYTRlZDY5NjdlN2I3YTMyM2Y4MWNkNTNjMTEwYWUyMTAyOTY4N2FhMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQxNWNkMTAyNGZkN2ZhOWM1MDBkZmRmZmRmZGFkMTVkNWNmNjBlZDM1MmE3OTgwZTc3YjJmNGExNTVlMGE0ODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4MmYwMmE0YTlkMmE4NGYwZjEwOGZkNTQwMTkxMGNlMzEyNzgwYjhkMTI3YjFmZTZlMzcwYTY5NjIwMGI5NmMifQ"
-        },
-        {
-          "resource": "repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl#L70-L153",
-          "version": "repo-lines-v1:sha256:fa74ea978274b49c62bfde8cd0c653bcca608480cb8af563726332e745ef9e8e:eyJzZWxlY3RlZExpbmVDb3VudCI6ODQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhODUxNTljZWQwYjk1NzVjY2YzNWE4NDE1MDdkNjg0YzViNzM5YThhNTg2OGI5ODMyYWYxOTU1MWI5YTExMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNTJlY2M3MWUwNmYwMjAzZjIzYzJhZTlkMzA1NDJiYTY1NjNkNmNmMjg2MjM1YjdjODVhZGI3ZWI4MDdjODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl#L71-L116",
+          "version": "repo-lines-v1:sha256:7332d008d5fcf922801f849b662c6594d00b12cb2d52265440eb70ba6c96fa8f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhODUxNTljZWQwYjk1NzVjY2YzNWE4NDE1MDdkNjg0YzViNzM5YThhNTg2OGI5ODMyYWYxOTU1MWI5YTExMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwNTJlY2M3MWUwNmYwMjAzZjIzYzJhZTlkMzA1NDJiYTY1NjNkNmNmMjg2MjM1YjdjODVhZGI3ZWI4MDdjODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
     {
       "id": "claim_3d301e006038453ea308631bbb12631f",
-      "statement": "The regional Terraform root's Makefile defines init, fmt, validate, plan, apply, build-lambda, destroy, and lambda targets but no `test` target, unlike deploy/account/Makefile's `test: terraform test`; running deploy/regional/tests/*.tftest.hcl therefore requires invoking `terraform test` directly from deploy/regional rather than through a Make target.",
+      "statement": "The account root exposes Terraform tests through make test. The regional root has no test target; run terraform test directly from deploy/regional.",
       "evidence": [
         {
           "resource": "repo://deploy/account/Makefile#L23-L24",
           "version": "repo-lines-v1:sha256:2631d733147945d62a8452ca43bb5a99d8535ea5a41397a46c148c93e32b3c86:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDAwN2I1MTE4ODQ1MWRiMzc5M2FlMjRlYTE3OTQ4NTgzNjcyZWM1NTE0MmFmYWI5NWYzMTQxM2RmMTFkNWI5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDhlZWNiYTI1ZGIwMjBhMDgzNTA5ODE5N2I5NzQ4MTI4MzcyYWNjNDhmYjFlMWRiZmI3MTY3ZjMzNTE5NGVjZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGJmOGEyNjY5NmY0NWM5MTAwZWQ1YWVkMzdiOTcyMGFjNjAyNjc1Mjc4M2MxOGM3MDViMjQwNTQ0MGU2NWE2MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDFiNWYzYjg4OGEzMzFkM2Y0NjEyYTk1NDJlZDE3ZDFiYTc3ZDI1Mzg0ZTA1NDIxM2ZlOGM3ZmRlM2NlOWQyMiJ9"
         },
         {
-          "resource": "repo://deploy/regional/Makefile#L31-L103",
-          "version": "repo-lines-v1:sha256:1bc650f0b2d294b1c9d7b3481520edc4c75a26d517e933ff2f90b247480ddeaa:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzZjI4NmI3NjA5YWJiMDkyZjE1ZjE5Yzk1Y2M1ZThkODVmZDYwMmY1NDBmOGRkNGNhMzA3OWFiM2Y2ZWU0YTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiYWUwNWUwNjIwOTNiNjdlZTcwYWNjYjhlN2VjMjU2NTY1MGQxYTIxMGMyOTJkNzg3OGM0MTFhN2RmMzY1NWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2NmYyMWIwYTIxNTUwNGU2NjJiMThmNjdmMmU2MGMxYmQyYTJiNjg0ZDdlNzMxYzVjYzhiOWU5ZDczMTFiNWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkMDY0NTg3YTBjNDM1Y2ZmOGY2ZDQxOTMyMjY3MjkzOTM3NDcwNjAyNjM4YTdjNzgyMjNiZmI1ZjJhMzY1ZDQifQ"
+          "resource": "repo://deploy/regional/Makefile#L30-L105",
+          "version": "repo-lines-v1:sha256:bccaa20ca3f1d5e9c422ba64b34a094394a1650a6d741f635baeda371177288f:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzZjI4NmI3NjA5YWJiMDkyZjE1ZjE5Yzk1Y2M1ZThkODVmZDYwMmY1NDBmOGRkNGNhMzA3OWFiM2Y2ZWU0YTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0ZGEyMjRjMDcxYjQ4NTY1YjQ5ZmUxMDYwZTE3Y2Q2NTg0ZjM4OTRjYTk4ZDE1OWM1NDQ3N2M1YjFlODg5ZmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2NmYyMWIwYTIxNTUwNGU2NjJiMThmNjdmMmU2MGMxYmQyYTJiNjg0ZDdlNzMxYzVjYzhiOWU5ZDczMTFiNWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
@@ -165,7 +161,7 @@
       "statement": "A separate mocked regional content-files Terraform test checks S3 Files filesystem and mount defaults, service-role and read-only access grants, TLS/network boundaries and custom nested prefixes/proxy CPU apportionment, without proving AWS behavior. Re-reading lines 123-335 confirms per-prefix filesystem/policy/volume wiring, an ECS stopTimeout-vs-entrypoint-watchdog arithmetic assertion, the content_files service role's scoped trust policy, task-client allow-mount/deny-write/deny-root-access and whole-bucket-deny policies, per-filesystem deny-other-principals/deny-insecure-transport statements, the dedicated security group's TCP 2049 restriction to the Fargate task security group, and the custom-prefix/kube-proxy CPU-split and dependsOn case.",
       "evidence": [
         {
-          "resource": "repo://deploy/regional/tests/content-files.tftest.hcl#L123-L335",
+          "resource": "repo://deploy/regional/tests/content-files.tftest.hcl#L124-L336",
           "version": "repo-lines-v1:sha256:33ad0f6d03d0924b0ca0a8ca99788daaa1d769774b4d4322af79b81109aab7f0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI5ZjFhNDdjOTI0YTlhOGJjNjcwZTk4ZDEyYWU4N2EwNGY3MTdhZDE4MDgxZmExZmY5MGE2NzZhZTdlY2UxNzFjIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI1M2QzMDgyMTlhNjAyMjY1YjBiMGJiZmE1MWYwZTU3YWE2ZWRlNjdiYmVmYzAwOWRjMmVkNTQxOTAwMzgzOTYzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIwOWY5MzA4M2MxOTcxMjFiOTgyNzAwYmE4YWZhYmQxNzIyY2YxZDNlNzQwNDUwOWU4MGVmYTI3MjQ3ZjYyZjA3IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI4NzJmMWZiYTVkNjY1NjRmZmNhM2UwNmEwNDk5ZjFkMzczYmMwYzI3NmUyOGY5NDk0NWM3OTE4ODYwZTQ0Y2RkIn0"
         }
       ]
@@ -175,24 +171,16 @@
       "statement": "Close-finalization unit tests cover an existing empty workspace (an empty evidence manifest) and a never-mounted workspace (explicitly workspace_present=false with no entries). The receipt test checks observed-quiescence, the request token, attempt-specific manifest and verification references, and a limitation noting that later writes are not excluded. A separate attached-session test expects WAITING_FOR_TASKS and verifies no seal or task stop occurs. The suite uses a temporary workspace, fake S3, and mocked ECS/EFS/SSM clients; it does not prove live Fargate/IAM behavior or exclude later workspace writes.",
       "evidence": [
         {
-          "resource": "repo://lambda/reap-investigations/close_finalization.py#L1-L20",
-          "version": "repo-lines-v1:sha256:f1858b42fe5255514721e2bccbbbe7df5beeaa1dc50cb1c22aafd42d35bd81c0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5NzM5OTZiMjU1N2NiNDZjYmRhNmRmN2RiNzE2MDY5NmU2NTA5ZjllYzJlZWZkOWU1N2ZmNTM2NzVhNmJmYjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0MjU2MWE5NTQ3N2M0YTgwMGQzYWIyOTJmMmUxMjFmN2UzMWFjMWJlY2ZmNGQwZjU2MWQwZTRlYzQ0YzE4YzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjliMGNkNmMzOGFjYjEwZWUyNTg2MjEwZTZmZTIyNTE2MjlkZjk5ODZiNmJmYjMyMzdmOWQ2M2I4N2ZmZjMzNTcifQ"
-        },
-        {
           "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L1-L24",
-          "version": "repo-lines-v1:sha256:fae4d8f167b9bdbf7877e228f2540323a30c05a163d93712d1abe24904194208:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1MGVlNzBjMmRlNzQ1YjhkZWZhNTM5YzgzZTQ3Y2YxYTc2NjkyZTdmM2JkNzI2MmI4ODQwNTFjN2UzYTdjMjIifQ"
+          "version": "repo-lines-v1:sha256:4f68789759d223f4bdf7252c9412cee0b46441133c0a4cedf00d0f4fc32fdea6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDNlY2RkNGE0ZDEwZjE5YzczZmQ0MmZkMTI0MzdmZDMzNTRhODI2ODE2MDVkYTUyNTVhOTdhMzkwNjhkYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0MzdiYWQxOWNlNDUzZDBmNzhkMGZmN2FhYzczNmY5MWEyZDVjNTUwNzZiZGYwNjhkNGI1OTI3NWQ2YWUzZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwODYzZmY0NmQxZWNjMTNhNWQzZTViYTdiNzlhNGYyY2QwN2QxZmUyOWY3NDYxNWUxYTgwMjZlNzg2NWJlMmQifQ"
         },
         {
-          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L249-L280",
-          "version": "repo-lines-v1:sha256:c982f48685ca7d2842b16ebb10f890f376df888a7f085c221b4b4401b234d91e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0NjQ0MGNkOTI2NWFiNGFmNzg0M2QzMTVlNzVlN2E1MWYxNmRjMDZmNDJlY2M4NmU4YTAyYzcxZDJlOGMyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwNDIzMjY5ODU3N2MzZmExOTBiNmE3MGJiMjVjM2Y3Njk0Njg5OGNkYjA2YjFhYzQzN2QzM2U3MzI1MmM0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNzdhYTE2NTQwMTI4YmJhYTQwY2IzMzViOGJiNDNkYmYzZWFlY2ViM2QxZDc4ZjIyNzk5M2YxOTcwYWNkZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NjNkMjRkZjRhYzcyZTc3MzU3Mjc5MGU2NTA2ZWVjYmExMWMyMzA5ZTM1NGZjNDczZTU1NGJjMzdkODIwOGYifQ"
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L280-L329",
+          "version": "repo-lines-v1:sha256:afc7ee04dc480921a8337203759886194c28f864e6be7f974c6805426c01957b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmY2ZhY2FhNjNlNTU1MWNkOGM0MmU0YTk2MzQ5NmRmZjViNDJiNTMwNTEzNDIyYTRkYWVhZTJjNjYxOGRhMTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1Yjc3NzE0MjFjY2I0MGJjYzdkY2NiYzMxZTA3YTk5ZmM1YzcwOGM2Zjk4NzkxOTNmMGIyODcyMDA1ZDExZjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMGY0OGQ2YTAyN2I3OTkwOWI2ZjNhZWM1MjZmNWU2MDI2OTAwNmI1ZTM1NjViYmE2NTkzNTUwZTM0ODBiNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVhNDY5Yjc0OGMxOTIwNTMyMGZhNDdlNGE4NGM4MjFmNWViZmY5YzVhMmNiOGJlM2NlMDA3ODI3NjhjMWUxZDAifQ"
         },
         {
-          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L288-L308",
-          "version": "repo-lines-v1:sha256:4ea67811b1d031480d7fc980986edcba1d3d3d1ef39ffaf28c8195229a99a689:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhZTYzMDc1ZTc5ZmNmNWRiZDAwOTUwNzc2ZDBhOGY0MzZlYmM2ZWEyZDhmZWZkNjY1NmZhOTBlZmJjZTY2MzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjYjU3NTMzYWVhMmZmMDIzN2U3YjI5ZjIwYWIxNzJjM2E0NjczOWYyY2QyNTJmM2ExMDdlNjc0NTM1YzA5MDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4YjgyZmFkNzcyNmMyNTRiYzFkMjE5ODkyYjVkMTAzY2FiNGQwYWU4ZmYxODE2OWVkY2I3MWY1MGY3NWMxZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5ZjhlYjM1YTkxZTY1YjkxYTRkYmZlNGNkNjQ1ZGFkMjcxMDlhMjYxNDA4NWY2Mjk1NmU4Mzg5ZWU4MmE2ZTEifQ"
-        },
-        {
-          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L341-L348",
-          "version": "repo-lines-v1:sha256:9f7056dd1fa26e4bf2802a1ff5d4148c8d951b0d711ecd7421927bb9951f0991:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzk5MjY1YmNlYzRhODhiOWI2YjgwMDcxYjY4ZTEwMWUwOWIxZDc5MjBkNjQ1MTkyOTk2ZTBiZGFmYzY3OWEzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmNlMTUyNTA2NTdhZWRiNGFiN2ZlYzY1MWI1ODJkZjM1YWJkNzIzZThkMmViYTMwNGU0MTI4ZjliNGJkMWYwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGJhZTk3ZmYwZGExNzdmNjNlMDVkYTc0ODlhZmE0YWU4ZjQwMTM0MWE3ZmNkYjg2Y2UyYzZmODg1NjEwNThmMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzJmMTcxYmJkNjZiOTI0MTdiNmY5NDZlZGNhNDk4ZGYwNTViOTY0OTY2YWVmYTQ0MTM2ZDY0YTAzYTg4ZTk0ZSJ9"
+          "resource": "repo://lambda/reap-investigations/test_close_finalization.py#L398-L414",
+          "version": "repo-lines-v1:sha256:ed077aa6588555d2400acd465786e1ee9f436b94b7eb2e7b54fc5f5f00fc6a40:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzMzZiM2Y0NzVhODRlNTUwY2I4YTQ3NmJjMjk1ZmY0YTU0MTk1NWE0YjgwNTc5ZDNkOWE2YjU5NGVhNTNiMzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzMjE5ZmM3ODBiYTMwNTI3MjdiZTliZTMzZTkyMmZiYjY2MTE3NjU4ZGFkYmEwMjdkYWJkZjgyM2E4NDUwMDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMwMWU3YmNjMTg5YWIzY2VlMzgzNTJjN2Q5YTJlMjI2NjhjYThkMGJhMjE0MjI4ZmFiNzI3NjAwNWY1YzE3NjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1OTQyOGU5NjQxMjcyZTE3NWNkNzVlZWQxNzA4YWQwZmIxOTg5ZTdkMDk4ZDIwYmM0NDRjMmNhMmNkODQyOTgifQ"
         }
       ]
     },
@@ -213,7 +201,7 @@
           "version": "repo-lines-v1:sha256:64d71a7381bad8267483ab14d1806d87429cc3bc169c65d78ad109b12c310bc0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYjQ4MDcwYTFjZTk1MTNhMzFjYjliMjk4MDc5YWE4MjdjMWZjODcwZDJjNDZhYmVkMmMzMGRhZGY1OTgyZmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmNmE0MDUyZTQ5YmE3NzNkMmIzOTRhNTcxNTQ3M2Q1MWJhZDFmMzhiNjUwYWUyNzc5ZTJmZWI3M2RhODYxYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxMDM2MjA2YTIyYmRmM2NlYmFhMTRmNjYzYzUxMGI3M2U0OTA1ZjhiZjc1YTdjZTBhOTkwZjY5MzRkYWRkYjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIzNjgwZjc3NDRiMjNlNzRmYTY2YWZmNzBmNmU1NTlhZGNjOTgzMjJkMThkOWE5Njg0MzVkYzUwNGUwNDZiOGQifQ"
         },
         {
-          "resource": "repo://lambda/create-investigation/test_handler.py#L3153-L3278",
+          "resource": "repo://lambda/create-investigation/test_handler.py#L3389-L3514",
           "version": "repo-lines-v1:sha256:eac4144421142b0c459f84e4409f0b8172b33410b2d0e21a4f3575b891289874:eyJzZWxlY3RlZExpbmVDb3VudCI6MTI2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkY2VmODZkNWQyNTI5NzQyNjE1MmQ3NGViMDMyOTFmNWI3YTFiMGYyNTkwZjZjZTBkZjc0NWE0YzRhNTVkNzk0IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3ZTZjNDEyNDdhMTNiMTljNmVjZmI5MTY3OTYxZWZiZGUxZmRhNjNlYWY2MGI4NDE2ZjBhNTZmY2Y1OTMyZjQ5IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzMTI1MzczMjc0ODg2ZGY5ZjdkMjIzNmQ5MDY5OWMzZWVjNzRjOTYwMjcyOTc4ZTVmYmRjZGE3ZDVlZjJhYzdiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiI2ZGQ0NzkzNmU0Njk1MzE0OGE2ZmFkMDRlMzgwN2ZhYjBlMTY4NDVkNTE2OTJhYWM2MTA4ZTY2ODJlODVkODVhIn0"
         }
       ]
@@ -223,7 +211,7 @@
       "statement": "The LocalStack ready hook creates networking and records IDs in SSM for fixture discovery; pytest asserts live readiness before client setup and dependent tests, and the test-only CLI uses the localstack build tag and isolated synthetic identity rather than the contributor's SSO state.",
       "evidence": [
         {
-          "resource": "repo://docs/testing.md#L243-L255",
+          "resource": "repo://docs/testing.md#L246-L258",
           "version": "repo-lines-v1:sha256:979ed44b4057ff0d495fd074a2cbdcdd50edbbf5bf0dfc94c7b3109980bd487e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhOWQ5NWNlZDY3NjkyYmQ1MjU3YzY5ZTNjOTY0ZGQ2OTNmODM2YzY5YzQyOGJlYmRmYzg1NWVkMTM2NDQzMTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4NTg4Y2MzNTFjMDFlNDczNzk3ZTY0NWJlOWRhY2M5ZGI4ZDQ2YjE4OTBmODk0NTg3NDhhNDA4N2MzYWViZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5NmYyZWY1N2RiZjJjNTQxOTU1MGIzMWQzMWRlNDA3ZmY5YjBjMWUyOWE3MDVhNDZhMjFiNDBhZDBiZDkxZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA1ZTVlMjk3ZGVlNmM0MTdhNzRhMjVjZmQ4OWZmZmU0ZDhiYjNmMjlkNTU0ZTVlNjE1M2UwZTgwNmE0ZWQ2NDkifQ"
         },
         {
@@ -243,10 +231,34 @@
           "version": "repo-file-v1:sha256:1511135c470b406cea74131715aa2555d6277c7f25a985344f8f9f15994998af"
         }
       ]
+    },
+    {
+      "id": "claim_7d659adadf734f1882b0243f07d027ce",
+      "statement": "The root make test-lambda target runs production type checks and four Lambda unit suites on Python 3.14, separately from Prow's LocalStack integration runner.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L188-L222",
+          "version": "repo-lines-v1:sha256:5cdf005e778762b5a62c336cc2adf77298a56d0d235efcbb0bdac8c080236870:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzOTE3NmIyZjAyMWFiMTk2MTA2OWE5MTAyNTNlMmZhY2ZkMWZlYjdlMGU0ZDJhOTg3ZjU5NmMzOTZmNDI4YjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmNDA0YjdjZjdjNTMwMjk3OWJhYjkzN2RjNWI5YmUyNjRmYmM2OGI5NzRlNzc1N2YxZWI4MzAyOTg0YmJjYjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxYjVhMTFhMzQwNTUyNWQ3NzRjZWEyODBkNzdmNzQ0M2NmZTRkMDgzZjkwZTVhZjU0YTZkYmFkNmNkNzQyNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyYWJjNWFiMGY0NWY2MWZkNWMwYjhjZTM4OWYyZTFmMTE5NzE2NzgxYTIxZjczODBjMjY3MzVkYWI4ZDk5NTUifQ"
+        },
+        {
+          "resource": "repo://docs/ci-cd.md#L47-L63",
+          "version": "repo-lines-v1:sha256:bae61e2952f2371c874f01d3ff80e78221166580ccf9539bcba41ffd1ccea7a8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0MzI5MjY0MzFlZDM0Mjc0MzQ5Mzk5OWQ4NTkyNWQ2ODg4N2NlZDMzZDAwNWM4NGU3ZGMzMGQ4ZjNmYzEwN2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyZDVjMTFkYmY1N2Q1Y2M4YTY5ZTNhNWI4ODgyZjNjYzY3YThhNGYyZjc1MDk0ZTM0NzUyOWZjY2VkZTk5NjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlODJiNDFhMDE4OTI2MzAzN2RjMzVjNjJkZjE1NDQ1MmU4OTcxNDM1NWQ2Yjg2YzRiNWNhZjdiNTRjMDYyNjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxNmUzMTgzMWM1NGVhNjU0NTU3NDlhZTExOTE4MDYzMjIwMjEwNDM5OTk5M2NiOGU4ZGE4N2ZmYjRlNWVmYTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c5835e3153a24cd2aa811dddd0d8abe3",
+      "statement": "The mocked create-investigation package tests assert a source ZIP using Python 3.14/x86_64 with a regional Powertools layer and reject missing or invalid revisions and unsupported Regions; they do not verify live deployment.",
+      "evidence": [
+        {
+          "resource": "repo://deploy/regional/tests/create-investigation-package.tftest.hcl#L21-L100",
+          "version": "repo-lines-v1:sha256:0558f29e06747477cb6989f49cabda160220742db99b9f5b27237fb964790403:eyJzZWxlY3RlZExpbmVDb3VudCI6ODAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2ZjY0MzlkN2FkZDVlMzk4OGU2YmU2YTAyNzVmYjk4ZWU1YzNhMTRjZDAwZWE2YzU5MDk1OTdlNzdkMGQwYTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ0ZDJjZGE0Yjc0NjJmN2I1NWZlZjhkYzMyZGE4N2E1MWE0YzYzMjMwNzcwMTQ4NTQ5NmY4YWZmNmU1OWYyNjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-03T16:03:06.462Z"
+    "at": "2026-12-09T19:57:27.384Z"
   }
 }

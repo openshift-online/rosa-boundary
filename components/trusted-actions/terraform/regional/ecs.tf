@@ -162,6 +162,18 @@ resource "aws_ecs_task_definition" "app" {
   depends_on = [
     aws_s3_object.config,
   ]
+
+  # Task definitions are immutable revisions: register the new revision
+  # before deregistering the old one. Terraform's default destroy-before-create
+  # ordering deadlocks the plan (Error: Cycle) whenever this resource and
+  # aws_ecs_service.app are replaced in the same apply — the Aurora cutover
+  # flips network_mode here and launch_type on the service at once. The service
+  # cannot be create_before_destroy (ECS allows one service per name in a
+  # cluster), but the task definition can, and that ordering is what ECS
+  # expects anyway.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_ecs_service" "app" {

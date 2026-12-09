@@ -37,7 +37,7 @@ module "rosa_trusted_actions" {
     # Manages: IAM, Secrets Manager, ACM validation CNAME.
     # Outputs are consumed directly by regional workspaces via terraform_remote_state.
     rosa-trusted-actions-global = {
-      terraform_version      = "1.16.0"
+      terraform_version      = "1.17.1"
       auto_apply             = true
       auto_apply_run_trigger = true
       working_directory      = "components/trusted-actions/terraform/global"
@@ -125,7 +125,7 @@ module "rosa_trusted_actions" {
     # bucket is created in this workspace (s3_bucket_name_suffix must match
     # the global workspace's value).
     rosa-trusted-actions-stage = {
-      terraform_version      = "1.16.0"
+      terraform_version      = "1.17.1"
       auto_apply             = true
       auto_apply_run_trigger = true
       working_directory      = "components/trusted-actions/terraform/regional"
@@ -393,7 +393,7 @@ module "rosa_trusted_actions" {
     # the us-east-1 regional. Networking comes from Boundary's stage us-west-2
     # network (rosa-boundary-stage-network-us-west-2, vpc-0542b778bebc15361).
     rosa-trusted-actions-stage-us-west-2 = {
-      terraform_version      = "1.16.0"
+      terraform_version      = "1.17.1"
       auto_apply             = true
       auto_apply_run_trigger = true
       working_directory      = "components/trusted-actions/terraform/regional"
@@ -650,7 +650,7 @@ module "rosa_trusted_actions" {
     # before rosa-trusted-actions-prod-us-east-1. Separate from the stage global because
     # IAM roles/policies are account-scoped and live in disjoint AWS accounts.
     rosa-trusted-actions-prod-global = {
-      terraform_version = "1.16.0"
+      terraform_version = "1.17.1"
       # Manual apply gate until prod DNS (public_zone/internal_fqdn) and the
       # in-cloud prod credentials are confirmed present in the workspace.
       auto_apply                       = false
@@ -722,7 +722,7 @@ module "rosa_trusted_actions" {
     # as boundary prod Region A. Prod-global must be applied first so
     # terraform_remote_state can read IAM ARNs and the Secrets Manager ARN.
     rosa-trusted-actions-prod-us-east-1 = {
-      terraform_version = "1.16.0"
+      terraform_version = "1.17.1"
       # Manual apply gate until prod DNS is ready and container_image digest is pinned.
       auto_apply             = false
       auto_apply_run_trigger = false

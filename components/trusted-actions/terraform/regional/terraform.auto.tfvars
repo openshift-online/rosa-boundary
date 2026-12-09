@@ -64,5 +64,9 @@ _deletion_approvals = [
   {
     address = "aws_vpc_security_group_ingress_rule.ec2_from_alb[0]",
     expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_lb_target_group.app",
+    expires_at = "2026-12-18T00:00:00Z"
   }
 ]

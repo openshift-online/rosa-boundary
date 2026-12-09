@@ -167,7 +167,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:58e03a85d8a372a5c5c3fbc6f106f0022729590653243a5161f82f562e0c3c09"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:cd204c4cc6523f852226b036b595dfa20c5037505e37a66885f81b49d1a62dd3"
           category = "terraform"
         },
         {
@@ -432,7 +432,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:58e03a85d8a372a5c5c3fbc6f106f0022729590653243a5161f82f562e0c3c09"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:cd204c4cc6523f852226b036b595dfa20c5037505e37a66885f81b49d1a62dd3"
           category = "terraform"
         },
         {

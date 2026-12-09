@@ -352,7 +352,7 @@ variable "db_bootstrap_enabled" {
 }
 
 variable "db_bootstrap_lambda_image" {
-  description = "ECR image URI (with digest) of the db-bootstrap-orchestrator Lambda. Lambda pulls container images from ECR in this account and region only, so the Konflux-published quay image (built from cmd/db-bootstrap-orchestrator/Containerfile) is delivered into this account's ECR by the approved Konflux release — see deployment.md. Must be a digest reference, not a mutable tag — every deployment runs an immutable artifact. Required in every apply: the function exists (and is managed by Terraform) even when db_bootstrap_enabled = false, so the steady state must pin the same digest used for the bootstrap."
+  description = "Digest-pinned ECR image URI for the db-bootstrap-orchestrator Lambda. The approved Konflux release copies the quay image to this account's ECR; Lambda can pull only from ECR in this account and region. Required in every apply, even when db_bootstrap_enabled = false, because Terraform always manages the function. Use an immutable @sha256 digest, not a tag."
   type        = string
   default     = ""
 

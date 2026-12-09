@@ -187,37 +187,39 @@ test-shell: ## Run shell runtime and LocalStack startup regression tests (no con
 # Lambda unit testing
 .PHONY: test-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation
 
-test-lambda: test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-pagerduty-create-investigation ## Run all Lambda unit tests
+test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-pagerduty-create-investigation ## Type-check and run all Lambda unit tests
 
 .PHONY: typecheck-lambda test-lambda-pagerduty-create-investigation
 # Match the managed Lambda runtime, not the root development Python.
 LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck uv run --locked --python 3.11 --no-dev --group typecheck
-# Ignore vendored build output and co-located unit tests.
-LAMBDA_SOURCE = $(filter-out %/conftest.py %/workspace_test_support.py $(wildcard lambda/$(1)/test_*.py),$(shell git ls-files 'lambda/$(1)/*.py'))
+# Match the Terraform ZIP inputs. The Prow test image need not contain .git.
+LAMBDA_CREATE_SOURCE = $(addprefix lambda/create-investigation/,handler.py close_requests.py investigation_store.py)
+LAMBDA_REAP_TASKS_SOURCE = $(addprefix lambda/reap-tasks/,handler.py task_observability.py)
+LAMBDA_REAP_INVESTIGATIONS_SOURCE = $(filter-out $(wildcard lambda/reap-investigations/test_*.py),$(wildcard lambda/reap-investigations/*.py))
 
 # Keep existing datetime serialization unchanged; deprecations are not type errors.
 TY_CHECK = ty check --ignore deprecated
 
 typecheck-lambda: ## Type-check the Python 3.11 Lambda production source
-	$(LAMBDA_TY) --project lambda/create-investigation $(TY_CHECK) $(call LAMBDA_SOURCE,create-investigation)
-	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --extra-search-path lambda/common $(call LAMBDA_SOURCE,pagerduty-create-investigation) lambda/common
-	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(call LAMBDA_SOURCE,reap-tasks)
-	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(call LAMBDA_SOURCE,reap-investigations)
+	$(LAMBDA_TY) --project lambda/create-investigation $(TY_CHECK) $(LAMBDA_CREATE_SOURCE)
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --extra-search-path lambda/common lambda/pagerduty-create-investigation/handler.py lambda/common
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_TASKS_SOURCE)
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_INVESTIGATIONS_SOURCE)
 
 test-lambda-pagerduty-create-investigation: ## Run PagerDuty creator Lambda unit tests
 	uv run --project lambda/create-investigation --locked --python 3.11 pytest lambda/pagerduty-create-investigation
 
 test-lambda-reap-tasks: ## Run reap-tasks Lambda unit tests
 	@echo "Running reap-tasks unit tests..."
-	cd lambda/reap-tasks && uv run --with boto3 python -m unittest test_handler test_task_observability -v
+	cd lambda/reap-tasks && $(LAMBDA_TY) --project ../typecheck python -m unittest test_handler test_task_observability -v
 
 test-lambda-reap-investigations: ## Run reap-investigations Lambda unit tests
 	@echo "Running reap-investigations unit tests..."
-	cd lambda/reap-investigations && uv run --with boto3 python -m unittest test_handler test_close_finalization -v
+	cd lambda/reap-investigations && $(LAMBDA_TY) --project ../typecheck python -m unittest test_handler test_close_finalization -v
 
 test-lambda-create-investigation: ## Run create-investigation Lambda unit tests
 	@echo "Running create-investigation unit tests..."
-	cd lambda/create-investigation && uv run pytest test_handler.py test_close_requests.py -v
+	cd lambda/create-investigation && uv run --locked --python 3.11 pytest test_handler.py test_close_requests.py -v
 
 # Build helper unit tests
 test-github-dl: ## Run all build-helper unit and contract tests (venv auto-created in /tmp)
@@ -339,7 +341,7 @@ help:
 	@echo "  make test-localstack-ci    - Run CI entrypoint (requires nested Podman, token, ARTIFACT_DIR)"
 	@echo ""
 	@echo "Lambda Targets:"
-	@echo "  make test-lambda                         - Run all Lambda unit tests"
+	@echo "  make test-lambda                         - Type-check and run all Lambda unit tests"
 	@echo "  make typecheck-lambda                    - Type-check Lambda production source"
 	@echo "  make test-lambda-reap-tasks              - Run reap-tasks unit tests"
 	@echo "  make test-lambda-reap-investigations     - Run reap-investigations unit tests"

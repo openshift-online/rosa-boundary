@@ -40,17 +40,19 @@ variables {
   routes               = { example = "arn:aws:lambda:us-east-2:123456789012:function:boundary-dev-creator" }
 }
 
-run "intake_defaults_to_only_its_eventbridge_rule" {
+run "intake_accepts_only_its_eventbridge_rule" {
   command = plan
 
   assert {
     condition = (
       length(jsondecode(aws_sqs_queue_policy.eventbridge["intake"].policy).Statement) == 2 &&
+      jsondecode(aws_sqs_queue_policy.eventbridge["intake"].policy).Statement[0].Condition.ArnEquals["aws:SourceArn"] == aws_cloudwatch_event_rule.triggers.arn &&
+      jsondecode(aws_sqs_queue_policy.eventbridge["intake"].policy).Statement[1].Effect == "Deny" &&
       jsondecode(aws_sqs_queue_policy.eventbridge["intake"].policy).Statement[1].Condition == {
         ArnNotEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.triggers.arn }
       }
     )
-    error_message = "Without an approved operator role, only the EventBridge rule may send to intake."
+    error_message = "Only the approved EventBridge rule may send to intake."
   }
 
   assert {
@@ -59,29 +61,8 @@ run "intake_defaults_to_only_its_eventbridge_rule" {
   }
 }
 
-run "only_the_approved_operator_can_redrive_through_sqs" {
+run "diagnostic_queue_rejects_direct_sends" {
   command = plan
-
-  variables {
-    redrive_operator_role_arn = "arn:aws:iam::123456789012:role/existing-operations-role"
-  }
-
-  assert {
-    condition = (
-      jsondecode(aws_sqs_queue_policy.eventbridge["intake"].policy).Statement[0].Condition.ArnEquals["aws:SourceArn"] == aws_cloudwatch_event_rule.triggers.arn &&
-      jsondecode(aws_sqs_queue_policy.eventbridge["intake"].policy).Statement[1].Condition == {
-        ArnNotEquals            = { "aws:SourceArn" = aws_cloudwatch_event_rule.triggers.arn }
-        StringNotEqualsIfExists = { "aws:CalledViaLast" = "sqs.amazonaws.com" }
-      } &&
-      jsondecode(aws_sqs_queue_policy.eventbridge["intake"].policy).Statement[2].Condition == {
-        ArnNotEquals = {
-          "aws:SourceArn"    = aws_cloudwatch_event_rule.triggers.arn
-          "aws:PrincipalArn" = var.redrive_operator_role_arn
-        }
-      }
-    )
-    error_message = "Non-EventBridge sends must be denied unless both SQS mediation and the approved operator role are present."
-  }
 
   assert {
     condition = (
@@ -91,16 +72,20 @@ run "only_the_approved_operator_can_redrive_through_sqs" {
         StringNotEqualsIfExists = { "aws:PrincipalServiceName" = "sqs.amazonaws.com" }
       }
     )
-    error_message = "Direct sends to the DLQ must not bypass the intake policy during replay."
+    error_message = "The diagnostic queue must reject direct sends, not EventBridge or SQS dead-letter delivery."
   }
 }
 
-run "redrive_operator_must_belong_to_the_intake_account" {
+run "both_failure_paths_feed_the_diagnostic_queue" {
   command = plan
 
-  variables {
-    redrive_operator_role_arn = "arn:aws:iam::210987654321:role/existing-operations-role"
+  assert {
+    condition = (
+      one(aws_cloudwatch_event_target.intake.dead_letter_config).arn == aws_sqs_queue.dlq.arn &&
+      jsondecode(aws_sqs_queue.intake.redrive_policy).deadLetterTargetArn == aws_sqs_queue.dlq.arn &&
+      jsondecode(aws_sqs_queue_redrive_allow_policy.dlq.redrive_allow_policy).redrivePermission == "byQueue" &&
+      jsondecode(aws_sqs_queue_redrive_allow_policy.dlq.redrive_allow_policy).sourceQueueArns == [aws_sqs_queue.intake.arn]
+    )
+    error_message = "EventBridge delivery failures and exhausted intake retries must reach the same DLQ."
   }
-
-  expect_failures = [aws_sqs_queue_policy.eventbridge]
 }

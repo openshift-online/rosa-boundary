@@ -62,58 +62,27 @@ resource "aws_sqs_queue_policy" "eventbridge" {
   queue_url = each.value.url
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = concat([{
+    Statement = [{
       Effect    = "Allow"
       Principal = { Service = "events.amazonaws.com" }
       Action    = "sqs:SendMessage"
       Resource  = each.value.arn
       Condition = { ArnEquals = { "aws:SourceArn" = local.rule_arn } }
-      }], each.key == "intake" ? [{
-      # A same-account IAM grant otherwise lets callers bypass EventBridge.
+      }, {
+      # Block direct sends even with a same-account IAM grant. SQS dead-lettering
+      # is an additional legitimate writer only on the diagnostic queue.
       Effect    = "Deny"
       Principal = "*"
       Action    = "sqs:SendMessage"
       Resource  = each.value.arn
       Condition = merge(
         { ArnNotEquals = { "aws:SourceArn" = local.rule_arn } },
-        var.redrive_operator_role_arn == null ? {} : {
-          StringNotEqualsIfExists = { "aws:CalledViaLast" = "sqs.amazonaws.com" }
-        }
+        each.key == "dlq" ? {
+          StringNotEqualsIfExists = { "aws:PrincipalServiceName" = "sqs.amazonaws.com" }
+        } : {}
       )
-      }] : [], each.key == "intake" && var.redrive_operator_role_arn != null ? [{
-      # An SQS-mediated request still needs to come from the approved operator role.
-      Effect    = "Deny"
-      Principal = "*"
-      Action    = "sqs:SendMessage"
-      Resource  = each.value.arn
-      Condition = {
-        ArnNotEquals = {
-          "aws:SourceArn"    = local.rule_arn
-          "aws:PrincipalArn" = var.redrive_operator_role_arn
-        }
-      }
-      }] : [], each.key == "dlq" && var.redrive_operator_role_arn != null ? [{
-      # Direct writes to the DLQ must not become trusted input during replay.
-      Effect    = "Deny"
-      Principal = "*"
-      Action    = "sqs:SendMessage"
-      Resource  = each.value.arn
-      Condition = {
-        ArnNotEquals            = { "aws:SourceArn" = local.rule_arn }
-        StringNotEqualsIfExists = { "aws:PrincipalServiceName" = "sqs.amazonaws.com" }
-      }
-    }] : [])
+    }]
   })
-
-  lifecycle {
-    precondition {
-      condition = var.redrive_operator_role_arn == null ? true : can(regex(
-        "^arn:${data.aws_partition.current.partition}:iam::${var.account_id}:role/[A-Za-z0-9_+=,.@/-]+$",
-        var.redrive_operator_role_arn
-      ))
-      error_message = "Reuse an IAM operator role in the intake account."
-    }
-  }
 }
 
 resource "aws_cloudwatch_event_target" "intake" {

@@ -178,7 +178,7 @@ def process(event, context):
 
 
 def lambda_handler(event, context):
-    """Let SQS retry failures and redrive them without replaying successful records."""
+    """Report only failed records for SQS to retry, then dead-letter for diagnosis."""
     failures = []
     for record in event["Records"]:
         try:

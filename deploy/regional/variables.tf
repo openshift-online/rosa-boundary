@@ -157,7 +157,7 @@ variable "container_image" {
 }
 
 variable "powertools_layer_revision" {
-  description = "Approved AWS Powertools Python 3.11 x86_64 layer revision for create-investigation ZIP in this region. Null means no approval."
+  description = "Approved AWS Powertools Python 3.14 x86_64 layer revision for create-investigation ZIP in this region. Null means no approval."
   type        = number
   default     = null
 

@@ -252,7 +252,7 @@ resource "aws_lambda_function" "reap_investigations" {
   role             = data.aws_iam_role.reap_investigations_lambda.arn
   handler          = "handler.lambda_handler"
   source_code_hash = data.archive_file.reap_investigations_lambda.output_base64sha256
-  runtime          = "python3.11"
+  runtime          = "python3.14"
   timeout          = 300 # 5 minutes (enough to process many investigations)
   memory_size      = 256 # Need more memory than task reaper for directory operations
 

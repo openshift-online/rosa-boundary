@@ -81,9 +81,9 @@ run "zip" {
   assert {
     condition = (
       aws_lambda_function.create_investigation.package_type == "Zip" &&
-      aws_lambda_function.create_investigation.layers == tolist(["arn:aws:lambda:us-east-1:017000801446:layer:AWSLambdaPowertoolsPythonV3-python311-x86_64:7"]) &&
+      aws_lambda_function.create_investigation.layers == tolist(["arn:aws:lambda:us-east-1:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:7"]) &&
       one(aws_lambda_function.create_investigation.architectures) == "x86_64" &&
-      aws_lambda_function.create_investigation.runtime == "python3.11" &&
+      aws_lambda_function.create_investigation.runtime == "python3.14" &&
       aws_lambda_function.create_investigation.handler == "handler.lambda_handler" &&
       { for member in data.archive_file.create_investigation_lambda.source : member.filename => member.content } == {
         "handler.py"             = file("${path.module}/../../lambda/create-investigation/handler.py")

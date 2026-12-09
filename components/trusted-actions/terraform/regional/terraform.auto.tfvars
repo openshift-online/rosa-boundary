@@ -68,5 +68,10 @@ _deletion_approvals = [
   {
     address = "aws_lb_target_group.app",
     expires_at = "2026-12-18T00:00:00Z"
+  },
+  {
+    address = "aws_lambda_invocation.db_bootstrap[0]",
+    expires_at = "2026-12-18T00:00:00Z",
+    reason = "Disabling the db bootstrap gate after the stage cutover removes the one-shot invocation; the orchestrator Lambda and lock table remain inert."
   }
 ]

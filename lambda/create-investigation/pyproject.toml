@@ -8,6 +8,7 @@ dependencies = [
 ]
 
 [dependency-groups]
+typecheck = ["ty>=1,<2"]
 dev = [
     "PyJWT>=2.15.1",
     "cryptography>=50.0.2",

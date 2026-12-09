@@ -7,6 +7,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: typecheck-lambda
+        name: Type-check Python Lambdas
+        entry: make typecheck-lambda
+        language: system
+        files: ^(lambda/|Makefile$|\.pre-commit-config\.yaml$)
+        pass_filenames: false
       - id: dashboard-manifest
         name: dashboard manifest matches source JSON
         entry: python3 scripts/generate_dashboard_manifest.py --check

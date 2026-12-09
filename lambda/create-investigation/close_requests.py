@@ -775,6 +775,7 @@ def handle_close_status(body, identity, config, clients):
         if TAG_SEAL in tags:
             seal_state = 'managed' if tags.get(TAG_MANAGED) == MANAGED_BY else 'legacy'
 
+    result: dict[str, object]
     if status_record:
         status = status_record.get('status', STATUS_UNKNOWN)
         result = {

@@ -60,7 +60,8 @@ instead. Report checks not run separately from skips reported by a suite.
 | Run from the root | What it checks |
 | --- | --- |
 | `make test-cli` | Root Go tests; CLI tests are alongside the code in [`internal/`](../internal/). |
-| `make test-lambda` | All three Lambda unit suites; use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one Lambda. Handlers and tests are co-located under [`lambda/`](../lambda/), with AWS clients mocked. |
+| `make test-lambda` | All four Lambda unit suites; use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one Lambda. Handlers and tests are co-located under [`lambda/`](../lambda/), with AWS clients mocked. |
+| `make typecheck-lambda` | Runs uv-locked ty 1.x against each Lambda's production source and shared modules under Python 3.11. The pre-commit hook and Prow presubmit use this same target. |
 | `make test-shell` | [Bats runtime tests](../tests/shell/) and LocalStack [Compose](../tests/localstack/compose.bats) and [CI startup](../tests/localstack/ci-run.bats) regressions; no running containers, license, AWS credentials, or AWS region needed. |
 | `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |
 | `make test` | Go coverage plus the Lambda, build-helper and Bats suites. |
@@ -71,6 +72,8 @@ When writing Go tests, use the standard `testing` package. See
 [config tests](../internal/config/config_test.go) for table-driven subtests and
 [Lambda client tests](../internal/lambda/client_test.go) for mocking the
 `lambdaInvoker` interface instead of calling the AWS SDK.
+
+The type check uses separate `.venv-typecheck` environments: the create-investigation project includes its Powertools dependency, while the other three functions use the boto3-only project under [`lambda/typecheck`](../lambda/typecheck/pyproject.toml). ty is a development dependency and is not packaged into Lambda ZIPs or layers. Run the check from a Git checkout; it uses tracked sources to avoid checking locally vendored dependencies.
 
 For Python, see [create-investigation tests](../lambda/create-investigation/test_handler.py)
 for pytest cases grouped by feature, patching AWS client construction before

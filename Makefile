@@ -187,7 +187,25 @@ test-shell: ## Run shell runtime and LocalStack startup regression tests (no con
 # Lambda unit testing
 .PHONY: test-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation
 
-test-lambda: test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation ## Run all Lambda unit tests
+test-lambda: test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-pagerduty-create-investigation ## Run all Lambda unit tests
+
+.PHONY: typecheck-lambda test-lambda-pagerduty-create-investigation
+# Match the managed Lambda runtime, not the root development Python.
+LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck uv run --locked --python 3.11 --no-dev --group typecheck
+# Ignore vendored build output and co-located unit tests.
+LAMBDA_SOURCE = $(filter-out %/conftest.py %/workspace_test_support.py $(wildcard lambda/$(1)/test_*.py),$(shell git ls-files 'lambda/$(1)/*.py'))
+
+# Keep existing datetime serialization unchanged; deprecations are not type errors.
+TY_CHECK = ty check --ignore deprecated
+
+typecheck-lambda: ## Type-check the Python 3.11 Lambda production source
+	$(LAMBDA_TY) --project lambda/create-investigation $(TY_CHECK) $(call LAMBDA_SOURCE,create-investigation)
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --extra-search-path lambda/common $(call LAMBDA_SOURCE,pagerduty-create-investigation) lambda/common
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(call LAMBDA_SOURCE,reap-tasks)
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(call LAMBDA_SOURCE,reap-investigations)
+
+test-lambda-pagerduty-create-investigation: ## Run PagerDuty creator Lambda unit tests
+	uv run --project lambda/create-investigation --locked --python 3.11 pytest lambda/pagerduty-create-investigation
 
 test-lambda-reap-tasks: ## Run reap-tasks Lambda unit tests
 	@echo "Running reap-tasks unit tests..."
@@ -322,6 +340,7 @@ help:
 	@echo ""
 	@echo "Lambda Targets:"
 	@echo "  make test-lambda                         - Run all Lambda unit tests"
+	@echo "  make typecheck-lambda                    - Type-check Lambda production source"
 	@echo "  make test-lambda-reap-tasks              - Run reap-tasks unit tests"
 	@echo "  make test-lambda-reap-investigations     - Run reap-investigations unit tests"
 	@echo "  make test-lambda-create-investigation    - Run create-investigation unit tests"

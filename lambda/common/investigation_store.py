@@ -28,7 +28,7 @@ IDENTIFIER_PATTERN = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._-]*$')
 class HandoverFailedError(Exception):
     """Raised when investigation access point or task admission fails."""
 
-    def __init__(self, message: str, failed_tasks: list = None, status_code: int = 500,
+    def __init__(self, message: str, failed_tasks: list | None = None, status_code: int = 500,
                  existing_session_id: Optional[str] = None):
         super().__init__(message)
         self.failed_tasks = failed_tasks or []

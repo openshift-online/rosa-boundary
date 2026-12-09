@@ -35,7 +35,7 @@ import logging
 import re
 import hashlib
 import uuid
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, cast
 from datetime import datetime, timedelta, timezone
 
 import boto3
@@ -131,7 +131,7 @@ def validate_identifier(value: str, name: str) -> None:
 work_seconds = records.work_seconds
 
 
-def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
+def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict[str, int]:
     """
     Main Lambda handler for reaping stale investigations.
 
@@ -231,8 +231,8 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 # Missing CreatedAt identifies a retired legacy investigation.
                 stamp = tags.get('CreatedAt')
                 created = datetime.fromisoformat(stamp.replace('Z', '+00:00')) if stamp else None
-                expired = created is None or now - created >= timedelta(hours=EXPIRY_HOURS)
-                if not expired and now - created < IDLE_WINDOW:
+                expired = created is None or now - created >= timedelta(hours=EXPIRY_HOURS)  # ty: ignore[unsupported-operator]
+                if not expired and now - created < IDLE_WINDOW:  # ty: ignore[unsupported-operator]
                     skipped += 1
                     continue
                 reap_success = reap_investigation(cluster_id, investigation_id, ap_id, context,
@@ -294,7 +294,7 @@ def build_finalizer() -> close_finalization.Finalizer:
     )
 
 
-def process_close_work(context: Any, discovery_errors: List[Exception]) -> Dict[str, int]:
+def process_close_work(context: records.RemainingTimeContext, discovery_errors: List[Exception]) -> dict[str, int]:
     """Finalize explicit close requests and activate eligible auto-close intents.
 
     Discovery/configuration failures invalidate the run and propagate to Lambda.
@@ -379,7 +379,7 @@ def _answered(status: Optional[Dict[str, Any]], token: str, stamp: str) -> bool:
         return False
 
 
-def finalize_close_requests(finalizer, context: Any, summary: Dict[str, int]) -> int:
+def finalize_close_requests(finalizer, context: records.RemainingTimeContext, summary: dict[str, int]) -> int:
     """Finalize recorded close requests within this invocation's budget.
 
     Records are object-locked and never deleted, so the scan must be able to
@@ -477,11 +477,13 @@ def _cleanup_pending(status):
 
 
 def finalize_one(finalizer, cluster_id: str, investigation_id: str,
-                 request: Dict[str, Any], mode: str, context: Any, existing=_UNREAD) -> bool:
+                 request: Dict[str, Any], mode: str, context: records.RemainingTimeContext, existing: object = _UNREAD) -> bool:
     """Resolve the workspace and run one finalization pass."""
     if existing is _UNREAD:
         existing = finalizer.get_json(records.status_key(cluster_id, investigation_id),
                                       records.KIND_STATUS)
+    # The sentinel has been resolved; callers may also supply a previously read record.
+    existing = cast(dict[str, Any] | None, existing)
     if existing and existing.get('status') == records.STATUS_COMPLETED:
         return True
     recovery = _cleanup_pending(existing)
@@ -537,7 +539,7 @@ def _finalize_one(finalizer, cluster_id, investigation_id, request, mode, contex
     return status.get('status') == records.STATUS_COMPLETED
 
 
-def activate_auto_close_intents(finalizer, context: Any, summary=None) -> int:
+def activate_auto_close_intents(finalizer, context: records.RemainingTimeContext, summary=None) -> int:
     """Turn eligible auto-close intents into recorded close requests.
 
     An intent is activated only once its own task is observed stopped and the
@@ -663,7 +665,7 @@ def list_investigation_access_points() -> List[Dict[str, Any]]:
 
 
 def reap_investigation(cluster_id: str, investigation_id: str, access_point_id: str,
-                       context: Any, *, created, now, expired) -> Optional[bool]:
+                       context: records.RemainingTimeContext, *, created, now, expired) -> Optional[bool]:
     """Record scheduled closure intent and attempt the shared verified gate.
 
     Stale reaping has no separate, backup-only destructive path. It runs the

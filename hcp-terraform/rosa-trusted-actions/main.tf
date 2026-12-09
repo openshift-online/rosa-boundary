@@ -361,9 +361,9 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_enabled"
-          value       = "true"
+          value       = "false"
           category    = "terraform"
-          description = "Gate the database bootstrap on apply. TRUE FOR THE CUTOVER: the first apply that creates the Aurora cluster must also run the bootstrap or the app role trusted_actions_app never exists and the service crash-loops. Flip to false in the apply-after. While true, the ECS service desired count is db_bootstrap_desired_count."
+          description = "Steady state after the cutover: the bootstrap has been applied, so the invocation resource is gone. The orchestrator function, its role and the lock table remain but are inert. Flip back to true only for a rebuilt cluster or a new cutover."
         },
         {
           key         = "db_bootstrap_lambda_image"
@@ -620,9 +620,9 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_enabled"
-          value       = "true"
+          value       = "false"
           category    = "terraform"
-          description = "Same cutover contract as the us-east-1 regional: the first apply that creates this region's Aurora cluster must also run the bootstrap. Flip to false in the apply-after; steady state is false."
+          description = "Steady state: same contract as the us-east-1 regional. Only apply this flip after this region's bootstrap invocation has succeeded; the orchestrator function, its role and the lock table remain but are inert."
         },
         {
           key         = "db_bootstrap_lambda_image"

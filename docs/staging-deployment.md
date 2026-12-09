@@ -336,7 +336,7 @@ for an operational change.
 | `keycloak_issuer_url` | `https://auth.redhat.com/auth/realms/EmployeeIDP` | Red Hat SSO (EmployeeIDP) |
 | `required_groups` | `["ai-sd-sre"]` | OIDC groups authorized to create investigations |
 | `abac_tag_key` | `uuid` | ECS task tag key for ABAC isolation |
-| `powertools_layer_revision` | `44` | Version of the regional Python 3.11/x86_64 layer; verify ARN, hash and attach permission per target |
+| `powertools_layer_revision` | `44` | Version of the regional Python 3.14/x86_64 layer; verify ARN, hash and attach permission per target |
 | `default_tags` | *(account-specific)* | Organization-standard FinOps tags applied via provider `default_tags`; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `ignored_tag_keys` | *(account-specific)* | Tag keys excluded from Terraform reconciliation; see [Externally Managed Tags and Settings](#externally-managed-tags-and-settings) |
 | `log_retention_days` | *(account-specific)* | Must match the retention enforced by the account's external integrations |

@@ -191,7 +191,7 @@ test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigat
 
 .PHONY: typecheck-lambda test-lambda-pagerduty-create-investigation
 # Match the managed Lambda runtime, not the root development Python.
-LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck uv run --locked --python 3.11 --no-dev --group typecheck
+LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck uv run --locked --python 3.14 --no-dev --group typecheck
 # Match the Terraform ZIP inputs. The Prow test image need not contain .git.
 LAMBDA_CREATE_SOURCE = $(addprefix lambda/create-investigation/,handler.py close_requests.py investigation_store.py)
 LAMBDA_REAP_TASKS_SOURCE = $(addprefix lambda/reap-tasks/,handler.py task_observability.py)
@@ -200,14 +200,14 @@ LAMBDA_REAP_INVESTIGATIONS_SOURCE = $(filter-out $(wildcard lambda/reap-investig
 # Keep existing datetime serialization unchanged; deprecations are not type errors.
 TY_CHECK = ty check --ignore deprecated
 
-typecheck-lambda: ## Type-check the Python 3.11 Lambda production source
+typecheck-lambda: ## Type-check the Python 3.14 Lambda production source
 	$(LAMBDA_TY) --project lambda/create-investigation $(TY_CHECK) $(LAMBDA_CREATE_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --extra-search-path lambda/common lambda/pagerduty-create-investigation/handler.py lambda/common
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_TASKS_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_INVESTIGATIONS_SOURCE)
 
 test-lambda-pagerduty-create-investigation: ## Run PagerDuty creator Lambda unit tests
-	uv run --project lambda/create-investigation --locked --python 3.11 pytest lambda/pagerduty-create-investigation
+	uv run --project lambda/create-investigation --locked --python 3.14 pytest lambda/pagerduty-create-investigation
 
 test-lambda-reap-tasks: ## Run reap-tasks Lambda unit tests
 	@echo "Running reap-tasks unit tests..."
@@ -219,7 +219,7 @@ test-lambda-reap-investigations: ## Run reap-investigations Lambda unit tests
 
 test-lambda-create-investigation: ## Run create-investigation Lambda unit tests
 	@echo "Running create-investigation unit tests..."
-	cd lambda/create-investigation && uv run --locked --python 3.11 pytest test_handler.py test_close_requests.py -v
+	cd lambda/create-investigation && uv run --locked --python 3.14 pytest test_handler.py test_close_requests.py -v
 
 # Build helper unit tests
 test-github-dl: ## Run all build-helper unit and contract tests (venv auto-created in /tmp)

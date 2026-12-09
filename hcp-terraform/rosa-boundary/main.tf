@@ -367,7 +367,7 @@ module "rosa_boundary" {
       variable_set_names     = ["rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds"]
       variables = [
         {
-          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          # Powertools Python 3.41.0, Python 3.14/x86_64.
           key      = "powertools_layer_revision"
           value    = "44"
           category = "terraform"
@@ -544,7 +544,7 @@ module "rosa_boundary" {
       variable_set_names     = ["rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds"]
       variables = [
         {
-          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          # Powertools Python 3.41.0, Python 3.14/x86_64.
           key      = "powertools_layer_revision"
           value    = "44"
           category = "terraform"
@@ -953,7 +953,7 @@ module "rosa_boundary" {
       variable_set_names     = ["rosa-boundary-rosa-boundary-prod-default-aws-dynamic-creds"]
       variables = [
         {
-          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          # Powertools Python 3.41.0, Python 3.14/x86_64.
           key      = "powertools_layer_revision"
           value    = "44"
           category = "terraform"
@@ -1198,7 +1198,7 @@ module "rosa_boundary" {
       variable_set_names     = ["rosa-boundary-rosa-boundary-prod-default-aws-dynamic-creds"]
       variables = [
         {
-          # Powertools Python 3.41.0, Python 3.11/x86_64.
+          # Powertools Python 3.41.0, Python 3.14/x86_64.
           key      = "powertools_layer_revision"
           value    = "44"
           category = "terraform"

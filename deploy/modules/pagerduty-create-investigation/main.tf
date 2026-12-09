@@ -129,7 +129,7 @@ resource "aws_lambda_function" "creator" {
   description      = "Create or reuse a Boundary investigation for a PagerDuty incident."
   role             = aws_iam_role.creator.arn
   handler          = "handler.lambda_handler"
-  runtime          = "python3.11"
+  runtime          = "python3.14"
   filename         = data.archive_file.creator.output_path
   source_code_hash = data.archive_file.creator.output_base64sha256
   timeout          = 30

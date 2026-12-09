@@ -60,8 +60,8 @@ instead. Report checks not run separately from skips reported by a suite.
 | Run from the root | What it checks |
 | --- | --- |
 | `make test-cli` | Root Go tests; CLI tests are alongside the code in [`internal/`](../internal/). |
-| `make test-lambda` | Type checking and all four Lambda unit suites under Python 3.11. The existing Prow Lambda unit test job runs this target. Use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one unit suite. |
-| `make typecheck-lambda` | Runs uv-locked ty 1.x against each Lambda's production source and shared modules under Python 3.11. `make test-lambda` and the pre-commit hook both call this target. |
+| `make test-lambda` | Type checking and all four Lambda unit suites under Python 3.14. The existing Prow Lambda unit test job runs this target. Use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one unit suite. |
+| `make typecheck-lambda` | Runs uv-locked ty 1.x against each Lambda's production source and shared modules under Python 3.14. `make test-lambda` and the pre-commit hook both call this target. |
 | `make test-shell` | [Bats runtime tests](../tests/shell/) and LocalStack [Compose](../tests/localstack/compose.bats) and [CI startup](../tests/localstack/ci-run.bats) regressions; no running containers, license, AWS credentials, or AWS region needed. |
 | `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |
 | `make test` | Go coverage plus the Lambda, build-helper and Bats suites. |

@@ -363,7 +363,7 @@ module "rosa_trusted_actions" {
           key         = "db_bootstrap_enabled"
           value       = "true"
           category    = "terraform"
-          description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which fetches the RDS-managed master secret itself, applies the idempotent bootstrap SQL against Aurora, and fails the apply unless it succeeds. TRUE FOR THE CUTOVER: the first apply that creates the Aurora cluster must also run the bootstrap or the app role trusted_actions_app never exists and the service crash-loops. Flip to false in the apply-after (the SQL is idempotent, so a re-run is safe) — steady state must leave it false so rotation of the RDS-managed master secret never triggers bootstrap runs. While true, the ECS service desired count is db_bootstrap_desired_count."
+          description = "Gate the database bootstrap on apply. TRUE FOR THE CUTOVER: the first apply that creates the Aurora cluster must also run the bootstrap or the app role trusted_actions_app never exists and the service crash-loops. Flip to false in the apply-after. While true, the ECS service desired count is db_bootstrap_desired_count."
         },
         {
           key         = "db_bootstrap_lambda_image"

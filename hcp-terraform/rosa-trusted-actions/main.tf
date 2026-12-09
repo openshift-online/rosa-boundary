@@ -290,10 +290,10 @@ module "rosa_trusted_actions" {
               allowed_secrets: []
             ocm:
               base_url: https://api.stage.openshift.com
-              client_id: ${var.ocm_client_id}
+              client_id: ${var.ocm_client_id_stage}
             backplane:
               base_url: https://api.stage.backplane.openshift.com
-              client_id: ${var.backplane_client_id}
+              client_id: ${var.backplane_client_id_stage}
             roles:
               - id: SREP
                 amsResource: BackplaneOsdSrepResource
@@ -555,10 +555,10 @@ module "rosa_trusted_actions" {
               allowed_secrets: []
             ocm:
               base_url: https://api.stage.openshift.com
-              client_id: ${var.ocm_client_id}
+              client_id: ${var.ocm_client_id_stage}
             backplane:
               base_url: https://api.stage.backplane.openshift.com
-              client_id: ${var.backplane_client_id}
+              client_id: ${var.backplane_client_id_stage}
             roles:
               - id: SREP
                 amsResource: BackplaneOsdSrepResource
@@ -886,10 +886,10 @@ module "rosa_trusted_actions" {
               allowed_secrets: []
             ocm:
               base_url: https://api.openshift.com
-              client_id: ${var.ocm_client_id}
+              client_id: ${var.ocm_client_id_prod}
             backplane:
               base_url: https://api.backplane.openshift.com
-              client_id: ${var.backplane_client_id}
+              client_id: ${var.backplane_client_id_prod}
             roles:
               - id: SREP
                 amsResource: BackplaneOsdSrepResource
@@ -951,18 +951,6 @@ module "rosa_trusted_actions" {
           value       = ""
           category    = "terraform"
           description = "Empty for prod, which uses SQLite (enable_aurora = false); use an ECR @sha256 digest when Aurora is enabled."
-        },
-        {
-          key       = "ocm_client_secret"
-          value     = var.ocm_client_secret
-          category  = "terraform"
-          sensitive = true
-        },
-        {
-          key       = "backplane_client_secret"
-          value     = var.backplane_client_secret
-          category  = "terraform"
-          sensitive = true
         }
       ]
     }

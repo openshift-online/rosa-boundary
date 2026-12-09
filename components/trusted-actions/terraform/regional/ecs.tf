@@ -28,9 +28,17 @@ locals {
     { name = "ROSA_TA_JWK_CERT_URL", value = var.jwk_cert_url },
     { name = "ROSA_TA_ALLOWED_ACCOUNTS", value = var.allowed_accounts },
     { name = "AWS_REGION", value = var.aws_region },
-    { name = "DATABASE_URL", value = "/data/trusted_actions.db" },
+    # DB: Aurora IAM auth vs SQLite file — gated on enable_aurora
     { name = "ROSA_TA_CONFIG_HASH", value = sha256(local.app_config_effective) },
     ],
+    var.enable_aurora ? [
+      { name = "ROSA_TA_DB_HOST", value = aws_rds_cluster.main[0].endpoint },
+      { name = "ROSA_TA_DB_PORT", value = tostring(aws_rds_cluster.main[0].port) },
+      { name = "ROSA_TA_DB_NAME", value = var.db_name },
+      { name = "ROSA_TA_DB_USER", value = local.db_app_username },
+      { name = "ROSA_TA_DB_SSLMODE", value = "verify-full" },
+      { name = "ROSA_TA_DB_SSLROOTCERT", value = "/etc/ssl/certs/rds-global-bundle.pem" },
+    ] : [{ name = "DATABASE_URL", value = "/data/trusted_actions.db" }],
     [for name, value in local.compat_env : { name = name, value = value } if value != ""],
   )
 
@@ -77,14 +85,20 @@ resource "aws_s3_object" "config" {
 }
 
 resource "aws_ecs_task_definition" "app" {
-  family             = var.app_name
-  task_role_arn      = local.global.iam_role_task_arn
-  execution_role_arn = local.global.iam_role_task_execution_arn
-  network_mode       = "bridge"
+  family                   = var.app_name
+  task_role_arn            = var.enable_aurora ? aws_iam_role.task[0].arn : local.global.iam_role_task_arn
+  execution_role_arn       = local.global.iam_role_task_execution_arn
+  network_mode             = var.enable_aurora ? "awsvpc" : "bridge"
+  requires_compatibilities = var.enable_aurora ? ["FARGATE"] : null
+  cpu                      = var.enable_aurora ? var.task_cpu : null
+  memory                   = var.enable_aurora ? var.task_memory : null
 
-  volume {
-    name      = "sqlite-data"
-    host_path = "/mnt/ecs-data"
+  dynamic "volume" {
+    for_each = var.enable_aurora ? [] : [1]
+    content {
+      name      = "sqlite-data"
+      host_path = "/mnt/ecs-data"
+    }
   }
 
   volume {
@@ -123,10 +137,10 @@ resource "aws_ecs_task_definition" "app" {
 
       portMappings = [{ containerPort = 8080, hostPort = 8080, protocol = "tcp" }]
 
-      mountPoints = [
-        { sourceVolume = "sqlite-data", containerPath = "/data", readOnly = false },
-        { sourceVolume = "config-data", containerPath = "/config", readOnly = true },
-      ]
+      mountPoints = concat(
+        var.enable_aurora ? [] : [{ sourceVolume = "sqlite-data", containerPath = "/data", readOnly = false }],
+        [{ sourceVolume = "config-data", containerPath = "/config", readOnly = true }]
+      )
 
       environment = local.container_environment
       secrets     = local.container_secrets
@@ -144,18 +158,46 @@ resource "aws_ecs_task_definition" "app" {
       memory = 512
     }
   ])
+
   depends_on = [
     aws_s3_object.config,
   ]
+
+  # Task definitions are immutable revisions: register the new revision
+  # before deregistering the old one. Terraform's default destroy-before-create
+  # ordering deadlocks the plan (Error: Cycle) whenever this resource and
+  # aws_ecs_service.app are replaced in the same apply — the Aurora cutover
+  # flips network_mode here and launch_type on the service at once. The service
+  # cannot be create_before_destroy (ECS allows one service per name in a
+  # cluster), but the task definition can, and that ordering is what ECS
+  # expects anyway.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_ecs_service" "app" {
-  name                 = var.app_name
-  cluster              = aws_ecs_cluster.main.id
-  task_definition      = aws_ecs_task_definition.app.arn
-  desired_count        = 1
-  launch_type          = "EC2"
+  name            = var.app_name
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.app.arn
+  # Database bootstrap gate: while db_bootstrap_enabled = true the count is
+  # db_bootstrap_desired_count (0 on a greenfield deployment holds the
+  # service at zero tasks); the depends_on below orders startup after a
+  # successful bootstrap invocation, so the service never starts against an
+  # unbootstrapped — or rebuilt, unbootstrapped — database. Disabling the
+  # gate (the steady state) uses service_desired_count.
+  desired_count        = var.enable_aurora ? (var.db_bootstrap_enabled ? var.db_bootstrap_desired_count : var.service_desired_count) : 1
+  launch_type          = var.enable_aurora ? "FARGATE" : "EC2"
   force_new_deployment = true
+
+  dynamic "network_configuration" {
+    for_each = var.enable_aurora ? [1] : []
+    content {
+      subnets          = [local.private_subnet_a, local.private_subnet_b]
+      security_groups  = [aws_security_group.ecs_task.id]
+      assign_public_ip = false
+    }
+  }
 
   load_balancer {
     target_group_arn = aws_lb_target_group.app.arn
@@ -163,15 +205,27 @@ resource "aws_ecs_service" "app" {
     container_port   = 8080
   }
 
-  ordered_placement_strategy {
-    type  = "binpack"
-    field = "cpu"
-  }
+  deployment_minimum_healthy_percent = var.enable_aurora ? 100 : 0
+  deployment_maximum_percent         = var.enable_aurora ? 200 : 100
+  health_check_grace_period_seconds  = var.enable_aurora ? 60 : null
+  enable_execute_command             = var.enable_aurora ? true : null
 
-  deployment_minimum_healthy_percent = 0
-  deployment_maximum_percent         = 100
+  dynamic "ordered_placement_strategy" {
+    for_each = var.enable_aurora ? [] : [1]
+    content {
+      type  = "binpack"
+      field = "cpu"
+    }
+  }
 
   depends_on = [
     aws_lb_listener.http,
+    # Order service startup after a successful bootstrap invocation. This is
+    # what ties the gate to reality: with db_bootstrap_enabled = true the
+    # service (and its task placement) is only created/updated after
+    # aws_lambda_invocation.db_bootstrap succeeded in this apply. A rebuilt
+    # database changes the cluster resource ID, re-triggering the invocation
+    # before the service can start against it.
+    aws_lambda_invocation.db_bootstrap,
   ]
 }

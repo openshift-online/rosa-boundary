@@ -355,7 +355,7 @@ RUN curl --silent --location --fail \
 # Build only the CLI from the nested module in this exact source context.
 # The compiler, source and module cache never enter the final image.
 # Go version and multi-arch manifest digest checked 2026-11-19.
-FROM registry.access.redhat.com/hi/go:1.27.4@sha256:4fe21d3d6933b7db4961803419144f2b25dce1fdc29aecdf75247ee574fbf153 AS rta-builder
+FROM registry.access.redhat.com/hi/go:1.27.5@sha256:0ca8d63651f59d13af425f857ce31afa5dbae0fa309110d5c1d1e0180253e3a7 AS rta-builder
 
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/trusted-actions
@@ -471,6 +471,8 @@ COPY skel/sre/ /etc/skel-sre/
 # The credential helper accepts only fixed OCM configure/clear operations and
 # writes exclusively to task-scoped mounts overlaid below the EFS-backed home.
 COPY --chmod=755 utils/rosa-boundary-credential-helper utils/neighbors /usr/local/bin/
+# Warn at the prompt when a Backplane kubeconfig token expires (renewal stopped).
+COPY --chmod=644 utils/rosa-boundary-backplane-expiry.sh /etc/profile.d/rosa-boundary-backplane-expiry.sh
 # Run the unprivileged rsync loop independently of interactive shells.
 COPY --chmod=755 utils/rosa-boundary-skill-sync.sh /usr/local/libexec/rosa-boundary-skill-sync.sh
 # Seed provider defaults without persisting AWS credential material.

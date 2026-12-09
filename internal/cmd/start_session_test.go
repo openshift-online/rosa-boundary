@@ -253,7 +253,7 @@ func TestFinishStartSessionJSONWarnsWithoutReportingCredentials(t *testing.T) {
 	}{
 		{"OCM injection failed", false, false, injectionWarning},
 		{"verbose OCM injection failed", false, true, injectionWarning},
-		{"verbose no-wait skips OCM", true, true, noWaitCredentialWarning("task-123", "boundary", "us-east-1")},
+		{"verbose no-wait skips OCM", true, true, noWaitCredentialWarning("task-123", "2abc", "boundary", "us-east-1")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			startNoWait, output.Verbose = tc.noWait, tc.verbose
@@ -323,7 +323,7 @@ func TestNoWaitCredentialWarningGivesProfileQualifiedRetry(t *testing.T) {
 	previous := selectedProfile
 	selectedProfile = "stage-east"
 	t.Cleanup(func() { selectedProfile = previous })
-	warning := noWaitCredentialWarning("task-123", "boundary", "us-east-1")
+	warning := noWaitCredentialWarning("task-123", "2abc", "boundary", "us-east-1")
 	for _, want := range []string{"--no-wait", "without OCM credentials", "once RUNNING", `rosa-boundary --profile 'stage-east' session credentials configure ocm 'task-123' --region 'us-east-1' --ecs-cluster 'boundary'`} {
 		if !strings.Contains(warning, want) {
 			t.Errorf("warning missing %q: %s", want, warning)

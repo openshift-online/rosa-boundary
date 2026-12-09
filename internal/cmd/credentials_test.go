@@ -171,6 +171,7 @@ func TestSessionCredentialFailureRetainsSessionAndCleanupCommand(t *testing.T) {
 	err := sessionCredentialFailure(
 		"INV-1",
 		"task-123",
+		"2abc",
 		"boundary",
 		"us-east-2",
 		credentials.Environment{Name: "staging", URL: credentials.StagingURL},
@@ -188,8 +189,8 @@ func TestSessionCredentialFailureWithoutLocalOCMURL(t *testing.T) {
 	previous := selectedProfile
 	selectedProfile = "stage-east"
 	t.Cleanup(func() { selectedProfile = previous })
-	warning := sessionCredentialFailure("INV-1", "task-123", "boundary", "us-east-1", credentials.Environment{}, credentials.FlowDevice, errors.New("local URL unavailable")).Error()
-	for _, want := range []string{"without confirmed OCM credentials", `session credentials configure ocm 'task-123' --region 'us-east-1' --ecs-cluster 'boundary' --auth-flow 'device'`, "specify --ocm-url", "session close"} {
+	warning := sessionCredentialFailure("INV-1", "task-123", "2abc", "boundary", "us-east-1", credentials.Environment{}, credentials.FlowDevice, errors.New("local URL unavailable")).Error()
+	for _, want := range []string{"without confirmed OCM credentials", "once OCM is configured, log in to Backplane inside the session with: ocm backplane login -- '2abc'", `session credentials configure ocm 'task-123' --region 'us-east-1' --ecs-cluster 'boundary' --auth-flow 'device'`, "specify --ocm-url", "session close"} {
 		if !strings.Contains(warning, want) {
 			t.Errorf("missing %q in %q", want, warning)
 		}
@@ -213,7 +214,7 @@ func TestFailedStartOCMLoginEmitsRetryWarning(t *testing.T) {
 		os.Stderr = old
 		_ = r.Close()
 	}()
-	warning := warnStartCredentialFailure("INV-1", "task-123", "boundary", "us-east-1",
+	warning := warnStartCredentialFailure("INV-1", "task-123", "2abc", "boundary", "us-east-1",
 		ocmSetup{environment: credentials.Environment{Name: "staging", URL: credentials.StagingURL}, flow: credentials.FlowDevice}, errors.New("OCM login denied"))
 	if err := w.Close(); err != nil {
 		t.Fatal(err)

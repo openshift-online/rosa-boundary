@@ -207,7 +207,7 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 	var credentialWarning string
 	backplaneLoggedIn := false
 	if startNoWait {
-		credentialWarning = noWaitCredentialWarning(sessionID, ecsCluster, cfg.AWSRegion)
+		credentialWarning = noWaitCredentialWarning(sessionID, clusterID, ecsCluster, cfg.AWSRegion)
 		output.Warning("%s", credentialWarning)
 	}
 
@@ -218,16 +218,10 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 		if ocmErr == nil {
 			renewal, ocmErr = configureOCMWithPendingToken(cmd.Context(), ecsClient, cfg.AWSRegion, creds, ecsCluster, sessionID, ocmOptions, pendingOCM, renewalAuth)
 		}
-		if ocmErr != nil {
-			credentialWarning = warnStartCredentialFailure(investigationID, sessionID, ecsCluster, cfg.AWSRegion, ocmOptions, ocmErr)
-			configureOCM = false
-		} else {
-			progress.phase(4, "Logging in to Backplane")
-			if loginErr := backplaneLoginForStart(cmd.Context(), ecsClient, cfg.AWSRegion, creds, sessionID, clusterID); loginErr != nil {
-				credentialWarning = warnBackplaneLoginFailure(sessionID, clusterID, ecsCluster, cfg.AWSRegion, loginErr)
-			} else {
-				backplaneLoggedIn = true
-			}
+		var warning string
+		configureOCM, backplaneLoggedIn, warning = afterStartOCM(cmd.Context(), ecsClient, cfg.AWSRegion, creds, investigationID, sessionID, clusterID, ecsCluster, ocmOptions, ocmErr)
+		if warning != "" {
+			credentialWarning = warning
 		}
 	}
 
@@ -397,7 +391,7 @@ func validateStartCredentials(explicit ...bool) (bool, ocmcredentials.Environmen
 	return true, environment, flow, nil
 }
 
-func sessionCredentialFailure(investigationID, sessionID, ecsCluster, region string, environment ocmcredentials.Environment, flow ocmcredentials.Flow, cause error) error {
+func sessionCredentialFailure(investigationID, sessionID, clusterID, ecsCluster, region string, environment ocmcredentials.Environment, flow ocmcredentials.Flow, cause error) error {
 	callbackNotice := ""
 	if flow == ocmcredentials.FlowAuthCode {
 		callbackNotice = "; auth-code retry requires a local browser callback (omit --auth-flow for the saved preference)"
@@ -407,19 +401,20 @@ func sessionCredentialFailure(investigationID, sessionID, ecsCluster, region str
 		callbackNotice += "; specify --ocm-url production, staging, or integration on retry"
 	}
 	return fmt.Errorf(
-		"investigation %q created session %q, but OCM credential configuration failed: %w; the session is still running without confirmed OCM credentials; retry with: %s%s; clean it up with: rosa-boundary --profile %s session close %s --yes --ecs-cluster %s --region %s",
-		investigationID, sessionID, cause, retry, callbackNotice, shellArgument(selectedProfile), shellArgument(sessionID), shellArgument(ecsCluster), shellArgument(region),
+		"investigation %q created session %q, but OCM credential configuration failed: %w; the session is still running without confirmed OCM credentials; retry with: %s%s%s; clean it up with: rosa-boundary --profile %s session close %s --yes --ecs-cluster %s --region %s",
+		investigationID, sessionID, cause, retry, callbackNotice, backplaneLoginFollowUp(clusterID), shellArgument(selectedProfile), shellArgument(sessionID), shellArgument(ecsCluster), shellArgument(region),
 	)
 }
 
-func warnStartCredentialFailure(investigationID, sessionID, ecsCluster, region string, setup ocmSetup, cause error) string {
-	warning := sessionCredentialFailure(investigationID, sessionID, ecsCluster, region, setup.environment, setup.flow, cause).Error()
+func warnStartCredentialFailure(investigationID, sessionID, clusterID, ecsCluster, region string, setup ocmSetup, cause error) string {
+	warning := sessionCredentialFailure(investigationID, sessionID, clusterID, ecsCluster, region, setup.environment, setup.flow, cause).Error()
 	output.Warning("%s", warning)
 	return warning
 }
 
-func noWaitCredentialWarning(sessionID, ecsCluster, region string) string {
-	return fmt.Sprintf("--no-wait launched session %q without OCM credentials; once RUNNING, configure them with: %s", sessionID, (ocmSetup{}).configureCommand(region, ecsCluster, sessionID))
+func noWaitCredentialWarning(sessionID, clusterID, ecsCluster, region string) string {
+	return fmt.Sprintf("--no-wait launched session %q without OCM credentials; once RUNNING, configure them with: %s%s",
+		sessionID, (ocmSetup{}).configureCommand(region, ecsCluster, sessionID), backplaneLoginFollowUp(clusterID))
 }
 
 func printStartSessionSummary(ecsCluster, clusterID, investigationID, sessionID, region string, noWait, connected bool, outcome sessionCloseOutcome) error {
@@ -487,6 +482,23 @@ func sanitizeSessionName(name string) string {
 }
 
 var backplaneLoginForStart = initializeBackplaneLogin
+
+// afterStartOCM decides what follows the OCM configuration attempt at session
+// create. The Backplane login runs only when OCM credentials were configured;
+// a failed OCM step skips it. It reports whether OCM stays configured, whether
+// the Backplane login succeeded, and the warning to surface (never claiming
+// success on failure).
+func afterStartOCM(ctx context.Context, ecsClient *awsclient.ECSClient, region string, creds *awsclient.TemporaryCredentials,
+	investigationID, sessionID, clusterID, ecsCluster string, setup ocmSetup, ocmErr error) (configured, backplaneLoggedIn bool, warning string) {
+	if ocmErr != nil {
+		return false, false, warnStartCredentialFailure(investigationID, sessionID, clusterID, ecsCluster, region, setup, ocmErr)
+	}
+	progressFor(ctx).phase(4, "Logging in to Backplane")
+	if err := backplaneLoginForStart(ctx, ecsClient, region, creds, sessionID, clusterID); err != nil {
+		return true, false, warnBackplaneLoginFailure(sessionID, clusterID, ecsCluster, region, err)
+	}
+	return true, true, ""
+}
 
 func backplaneLoginFailure(sessionID, clusterID, ecsCluster, region string, cause error) error {
 	return fmt.Errorf(

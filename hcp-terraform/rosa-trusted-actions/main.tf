@@ -37,7 +37,7 @@ module "rosa_trusted_actions" {
     # Manages: IAM, Secrets Manager, ACM validation CNAME.
     # Outputs are consumed directly by regional workspaces via terraform_remote_state.
     rosa-trusted-actions-global = {
-      terraform_version      = "1.16.0"
+      terraform_version      = "1.17.1"
       auto_apply             = true
       auto_apply_run_trigger = true
       working_directory      = "components/trusted-actions/terraform/global"
@@ -103,6 +103,12 @@ module "rosa_trusted_actions" {
           category = "terraform"
           hcl      = true
         },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          category    = "terraform"
+          description = "Digest-pinned ECR image for the db-bootstrap-orchestrator Lambda. Use the approved Konflux release's digest in this account and region; Lambda cannot pull directly from quay. Required in every apply, even when db_bootstrap_enabled = false, because Terraform always manages the function. Replace the placeholder with a valid @sha256 digest before applying."
+        },
         # public_zone_id: add when the public apex zone is available.
         # {
         #   key      = "public_zone_id"
@@ -119,7 +125,7 @@ module "rosa_trusted_actions" {
     # bucket is created in this workspace (s3_bucket_name_suffix must match
     # the global workspace's value).
     rosa-trusted-actions-stage = {
-      terraform_version      = "1.16.0"
+      terraform_version      = "1.17.1"
       auto_apply             = true
       auto_apply_run_trigger = true
       working_directory      = "components/trusted-actions/terraform/regional"
@@ -161,7 +167,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:dd617a2011eb6b863cebb608da27f341765b56de26dc537f1b29e58618ef6755"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:5b875f0a828525ba1d4f3be86a2decb030ec7c7fb95db1261a0a495d424a8d9f"
           category = "terraform"
         },
         {
@@ -334,7 +340,49 @@ module "rosa_trusted_actions" {
           EOT
           category = "terraform"
           hcl      = true
-        }
+        },
+        {
+          key         = "db_engine_version"
+          value       = "16.15"
+          category    = "terraform"
+          description = "Aurora PostgreSQL engine version, pinned. Must match a version the regional root's default db_instance_class supports."
+        },
+        {
+          key         = "db_instance_class"
+          value       = "db.t4g.medium"
+          category    = "terraform"
+          description = "Aurora instance class for each cluster instance."
+        },
+        {
+          key         = "enable_aurora"
+          value       = "true"
+          category    = "terraform"
+          description = "Use Aurora PostgreSQL + IAM DB auth. True only in stage — prod defaults to SQLite (enable_aurora = false)."
+        },
+        {
+          key         = "db_bootstrap_enabled"
+          value       = "true"
+          category    = "terraform"
+          description = "Gate the database bootstrap on apply. TRUE FOR THE CUTOVER: the first apply that creates the Aurora cluster must also run the bootstrap or the app role trusted_actions_app never exists and the service crash-loops. Flip to false in the apply-after. While true, the ECS service desired count is db_bootstrap_desired_count."
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          category    = "terraform"
+          description = "Digest-pinned ECR image for the db-bootstrap-orchestrator Lambda. Use the approved Konflux release's digest in this account and region; Lambda cannot pull directly from quay. Required in every apply, even when db_bootstrap_enabled = false, because Terraform always manages the function. Replace the placeholder with a valid @sha256 digest before applying."
+        },
+        {
+          key         = "db_bootstrap_desired_count"
+          value       = "2"
+          category    = "terraform"
+          description = "ECS service desired count while db_bootstrap_enabled = true. Defaults to the steady-state count so enabling the bootstrap never stops a running service; set 0 only for a greenfield deployment that must hold at zero tasks until the bootstrap is verified."
+        },
+        {
+          key         = "hcp_apply_role_arn"
+          value       = "arn:aws:iam::150100906299:role/hcp-tf-rosa-trusted-actions-apply"
+          category    = "terraform"
+          description = "The HCP dynamic-credential apply role for this workspace (created by hcp-terraform/aws-creds/rosa-boundary-stage). Grants the resource-based lambda:InvokeFunction permission on the db-bootstrap-orchestrator function so aws_lambda_invocation can run from HCP applies. It carries AdministratorAccess (module default), so the grant is documentation-of-intent more than a gate; keep it pinned to the exact role."
+        },
       ]
     }
 
@@ -345,7 +393,7 @@ module "rosa_trusted_actions" {
     # the us-east-1 regional. Networking comes from Boundary's stage us-west-2
     # network (rosa-boundary-stage-network-us-west-2, vpc-0542b778bebc15361).
     rosa-trusted-actions-stage-us-west-2 = {
-      terraform_version      = "1.16.0"
+      terraform_version      = "1.17.1"
       auto_apply             = true
       auto_apply_run_trigger = true
       working_directory      = "components/trusted-actions/terraform/regional"
@@ -384,7 +432,7 @@ module "rosa_trusted_actions" {
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:dd617a2011eb6b863cebb608da27f341765b56de26dc537f1b29e58618ef6755"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:5b875f0a828525ba1d4f3be86a2decb030ec7c7fb95db1261a0a495d424a8d9f"
           category = "terraform"
         },
         {
@@ -557,7 +605,43 @@ module "rosa_trusted_actions" {
           EOT
           category = "terraform"
           hcl      = true
-        }
+        },
+        {
+          key         = "lambda_ecr_destination_source_region"
+          value       = "us-east-1"
+          category    = "terraform"
+          description = "Opt in to managing this region's Lambda ECR destination. Replication from the us-east-1 source may create it first with default settings; Terraform imports it into the managed configuration (immutable tags, scan-on-push, 25-image retention). Leave empty in us-east-1, where the global root owns the source repository."
+        },
+        {
+          key         = "enable_aurora"
+          value       = "true"
+          category    = "terraform"
+          description = "Use Aurora PostgreSQL + IAM DB auth. True only in stage — prod defaults to SQLite (enable_aurora = false)."
+        },
+        {
+          key         = "db_bootstrap_enabled"
+          value       = "true"
+          category    = "terraform"
+          description = "Same cutover contract as the us-east-1 regional: the first apply that creates this region's Aurora cluster must also run the bootstrap. Flip to false in the apply-after; steady state is false."
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "150100906299.dkr.ecr.us-west-2.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          category    = "terraform"
+          description = "Digest-pinned ECR image for this region's Lambda. The image is replicated asynchronously from us-east-1 with no backfill, so allow time after release before applying. Pin the replicated @sha256 digest; replace the placeholder first."
+        },
+        {
+          key         = "db_bootstrap_desired_count"
+          value       = "2"
+          category    = "terraform"
+          description = "ECS service desired count while the bootstrap gate is on; matches the steady-state count so enabling the gate never stops a running service."
+        },
+        {
+          key         = "hcp_apply_role_arn"
+          value       = "arn:aws:iam::150100906299:role/hcp-tf-rosa-trusted-actions-apply"
+          category    = "terraform"
+          description = "Same HCP apply role as the us-east-1 regional; grants lambda:InvokeFunction on this region's db-bootstrap-orchestrator for aws_lambda_invocation from HCP applies."
+        },
       ]
     }
 
@@ -566,7 +650,7 @@ module "rosa_trusted_actions" {
     # before rosa-trusted-actions-prod-us-east-1. Separate from the stage global because
     # IAM roles/policies are account-scoped and live in disjoint AWS accounts.
     rosa-trusted-actions-prod-global = {
-      terraform_version = "1.16.0"
+      terraform_version = "1.17.1"
       # Manual apply gate until prod DNS (public_zone/internal_fqdn) and the
       # in-cloud prod credentials are confirmed present in the workspace.
       auto_apply                       = false
@@ -638,7 +722,7 @@ module "rosa_trusted_actions" {
     # as boundary prod Region A. Prod-global must be applied first so
     # terraform_remote_state can read IAM ARNs and the Secrets Manager ARN.
     rosa-trusted-actions-prod-us-east-1 = {
-      terraform_version = "1.16.0"
+      terraform_version = "1.17.1"
       # Manual apply gate until prod DNS is ready and container_image digest is pinned.
       auto_apply             = false
       auto_apply_run_trigger = false
@@ -861,6 +945,12 @@ module "rosa_trusted_actions" {
           EOT
           category = "terraform"
           hcl      = true
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = ""
+          category    = "terraform"
+          description = "Empty for prod, which uses SQLite (enable_aurora = false); use an ECR @sha256 digest when Aurora is enabled."
         }
       ]
     }

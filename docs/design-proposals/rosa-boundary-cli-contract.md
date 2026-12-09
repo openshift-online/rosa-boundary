@@ -25,7 +25,7 @@ rosa-boundary session create <cluster-id>
 rosa-boundary session list
 rosa-boundary session join <session-id>
 rosa-boundary session close <session-id>
-rosa-boundary session credentials configure ocm [session-id]
+rosa-boundary session credentials configure ocm [session-id] [--auto-renew]
 rosa-boundary session credentials clear ocm [session-id]
 ```
 

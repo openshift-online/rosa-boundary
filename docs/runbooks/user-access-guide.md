@@ -220,6 +220,8 @@ to set `PROFILE`, `CLUSTER_ID` and `INV_ID` before creating a session.
 If OCM authorization fails after launch, keep the reported Boundary session ID:
 the task can still be running. Follow the workflow's
 [retry and cleanup guidance](investigation-workflow.md#expected-results-and-warnings).
+Configuring OCM later does not run Backplane login; run the printed Backplane
+command inside the task. See [OCM renewal and Backplane token expiry](investigation-workflow.md#configure-or-clear-ocm-on-an-existing-task).
 
 For concurrent investigations, use separate tmux windows (Ctrl-b then c to
 create a window; Ctrl-b then n or p to switch). Use `investigation list` and `session list` with the

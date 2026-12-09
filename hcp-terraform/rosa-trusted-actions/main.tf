@@ -105,7 +105,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_lambda_image"
-          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:29a6c25e1a193b10b17a86b83f01d81d8f3edaf2c05730fa2fea42cbe79f757e"
           category    = "terraform"
           description = "Digest-pinned ECR image for the db-bootstrap-orchestrator Lambda. Use the approved Konflux release's digest in this account and region; Lambda cannot pull directly from quay. Required in every apply, even when db_bootstrap_enabled = false, because Terraform always manages the function. Replace the placeholder with a valid @sha256 digest before applying."
         },
@@ -367,7 +367,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_lambda_image"
-          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          value       = "150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:29a6c25e1a193b10b17a86b83f01d81d8f3edaf2c05730fa2fea42cbe79f757e"
           category    = "terraform"
           description = "Digest-pinned ECR image for the db-bootstrap-orchestrator Lambda. Use the approved Konflux release's digest in this account and region; Lambda cannot pull directly from quay. Required in every apply, even when db_bootstrap_enabled = false, because Terraform always manages the function. Replace the placeholder with a valid @sha256 digest before applying."
         },
@@ -626,7 +626,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_lambda_image"
-          value       = "150100906299.dkr.ecr.us-west-2.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:86f9d89555f97903d9188a9c5030ef8fdc926fe225640a3a1f1eca3d77c167f8"
+          value       = "150100906299.dkr.ecr.us-west-2.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:29a6c25e1a193b10b17a86b83f01d81d8f3edaf2c05730fa2fea42cbe79f757e"
           category    = "terraform"
           description = "Digest-pinned ECR image for this region's Lambda. The image is replicated asynchronously from us-east-1 with no backfill, so allow time after release before applying. Pin the replicated @sha256 digest; replace the placeholder first."
         },

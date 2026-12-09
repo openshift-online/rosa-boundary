@@ -141,6 +141,23 @@ or edit the Git-managed workspace variables directly in HCP. Regional IAM
 ARNs and the Secrets Manager ARN come from global remote state. The regional
 workspace owns its own S3 bucket.
 
+Stage and prod use **separate OCM service accounts and Backplane clients**. The
+meta root declares only the non-secret client IDs, one pair per environment —
+`ocm_client_id_stage`/`backplane_client_id_stage` and the `_prod` equivalents —
+because each regional workspace's committed `app_config` embeds them. They have
+no defaults, so a plan fails rather than reusing the other environment's
+identity. Supply them at plan/apply time as `TF_VAR_<name>` environment
+variables or with a var-file stored outside the repository.
+
+The client **secrets** are not meta-root inputs at all. They are set as
+sensitive workspace variables directly on the `*-global` workspaces, which
+write them to the account's Secrets Manager secret; regional ECS task
+definitions consume that secret by ARN and declare no secret variables. This
+keeps the secrets out of the meta root's Terraform state as well as out of the
+repository. Never put either in `terraform.auto.tfvars`, which is committed and
+auto-loaded (`hcp-terraform/rosa-trusted-actions/secrets*.tfvars` is gitignored
+even in that form).
+
 ---
 
 ## Local Testing

@@ -357,7 +357,7 @@ module "rosa_trusted_actions" {
           key         = "enable_aurora"
           value       = "true"
           category    = "terraform"
-          description = "Use Aurora PostgreSQL + IAM DB auth. True only in stage — prod defaults to SQLite (enable_aurora = false)."
+          description = "Enable Aurora PostgreSQL + IAM DB auth for this regional deployment."
         },
         {
           key         = "db_bootstrap_enabled"
@@ -616,7 +616,7 @@ module "rosa_trusted_actions" {
           key         = "enable_aurora"
           value       = "true"
           category    = "terraform"
-          description = "Use Aurora PostgreSQL + IAM DB auth. True only in stage — prod defaults to SQLite (enable_aurora = false)."
+          description = "Enable Aurora PostgreSQL + IAM DB auth for this regional deployment."
         },
         {
           key         = "db_bootstrap_enabled"
@@ -723,7 +723,8 @@ module "rosa_trusted_actions" {
     # terraform_remote_state can read IAM ARNs and the Secrets Manager ARN.
     rosa-trusted-actions-prod-us-east-1 = {
       terraform_version = "1.17.1"
-      # Manual apply gate until prod DNS is ready and container_image digest is pinned.
+      # Manual apply gate for the production PostgreSQL cutover; keep disabled
+      # until DNS, reviewed plans, and both application and Lambda image pins are ready.
       auto_apply             = false
       auto_apply_run_trigger = false
       working_directory      = "components/trusted-actions/terraform/regional"
@@ -765,6 +766,12 @@ module "rosa_trusted_actions" {
           value    = jsonencode(["subnet-07b28f6e5fb8d80c6", "subnet-0af708edfc074a605"])
           category = "terraform"
           hcl      = true
+        },
+        {
+          key         = "container_image"
+          value       = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:24ceed2ea7679c38a8fd9a6758e2e8ace96df00d190a1c7ae082b9d572ab09b9"
+          category    = "terraform"
+          description = "PostgreSQL-capable application image already pinned in the stage regional workspace; use this tested digest for the production cutover."
         },
         {
           key         = "app_config"
@@ -947,10 +954,58 @@ module "rosa_trusted_actions" {
           hcl      = true
         },
         {
-          key         = "db_bootstrap_lambda_image"
-          value       = ""
+          key         = "db_engine_version"
+          value       = "16.15"
           category    = "terraform"
-          description = "Empty for prod, which uses SQLite (enable_aurora = false); use an ECR @sha256 digest when Aurora is enabled."
+          description = "Pinned Aurora PostgreSQL engine version; verify it remains creatable in this region before applying."
+        },
+        {
+          key         = "db_instance_class"
+          value       = "db.t4g.medium"
+          category    = "terraform"
+          description = "Aurora instance class for each cluster instance."
+        },
+        {
+          key         = "enable_aurora"
+          value       = "true"
+          category    = "terraform"
+          description = "Enable Aurora PostgreSQL and IAM database authentication for production."
+        },
+        {
+          key         = "db_deletion_protection"
+          value       = "true"
+          category    = "terraform"
+          description = "Keep deletion protection enabled for the production Aurora cluster."
+        },
+        {
+          key         = "db_skip_final_snapshot"
+          value       = "false"
+          category    = "terraform"
+          description = "Retain a final snapshot if the production Aurora cluster is destroyed."
+        },
+        {
+          key         = "db_bootstrap_enabled"
+          value       = "true"
+          category    = "terraform"
+          description = "Keep true for the first PostgreSQL apply; set false only in a follow-up after the bootstrap invocation succeeds."
+        },
+        {
+          key         = "db_bootstrap_lambda_image"
+          value       = "514903006123.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:4812ad3fb4fda771a409e9db757fcc3e97413980d3b1bb7cebd2ac804c673e5e"
+          category    = "terraform"
+          description = "Production ECR image pinned by SHA-256 digest. Image availability is time-limited; apply within five days."
+        },
+        {
+          key         = "db_bootstrap_desired_count"
+          value       = "2"
+          category    = "terraform"
+          description = "Keep the existing service count while the bootstrap gate is enabled."
+        },
+        {
+          key         = "hcp_apply_role_arn"
+          value       = "arn:aws:iam::514903006123:role/hcp-tf-rosa-trusted-actions-apply"
+          category    = "terraform"
+          description = "Production HCP dynamic-credential apply role; grants this workspace permission to invoke its bootstrap Lambda."
         }
       ]
     }

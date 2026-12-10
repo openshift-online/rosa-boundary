@@ -56,7 +56,7 @@ func buildRootCommand() *cobra.Command {
 
 // commandPreRun runs only after Cobra validates arguments and flags. Offline
 // config operations never resolve environment values or request credentials.
-func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
+func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 	output.Verbose = verbose
 	if cmd.HasAvailableSubCommands() || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
 		return nil
@@ -84,7 +84,10 @@ func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 		commandCancel = cancel
 		cmd.SetContext(ctx)
 	}
-	progress := newOperationProgress(format)
+	var progress *operationProgress
+	if usesOperationProgress(cmd, args) {
+		progress = newOperationProgress(format)
+	}
 	if progress != nil {
 		cmd.SetContext(context.WithValue(cmd.Context(), operationProgressKey{}, progress))
 		defer func() {

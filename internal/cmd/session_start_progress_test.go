@@ -76,6 +76,59 @@ func TestSessionStartProgressDisabledForJSON(t *testing.T) {
 	}
 }
 
+func TestUsesOperationProgress(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"login", false},
+		{"login --force --use-device-code", false},
+		{"config init", false},
+		{"config init --auto-discover=false", false},
+		{"config sync-profiles", false},
+		{"investigation create cluster", false},
+		{"investigation list", false},
+		{"investigation close cluster incident", true},
+		{"investigation close cluster incident --yes --wait", true},
+		{"investigation close cluster incident --dry-run", false},
+		{"investigation close cluster incident --status", false},
+		{"investigation close cluster incident --status --wait", false},
+		{"session list", false},
+		{"session list --status all", false},
+		{"session create cluster", true},
+		{"session create cluster --no-wait", false},
+		{"session create cluster --no-connect", true},
+		{"session create cluster --with-credentials none", true},
+		{"session create cluster --no-connect --with-credentials none", false},
+		{"session join task", false},
+		{"session join task --no-wait --command uptime", false},
+		{"session join task --renew-ocm", false},
+		{"session join task --auto-close", false},
+		{"session close task", false},
+		{"session close task --yes", false},
+		{"session close task --yes --wait", false},
+		{"session close --all --yes --wait", false},
+		{"session credentials configure ocm", false},
+		{"session credentials configure ocm task", true},
+		{"session credentials configure ocm task --auto-renew", true},
+		{"session credentials clear ocm", false},
+		{"session credentials clear ocm task", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			cmd, args, err := buildRootCommand().Find(strings.Fields(tc.command))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.ParseFlags(args); err != nil {
+				t.Fatal(err)
+			}
+			if got := usesOperationProgress(cmd, cmd.Flags().Args()); got != tc.want {
+				t.Errorf("usesOperationProgress = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestSessionReadyBeach(t *testing.T) {
 	plain := strings.NewReplacer(sandTan, "", trunkBrown, "", palmGreen, "", waveBlue, "", resetColor, "").Replace(sessionReadyBeach)
 	want := "                          _\\|/_\n" +

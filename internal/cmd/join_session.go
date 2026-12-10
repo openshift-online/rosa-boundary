@@ -73,7 +73,6 @@ func joinSession(cmd *cobra.Command, args []string,
 		}
 	}
 	// Check durable close state before registering intent or opening ECS Exec.
-	progressFor(cmd.Context()).phase(1, "Looking up session")
 	target, err := resolveTarget(cmd.Context(), ecsClient, sessionID)
 	if err != nil {
 		return err
@@ -82,7 +81,6 @@ func joinSession(cmd *cobra.Command, args []string,
 		return err
 	}
 	newService := func(ctx context.Context) (closeService, error) { return serviceFor(ctx, cmd, authRes) }
-	progressFor(cmd.Context()).phase(2, "Checking investigation access")
 	service, err := newService(cmd.Context())
 	if err != nil {
 		return fmt.Errorf("cannot verify close status; session was not joined: %w", err)
@@ -112,7 +110,6 @@ func joinSession(cmd *cobra.Command, args []string,
 
 	format, _ := commandOutput(cmd)
 	outcome := afterAttachedSession(cmd.Context(), newService, func() (sessionCloseTarget, error) { return target, nil }, format == "json")
-	progressFor(cmd.Context()).pause()
 	return disconnectedSessionResult(cmd, sessionID, outcome)
 }
 
@@ -260,7 +257,6 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 	}
 	defer func() { _ = tty.Close() }()
 	if attachment.setup != nil {
-		progress.phase(3, "Configuring OCM credentials")
 		attachment.renewal = attachment.setup(ctx)
 	}
 	if err := ctx.Err(); err != nil {

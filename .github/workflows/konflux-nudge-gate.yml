@@ -1,0 +1,121 @@
+name: Konflux nudge gate
+
+# Checks for PRs that change the Trusted Actions image pinned by the staging
+# workspaces — Konflux nudge PRs, and hand-written pin edits. The repository's
+# other PR checks all read source that a pin bump does not touch, so without
+# these nothing looks at the artifact being deployed.
+#
+#   verify-image  the digest resolves, offers linux/amd64, and was built
+#                 from a commit on this repository's base branch
+#   smoke-test    the image starts and serves its API
+#   provenance    advisory comment: what changed between the two images
+#
+# This workflow only triggers on PRs that touch the pin file (or the gate
+# itself, so a change to the gate is exercised by it). Every other PR gets no
+# run at all, and so no status context.
+#
+# Tide, not GitHub, enforces these. In openshift/release,
+# core-services/prow/02_config/_config.yaml lists "Verify pinned image" and
+# "Smoke-test pinned image" under this repository's `required-if-present-contexts`
+# and "Provenance report" under `optional-contexts`. `required-if-present`
+# means a context blocks the merge when it is reported and is ignored when it
+# is absent — which is why filtering the whole workflow out is safe here, and
+# why these two gate nudge PRs without touching anything else.
+#
+# The `paths` list below duplicates `TF_FILE` in scripts/konflux-nudge/gate.py;
+# keep the two in sync.
+
+on:
+  pull_request:
+    paths:
+      - hcp-terraform/rosa-trusted-actions/main.tf
+      - scripts/konflux-nudge/**
+      - .github/workflows/konflux-nudge-gate.yml
+
+concurrency:
+  group: konflux-nudge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-image:
+    name: Verify pinned image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # checkout fetches the PR merge ref; the ancestry check needs the base
+      # branch as a remote-tracking ref of its own.
+      - name: Fetch the base branch
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+
+      - name: Install skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+
+      - name: Verify the pinned image
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: python3 scripts/konflux-nudge/gate.py verify-image --git-ref "origin/${BASE_REF}"
+
+  smoke-test:
+    name: Smoke-test pinned image
+    runs-on: ubuntu-latest
+    env:
+      NUDGE_CONTAINER_ENGINE: docker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run the pinned image and exercise its API
+        run: python3 scripts/konflux-nudge/gate.py smoke-test
+
+  provenance:
+    name: Provenance report
+    runs-on: ubuntu-latest
+    # Fork PRs get a read-only token and cannot be commented on; Konflux nudge
+    # PRs are branches here.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+
+      - name: Build the provenance report
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 scripts/konflux-nudge/gate.py provenance-report \
+            --base "$BASE_SHA" --head "$HEAD_SHA" --output provenance.md
+
+      # Replace this workflow's own previous comment, matched by its marker, so
+      # repeated pushes do not stack up reports.
+      - name: Post or update the provenance comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          marker='<!-- konflux-nudge-provenance -->'
+          id="$(gh api "repos/${REPO}/issues/${PR}/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | tail -n 1)"
+          if [[ -n "$id" ]]; then
+            gh api --method PATCH "repos/${REPO}/issues/comments/${id}" -F body=@provenance.md >/dev/null
+          else
+            gh pr comment "$PR" --body-file provenance.md
+          fi

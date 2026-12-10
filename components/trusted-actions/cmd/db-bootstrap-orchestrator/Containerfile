@@ -37,7 +37,7 @@ RUN CGO_ENABLED=0 go build -o bootstrap ./cmd/db-bootstrap-orchestrator
 # Same base as the application server image: minimal glibc runtime,
 # non-root, EC-required labels included. Pinned by digest; Renovate updates
 # this (same pin as the main Containerfile).
-FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:9886d01388bed8403de717dceeb1deedcbab60f736c5f2547949231036284f60
+FROM registry.access.redhat.com/hi/core-runtime:latest@sha256:6e1c9f97d37fb61fd571a1dcabd27812c4c0a010ae17b288d57d42b3fd1681c0
 
 # The function connects to Aurora with sslmode=verify-full; it needs the RDS
 # CA bundle at the path the invocation input names

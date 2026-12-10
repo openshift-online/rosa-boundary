@@ -99,14 +99,15 @@ Run these commands inside the SAML session above (or pass the command after `--`
 ```bash
 rosa-boundary audit artifacts --region us-east-1 \
   --cluster-id "$CLUSTER_ID" --investigation-id "$INVESTIGATION_ID" \
-  --task-id "$TASK_ID" --out "$REVIEW_DIR"
+  --out "$REVIEW_DIR"
 rosa-boundary audit logs --region us-east-1 \
   --task-id "$TASK_ID" --investigation-id "$INVESTIGATION_ID" \
   --session-id "$SESSION_ID" --since 2h --out "$REVIEW_DIR"
 rosa-boundary audit metrics --region us-east-1 --since 2h --output json
 ```
 
-- `artifacts` downloads attempt workspaces and reports, not legacy uploads or close receipts. Omit `--task-id` to read all tasks. A task can upload on a later UTC date than it started; the CLI discovers date prefixes before narrowing by task. Every attempt remains **unverified**, even when `transfer_rc` is zero. Authoritative close receipts are under `_boundary-close/`.
+- `artifacts` defaults to the reaper’s close evidence. It saves the close status, and once the receipt is published, the receipt, source manifest, and verification record together in a private directory. No operator manifest is needed. `close_evidence: downloaded` means the published records were retrieved and correlated, not that the CLI rechecked backup bytes or verified a task upload. Before the receipt is published, the CLI shows the available close status without falling back to task uploads. The audit-reader identity needs read access to the investigation’s records under `_boundary-close/`.
+- Use `--task-escrow` to download task workspaces and reports instead. `--task-id`, `--attempt-id`, and `--manifest` also select task escrow. A task can upload on a later UTC date than it started; the CLI discovers date prefixes before narrowing by task. `report_status` and `transfer_rc` describe the task’s report, not completeness. Without an independent task-cutoff manifest, task uploads remain `not_checked`. See [Verify Audit Evidence](investigation-workflow.md#verify-audit-evidence) for the comparison procedure.
 - `logs` writes JSON Lines instead of printing transcript content. `--group` selects `sessions`, `container`, `lambda`, or `all` (default). Container streams are matched by the exact ECS task ID. Lambda lookup matches the investigation ID (or task ID if no investigation ID is supplied) in individual messages; it does not reconstruct complete invocations. Session streams are named by ECS Exec session ID, not task ID. Obtain the mapping from the session operator or a separately authorized reviewer of the CloudTrail `ExecuteCommand` event (request `task`, response `session.sessionId`). Use a confirmed `--session-id` for that task; rerun for each additional session. Without it, `all` marks transcripts not checked and `sessions` refuses to run.
 - Logs and metrics default to the hour ending now. `--since` and `--until` accept RFC3339 timestamps or durations ago (for example `2h`). Metrics include task creation by outcome, Lambda invocations and errors, and cluster-level Container Insights; no samples is not evidence of zero activity.
 - Downloads go into a new private subdirectory under `--out`. Use an approved encrypted volume. `--output json` returns metadata and source status (or metric samples), not downloaded log or workspace content. `not checked: access denied` is not an empty result; treat it as a gap even if other sources succeeded. Fatal command failures use the standard CLI error output and nonzero exit status.

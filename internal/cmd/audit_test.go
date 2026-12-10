@@ -30,7 +30,7 @@ func TestAuditArtifactPaths(t *testing.T) {
 	}{
 		{prefix + testAuditPath + "/workspace/.bash_history", "", true},
 		{prefix + testAuditPath + "/report.json", testAuditTask, true},
-		{prefix + testAuditPath + "/workspace/", "", false},
+		{prefix + testAuditPath + "/workspace/", "", true},
 		{prefix + testAuditPath + "/report.json", strings.Repeat("a", 32), false},
 		{"_boundary-close/" + testAuditPath + "/report.json", "", false},
 		{prefix + testAuditDate + "/" + testAuditTask + "/workspace/old.txt", "", false},

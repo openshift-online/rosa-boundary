@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	awsclient "github.com/openshift-online/rosa-boundary/internal/aws"
 	"github.com/openshift-online/rosa-boundary/internal/config"
 	"github.com/openshift-online/rosa-boundary/internal/lambda"
 )
@@ -48,6 +50,28 @@ func saveTestProfile(name string, cfg config.Config, use, overwrite bool) error 
 		return err
 	}
 	return config.SaveProfiles(f)
+}
+
+func TestAuditCLIExemptsBoundaryAuthentication(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	original := assumeWebIdentity
+	t.Cleanup(func() { assumeWebIdentity = original })
+	assumeWebIdentity = func(context.Context, string, string, string, string, int32) (*awsclient.TemporaryCredentials, error) {
+		t.Fatal("audit must not assume a Boundary role")
+		return nil, nil
+	}
+	for _, name := range []string{"artifacts", "logs", "metrics"} {
+		root := buildRootCommand()
+		leaf, _, err := root.Find([]string{"audit", name})
+		if err != nil || leaf.Name() != name {
+			t.Fatalf("find audit %s: %v", name, err)
+		}
+		leaf.RunE = func(*cobra.Command, []string) error { return nil }
+		root.SetArgs([]string{"audit", name, "--profile", "intentionally-missing", "--timeout", "1s"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("audit %s tried to resolve Boundary auth: %v", name, err)
+		}
+	}
 }
 
 func TestCLIManualProfiles(t *testing.T) {
@@ -184,6 +208,7 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 				"clear":     map[string]any{"ocm": nil},
 			},
 		},
+		"audit": map[string]any{"artifacts": nil, "logs": nil, "metrics": nil},
 		"login": nil, "version": nil,
 	})
 	for _, args := range [][]string{{"session", "create"}, {"session", "create", "cluster", "--no-wait", "--connect"}, {"session", "create", "cluster", "--no-wait", "--with-credentials", "ocm"}, {"session", "create", "cluster", "--session-timeout", "-1s"}, {"session", "create", "cluster", "--session-timeout", "8h1s"}, {"session", "create", "cluster", "--with-credentials", "bogus"}, {"session", "list", "--status", "bad"}, {"investigation", "close", "cluster"}} {

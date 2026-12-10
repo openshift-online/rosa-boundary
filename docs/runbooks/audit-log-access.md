@@ -2,15 +2,15 @@
 
 ## Overview
 
-Use the approved S3 reader role to inspect a stopped task’s workspace upload. CloudWatch session transcripts require separate access. If you already have the role, [authenticate](#authenticate-to-aws) and [list the artifacts](#retrieve-audit-logs); otherwise request access below.
+Use `rosa-boundary audit` with the approved audit-reader SAML session to inspect a stopped task’s workspace upload, related CloudWatch logs, and Boundary metrics. CloudWatch access requires the separately security-approved policy expansion to be deployed; the CLI does not grant access.
 
 ## Access Model
 
 Audit access is controlled by the `rosa-boundary-audit-reader` IAM role, which provides:
 
-- **Read-only S3 access** to investigation artifacts across all regions
-- **No admin permissions** to the AWS account
-- **Scoped to rosa-boundary buckets** following the pattern `{account-id}-rosa-boundary-{env}-*`
+- Read-only S3 access to regional Boundary audit buckets (not Bedrock payload buckets).
+- After the CloudWatch policy rollout, read-only event access to Boundary container, ECS Exec session, and Lambda log groups in `us-east-1` and `us-west-2`.
+- CloudWatch log group discovery and classic metric reads are account-wide in those two regions, although the CLI selects only Boundary sources. The role grants no write or admin permissions.
 
 Available environments:
 - **Stage**: Account 150100906299 (`rosa-boundary-stage`)
@@ -20,7 +20,7 @@ Available environments:
 
 1. **Kerberos ticket**: Run `kinit` to obtain a valid ticket
 2. **rh-aws-saml-login**: Installed and configured (available from internal tooling)
-3. **AWS CLI**: Installed for S3 operations
+3. **rosa-boundary CLI**: Installed for `audit` (AWS CLI only for the manual fallback below).
 
 ## Add Yourself to the Audit Reader Role
 
@@ -92,7 +92,26 @@ rh-aws-saml-login rosa-boundary-prod/514903006123-rosa-boundary-audit-reader
 **Important**: Do **not** use the `--assume-uid` flag with these scoped roles. That flag is for
 administrator access patterns and will fail with AccessDenied.
 
-## Retrieve Audit Logs
+## Audit CLI
+
+Run these commands inside the SAML session above (or pass the command after `--` to `rh-aws-saml-login`). Audit subcommands use the standard AWS credential chain, not `rosa-boundary login` or a saved Boundary profile. `--stage` and `--region` select the resource names; for S3, the bucket account is the caller's AWS account.
+
+```bash
+rosa-boundary audit artifacts --stage stage --region us-east-1 \
+  --cluster-id "$CLUSTER_ID" --investigation-id "$INVESTIGATION_ID" \
+  --task-id "$TASK_ID" --out "$REVIEW_DIR"
+rosa-boundary audit logs --stage stage --region us-east-1 \
+  --task-id "$TASK_ID" --investigation-id "$INVESTIGATION_ID" \
+  --session-id "$SESSION_ID" --since 2h --out "$REVIEW_DIR"
+rosa-boundary audit metrics --stage stage --region us-east-1 --since 2h --output json
+```
+
+- `artifacts` downloads attempt workspaces and reports, not legacy uploads or close receipts. Omit `--task-id` to read all tasks. A task can upload on a later UTC date than it started; the CLI discovers date prefixes before narrowing by task. Every attempt remains **unverified**, even when `transfer_rc` is zero. Authoritative close receipts are under `_boundary-close/`.
+- `logs` writes JSON Lines instead of printing transcript content. `--group` selects `sessions`, `container`, `lambda`, or `all` (default). Container streams are matched by the exact ECS task ID. Lambda lookup matches the investigation ID (or task ID if no investigation ID is supplied) in individual messages; it does not reconstruct complete invocations. Session streams are named by ECS Exec session ID, not task ID. Obtain the mapping from the session operator or a separately authorized reviewer of the CloudTrail `ExecuteCommand` event (request `task`, response `session.sessionId`). Use a confirmed `--session-id` for that task; rerun for each additional session. Without it, `all` marks transcripts not checked and `sessions` refuses to run.
+- Logs and metrics default to the hour ending now. `--since` and `--until` accept RFC3339 timestamps or durations ago (for example `2h`). Metrics include task creation by outcome, Lambda invocations and errors, and cluster-level Container Insights; no samples is not evidence of zero activity.
+- Downloads go into a new private subdirectory under `--out`. Use an approved encrypted volume. `--output json` returns metadata and source status (or metric samples), not downloaded log or workspace content. `not checked: access denied` is not an empty result; treat it as a gap even if other sources succeeded. Fatal command failures use the standard CLI error output and nonzero exit status.
+
+## Manual S3 fallback
 
 ### List Investigations for a Cluster
 
@@ -169,9 +188,7 @@ not appear in audit artifacts.
 
 ## CloudWatch Session Logs
 
-CloudWatch session logs are **not** accessible with the audit reader role. To access session logs,
-you need separate CloudWatch Logs read permissions. Contact your team's AWS administrator to
-request access if needed.
+The expanded audit-reader policy includes the ECS Exec session log group. Until that policy is approved and deployed, session logs still require separately authorized access. Treat transcripts as sensitive: they can contain commands, terminal output, customer identifiers, and accidental secrets. Bedrock invocation logs and payloads are outside this grant.
 
 Session logs are stored in:
 - SSM session log group: Configured per deployment

@@ -1,0 +1,150 @@
+package cmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+)
+
+const (
+	testAuditTask = "0123456789abcdef0123456789abcdef"
+	testAuditDate = "20260505"
+	testAuditPath = testAuditDate + "/" + testAuditTask + "/attempts/11111111-2222-3333-4444-555555555555"
+)
+
+func TestAuditArtifactPaths(t *testing.T) {
+	prefix := "cluster/INV-1/"
+	for _, tc := range []struct {
+		key, task string
+		want      bool
+	}{
+		{prefix + testAuditPath + "/workspace/.bash_history", "", true},
+		{prefix + testAuditPath + "/report.json", testAuditTask, true},
+		{prefix + testAuditPath + "/workspace/", "", false},
+		{prefix + testAuditPath + "/report.json", strings.Repeat("a", 32), false},
+		{"_boundary-close/" + testAuditPath + "/report.json", "", false},
+		{prefix + testAuditDate + "/" + testAuditTask + "/workspace/old.txt", "", false},
+	} {
+		path, rel := auditArtifactPath(tc.key, prefix, tc.task)
+		if tc.want && (path != testAuditPath || prefix+rel != tc.key) || !tc.want && rel != "" {
+			t.Errorf("auditArtifactPath(%q, %q, %q) = %q, %q", tc.key, prefix, tc.task, path, rel)
+		}
+	}
+}
+
+func TestAuditLogsSourceSelection(t *testing.T) {
+	group, streams := auditLogStreams("rosa-boundary-stage", "sessions", testAuditTask, "ecs-execute-command-abc")
+	if group != "/ecs/rosa-boundary-stage/ssm-sessions" || !reflect.DeepEqual(streams, []string{"ecs-execute-command-abc"}) {
+		t.Fatalf("unexpected session scope: %q %v", group, streams)
+	}
+	group, streams = auditLogStreams("rosa-boundary-prod", "container", testAuditTask, "")
+	if group != "/ecs/rosa-boundary-prod" || !reflect.DeepEqual(streams, []string{"rosa-boundary/rosa-boundary/" + testAuditTask, "kube-proxy/kube-proxy/" + testAuditTask}) {
+		t.Fatalf("unexpected container scope: %q %v", group, streams)
+	}
+}
+
+func TestAuditMetricQueries(t *testing.T) {
+	const deployment = "rosa-boundary-dev"
+	for namespace, want := range map[string]map[string]string{
+		"ROSABoundary": {"TaskCreationRequests/success": "ECSCluster=rosa-boundary-dev,Outcome=success", "TaskCreationRequests/failure": "ECSCluster=rosa-boundary-dev,Outcome=failure", "TaskCreationRequests/blocked": "ECSCluster=rosa-boundary-dev,Outcome=blocked"},
+		"AWS/Lambda": {
+			deployment + "-create-investigation/Invocations": "FunctionName=" + deployment + "-create-investigation",
+			deployment + "-create-investigation/Errors":      "FunctionName=" + deployment + "-create-investigation",
+			deployment + "-reap-investigations/Invocations":  "FunctionName=" + deployment + "-reap-investigations",
+			deployment + "-reap-investigations/Errors":       "FunctionName=" + deployment + "-reap-investigations",
+			deployment + "-reap-tasks/Invocations":           "FunctionName=" + deployment + "-reap-tasks",
+			deployment + "-reap-tasks/Errors":                "FunctionName=" + deployment + "-reap-tasks",
+		},
+		"ECS/ContainerInsights": {"TaskCount": "ClusterName=" + deployment, "CpuUtilized": "ClusterName=" + deployment, "CpuReserved": "ClusterName=" + deployment, "MemoryUtilized": "ClusterName=" + deployment, "MemoryReserved": "ClusterName=" + deployment},
+	} {
+		got := map[string]string{}
+		for _, q := range auditMetricQueries(deployment, namespace, 300) {
+			m := q.MetricStat.Metric
+			if aws.ToString(m.Namespace) != namespace || aws.ToInt32(q.MetricStat.Period) != 300 || !aws.ToBool(q.ReturnData) {
+				t.Fatalf("unexpected query: %+v", q)
+			}
+			var dimensions []string
+			for _, d := range m.Dimensions {
+				dimensions = append(dimensions, aws.ToString(d.Name)+"="+aws.ToString(d.Value))
+			}
+			got[aws.ToString(q.Label)] = strings.Join(dimensions, ",")
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s queries = %v, want %v", namespace, got, want)
+		}
+	}
+}
+
+func auditTestAWS(t *testing.T, handler http.HandlerFunc) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	t.Setenv("AWS_ENDPOINT_URL", server.URL)
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "no-config"))
+	t.Setenv("AWS_ACCESS_KEY_ID", "test")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "test")
+	t.Setenv("AWS_SESSION_TOKEN", "test")
+}
+
+func TestAuditLogsJSONDenialAndPagination(t *testing.T) {
+	pages := 0
+	auditTestAWS(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+		var in struct {
+			LogGroupName, NextToken string
+			LogStreamNames          []string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.LogStreamNames) != 1 {
+			t.Errorf("unexpected request: %v, %v", in, err)
+			w.WriteHeader(400)
+			return
+		}
+		if strings.HasPrefix(in.LogStreamNames[0], "kube-proxy/") {
+			w.WriteHeader(400)
+			_, _ = fmt.Fprint(w, `{"__type":"AccessDeniedException"}`)
+			return
+		}
+		pages++
+		if in.NextToken == "" {
+			_, _ = fmt.Fprint(w, `{"events":[],"nextToken":"more"}`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"events":[{"message":"test-private-message"}]}`)
+	})
+	root := buildRootCommand()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	args := []string{"audit", "logs", "--task-id", testAuditTask, "--group", "container", "--region", "us-east-1", "--stage", "dev", "--out", t.TempDir(), "--output", "json"}
+	if status := executeRoot(root, args...); status != 0 {
+		t.Fatalf("exit %d: %s", status, &out)
+	}
+	var result struct{ Sources []auditSource }
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || len(result.Sources) != 2 {
+		t.Fatalf("decode result %q: %v", &out, err)
+	}
+	if pages != 2 || result.Sources[0].Count != 1 || result.Sources[1].Status != "not checked: access denied" || result.Sources[1].File != "" || strings.Contains(out.String(), "test-private-message") {
+		t.Fatalf("unexpected sources: %+v, pages=%d", result.Sources, pages)
+	}
+	st, err := os.Stat(result.Sources[0].File)
+	if err != nil || st.Mode().Perm() != 0600 {
+		t.Fatalf("transcript must be private: %v %v", st, err)
+	}
+}
+
+func TestAuditSessionsRequireCorrelation(t *testing.T) {
+	var out bytes.Buffer
+	root := buildRootCommand()
+	root.SetOut(&out)
+	if status := executeRoot(root, "audit", "logs", "--group", "sessions", "--task-id", testAuditTask, "--output", "json"); status == 0 || !strings.Contains(out.String(), `"code": "command_failed"`) || !strings.Contains(out.String(), "confirmed --session-id") {
+		t.Fatalf("unexpected error contract (status %d): %s", status, &out)
+	}
+}

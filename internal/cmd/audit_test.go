@@ -85,6 +85,13 @@ func TestAuditMetricQueries(t *testing.T) {
 	}
 }
 
+func writeAuditFixture(t *testing.T, w http.ResponseWriter, format string, args ...any) {
+	t.Helper()
+	if _, err := fmt.Fprintf(w, format, args...); err != nil {
+		t.Errorf("write AWS fixture response: %v", err)
+	}
+}
+
 func auditTestAWS(t *testing.T, handler http.HandlerFunc) {
 	t.Helper()
 	server := httptest.NewServer(handler)
@@ -176,11 +183,15 @@ func TestAuditLogsJSONDenialAndPagination(t *testing.T) {
 		var in struct {
 			LogGroupName, NextToken string
 			LogStreamNames          []string
+			StartTime, EndTime      int64
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.LogStreamNames) != 1 {
 			t.Errorf("unexpected request: %v, %v", in, err)
 			w.WriteHeader(400)
 			return
+		}
+		if in.StartTime != 1777939200000 || in.EndTime != 1777942800000 {
+			t.Errorf("unexpected log request window: %d to %d", in.StartTime, in.EndTime)
 		}
 		if strings.HasPrefix(in.LogStreamNames[0], "kube-proxy/") {
 			w.WriteHeader(400)
@@ -197,13 +208,19 @@ func TestAuditLogsJSONDenialAndPagination(t *testing.T) {
 	root := buildRootCommand()
 	var out bytes.Buffer
 	root.SetOut(&out)
-	args := []string{"audit", "logs", "--task-id", testAuditTask, "--group", "container", "--region", "us-east-1", "--stage", "dev", "--out", t.TempDir(), "--output", "json"}
+	args := []string{"audit", "logs", "--task-id", testAuditTask, "--group", "container", "--region", "us-east-1", "--stage", "dev", "--out", t.TempDir(), "--output", "json", "--since", "2026-05-05T01:00:00+01:00", "--until", "2026-05-05T02:00:00+01:00"}
 	if status := executeRoot(root, args...); status != 0 {
 		t.Fatalf("exit %d: %s", status, &out)
 	}
-	var result struct{ Sources []auditSource }
+	var result struct {
+		Sources      []auditSource
+		Since, Until string
+	}
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil || len(result.Sources) != 2 {
 		t.Fatalf("decode result %q: %v", &out, err)
+	}
+	if result.Since != "2026-05-05T00:00:00Z" || result.Until != "2026-05-05T01:00:00Z" {
+		t.Fatalf("unexpected result window: %s to %s", result.Since, result.Until)
 	}
 	if pages != 2 || result.Sources[0].Count != 1 || result.Sources[1].Status != "not checked: access denied" || result.Sources[1].File != "" || strings.Contains(out.String(), "test-private-message") {
 		t.Fatalf("unexpected sources: %+v, pages=%d", result.Sources, pages)

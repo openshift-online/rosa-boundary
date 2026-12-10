@@ -14,6 +14,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/spf13/cobra"
 )
 
@@ -90,12 +92,41 @@ func openAuditTransfer(dir, plan string, resume bool) (*os.Root, func(), error) 
 	}, nil
 }
 
+type auditTransferDiagnostic string
+
+func (e auditTransferDiagnostic) Error() string { return string(e) }
+
+func auditTransferCause(err error) error {
+	// SDK and filesystem errors can contain private object names and paths.
+	var safe auditTransferDiagnostic
+	var response *smithyhttp.ResponseError
+	var operation *smithy.OperationError
+	var file *os.PathError
+	var link *os.LinkError
+	switch {
+	case errors.As(err, &safe):
+		return safe
+	case errors.As(err, &file):
+		return fmt.Errorf("local file %s: %w", file.Op, file.Err)
+	case errors.As(err, &link):
+		return fmt.Errorf("local file %s: %w", link.Op, link.Err)
+	case errors.As(err, &response):
+		return fmt.Errorf("S3 read failed (HTTP %d)", response.HTTPStatusCode())
+	case errors.As(err, &operation):
+		return errors.New("S3 read request failed")
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return fmt.Errorf("S3 response body: %w", io.ErrUnexpectedEOF)
+	default:
+		return errors.New("could not read S3 response body")
+	}
+}
+
 func downloadAuditArtifact(ctx context.Context, client *s3.Client, root *os.Root, input s3.GetObjectInput, rel string, index int, size int64, measure bool, progress func(int64)) (auditMeasurement, string, error) {
 	var result auditMeasurement
 	// S3 keys are untrusted. Localize rejects traversal without normalizing it away.
 	path, err := filepath.Localize(rel)
 	if err != nil || strings.ContainsAny(rel, "\\\r\n") {
-		return result, "", errors.New("unsafe S3 artifact path")
+		return result, "", auditTransferDiagnostic("unsafe S3 artifact path")
 	}
 	partial := fmt.Sprintf("%s/%d.part", auditTransferDir, index)
 	versionPath := partial + ".version"
@@ -103,7 +134,7 @@ func downloadAuditArtifact(ctx context.Context, client *s3.Client, root *os.Root
 	st, err := root.Lstat(partial)
 	if err == nil {
 		if !st.Mode().IsRegular() || st.Mode().Perm() != 0600 || st.Size() > size {
-			return result, "", errors.New("invalid partial artifact")
+			return result, "", auditTransferDiagnostic("invalid partial artifact")
 		}
 		offset = st.Size()
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -113,7 +144,7 @@ func downloadAuditArtifact(ctx context.Context, client *s3.Client, root *os.Root
 	switch {
 	case err == nil:
 		if st == nil || !final.Mode().IsRegular() || !os.SameFile(st, final) || offset != size {
-			return result, "", errors.New("artifact destination already exists or has changed")
+			return result, "", auditTransferDiagnostic("artifact destination already exists or has changed")
 		}
 	case !errors.Is(err, os.ErrNotExist):
 		return result, "", err
@@ -144,7 +175,7 @@ func downloadAuditArtifact(ctx context.Context, client *s3.Client, root *os.Root
 		remaining := size - offset
 		if obj.ContentLength == nil || *obj.ContentLength != remaining || aws.ToString(obj.ContentRange) != contentRange ||
 			aws.ToString(obj.ETag) != aws.ToString(input.IfMatch) || offset > 0 && aws.ToString(obj.VersionId) != version {
-			return result, "", errors.New("S3 artifact response does not match the download plan")
+			return result, "", auditTransferDiagnostic("S3 artifact response does not match the download plan")
 		}
 		if offset == 0 {
 			version = aws.ToString(obj.VersionId)
@@ -163,7 +194,7 @@ func downloadAuditArtifact(ctx context.Context, client *s3.Client, root *os.Root
 		w := &auditTransferWriter{file: f, bytes: offset, progress: progress}
 		n, copyErr := io.Copy(w, io.LimitReader(obj.Body, remaining+1))
 		if copyErr == nil && n != remaining {
-			copyErr = errors.New("S3 artifact body length changed")
+			copyErr = auditTransferDiagnostic("S3 artifact body length changed")
 		}
 		if copyErr != nil && (ctx.Err() == nil || n >= remaining) {
 			// Keep only a partial prefix from graceful cancellation, not bytes from a failed response.

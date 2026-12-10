@@ -2,14 +2,17 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -23,6 +26,7 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 	secondReport := prefix + testAuditPath[:len(testAuditPath)-36] + "22222222-2222-3333-4444-555555555555/report.json"
 	for _, tc := range []struct {
 		name, manifest, want, problem, download string
+		diagnostic, reportStatus                string
 		files                                   []string
 		selectAttempt, fail, noReads            bool
 	}{
@@ -36,27 +40,38 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 		{name: "ambiguous", manifest: expected, files: []string{key}, fail: true, noReads: true},
 		{name: "explicit attempt", manifest: expected, files: []string{key}, selectAttempt: true, want: "matched"},
 		{name: "get denied", manifest: `[]`, files: []string{key}, want: "not_checked", download: "incomplete"},
+		{name: "report denied", manifest: expected, files: []string{key}, want: "matched", download: "incomplete", reportStatus: "not checked: access denied"},
+		{name: "invalid report", files: []string{key}, want: "not_checked", reportStatus: "invalid"},
+		{name: "traversal", files: []string{key, "../" + key}, fail: true, diagnostic: "unsafe S3 artifact path"},
+		{name: "backslash", files: []string{key, `dir\` + key}, fail: true, diagnostic: "unsafe S3 artifact path"},
+		{name: "duplicate destination", files: []string{key, key}, fail: true, diagnostic: "artifact destination already exists"},
 		{name: "list denied after first page", manifest: expected, files: []string{key}, fail: true, noReads: true},
-		{name: "truncated", manifest: expected, files: []string{key}, fail: true},
+		{name: "truncated", manifest: expected, files: []string{key}, fail: true, diagnostic: "S3 response body: unexpected EOF"},
+		{name: "changed ETag", files: []string{key}, fail: true, diagnostic: "S3 read failed (HTTP 412)"},
 		{name: "malformed", manifest: `null`, fail: true, noReads: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			report := report
+			if tc.name == "invalid report" {
+				report = `not JSON`
+			}
 			auditTestAWS(t, func(w http.ResponseWriter, r *http.Request) {
+				write := func(format string, args ...any) { writeAuditFixture(t, w, format, args...) }
 				switch {
 				case r.Method == http.MethodPost:
-					_, _ = fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
+					write(`<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
 				case r.URL.Query().Has("list-type"):
 					if r.URL.Query().Has("continuation-token") {
 						w.WriteHeader(http.StatusForbidden)
-						_, _ = fmt.Fprint(w, `<Error><Code>AccessDenied</Code></Error>`)
+						write(`<Error><Code>AccessDenied</Code></Error>`)
 						return
 					}
-					_, _ = fmt.Fprint(w, `<ListBucketResult>`)
+					write(`<ListBucketResult>`)
 					if tc.name == "list denied after first page" {
-						_, _ = fmt.Fprint(w, `<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>`)
+						write(`<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>`)
 					}
 					list := func(key string, size int) {
-						_, _ = fmt.Fprintf(w, `<Contents><Key>%s</Key><Size>%d</Size><ETag>"test"</ETag></Contents>`, key, size)
+						write(`<Contents><Key>%s</Key><Size>%d</Size><ETag>"test"</ETag></Contents>`, key, size)
 					}
 					if tc.name == "ambiguous" || tc.selectAttempt {
 						list(secondReport, len(report))
@@ -64,38 +79,43 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 					list(prefix+testAuditPath+"/report.json", len(report))
 					for _, name := range tc.files {
 						size := len(content)
-						if tc.problem == "changed" {
-							size = len("edited")
+						if tc.name == "truncated" {
+							size = 20
 						}
 						list(workspace+name, size)
 					}
-					_, _ = fmt.Fprint(w, `</ListBucketResult>`)
+					write(`</ListBucketResult>`)
 				default:
-					if tc.noReads || strings.HasSuffix(r.URL.Path, secondReport) {
+					if tc.noReads || strings.HasSuffix(r.URL.Path, secondReport) || strings.Contains(r.URL.Path, "../") || strings.Contains(r.URL.Path, `\`) {
 						t.Errorf("unexpected artifact download")
 					}
 					w.Header().Set("X-Amz-Version-Id", "observed-version")
 					w.Header().Set("ETag", `"test"`)
+					isReport := strings.HasSuffix(r.URL.Path, "/report.json")
 					switch {
-					case strings.HasSuffix(r.URL.Path, "/report.json"):
-						_, _ = fmt.Fprint(w, report)
-					case tc.name == "get denied":
+					case tc.name == "report denied" && isReport, tc.name == "get denied" && !isReport:
 						w.WriteHeader(http.StatusForbidden)
-						_, _ = fmt.Fprint(w, `<Error><Code>AccessDenied</Code></Error>`)
+						write(`<Error><Code>AccessDenied</Code></Error>`)
+					case isReport:
+						write("%s", report)
+					case tc.name == "changed ETag":
+						w.WriteHeader(http.StatusPreconditionFailed)
+						write(`<Error><Code>PreconditionFailed</Code><Message>%s</Message></Error>`, key)
 					case tc.name == "truncated":
 						w.Header().Set("Content-Length", "20")
-						_, _ = fmt.Fprint(w, content)
+						write(content)
 					case tc.problem == "changed":
-						_, _ = fmt.Fprint(w, "edited")
+						write("edited")
 					default:
-						_, _ = fmt.Fprint(w, content)
+						write(content)
 					}
 				}
 			})
 			parent := t.TempDir()
 			root := buildRootCommand()
-			var out bytes.Buffer
+			var out, stderr bytes.Buffer
 			root.SetOut(&out)
+			root.SetErr(&stderr)
 			args := []string{"audit", "artifacts", "--task-escrow", "--cluster-id", "cluster", "--investigation-id", "INV-1", "--stage", "dev", "--region", "us-east-1", "--out", parent, "--yes"}
 			if tc.name != "text without manifest" {
 				args = append(args, "--output", "json")
@@ -111,8 +131,8 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 				args = append(args, "--attempt-id", filepath.Base(testAuditPath))
 			}
 			status := executeRoot(root, args...)
-			if (status != 0) != tc.fail || strings.Contains(out.String(), key) {
-				t.Fatalf("unexpected exit %d: %s", status, &out)
+			if (status != 0) != tc.fail || strings.Contains(out.String()+stderr.String(), key) || !strings.Contains(out.String(), tc.diagnostic) {
+				t.Fatalf("unexpected exit %d: %s %s", status, &out, &stderr)
 			}
 			if tc.fail {
 				if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
@@ -128,6 +148,7 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 			}
 			var result struct {
 				Attempts   []auditAttempt
+				Directory  string
 				Comparison string `json:"comparison_file"`
 			}
 			if err := json.Unmarshal(out.Bytes(), &result); err != nil || len(result.Attempts) != 1 {
@@ -138,8 +159,28 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 			if wantDownload == "" {
 				wantDownload = "downloaded"
 			}
-			if attempt.Verification != tc.want || attempt.Download != wantDownload || attempt.Report != "unverified" || attempt.TransferRC == nil || *attempt.TransferRC != 0 {
+			wantReport := tc.reportStatus
+			if wantReport == "" {
+				wantReport = "unverified"
+			}
+			if attempt.Verification != tc.want || attempt.Download != wantDownload || attempt.Report != wantReport ||
+				(wantReport == "unverified" && (attempt.TransferRC == nil || *attempt.TransferRC != 0)) {
 				t.Fatalf("unexpected attempt: %+v", attempt)
+			}
+			for name, want := range map[string]string{"workspace/" + key: content, "report.json": report} {
+				data, err := os.ReadFile(filepath.Join(result.Directory, testAuditPath, name))
+				if (name == "report.json" && tc.name == "report denied") || (name != "report.json" && (!slices.Contains(tc.files, key) || tc.name == "get denied")) {
+					if !errors.Is(err, os.ErrNotExist) {
+						t.Errorf("unexpected file %s: %v", name, err)
+					}
+					continue
+				}
+				if name != "report.json" && tc.problem == "changed" {
+					want = "edited"
+				}
+				if err != nil || string(data) != want {
+					t.Errorf("incorrect downloaded %s: %v", name, err)
+				}
 			}
 			if tc.want == "not_checked" {
 				if result.Comparison != "" {
@@ -178,6 +219,31 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReadAuditManifestRejectsSpecialAndOversizedFiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "manifest")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readAuditManifest(t.Context(), path); !errors.Is(err, errAuditManifestFile) {
+		t.Fatalf("FIFO: %v", err)
+	}
+	path += ".json"
+	if err := os.WriteFile(path, []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := readAuditManifest(ctx, path); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled read: %v", err)
+	}
+	if err := os.Truncate(path, auditManifestLimit+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readAuditManifest(t.Context(), path); !errors.Is(err, errAuditManifestFile) {
+		t.Fatalf("oversized read: %v", err)
 	}
 }
 

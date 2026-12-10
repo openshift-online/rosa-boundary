@@ -64,10 +64,12 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 	ctx := cmd.Context()
 	result := struct {
 		Directory string        `json:"directory"`
+		Since     time.Time     `json:"since"`
+		Until     time.Time     `json:"until"`
 		Sources   []auditSource `json:"sources"`
-	}{Directory: dir}
+	}{Directory: dir, Since: time.UnixMilli(start.UnixMilli()).UTC(), Until: time.UnixMilli(end.UnixMilli()).UTC()}
 	read := func(input cloudwatchlogs.FilterLogEventsInput, match *regexp.Regexp, filename string) error {
-		input.StartTime, input.EndTime = aws.Int64(start.UnixMilli()), aws.Int64(end.UnixMilli())
+		input.StartTime, input.EndTime = aws.Int64(result.Since.UnixMilli()), aws.Int64(result.Until.UnixMilli())
 		name := aws.ToString(input.LogGroupName)
 		path := filepath.Join(dir, filename+".jsonl")
 		source, err := downloadAuditLogs(ctx, client, &input, match, path)
@@ -131,6 +133,9 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 	}
 	keep = true
 	return auditOutput(cmd, result, func() error {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Log window (UTC): %s to %s\n", result.Since.Format(time.RFC3339Nano), result.Until.Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
 		for _, source := range result.Sources {
 			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s (%d events) %s\n", source.Source, source.Status, source.Count, source.File); err != nil {
 				return err

@@ -1,14 +1,61 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode"
 )
+
+const auditManifestLimit = 8 << 20
+
+var errAuditManifestFile = errors.New("cutoff manifest must be a readable regular file no larger than 8 MiB")
+
+type auditManifestReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r auditManifestReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
+}
+
+func readAuditManifest(ctx context.Context, path string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, errAuditManifestFile
+	}
+	// Nonblocking open also rejects a FIFO substituted after the path check.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, errAuditManifestFile
+	}
+	defer func() { _ = f.Close() }()
+	st, err = f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > auditManifestLimit {
+		return nil, errAuditManifestFile
+	}
+	data, err := io.ReadAll(io.LimitReader(auditManifestReader{ctx, f}, auditManifestLimit+1))
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil || len(data) > auditManifestLimit {
+		return nil, errAuditManifestFile
+	}
+	return data, nil
+}
 
 var auditSHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 

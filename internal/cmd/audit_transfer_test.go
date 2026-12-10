@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,13 +24,13 @@ func TestAuditTaskEscrowApprovalAndResume(t *testing.T) {
 	auditTestAWS(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost:
-			fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
+			writeAuditFixture(t, w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
 		case r.URL.Query().Has("list-type"):
 			etag := `"test"`
 			if mode.Load() == 2 {
 				etag = `"changed"`
 			}
-			fmt.Fprintf(w, `<ListBucketResult><Contents><Key>%s/workspace/a</Key><Size>6</Size><ETag>"test"</ETag></Contents><Contents><Key>%s/workspace/b</Key><Size>6</Size><ETag>%s</ETag></Contents></ListBucketResult>`, prefix, prefix, etag)
+			writeAuditFixture(t, w, `<ListBucketResult><Contents><Key>%s/workspace/a</Key><Size>6</Size><ETag>"test"</ETag></Contents><Contents><Key>%s/workspace/b</Key><Size>6</Size><ETag>%s</ETag></Contents></ListBucketResult>`, prefix, prefix, etag)
 		default:
 			reads.Add(1)
 			if r.Header.Get("If-Match") != `"test"` {
@@ -43,10 +42,10 @@ func TestAuditTaskEscrowApprovalAndResume(t *testing.T) {
 			case 1:
 				w.Header().Set("Content-Length", "6")
 				if strings.HasSuffix(r.URL.Path, "/a") {
-					fmt.Fprint(w, payload)
+					writeAuditFixture(t, w, "%s", payload)
 					return
 				}
-				fmt.Fprint(w, payload[:3])
+				writeAuditFixture(t, w, "%s", payload[:3])
 				w.(http.Flusher).Flush()
 				deadline := time.Now().Add(5 * time.Second)
 				for time.Now().Before(deadline) {
@@ -72,7 +71,7 @@ func TestAuditTaskEscrowApprovalAndResume(t *testing.T) {
 				w.Header().Set("Content-Range", "bytes 3-5/6")
 				w.Header().Set("Content-Length", "3")
 				w.WriteHeader(http.StatusPartialContent)
-				fmt.Fprint(w, payload[3:])
+				writeAuditFixture(t, w, "%s", payload[3:])
 			default:
 				t.Error("unexpected artifact GET")
 				w.WriteHeader(http.StatusBadRequest)

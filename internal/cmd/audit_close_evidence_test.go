@@ -26,17 +26,28 @@ func TestAuditArtifactsDefaultsToCloseEvidence(t *testing.T) {
 	verification := fmt.Sprintf(`{"kind":"close_verification","source_sha256":"%x","manifest_sha256":%q}`, sha256.Sum256([]byte(manifest)), digest)
 	status := fmt.Sprintf(`{"schema_version":1,"kind":"close_status","cluster_id":"cluster","investigation_id":"INV-1","status":"completed","access_point_id":%q,"attempt_id":%q,"request_token":%q,"receipt_key":%q,"verification_sha256":"%x"}`,
 		ap, testAttempt, testRequest, receiptKey, sha256.Sum256([]byte(verification)))
-	receipt := fmt.Sprintf(`{"schema_version":2,"assurance":"observed-quiescence","status":"verified","cluster_id":"cluster","investigation_id":"INV-1","deployment":"rosa-boundary-dev","access_point_id":%q,"attempt_id":%q,"request_token":%q,"seal":%q,"manifest_ref":%q,"verification_ref":%q,"manifest_sha256":%q}`,
+	receipt := fmt.Sprintf(`{"schema_version":2,"assurance":"observed-quiescence","status":"verified","cleanup_complete":true,"cluster_id":"cluster","investigation_id":"INV-1","deployment":"rosa-boundary-dev","access_point_id":%q,"attempt_id":%q,"request_token":%q,"seal":%q,"manifest_ref":%q,"verification_ref":%q,"manifest_sha256":%q}`,
 		ap, testAttempt, testRequest, testSeal, "s3://"+bucket+"/"+prefix+"source-manifest.json", "s3://"+bucket+"/"+prefix+"verification.json", digest)
 	for _, tc := range []struct{ name, want string }{
 		{"closed", "downloaded"}, {"pending", "not_published"}, {"missing", "not_published"}, {"denied", "access_denied"},
+		{"cleanup incomplete", "downloaded"}, {"cleanup out of sync", ""}, {"cleanup fields disagree", ""},
 		{"wrong investigation", ""}, {"redirected receipt", ""}, {"redirected manifest", ""}, {"changed proof", ""}, {"changed manifest", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			status, receipt := status, receipt
+			if tc.name == "cleanup incomplete" || tc.name == "cleanup out of sync" {
+				status = strings.Replace(status, `"completed"`, `"cleanup_incomplete"`, 1)
+			}
+			if tc.name == "cleanup incomplete" {
+				receipt = strings.Replace(receipt, `"cleanup_complete":true`, `"cleanup_complete":false`, 1)
+			}
+			if tc.name == "cleanup fields disagree" {
+				receipt = strings.Replace(receipt, `"cleanup_complete":true`, `"cleanup_complete":true,"access_point_deleted":true`, 1)
+			}
 			var reads atomic.Int32
 			auditTestAWS(t, func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodPost {
-					_, _ = fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
+					writeAuditFixture(t, w, "<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>")
 					return
 				}
 				if r.URL.Query().Has("list-type") || r.Header.Get("X-Amz-Expected-Bucket-Owner") != "123456789012" {
@@ -80,7 +91,7 @@ func TestAuditArtifactsDefaultsToCloseEvidence(t *testing.T) {
 				default:
 					t.Errorf("unexpected read: %s", key)
 				}
-				_, _ = fmt.Fprint(w, body)
+				writeAuditFixture(t, w, "%s", body)
 			})
 			root := buildRootCommand()
 			var out bytes.Buffer

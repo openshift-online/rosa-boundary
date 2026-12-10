@@ -94,9 +94,12 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 	var expected map[string]auditMeasurement
 	var manifestDigest string
 	if cmd.Flags().Changed("manifest") {
-		data, err := os.ReadFile(flagString(cmd, "manifest"))
+		data, err := readAuditManifest(cmd.Context(), flagString(cmd, "manifest"))
+		if errors.Is(err, errAuditManifestFile) {
+			return inputError(cmd, err)
+		}
 		if err != nil {
-			return inputError(cmd, errors.New("cannot read private cutoff manifest"))
+			return err
 		}
 		expected, err = parseAuditManifest(data)
 		if err != nil {
@@ -133,6 +136,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 		size    *int64
 		etag    string
 	}
+	// shortcut: retain the preflight plan for size approval and resume; spool it privately if it outgrows memory.
 	var artifacts []artifact
 	seen := map[string]int{}
 	for _, narrowed := range prefixes {
@@ -175,7 +179,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 		}
 	}
 	plan := sha256.New()
-	fmt.Fprintf(plan, "%q %q %q %q %q\n", bucket, prefix, task, attemptID, manifestDigest)
+	_, _ = fmt.Fprintf(plan, "%q %q %q %q %q\n", bucket, prefix, task, attemptID, manifestDigest)
 	var total int64
 	for _, item := range artifacts {
 		if strings.HasPrefix(item.rel, result.Attempts[item.attempt].Path+"/workspace/") && expected != nil &&
@@ -186,7 +190,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 			return errors.New("S3 listing did not provide a valid artifact size and ETag")
 		}
 		total += *item.size
-		fmt.Fprintf(plan, "%q %d %q\n", item.rel, *item.size, item.etag)
+		_, _ = fmt.Fprintf(plan, "%q %d %q\n", item.rel, *item.size, item.etag)
 	}
 	if len(artifacts) > 0 {
 		if err := approveAuditDownload(cmd, result.Source.Source, total, listedAll); err != nil {
@@ -208,7 +212,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 			return
 		}
 		if ctx.Err() != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "Download interrupted; saved in %q. Repeat the command with --resume instead of --out.\n", dir)
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Download interrupted; saved in %q. Repeat the command with --resume instead of --out.\n", dir)
 		} else if resume == "" {
 			_ = os.RemoveAll(dir)
 		}
@@ -221,6 +225,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 	result.Directory = dir
 	progress := progressFor(ctx)
 	defer progress.close()
+	workspaceComplete := listedAll
 	var downloaded int64
 	actual := map[string]auditMeasurement{}
 	versions := map[string]string{}
@@ -252,11 +257,13 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 				return ctx.Err()
 			}
 			if !auditAccessDenied(err) {
-				return errors.New("could not download audit artifact completely; check that the S3 objects and local files have not changed")
+				return fmt.Errorf("could not download audit artifact %d completely: %w", index+1, auditTransferCause(err))
 			}
 			attempt.Download = "incomplete"
 			result.Source.Status = "not checked: access denied"
-			if !workspace {
+			if workspace {
+				workspaceComplete = false
+			} else {
 				attempt.Report = result.Source.Status
 			}
 			continue
@@ -277,7 +284,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 			result.Attempts[i].Download = "incomplete"
 		}
 	}
-	if expected != nil && result.Source.Status == "checked" {
+	if expected != nil && workspaceComplete {
 		attempt := &result.Attempts[0]
 		var err error
 		attempt.Verification, err = saveAuditComparison(root, result.Source.Source+attempt.Path+"/", manifestDigest, expected, actual, versions)
@@ -312,7 +319,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 			summary := "Downloaded; completeness not checked."
 			switch attempt.Verification {
 			case "matched":
-				summary = "Downloaded; matched cutoff manifest."
+				summary = "Workspace matched cutoff manifest."
 			case "mismatch":
 				summary = "Cutoff manifest mismatch; see private comparison."
 			default:

@@ -25,6 +25,11 @@ type auditCloseAttempt struct {
 	RequestToken string `json:"request_token"`
 }
 
+type auditCloseCleanup struct {
+	DirectoryRetained  bool `json:"directory_retained"`
+	AccessPointDeleted bool `json:"access_point_deleted"`
+}
+
 func runAuditCloseEvidence(cmd *cobra.Command, cluster, investigation string) error {
 	cfg, deployment, account, err := auditConfig(cmd, true)
 	if err != nil {
@@ -55,6 +60,7 @@ func runAuditCloseEvidence(cmd *cobra.Command, cluster, investigation string) er
 	default:
 		var status struct {
 			auditCloseAttempt
+			auditCloseCleanup
 			Version            int    `json:"schema_version"`
 			Kind               string `json:"kind"`
 			Cluster            string `json:"cluster_id"`
@@ -70,7 +76,7 @@ func runAuditCloseEvidence(cmd *cobra.Command, cluster, investigation string) er
 		result.Status = status.Status
 		files := map[string][]byte{"close-status.json": statusBytes}
 		if status.ReceiptKey != "" {
-			bundle, err := readAuditCloseBundle(get, bucket, deployment, cluster, investigation, status.auditCloseAttempt, status.ReceiptKey, status.VerificationSHA256)
+			bundle, err := readAuditCloseBundle(get, bucket, deployment, cluster, investigation, status.auditCloseAttempt, status.ReceiptKey, status.VerificationSHA256, status.Status, status.auditCloseCleanup)
 			if err != nil {
 				return err
 			}
@@ -85,8 +91,11 @@ func runAuditCloseEvidence(cmd *cobra.Command, cluster, investigation string) er
 		}
 		for name, data := range files {
 			if err := os.WriteFile(filepath.Join(result.Directory, name), data, 0600); err != nil {
-				_ = os.RemoveAll(result.Directory)
-				return errors.New("could not save private close evidence")
+				writeErr := fmt.Errorf("could not save private close evidence: %w", err)
+				if err := os.RemoveAll(result.Directory); err != nil {
+					return errors.Join(writeErr, fmt.Errorf("could not remove incomplete private export %q: %w", result.Directory, err))
+				}
+				return writeErr
 			}
 		}
 	}
@@ -99,7 +108,7 @@ func runAuditCloseEvidence(cmd *cobra.Command, cluster, investigation string) er
 	})
 }
 
-func readAuditCloseBundle(get func(string, int64) ([]byte, error), bucket, deployment, cluster, investigation string, attempt auditCloseAttempt, receiptKey, verificationDigest string) (map[string][]byte, error) {
+func readAuditCloseBundle(get func(string, int64) ([]byte, error), bucket, deployment, cluster, investigation string, attempt auditCloseAttempt, receiptKey, verificationDigest, status string, cleanup auditCloseCleanup) (map[string][]byte, error) {
 	invalid := errors.New("close evidence does not match the investigation's recorded attempt")
 	if !auditAccessPoint.MatchString(attempt.AccessPoint) || !auditAttemptID.MatchString(attempt.Attempt) ||
 		!auditAttemptID.MatchString(attempt.RequestToken) || !auditSHA256.MatchString(verificationDigest) {
@@ -118,6 +127,8 @@ func readAuditCloseBundle(get func(string, int64) ([]byte, error), bucket, deplo
 	}
 	var receipt struct {
 		auditCloseAttempt
+		auditCloseCleanup
+		CleanupComplete *bool  `json:"cleanup_complete"`
 		Version         int    `json:"schema_version"`
 		Assurance       string `json:"assurance"`
 		Status          string `json:"status"`
@@ -138,6 +149,10 @@ func readAuditCloseBundle(get func(string, int64) ([]byte, error), bucket, deplo
 		receipt.Cluster != cluster || receipt.Investigation != investigation || receipt.Deployment != deployment ||
 		receipt.ManifestRef != uri+source || receipt.VerificationRef != uri+proof || !auditSHA256.MatchString(receipt.ManifestSHA256) {
 		return nil, invalid
+	}
+	if receipt.CleanupComplete == nil || (status != "completed" && status != "cleanup_incomplete") ||
+		*receipt.CleanupComplete != (status == "completed") || receipt.auditCloseCleanup != cleanup {
+		return nil, errors.New("close status and receipt cleanup results are out of sync; retry the export")
 	}
 	verification, err := get(prefix+proof, 8<<20)
 	if err != nil {
@@ -174,10 +189,16 @@ func readAuditCloseDocument(ctx context.Context, client *s3.Client, bucket, acco
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = obj.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(obj.Body, limit+1))
-	if err != nil || int64(len(data)) > limit || obj.ContentLength != nil && int64(len(data)) != *obj.ContentLength {
+	closeErr := obj.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit || obj.ContentLength != nil && int64(len(data)) != *obj.ContentLength {
 		return nil, errors.New("incomplete or oversized close evidence document")
+	}
+	if closeErr != nil {
+		return nil, closeErr
 	}
 	return data, nil
 }

@@ -6,11 +6,8 @@ import (
 	"io"
 	"os"
 	"strings"
-	"sync"
 
 	"golang.org/x/term"
-
-	"github.com/openshift-online/rosa-boundary/internal/output"
 )
 
 func promptDisplay(current, def string) string {
@@ -43,14 +40,24 @@ func newPrompt(scanner *bufio.Scanner) func(label, current, def string) (string,
 	return func(label, current, def string) (string, error) {
 		display := promptDisplay(current, def)
 		fmt.Fprint(os.Stderr, promptText(label, display))
-		if !scanner.Scan() {
-			if err := scanner.Err(); err != nil {
-				return "", err
-			}
-			return "", io.EOF
+		line, err := scanLine(scanner)
+		if err != nil {
+			return "", err
 		}
-		return promptValue(scanner.Text(), display), nil
+		return promptValue(line, display), nil
 	}
+}
+
+// scanLine reads one line, reporting the end of the input as io.EOF so a
+// caller can tell an empty answer from no answer at all.
+func scanLine(scanner *bufio.Scanner) (string, error) {
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return "", err
+		}
+		return "", io.EOF
+	}
+	return scanner.Text(), nil
 }
 
 // readWriter combines the terminal input and output streams expected by term.Terminal.
@@ -79,26 +86,17 @@ func newTerminalPrompt(terminal *term.Terminal) func(label, current, def string)
 func newConfigurePrompt() (func(label, current, def string) (string, error), func(), error) {
 	stdinFD := int(os.Stdin.Fd())
 	stderrFD := int(os.Stderr.Fd())
-	if !term.IsTerminal(stdinFD) || !term.IsTerminal(stderrFD) {
+	if !terminalIsTerminal(stdinFD) || !terminalIsTerminal(stderrFD) {
 		return newPrompt(bufio.NewScanner(os.Stdin)), func() {}, nil
 	}
 
-	state, err := term.MakeRaw(stdinFD)
+	state, err := terminalMakeRaw(stdinFD)
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not enable terminal input: %w", err)
 	}
 
 	terminal := term.NewTerminal(readWriter{Reader: os.Stdin, Writer: os.Stderr}, "")
-	var restoreOnce sync.Once
-	restore := func() {
-		restoreOnce.Do(func() {
-			if err := term.Restore(stdinFD, state); err != nil {
-				output.Warning("could not restore terminal input: %v", err)
-			}
-		})
-	}
-
-	return newTerminalPrompt(terminal), restore, nil
+	return newTerminalPrompt(terminal), restoreTerminalFunc(stdinFD, state), nil
 }
 
 // DeriveInvokerRoleARN constructs the invoker role ARN from naming convention.

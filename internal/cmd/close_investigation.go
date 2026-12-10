@@ -215,8 +215,6 @@ func closeServiceForAuth(cfg *config.Config, creds *awsclient.TemporaryCredentia
 
 // Look up the durable record, without requiring an access point or planning a close.
 func showRecordedCloseStatus(ctx context.Context, out io.Writer, service closeService, clusterID, investigationID string) error {
-	progress := progressFor(ctx)
-	progress.phase(1, "Checking recorded close status")
 	var status *lambda.CloseStatusResponse
 	var err error
 	if closeWait {
@@ -232,7 +230,6 @@ func showRecordedCloseStatus(ctx context.Context, out io.Writer, service closeSe
 			return fmt.Errorf("cannot read close status for %s/%s (no request submitted): %w", clusterID, investigationID, err)
 		}
 	}
-	progress.pause()
 	if err := writeRecordedCloseStatus(out, clusterID, investigationID, status); err != nil {
 		return err
 	}

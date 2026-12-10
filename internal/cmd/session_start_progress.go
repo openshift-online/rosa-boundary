@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openshift-online/rosa-boundary/internal/output"
+	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
@@ -45,6 +46,21 @@ const (
 )
 
 type operationProgressKey struct{}
+
+// Opt in for user-visible workflows, not authentication, internal calls, or
+// polling by itself. Shared phases stay silent on paths that do not opt in.
+func usesOperationProgress(cmd *cobra.Command, args []string) bool {
+	switch cmd.CommandPath() {
+	case "rosa-boundary investigation close":
+		return !flagBool(cmd, "status") && !flagBool(cmd, "dry-run") // preview, then submit
+	case "rosa-boundary session create":
+		return !flagBool(cmd, "no-wait") && (!flagBool(cmd, "no-connect") || flagString(cmd, "with-credentials") == "ocm")
+	case "rosa-boundary session credentials configure ocm":
+		return len(args) != 0 // authorize, then install
+	default:
+		return false
+	}
+}
 
 func progressFor(ctx context.Context) *operationProgress {
 	if ctx == nil {

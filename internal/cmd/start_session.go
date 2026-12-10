@@ -199,8 +199,6 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 		timings.recordRunning(readyMS, startup)
 		progress.phase(3, "Task running")
 		output.Status("Session is RUNNING")
-	} else {
-		progress.phase(2, "Task launched")
 	}
 	timings.print()
 

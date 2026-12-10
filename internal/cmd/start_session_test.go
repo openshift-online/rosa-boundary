@@ -154,11 +154,12 @@ func noCloseService(context.Context) (closeService, error) { return closeService
 func TestFinishStartSessionConnectReportsOnlyAfterShellExit(t *testing.T) {
 	savedStartProfile(t)
 	previousOpen, previousConnect, previousNoWait, previousFormat := openInteractiveSession, startConnect, startNoWait, startOutputFormat
-	previousPrompt, previousAuto := sessionClosePrompt, autoCloseRequested
+	previousPrompt, previousAuto, previousAuth := sessionClosePrompt, autoCloseRequested, cachedAuthResult
 	t.Cleanup(func() {
 		openInteractiveSession, startConnect, startNoWait, startOutputFormat = previousOpen, previousConnect, previousNoWait, previousFormat
-		sessionClosePrompt, autoCloseRequested = previousPrompt, previousAuto
+		sessionClosePrompt, autoCloseRequested, cachedAuthResult = previousPrompt, previousAuto, previousAuth
 	})
+	cachedAuthResult = &AuthResult{IDToken: credentialGuidanceToken("user-1"), Config: testJoinConfig(), Credentials: &awsclient.TemporaryCredentials{}}
 	// The exit prompt defaults to leaving the investigation open; never open a
 	// terminal from a unit test.
 	sessionClosePrompt = func(sessionCloseTarget) bool { return false }
@@ -183,8 +184,8 @@ func TestFinishStartSessionConnectReportsOnlyAfterShellExit(t *testing.T) {
 					_ = stdoutFile.Close()
 				}()
 				openInteractiveSession = func(ctx context.Context, _ *awsclient.ECSClient, _ string, _ *awsclient.TemporaryCredentials, sessionID, _, _ string, _ bool, attachment attachOCM) error {
-					if format == "json" && attachment.ready != nil {
-						t.Fatal("JSON mode must not display the ready banner")
+					if format == "json" && attachment.banner != nil {
+						t.Fatal("JSON mode must not display the session banner")
 					}
 					if attachment.admit == nil {
 						t.Fatal("create auto-attach missing pre-Exec admission check")

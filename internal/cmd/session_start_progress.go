@@ -34,17 +34,6 @@ const (
 	scanlineTide             = "⎽⎽⎼⎻⎺⎺⎻⎼"
 )
 
-const (
-	sandTan           = "\x1b[38;2;210;180;140m"
-	trunkBrown        = "\x1b[38;2;139;90;43m"
-	palmGreen         = "\x1b[92m"
-	sessionReadyBeach = "                          " + palmGreen + `_\|/_` + resetColor + "\n" +
-		"                           " + palmGreen + `/|\` + resetColor + "\n" +
-		"Session ready!              " + trunkBrown + "|" + resetColor + "\n" +
-		"                 " + sandTan + "___" + resetColor + "🦀" + sandTan + "______" + trunkBrown + "|" + sandTan + "___" + resetColor + "\n" +
-		waveBlue + scanlineTide + scanlineTide + sandTan + "/" + resetColor
-)
-
 type operationProgressKey struct{}
 
 // Opt in for user-visible workflows, not authentication, internal calls, or

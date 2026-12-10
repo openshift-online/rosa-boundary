@@ -31,6 +31,11 @@ type Config struct {
 	LogLevel   string
 	LogJSON    bool
 
+	// MetricsEnvironment is the Environment dimension on every CloudWatch
+	// metric this deployment emits. Defaults to "local"; deployed configs
+	// should name their environment so their metrics stay separate.
+	MetricsEnvironment string
+
 	// AWS Configuration (environment variables)
 	AWSRegion          string
 	AWSAccessKeyID     string
@@ -176,6 +181,10 @@ type configFile struct {
 		ProxyURL         string `yaml:"proxy_url"`
 	} `yaml:"backplane"`
 
+	Metrics struct {
+		Environment string `yaml:"environment"`
+	} `yaml:"metrics"`
+
 	Roles []RoleMapping `yaml:"roles"`
 }
 
@@ -243,6 +252,8 @@ func Load(configFilePath string) (*Config, error) {
 		ListenAddr: getEnv("ROSA_TA_LISTEN_ADDR", ":8080"),
 		LogLevel:   getEnv("ROSA_TA_LOG_LEVEL", "info"),
 		LogJSON:    getBoolEnv("ROSA_TA_LOG_JSON", false),
+
+		MetricsEnvironment: getEnv("ROSA_TA_METRICS_ENVIRONMENT", defaultString(configFile.Metrics.Environment, "local")),
 
 		// AWS Configuration
 		AWSRegion:          getEnv("AWS_REGION", ""),

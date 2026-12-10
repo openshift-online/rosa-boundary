@@ -30,6 +30,9 @@ locals {
     { name = "AWS_REGION", value = var.aws_region },
     # DB: Aurora IAM auth vs SQLite file — gated on enable_aurora
     { name = "ROSA_TA_CONFIG_HASH", value = sha256(local.app_config_effective) },
+    # Environment dimension on every EMF metric. An explicit metrics.environment
+    # in app_config wins; otherwise the deployment's own environment name.
+    { name = "ROSA_TA_METRICS_ENVIRONMENT", value = coalesce(try(local.config_decoded.metrics.environment, null), var.environment) },
     ],
     var.enable_aurora ? [
       { name = "ROSA_TA_DB_HOST", value = aws_rds_cluster.main[0].endpoint },
@@ -121,6 +124,8 @@ resource "aws_ecs_task_definition" "app" {
           "awslogs-group"         = aws_cloudwatch_log_group.app.name
           "awslogs-region"        = var.aws_region
           "awslogs-stream-prefix" = "ecs-config-init"
+          "max-buffer-size"       = "10m"
+          "mode"                  = "non-blocking"
         }
       }
 
@@ -151,6 +156,18 @@ resource "aws_ecs_task_definition" "app" {
           "awslogs-group"         = aws_cloudwatch_log_group.app.name
           "awslogs-region"        = var.aws_region
           "awslogs-stream-prefix" = "ecs"
+          # Blocking on purpose: per-action audit records exist only as log
+          # lines (audit.NewMockLogger), and non-blocking mode drops them when
+          # the buffer fills. The cost: during CloudWatch Logs backpressure,
+          # every logrus write blocks: request logs (including /health's),
+          # audit records and worker logs. A prolonged ingestion outage stalls
+          # requests and executions and can fail ALB health checks, replacing
+          # the task. Only EMF metrics are queued in-process and unaffected.
+          # If bounded latency is needed, move audit records to a durable sink
+          # (see the audit TODO in cmd/server/main.go); do not switch to
+          # non-blocking, which reintroduces audit loss. Set explicitly so the
+          # account-level defaultLogDriverMode cannot switch it.
+          "mode" = "blocking"
         }
       }
 

@@ -181,6 +181,10 @@ func (s *PostgresStore) ListExecutions(ctx context.Context, filter ExecutionFilt
 	return &ExecutionListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
 }
 
+func (s *PostgresStore) CountExecutions(ctx context.Context, filter ExecutionCountFilter) (*ExecutionCountResult, error) {
+	return countExecutions(ctx, s.db, filter)
+}
+
 func (s *PostgresStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUID, status, reason string, completedAt *time.Time, output *models.ExecutionOutput) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {

@@ -3,6 +3,14 @@ package store
 // The database keeps its original jira columns for existing audit history and
 // storage compatibility; the API exposes their values as audit_reference_link.
 
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/jmoiron/sqlx"
+)
+
 // Column lists used by both SQLiteStore and PostgresStore. The order must
 // match the corresponding *Row struct field order for sqlx StructScan.
 const executionColumns = `id, action, status, reason, approval_state, username, target_cluster,
@@ -64,6 +72,37 @@ func buildExecutionWhere(filter ExecutionFilter) ([]string, []interface{}) {
 	}
 
 	return clauses, args
+}
+
+// countExecutions returns counts grouped by status for the statuses in
+// filter.Status. An empty filter returns an empty result without querying.
+func countExecutions(ctx context.Context, db *sqlx.DB, filter ExecutionCountFilter) (*ExecutionCountResult, error) {
+	if len(filter.Status) == 0 {
+		return &ExecutionCountResult{Items: []ExecutionCountStatusTotal{}}, nil
+	}
+
+	placeholders := make([]string, len(filter.Status))
+	args := make([]interface{}, len(filter.Status))
+	for i, status := range filter.Status {
+		placeholders[i] = "?"
+		args[i] = status
+	}
+	query := db.Rebind("SELECT status, COUNT(*) AS total FROM executions WHERE status IN (" +
+		strings.Join(placeholders, ", ") + ") GROUP BY status ORDER BY status")
+
+	var rows []struct {
+		Status string `db:"status"`
+		Total  int    `db:"total"`
+	}
+	if err := db.SelectContext(ctx, &rows, query, args...); err != nil {
+		return nil, fmt.Errorf("counting executions: %w", err)
+	}
+
+	items := make([]ExecutionCountStatusTotal, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, ExecutionCountStatusTotal{Status: row.Status, Total: row.Total})
+	}
+	return &ExecutionCountResult{Items: items}, nil
 }
 
 // buildAuditWhere constructs WHERE clauses for audit queries. Same placeholder

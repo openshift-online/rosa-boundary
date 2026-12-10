@@ -542,6 +542,26 @@ aws ecs list-tasks \
 curl $(terraform output -raw internal_fqdn)/health
 # {"status":"healthy","version":"..."}
 
+# CloudWatch metrics — the server writes them to stdout in Embedded Metric
+# Format (EMF); CloudWatch extracts them from the container log stream. Every
+# metric carries an Environment dimension: the workspace's `environment`
+# variable (e.g. stage), unless app_config sets metrics.environment. Outside
+# Terraform it is ROSA_TA_METRICS_ENVIRONMENT, default "local".
+aws cloudwatch list-metrics \
+  --namespace ROSA/TrustedActions \
+  --region us-east-1
+# Dimensions Action, Status, Environment — "Status" is the HTTP response code;
+# final execution outcome is polled from /runs/{id}:
+#   ActionRequests          (Count, one per POST /{action}/run)
+#   ActionRequestDuration   (Seconds; percentiles available)
+# Dimension Environment — read from the database every 15s, so values can lag
+# by up to one interval. Every task reports the same database-wide value: use
+# the Maximum statistic, never Sum or SampleCount. Counts are only emitted after
+# a successful refresh, so missing datapoints mean the counts are stale:
+#   ExecutionQueueDepth            (Count)
+#   ExecutionsRunning              (Count; includes rows stranded by a killed task)
+#   ExecutionCountRefreshFailures  (Count, one per failed refresh)
+
 # Container logs
 aws logs filter-log-events \
   --log-group-name "$(terraform output -raw cloudwatch_log_group)" \

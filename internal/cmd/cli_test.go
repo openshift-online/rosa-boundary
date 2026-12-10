@@ -2,9 +2,12 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	awsclient "github.com/openshift-online/rosa-boundary/internal/aws"
 	"github.com/openshift-online/rosa-boundary/internal/config"
 	"github.com/openshift-online/rosa-boundary/internal/lambda"
 )
@@ -48,6 +52,51 @@ func saveTestProfile(name string, cfg config.Config, use, overwrite bool) error 
 		return err
 	}
 	return config.SaveProfiles(f)
+}
+
+func TestAuditCLIUsesBoundaryProfileWithoutBoundaryAuthentication(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("ROSA_BOUNDARY_AWS_REGION", "eu-west-1")
+	if err := saveTestProfile("audit-test", config.Config{AccountID: "123456789012", AWSRegion: "ap-southeast-2"}, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Unsetenv("ROSA_BOUNDARY_AWS_REGION"); err != nil {
+		t.Fatal(err)
+	}
+	auditTestAWS(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.Contains(r.Header.Get("Authorization"), "/ap-southeast-2/sts/") {
+			t.Errorf("expected AWS STS call in profile region: %s", r.Method)
+		}
+		fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
+	})
+	original := assumeWebIdentity
+	t.Cleanup(func() { assumeWebIdentity = original })
+	assumeWebIdentity = func(context.Context, string, string, string, string, int32) (*awsclient.TemporaryCredentials, error) {
+		t.Fatal("audit must not assume a Boundary role")
+		return nil, nil
+	}
+	for _, name := range []string{"artifacts", "logs", "metrics"} {
+		root := buildRootCommand()
+		leaf, _, err := root.Find([]string{"audit", name})
+		if err != nil || leaf.Name() != name {
+			t.Fatalf("find audit %s: %v", name, err)
+		}
+		leaf.RunE = func(cmd *cobra.Command, _ []string) error {
+			cfg, _, account, err := auditConfig(cmd, false)
+			if err == nil && (cfg.Region != "ap-southeast-2" || account != "123456789012") {
+				t.Fatalf("unexpected AWS target: %s %s", cfg.Region, account)
+			}
+			return err
+		}
+		args := []string{"audit", name, "--stage", "dev"}
+		if name != "metrics" {
+			args = append(args, "--profile", "audit-test")
+		}
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatalf("audit %s did not resolve AWS target: %v", name, err)
+		}
+	}
 }
 
 func TestCLIManualProfiles(t *testing.T) {
@@ -184,6 +233,7 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 				"clear":     map[string]any{"ocm": nil},
 			},
 		},
+		"audit": map[string]any{"artifacts": nil, "logs": nil, "metrics": nil},
 		"login": nil, "version": nil,
 	})
 	for _, args := range [][]string{{"session", "create"}, {"session", "create", "cluster", "--no-wait", "--connect"}, {"session", "create", "cluster", "--no-wait", "--with-credentials", "ocm"}, {"session", "create", "cluster", "--session-timeout", "-1s"}, {"session", "create", "cluster", "--session-timeout", "8h1s"}, {"session", "create", "cluster", "--with-credentials", "bogus"}, {"session", "list", "--status", "bad"}, {"investigation", "close", "cluster"}} {

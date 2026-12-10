@@ -274,7 +274,15 @@ Use an **operator/audit-reader AWS identity** with CloudWatch Logs and S3 read
 permissions in the correct account and region. The Boundary SRE role and the task
 role do not provide general audit-read access.
 
-For role setup and retrieval commands, see [Audit log access](audit-log-access.md).
+For routine review after close, run `rosa-boundary audit artifacts` with the
+region, cluster, investigation and private output directory. By default it
+retrieves the reaper’s close status, receipt, source manifest, and verification
+record as available. No manual manifest is required. The reaper’s manifest
+records the workspace at close, not when an earlier task uploaded. The CLI
+retrieves the reaper’s evidence; it does not re-read the close backup bytes.
+For role setup and retrieval commands, see [Audit log access](audit-log-access.md#audit-cli).
+
+Use the task-specific procedure below when investigating a particular task upload.
 
 If you already have audit reader access, obtain the deployed log group names and
 audit bucket from the operator (or regional Terraform outputs); do not guess them
@@ -303,9 +311,10 @@ Find its `audit_sync` start and terminal events and record the investigation,
 task, attempt UUID and exact destination (an explicit escrow base can differ
 from the default task prefix). Under `attempts/<uuid>/`, `workspace/` holds
 data and `report.json` records the transfer. A matching `transfer_rc: 0` means
-the CLI reported success, **not** that a concurrent writer was quiescent. A
-failed or missing report leaves that task attempt unverified, even if every
-expected object appears to exist. Never substitute a previous task's report.
+the upload command reported success, **not** that the copy was complete or
+that concurrent writers were quiescent. A failed or missing report is a gap in
+transfer evidence, separate from any byte comparison. Never substitute a
+previous task's report.
 
 Compare the exact set of relative keys, lengths and SHA-256 digests with an
 independent manifest from the agreed write cut-off. Exclude credential mounts
@@ -315,12 +324,33 @@ restricted audit storage; do not attach paths, file contents or raw transcripts
 to tickets. A mutable workspace without an independent cut-off cannot establish
 what a historical session contained.
 
-For a task attempt, `scripts/verify_workspace.py` performs this comparison with
-read-only S3 calls. Prepare a private UTF-8 JSON array from the independent
-cut-off manifest; each entry has `key` (eligible relative path), `length`
-(bytes), and `sha256` (lowercase hex). Use the audit-reader identity and a
-private directory outside the sync tree. Supply the exact `workspace/` URI
-from the task's attempt (including its trailing slash):
+An authorized operator or trusted verifier prepares the manifest from the
+**source workspace**, after stopping or quiescing writers and before the source
+changes or is removed. Make a private UTF-8 JSON array with `key` (eligible
+relative path), `length` (bytes), and `sha256` (lowercase hex) for each file.
+Record the attempt identity and cutoff alongside it, outside the workspace and
+its audit upload. Do not use the S3 copy, `report.json`, or downloaded files to
+build the manifest. Leave historical attempts without an independent manifest
+`not_checked`.
+
+With the audit-reader identity, download and compare one attempt:
+
+```bash
+rosa-boundary audit artifacts --task-escrow --region "$REGION" \
+  --cluster-id "$CLUSTER_ID" --investigation-id "$INVESTIGATION_ID" \
+  --task-id "$TASK_ID" --attempt-id "$ATTEMPT" \
+  --manifest "$PRIVATE_DIR/cutoff.json" --out "$PRIVATE_DIR"
+```
+
+Read `verification` in JSON output (`matched`, `mismatch`, or `not_checked`)
+separately from download and report status. The CLI writes missing, extra, and
+changed workspace keys and any version IDs returned by S3 to the private
+`workspace-comparison.json` in the download directory. The comparison covers
+the bytes read, not an atomic S3 snapshot or formal closure. Keep file names,
+evidence, and manifests out of public tickets and PRs.
+
+Alternatively, `scripts/verify_workspace.py` compares directly with read-only
+S3 calls. Supply the exact `workspace/` URI (including its trailing slash):
 
 ```bash
 uv run --group localstack python scripts/verify_workspace.py \

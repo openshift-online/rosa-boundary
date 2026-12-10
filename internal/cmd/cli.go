@@ -47,7 +47,7 @@ func buildRootCommand() *cobra.Command {
 			commandCancel = nil
 		}
 	}
-	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
+	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), buildAuditCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
 		return err
 	}})
@@ -96,7 +96,7 @@ func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 			}
 		}()
 	}
-	if cmd.Parent() != nil && cmd.Parent().Name() == "config" || cmd.Name() == "login" {
+	if cmd.Parent() != nil && cmd.Parent().Name() == "config" || cmd.Name() == "login" || isAuditCommand(cmd) {
 		return nil
 	}
 	flags := map[string]string{}

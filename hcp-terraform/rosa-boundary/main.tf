@@ -685,6 +685,20 @@ module "rosa_boundary" {
       ]
     }
 
+    # Bootstrap with temporary member-account credentials before attaching OIDC variable sets.
+    rosa-boundary-monitoring-aws-creds = {
+      terraform_version      = "1.16.0"
+      working_directory      = "hcp-terraform/aws-creds/rosa-boundary-monitoring"
+      github_repo_org        = "openshift-online"
+      github_repo_name       = "rosa-boundary"
+      execution_mode         = "local"
+      auto_apply             = false
+      auto_apply_run_trigger = false
+      source_workspaces      = []
+      variable_set_names     = []
+      variables              = []
+    }
+
     # AWS OIDC/IAM bootstrap is complete; switch to remote execution.
     rosa-boundary-prod-aws-creds = {
       terraform_version      = "1.16.0"

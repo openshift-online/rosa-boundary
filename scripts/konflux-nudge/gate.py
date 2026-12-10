@@ -327,14 +327,14 @@ def smoke_test_ref(engine: str, ref: str, timeout: float) -> bool:
 
     name = f"rosa-ta-smoke-{secrets.token_hex(6)}"
     env = [argument for value in SMOKE_ENV for argument in ("--env", value)]
-    started = run(engine, "run", "--detach", "--name", name, "--publish", "127.0.0.1::8080", *env, ref)
-    if started.returncode != 0:
-        err(f"{ref}: container failed to start: {started.stderr.strip()}")
-        return False
 
     passed = False
     try:
-        passed = exercise(engine, name, ref, timeout)
+        started = run(engine, "run", "--detach", "--name", name, "--publish", "127.0.0.1::8080", *env, ref)
+        if started.returncode != 0:
+            err(f"{ref}: container failed to start: {started.stderr.strip()}")
+        else:
+            passed = exercise(engine, name, ref, timeout)
     finally:
         if not passed:
             logs = run(engine, "logs", name)

@@ -1,3 +1,4 @@
+# ROSA Trusted Actions API server image.
 FROM registry.access.redhat.com/hi/go:latest AS builder
 
 WORKDIR /opt/app-root/src

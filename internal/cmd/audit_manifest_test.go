@@ -55,12 +55,19 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 					if tc.name == "list denied after first page" {
 						_, _ = fmt.Fprint(w, `<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken>`)
 					}
-					if tc.name == "ambiguous" || tc.selectAttempt {
-						_, _ = fmt.Fprintf(w, `<Contents><Key>%s</Key></Contents>`, secondReport)
+					list := func(key string, size int) {
+						_, _ = fmt.Fprintf(w, `<Contents><Key>%s</Key><Size>%d</Size><ETag>"test"</ETag></Contents>`, key, size)
 					}
-					_, _ = fmt.Fprintf(w, `<Contents><Key>%s/report.json</Key></Contents>`, prefix+testAuditPath)
+					if tc.name == "ambiguous" || tc.selectAttempt {
+						list(secondReport, len(report))
+					}
+					list(prefix+testAuditPath+"/report.json", len(report))
 					for _, name := range tc.files {
-						_, _ = fmt.Fprintf(w, `<Contents><Key>%s</Key></Contents>`, workspace+name)
+						size := len(content)
+						if tc.problem == "changed" {
+							size = len("edited")
+						}
+						list(workspace+name, size)
 					}
 					_, _ = fmt.Fprint(w, `</ListBucketResult>`)
 				default:
@@ -68,6 +75,7 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 						t.Errorf("unexpected artifact download")
 					}
 					w.Header().Set("X-Amz-Version-Id", "observed-version")
+					w.Header().Set("ETag", `"test"`)
 					switch {
 					case strings.HasSuffix(r.URL.Path, "/report.json"):
 						_, _ = fmt.Fprint(w, report)
@@ -88,7 +96,7 @@ func TestAuditArtifactsCutoff(t *testing.T) {
 			root := buildRootCommand()
 			var out bytes.Buffer
 			root.SetOut(&out)
-			args := []string{"audit", "artifacts", "--task-escrow", "--cluster-id", "cluster", "--investigation-id", "INV-1", "--stage", "dev", "--region", "us-east-1", "--out", parent}
+			args := []string{"audit", "artifacts", "--task-escrow", "--cluster-id", "cluster", "--investigation-id", "INV-1", "--stage", "dev", "--region", "us-east-1", "--out", parent, "--yes"}
 			if tc.name != "text without manifest" {
 				args = append(args, "--output", "json")
 			}

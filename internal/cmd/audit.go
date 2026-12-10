@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
+	"github.com/openshift-online/rosa-boundary/internal/config"
 	"github.com/openshift-online/rosa-boundary/internal/output"
 	"github.com/spf13/cobra"
 )
@@ -37,7 +38,7 @@ var (
 func buildAuditCommand() *cobra.Command {
 	audit := commandGroup("audit", "Read Boundary evidence using your AWS credentials (no Boundary login)")
 	audit.PersistentFlags().String("stage", "", "Boundary deployment (dev, stage, or prod; detected from the account and region if omitted)")
-	audit.PersistentFlags().String("region", "", "AWS region (us-east-1 or us-west-2)")
+	audit.PersistentFlags().String("region", "", "AWS region override (defaults to the selected Boundary profile's region)")
 	artifacts := commandLeaf("artifacts", "Download reaper close evidence or task escrow", cobra.NoArgs, runAuditArtifacts)
 	artifacts.Flags().String("cluster-id", "", "ROSA cluster ID")
 	artifacts.Flags().String("investigation-id", "", "Investigation ID")
@@ -46,6 +47,8 @@ func buildAuditCommand() *cobra.Command {
 	artifacts.Flags().String("attempt-id", "", "Only download this audit attempt UUID")
 	artifacts.Flags().String("manifest", "", "Private source cutoff manifest for exactly one attempt")
 	artifacts.Flags().String("out", "", "Parent directory for a new private download directory")
+	artifacts.Flags().String("resume", "", "Resume task escrow in the private directory printed by the interrupted download")
+	artifacts.Flags().Bool("yes", false, "Approve task escrow download without prompting")
 	logs := commandLeaf("logs", "Download correlated CloudWatch log events as JSON Lines", cobra.NoArgs, runAuditLogs)
 	logs.Flags().String("investigation-id", "", "Investigation ID (Lambda log message match)")
 	logs.Flags().String("task-id", "", "ECS task ID (container streams and Lambda messages)")
@@ -66,8 +69,20 @@ func auditConfig(cmd *cobra.Command, needAccount bool) (aws.Config, string, stri
 	if cmd.Flags().Changed("stage") && !validAuditStage(stage) {
 		return aws.Config{}, "", "", inputError(cmd, errors.New("--stage must be dev, stage, or prod"))
 	}
-	if region != "us-east-1" && region != "us-west-2" {
-		return aws.Config{}, "", "", inputError(cmd, errors.New("--region must be us-east-1 or us-west-2"))
+	var profileAccount string
+	if cmd.Flags().Changed("profile") || !cmd.Flags().Changed("region") {
+		flags := map[string]string{}
+		if cmd.Flags().Changed("region") {
+			flags["aws_region"] = region
+		}
+		_, profile, err := config.ResolveWithFlags(flagString(cmd, "profile"), flags)
+		if err != nil {
+			return aws.Config{}, "", "", err
+		}
+		region, profileAccount = profile.AWSRegion, profile.AccountID
+	}
+	if region == "" {
+		return aws.Config{}, "", "", inputError(cmd, errors.New("set a region in the Boundary profile or pass --region"))
 	}
 	ctx := cmd.Context()
 	cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(region))
@@ -75,7 +90,7 @@ func auditConfig(cmd *cobra.Command, needAccount bool) (aws.Config, string, stri
 		return aws.Config{}, "", "", err
 	}
 	var account string
-	if needAccount || stage == "" {
+	if needAccount || stage == "" || profileAccount != "" {
 		identity, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
 		if err != nil {
 			return aws.Config{}, "", "", fmt.Errorf("identify caller's AWS account: %w", err)
@@ -83,6 +98,9 @@ func auditConfig(cmd *cobra.Command, needAccount bool) (aws.Config, string, stri
 		account = aws.ToString(identity.Account)
 		if account == "" {
 			return aws.Config{}, "", "", errors.New("AWS caller identity did not include an account ID")
+		}
+		if profileAccount != "" && account != profileAccount {
+			return aws.Config{}, "", "", errors.New("AWS audit credentials do not belong to the selected Boundary profile's account")
 		}
 	}
 	if stage == "" {

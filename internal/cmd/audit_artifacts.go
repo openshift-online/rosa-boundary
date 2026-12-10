@@ -3,15 +3,17 @@ package cmd
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -80,7 +82,14 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 		return inputError(cmd, errors.New("--attempt-id must be an audit attempt UUID"))
 	}
 	if !flagBool(cmd, "task-escrow") && task == "" && attemptID == "" && !cmd.Flags().Changed("manifest") {
+		if cmd.Flags().Changed("resume") || cmd.Flags().Changed("yes") {
+			return inputError(cmd, errors.New("--resume and --yes are only for task escrow downloads"))
+		}
 		return runAuditCloseEvidence(cmd, cluster, investigation)
+	}
+	resume := flagString(cmd, "resume")
+	if cmd.Flags().Changed("resume") && (resume == "" || cmd.Flags().Changed("out")) || resume == "" && flagString(cmd, "out") == "" {
+		return inputError(cmd, errors.New("provide either --out or --resume (not both)"))
 	}
 	var expected map[string]auditMeasurement
 	var manifestDigest string
@@ -99,22 +108,6 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	dir, err := auditDownloadDir(cmd)
-	if err != nil {
-		return err
-	}
-	// Remove incomplete exports on fatal errors; never remove the caller's parent directory.
-	keep := false
-	defer func() {
-		if !keep {
-			_ = os.RemoveAll(dir)
-		}
-	}()
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
 	ctx := cmd.Context()
 	bucket := account + "-" + deployment + "-" + cfg.Region
 	prefix := cluster + "/" + investigation + "/"
@@ -126,7 +119,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 		Note       string         `json:"note"`
 		Attempts   []auditAttempt `json:"attempts"`
 		Comparison string         `json:"comparison_file,omitempty"`
-	}{Directory: dir, Source: auditSource{Source: "s3://" + bucket + "/" + prefix, Status: "checked"}, Note: auditReceiptWarning, Attempts: []auditAttempt{}}
+	}{Source: auditSource{Source: "s3://" + bucket + "/" + prefix, Status: "checked"}, Note: auditReceiptWarning, Attempts: []auditAttempt{}}
 	prefixes, err := auditArtifactPrefixes(ctx, client, input, task)
 	if err != nil {
 		if !auditAccessDenied(err) {
@@ -137,6 +130,8 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 	type artifact struct {
 		attempt int
 		rel     string
+		size    *int64
+		etag    string
 	}
 	var artifacts []artifact
 	seen := map[string]int{}
@@ -166,7 +161,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 						Path: path, Download: "downloaded", Verification: "not_checked", Report: "missing",
 					})
 				}
-				artifacts = append(artifacts, artifact{i, rel})
+				artifacts = append(artifacts, artifact{i, rel, obj.Size, aws.ToString(obj.ETag)})
 			}
 		}
 	}
@@ -179,9 +174,57 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 			return inputError(cmd, errors.New("--manifest requires exactly one audit attempt; narrow the selection with --task-id and --attempt-id"))
 		}
 	}
+	plan := sha256.New()
+	fmt.Fprintf(plan, "%q %q %q %q %q\n", bucket, prefix, task, attemptID, manifestDigest)
+	var total int64
+	for _, item := range artifacts {
+		if strings.HasPrefix(item.rel, result.Attempts[item.attempt].Path+"/workspace/") && expected != nil &&
+			!validAuditWorkspaceKey(strings.TrimPrefix(item.rel, result.Attempts[item.attempt].Path+"/workspace/")) {
+			continue
+		}
+		if item.size == nil || *item.size < 0 || *item.size >= math.MaxInt64-total || item.etag == "" {
+			return errors.New("S3 listing did not provide a valid artifact size and ETag")
+		}
+		total += *item.size
+		fmt.Fprintf(plan, "%q %d %q\n", item.rel, *item.size, item.etag)
+	}
+	if len(artifacts) > 0 {
+		if err := approveAuditDownload(cmd, result.Source.Source, total, listedAll); err != nil {
+			return err
+		}
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	dir := resume
+	if dir == "" {
+		dir, err = auditDownloadDir(cmd)
+		if err != nil {
+			return err
+		}
+	}
+	finished := false
+	defer func() {
+		if finished {
+			return
+		}
+		if ctx.Err() != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Download interrupted; saved in %q. Repeat the command with --resume instead of --out.\n", dir)
+		} else if resume == "" {
+			_ = os.RemoveAll(dir)
+		}
+	}()
+	root, unlock, err := openAuditTransfer(dir, fmt.Sprintf("%x", plan.Sum(nil)), resume != "")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	result.Directory = dir
+	progress := progressFor(ctx)
+	defer progress.close()
+	var downloaded int64
 	actual := map[string]auditMeasurement{}
 	versions := map[string]string{}
-	for _, item := range artifacts {
+	for index, item := range artifacts {
 		attempt := &result.Attempts[item.attempt]
 		name := strings.TrimPrefix(item.rel, attempt.Path+"/")
 		workspaceKey, workspace := strings.CutPrefix(name, "workspace/")
@@ -193,11 +236,23 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 		}
 		key := prefix + item.rel
 		measurement, version, err := downloadAuditArtifact(ctx, client, root, s3.GetObjectInput{
-			Bucket: &bucket, Key: &key, ExpectedBucketOwner: &account,
-		}, item.rel, expected != nil && workspace)
+			Bucket: &bucket, Key: &key, ExpectedBucketOwner: &account, IfMatch: &item.etag,
+		}, item.rel, index, *item.size, expected != nil && workspace, func(n int64) {
+			if progress != nil {
+				done := downloaded + n
+				phase := 0
+				if total > 0 {
+					phase = min(4, int(4*float64(done)/float64(total)))
+				}
+				progress.phase(phase, fmt.Sprintf("%d / %d bytes", done, total))
+			}
+		})
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			if !auditAccessDenied(err) {
-				return errors.New("could not download audit artifact completely")
+				return errors.New("could not download audit artifact completely; check that the S3 objects and local files have not changed")
 			}
 			attempt.Download = "incomplete"
 			result.Source.Status = "not checked: access denied"
@@ -206,6 +261,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 			}
 			continue
 		}
+		downloaded += *item.size
 		result.Source.Count++
 		if !workspace {
 			attempt.Report, attempt.TransferRC = readAuditReport(root, item.rel)
@@ -230,7 +286,14 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 		}
 		result.Comparison = filepath.Join(dir, auditComparisonFile)
 	}
-	keep = true
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	progress.close()
+	if err := root.RemoveAll(auditTransferDir); err != nil {
+		return err
+	}
+	finished = true
 	return auditOutput(cmd, result, func() error {
 		out := cmd.OutOrStdout()
 		if _, err := fmt.Fprintf(out, "%s: %s (%d files) → %s\n%s\n", result.Source.Source, result.Source.Status, result.Source.Count, dir, result.Note); err != nil {
@@ -263,43 +326,6 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 		}
 		return nil
 	})
-}
-
-func downloadAuditArtifact(ctx context.Context, client *s3.Client, root *os.Root, input s3.GetObjectInput, rel string, measure bool) (auditMeasurement, string, error) {
-	var result auditMeasurement
-	// S3 keys are untrusted. Localize rejects traversal without normalizing it away.
-	path, err := filepath.Localize(rel)
-	if err != nil || strings.ContainsAny(rel, "\\\r\n") {
-		return result, "", errors.New("unsafe S3 artifact path")
-	}
-	obj, err := client.GetObject(ctx, &input)
-	if err != nil {
-		return result, "", err
-	}
-	defer func() { _ = obj.Body.Close() }()
-	if err := root.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return result, "", err
-	}
-	f, err := root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return result, "", err
-	}
-	var dst io.Writer = f
-	digest := sha256.New()
-	if measure {
-		dst = io.MultiWriter(f, digest)
-	}
-	length, copyErr := io.Copy(dst, obj.Body)
-	if err := errors.Join(copyErr, f.Close()); err != nil {
-		return result, "", err
-	}
-	if obj.ContentLength != nil && length != *obj.ContentLength {
-		return result, "", errors.New("S3 artifact length differs from response")
-	}
-	if measure {
-		result = auditMeasurement{length, hex.EncodeToString(digest.Sum(nil))}
-	}
-	return result, aws.ToString(obj.VersionId), nil
 }
 
 func readAuditReport(root *os.Root, path string) (string, *int) {

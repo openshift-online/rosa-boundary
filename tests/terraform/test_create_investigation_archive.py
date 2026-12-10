@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REGIONAL = Path('deploy/regional')
 SOURCE = Path('lambda/create-investigation')
 MEMBERS = {
+    'boundary_observability.py': Path('lambda/common/boundary_observability.py'),
     'close_requests.py': SOURCE / 'close_requests.py',
     'handler.py': SOURCE / 'handler.py',
     'investigation_store.py': Path('lambda/common/investigation_store.py'),
@@ -26,11 +27,18 @@ def test_archive_is_byte_exact_and_changes_only_with_application_source(tmp_path
     for config in (ROOT / REGIONAL).glob('*.tf'):
         shutil.copy(config, regional)
     shutil.copy(ROOT / REGIONAL / MOCK, regional / MOCK)
-    module = Path('deploy/modules/pagerduty-create-investigation')
-    shutil.copytree(ROOT / module, tmp_path / module)
-    for path in (*MEMBERS.values(), Path('lambda/pagerduty-create-investigation/handler.py')):
-        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / path, tmp_path / path)
+    for name in ('pagerduty-create-investigation', 'pagerduty-intake'):
+        module = Path('deploy/modules') / name
+        (tmp_path / module).mkdir(parents=True)
+        for config in (ROOT / module).glob('*.tf'):
+            shutil.copy(config, tmp_path / module)
+    # Terraform evaluates file() in sibling ZIP definitions even in targeted plans.
+    for directory in ('common', 'create-investigation', 'reap-tasks', 'reap-investigations',
+                      'pagerduty-create-investigation', 'pagerduty-intake'):
+        relative = Path('lambda') / directory
+        (tmp_path / relative).mkdir(parents=True, exist_ok=True)
+        for path in (ROOT / relative).glob('*.py'):
+            shutil.copy(path, tmp_path / relative)
 
     # Keep workstation CLI arguments, credentials and state paths out of the fixture.
     env = {key: value for key, value in os.environ.items()

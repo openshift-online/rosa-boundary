@@ -13,7 +13,7 @@ import task_observability as observation
 class TestTaskObservability(unittest.TestCase):
     def setUp(self):
         self.event = {
-            'id': 'event-1', 'source': 'aws.ecs', 'detail-type': 'ECS Task State Change',
+            'id': 'f1f478ee-b486-437b-a252-ffe395d1044c', 'source': 'aws.ecs', 'detail-type': 'ECS Task State Change',
             'time': '2026-12-03T12:00:00Z',
             'detail': {'clusterArn': 'arn:aws:ecs:us-east-1:123:cluster/test-cluster',
                        'taskArn': 'arn:aws:ecs:us-east-1:123:task/test-cluster/task-1',
@@ -50,6 +50,11 @@ class TestTaskObservability(unittest.TestCase):
         self.assertEqual(self.ecs.method_calls[0][0], 'describe_tasks')
         self.assertEqual(len(self.ecs.method_calls), 1)
 
+    def test_replay_counts_each_delivery(self):
+        events = [self.observe()[1] for _ in range(2)]
+        self.assertEqual([event['EventID'] for event in events], [self.event['id']] * 2)
+        self.assertEqual(sum(event['TaskLifecycleEvents'] for event in events), 2)
+
     def test_running_does_not_claim_runtime_or_stop_reason(self):
         self.event['detail']['lastStatus'] = 'RUNNING'
         _, event = self.observe()
@@ -70,6 +75,26 @@ class TestTaskObservability(unittest.TestCase):
         _, event = self.observe()
         self.assertNotIn('OwnerUUID', event)
         self.assertNotIn('OwnerUsername', event)
+
+    def test_malformed_optional_fields_are_omitted_independently(self):
+        fields = {'EventID': (self.event, 'id'), 'EventTime': (self.event, 'time'),
+                  'TaskVersion': (self.event['detail'], 'version')}
+        for omitted, (target, key) in fields.items():
+            for invalid in ({'secret': 'private'}, 'invalid', True):
+                with self.subTest(field=key, invalid=invalid), patch.dict(target, {key: invalid}):
+                    result, event = self.observe()
+                    self.assertEqual(result, {'observed': 1})
+                    self.assertEqual(event['TaskLifecycleEvents'], 1)
+                    self.assertNotIn(omitted, event)
+                    for name, (source, field) in fields.items():
+                        if name != omitted:
+                            self.assertEqual(event[name], source[field])
+
+    def test_invalid_task_arn_fails_before_lookup(self):
+        self.event['detail']['taskArn'] = {'secret': 'private'}
+        with self.assertRaisesRegex(ValueError, '^Invalid ECS lifecycle task ARN'):
+            self.observe()
+        self.ecs.describe_tasks.assert_not_called()
 
     def test_unavailable_metadata_retries(self):
         for response in ({'tasks': []}, {'tasks': [dict(self.task, taskArn='other-task')]},

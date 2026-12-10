@@ -37,8 +37,8 @@ handler/client contract tests for the exact fields and behavior.
 
 ## Packaging
 
-Regional Terraform owns the deployment ZIP: only `handler.py`, `close_requests.py`, and
-`investigation_store.py`, at the archive root. The versioned Powertools layer supplies
+Regional Terraform owns the deployment ZIP: only `handler.py`, `close_requests.py`,
+`investigation_store.py`, and `boundary_observability.py`, at the archive root. The versioned Powertools layer supplies
 JWT verification; the managed Python runtime supplies boto3, botocore and
 urllib3. Recheck imports, runtime versions and HTTPS key retrieval after runtime
 updates. Do not vendor packages into this directory. The function is ZIP-only;

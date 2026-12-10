@@ -37,7 +37,7 @@ submitted. ``tests/unit/test_close_authorization_contract.py`` drives both
 implementations with the same fakes so the matrix cannot drift between them.
 """
 
-import logging
+import boundary_observability as observability
 
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -48,7 +48,7 @@ from boundary_close_records import (
     now_iso,
 )
 
-logger = logging.getLogger(__name__)
+logger = observability.get_logger('boundary-reap-investigations')
 
 # describe_tasks accepts at most 100 identifiers per call.
 DESCRIBE_CHUNK = 100

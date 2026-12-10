@@ -1,9 +1,9 @@
 [project]
 name = "lambda-typecheck"
 version = "0.1.0"
-requires-python = ">=3.14,<3.15"
-# For functions that use the boto3 supplied by the managed Lambda runtime.
-dependencies = ["boto3>=1.43.118"]
+requires-python = ">=3.11,<3.15"
+# Mirror the managed runtime SDK and the shared regional layer in local tests.
+dependencies = ["boto3>=1.43.118", "aws-lambda-powertools[validation]==3.41.0"]
 
 [dependency-groups]
 typecheck = ["ty>=1,<2"]

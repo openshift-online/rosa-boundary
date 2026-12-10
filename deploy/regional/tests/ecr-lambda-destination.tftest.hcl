@@ -96,7 +96,7 @@ run "destination_matches_source" {
   }
 }
 
-run "reapers_do_not_require_create_investigation_layer_approval" {
+run "reapers_require_approved_layer" {
   command = plan
   plan_options {
     target = [aws_lambda_function.reap_tasks, aws_lambda_function.reap_investigations]
@@ -104,6 +104,7 @@ run "reapers_do_not_require_create_investigation_layer_approval" {
   variables {
     powertools_layer_revision = null
   }
+  expect_failures = [aws_lambda_function.reap_tasks, aws_lambda_function.reap_investigations]
 }
 
 run "source_region_cannot_duplicate_account_repository" {

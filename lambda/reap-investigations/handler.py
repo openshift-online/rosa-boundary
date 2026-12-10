@@ -31,7 +31,7 @@ Environment Variables:
 """
 
 import os
-import logging
+import boundary_observability as observability
 import re
 import hashlib
 import uuid
@@ -39,6 +39,7 @@ from typing import Dict, Any, List, Optional, cast
 from datetime import datetime, timedelta, timezone
 
 import boto3
+from aws_lambda_powertools.utilities.typing import LambdaContext
 from botocore.config import Config as BotocoreConfig
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -47,8 +48,7 @@ import close_finalization
 import close_observability as telemetry
 import investigation_sessions as sessions
 
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+logger = observability.get_logger('boundary-reap-investigations')
 
 ecs = boto3.client(
     'ecs',
@@ -131,7 +131,7 @@ def validate_identifier(value: str, name: str) -> None:
 work_seconds = records.work_seconds
 
 
-def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict[str, int]:
+def lambda_handler(event: object, context: LambdaContext) -> dict[str, int]:
     """
     Main Lambda handler for reaping stale investigations.
 
@@ -142,6 +142,7 @@ def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict
     Returns:
         Summary with checked, reaped, skipped, and error counts
     """
+    observability.bind_invocation(logger, context)
     if not ECS_CLUSTER:
         logger.error("Missing required environment variable: ECS_CLUSTER")
         raise ValueError("Lambda configuration error: ECS_CLUSTER not set")
@@ -153,6 +154,14 @@ def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict
     if not S3_AUDIT_BUCKET or not AWS_ACCOUNT_ID:
         raise ValueError("Lambda configuration error: S3_AUDIT_BUCKET and AWS_ACCOUNT_ID are required")
 
+    try:
+        return _reap(context)
+    except Exception:
+        # Discovery may aggregate several dependency errors. None are safe for runtime logging.
+        raise RuntimeError("Investigation reaper failed") from None
+
+
+def _reap(context: records.RemainingTimeContext) -> dict[str, int]:
     logger.info("Checking investigation idle and expiry thresholds (expiry: %gh)", EXPIRY_HOURS)
 
     checked = 0
@@ -207,8 +216,8 @@ def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict
             try:
                 validate_identifier(cluster_id, 'ClusterID')
                 validate_identifier(investigation_id, 'InvestigationID')
-            except ValueError as e:
-                logger.error("Access point %s has invalid identifier: %s", ap_id, e)
+            except ValueError:
+                logger.error("Access point %s has invalid identifier", ap_id)
                 errors += 1
                 continue
 
@@ -218,8 +227,7 @@ def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict
 
             if access_point_path != expected_path:
                 logger.error(
-                    "Access point %s path %r does not match expected path %r",
-                    ap_id, access_point_path, expected_path
+                    "Access point %s has an unexpected path", ap_id
                 )
                 errors += 1
                 continue
@@ -239,7 +247,7 @@ def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict
                                                  created=created, now=now, expired=expired)
             except (ValueError, TypeError, KeyError, close_finalization.TaskDefinitionCleanupError,
                     ClientError, BotoCoreError):
-                logger.exception("Scheduled close failed for %s/%s", cluster_id, investigation_id)
+                logger.error("Scheduled close failed for %s/%s", cluster_id, investigation_id)
                 errors += 1
                 continue
 
@@ -252,7 +260,7 @@ def lambda_handler(event: object, context: records.RemainingTimeContext) -> dict
                 errors += 1
 
     except Exception as e:
-        logger.exception("Stale sweep failed: checked=%d reaped=%d skipped=%d errors=%d close=%s",
+        logger.error("Stale sweep failed: checked=%d reaped=%d skipped=%d errors=%d close=%s",
                          checked, reaped, skipped, errors, close_summary)
         if discovery_errors:
             raise ExceptionGroup("Multiple reaper phases failed", [*discovery_errors, e]) from None
@@ -312,7 +320,7 @@ def process_close_work(context: records.RemainingTimeContext, discovery_errors: 
         try:
             summary[field] = process(finalizer, context, summary)
         except (ClientError, BotoCoreError) as error:
-            logger.exception("Could not discover close work for %s", field)
+            logger.error("Could not discover close work for %s", field)
             discovery_errors.append(error)
     return summary
 
@@ -415,7 +423,7 @@ def finalize_close_requests(finalizer, context: records.RemainingTimeContext, su
                     records.status_key(cluster_id, investigation_id), records.KIND_STATUS)
             except (ValueError, ClientError, BotoCoreError):
                 # Unknown is not absent: never start fresh over a possible checkpoint.
-                logger.exception("Cannot read close status for %s/%s", *investigation)
+                logger.error("Cannot read close status for %s/%s", *investigation)
                 unreadable.add(investigation)
                 summary['close_errors'] += 1
                 continue
@@ -445,7 +453,7 @@ def finalize_close_requests(finalizer, context: records.RemainingTimeContext, su
             request = records.validate_request(
                 finalizer.get_json(key, records.KIND_REQUEST) or {})
         except (ValueError, ClientError, BotoCoreError):
-            logger.exception("Cannot read close request for %s/%s", *investigation)
+            logger.error("Cannot read close request for %s/%s", *investigation)
             summary['close_errors'] += 1
             continue
         if (request['cluster_id'] != cluster_id
@@ -459,7 +467,7 @@ def finalize_close_requests(finalizer, context: records.RemainingTimeContext, su
             complete = finalize_one(finalizer, cluster_id, investigation_id, request, mode,
                                     context, existing=statuses[investigation])
         except (ValueError, ClientError, BotoCoreError):
-            logger.exception("Close pass failed for %s/%s", *investigation)
+            logger.error("Close pass failed for %s/%s", *investigation)
             complete = False
         if not complete:
             summary['close_errors'] += 1
@@ -505,7 +513,7 @@ def _finalize_one(finalizer, cluster_id, investigation_id, request, mode, contex
                     close_finalization.AttemptInvalid):
                 telemetry.failure(preserved_checkpoint=True)
                 logger.warning('Cannot resume verified close for %s/%s; preserving checkpoint',
-                               cluster_id, investigation_id, exc_info=True)
+                               cluster_id, investigation_id)
                 return False
             return outcome['status'] == records.STATUS_COMPLETED
     except close_finalization.Retained as stop:
@@ -569,7 +577,7 @@ def activate_auto_close_intents(finalizer, context: records.RemainingTimeContext
             if activate_one_intent(finalizer, key, cluster_id, investigation_id):
                 activated += 1
         except (ValueError, ClientError, BotoCoreError):
-            logger.exception("Cannot process auto-close intent for %s/%s", cluster_id, investigation_id)
+            logger.error("Cannot process auto-close intent for %s/%s", cluster_id, investigation_id)
             if summary is not None:
                 summary['close_errors'] += 1
     return activated
@@ -657,8 +665,8 @@ def list_investigation_access_points() -> List[Dict[str, Any]]:
             if not next_token:
                 break
 
-        except (ClientError, BotoCoreError) as e:
-            logger.error("Failed to list access points: %s", e, exc_info=True)
+        except (ClientError, BotoCoreError):
+            logger.error("Failed to list access points")
             raise
 
     return access_points
@@ -729,6 +737,6 @@ def reap_investigation(cluster_id: str, investigation_id: str, access_point_id: 
             request)
     except (ClientError, BotoCoreError, ValueError):
         logger.error("Could not record the stale close request for %s; deferring",
-                     access_point_id, exc_info=True)
+                     access_point_id)
         return False
     return finalize_one(finalizer, cluster_id, investigation_id, request, 'stale', context)

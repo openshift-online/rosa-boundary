@@ -1,52 +1,33 @@
 """Turn an approved PagerDuty trigger into a regional investigation, never a session."""
 
 import json
-import logging
 import os
 import random
 import re
 import time
-from typing import Any, Protocol, TypedDict
+from contextlib import suppress
+from typing import Any
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import boto3
+from aws_lambda_powertools.utilities.batch import BatchProcessor, EventType, process_partial_response
+from aws_lambda_powertools.utilities.batch.types import PartialItemFailureResponse
+from aws_lambda_powertools.utilities.data_classes import EventBridgeEvent
+from aws_lambda_powertools.utilities.data_classes.sqs_event import SQSRecord
+from aws_lambda_powertools.utilities.typing import LambdaContext
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-LOG = logging.getLogger(__name__)
-LOG.setLevel(logging.INFO)
+import boundary_observability as observability
+
+SERVICE = "boundary-pagerduty-intake"
+LOG = observability.get_logger(SERVICE)
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 DETAIL_TYPE = "PagerDuty Webhook"
 PAGE_SIZE = 100
 MAX_BODY = 256 * 1024
 CREATOR_CONNECT_TIMEOUT = 2
 CREATOR_READ_TIMEOUT = 35
-
-
-class SQSRecord(TypedDict):
-    body: str
-    messageId: str
-
-
-class SQSEvent(TypedDict):
-    Records: list[SQSRecord]
-
-
-class BatchItemFailure(TypedDict):
-    itemIdentifier: str
-
-
-class SQSBatchResponse(TypedDict):
-    batchItemFailures: list[BatchItemFailure]
-
-
-PagerDutyEvent = TypedDict(
-    "PagerDutyEvent", {"source": str, "detail-type": str, "detail": dict[str, Any]}
-)
-
-
-class RemainingTimeContext(Protocol):
-    def get_remaining_time_in_millis(self) -> int: ...
 
 
 class IntakeError(Exception):
@@ -60,11 +41,11 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def incident_id(event: PagerDutyEvent) -> str:
+def incident_id(event: EventBridgeEvent) -> str:
     # The EventBridge rule filters first; recheck at the SQS consumer boundary.
-    if event["source"] != os.environ["EVENT_SOURCE"] or event["detail-type"] != DETAIL_TYPE:
+    if event.source != os.environ["EVENT_SOURCE"] or event.detail_type != DETAIL_TYPE:
         raise IntakeError("unexpected event source or type")
-    detail = event["detail"]
+    detail = event.detail
     incident = detail["incident"]
     if detail["event"] != "incident.trigger" or incident["service"]["id"] not in json.loads(
         os.environ["SERVICE_IDS"]
@@ -161,7 +142,7 @@ def destination(incident: str, routes: dict[str, str]) -> tuple[str, str]:
     return cluster, routes[cluster]
 
 
-def process(event: PagerDutyEvent, context: RemainingTimeContext) -> None:
+def process(event: EventBridgeEvent, context: LambdaContext) -> None:
     incident = incident_id(event)
     cluster, function = destination(incident, json.loads(os.environ["ROUTES"]))
     region = function.split(":")[3]
@@ -196,22 +177,35 @@ def process(event: PagerDutyEvent, context: RemainingTimeContext) -> None:
         raise IntakeError("invalid regional investigation creator response")
     # A confirmed collision is a no-op, not a transient failure to retry.
     if created.get("status") == "name_collision":
-        LOG.info("Investigation name occupied: investigation=%s region=%s", investigation, region)
+        with suppress(Exception):
+            LOG.info("Investigation name occupied: investigation=%s region=%s", investigation, region)
         return
     ap = created.get("access_point_id")
     if not isinstance(ap, str) or not re.fullmatch(r"fsap-[0-9a-f]{17}", ap):
         raise IntakeError("invalid regional investigation creator response")
-    LOG.info("Investigation ready: investigation=%s access_point=%s region=%s", investigation, ap, region)
+    with suppress(Exception):
+        LOG.info("Investigation ready: investigation=%s access_point=%s region=%s", investigation, ap, region)
 
 
-def lambda_handler(event: SQSEvent, context: RemainingTimeContext) -> SQSBatchResponse:
-    """Report only failed records for SQS to retry, then dead-letter for diagnosis."""
-    failures: list[BatchItemFailure] = []
-    for record in event["Records"]:
-        try:
-            process(json.loads(record["body"]), context)
-        except Exception as error:
-            reason = str(error) if isinstance(error, IntakeError) else type(error).__name__
-            LOG.warning("Intake failed: message=%s reason=%s", record["messageId"], reason)
-            failures.append({"itemIdentifier": record["messageId"]})
-    return {"batchItemFailures": failures}
+def lambda_handler(event: dict[str, Any], context: LambdaContext) -> PartialItemFailureResponse:
+    """Return failed IDs even when every delivery failed; SQS owns redrive."""
+    observability.bind_invocation(LOG, context, batch_size=len(event["Records"]))
+    if not event["Records"]:
+        return {"batchItemFailures": []}
+
+    def handle_record(record: SQSRecord) -> None:
+        with observability.scoped(LOG, sqs_message_id=record.message_id):
+            try:
+                process(EventBridgeEvent(record.json_body), context)
+            except Exception as error:
+                reason = str(error) if isinstance(error, IntakeError) else type(error).__name__
+                with suppress(Exception):
+                    LOG.warning("Intake failed: message=%s reason=%s", record.message_id, reason)
+                # BatchProcessor can log exception text at DEBUG.
+                raise IntakeError("delivery failed") from None
+
+    return process_partial_response(
+        event=event, record_handler=handle_record,
+        processor=BatchProcessor(event_type=EventType.SQS, raise_on_entire_batch_failure=False),
+        context=context,
+    )

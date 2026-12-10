@@ -296,7 +296,9 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 		} else {
 			fmt.Fprintln(os.Stderr)
 		}
-		return awsclient.RunSessionManagerPluginWithStreams(ctx, region, session, creds, tty, tty, tty)
+		return runInteractiveShell(tty, func() error {
+			return awsclient.RunSessionManagerPluginWithStreams(ctx, region, session, creds, tty, tty, tty)
+		})
 	})
 	if ctx.Err() != nil {
 		return fmt.Errorf("interactive connection ended (%w); Boundary session %s may still be running and must be stopped separately", ctx.Err(), sessionID)

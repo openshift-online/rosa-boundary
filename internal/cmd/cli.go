@@ -542,7 +542,8 @@ credentials or stop the session. The refresh grant stays on this workstation.`
 	configure.AddCommand(configureOCM)
 	clear.AddCommand(clearOCM)
 	credentials.AddCommand(configure, clear)
-	group.AddCommand(start, list, join, stop, credentials)
+	exec := buildExecCommand()
+	group.AddCommand(start, list, join, exec, stop, credentials)
 	return group
 }
 

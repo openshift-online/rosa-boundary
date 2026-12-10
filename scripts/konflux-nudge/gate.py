@@ -13,6 +13,7 @@ deployed.
 """
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -123,6 +124,11 @@ def short(ref: str) -> str:
 
 
 # --- verify-image ------------------------------------------------------------
+
+
+def is_pinned_ref(ref: str) -> bool:
+    """Whether a reference is a well-formed digest pin on IMAGE_REPO."""
+    return ref.startswith(f"{IMAGE_REPO}@sha256:") and bool(DIGEST.match(ref.rpartition("@")[2]))
 
 
 def verify_ref(ref: str, git_ref: str) -> bool:
@@ -255,7 +261,7 @@ def http_get(url: str, timeout: float) -> tuple[int | None, bytes]:
             return response.status, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()
-    except OSError:
+    except (OSError, http.client.HTTPException):
         return None, b""
 
 
@@ -321,7 +327,10 @@ def smoke_test_ref(engine: str, ref: str, timeout: float) -> bool:
 
     name = f"rosa-ta-smoke-{secrets.token_hex(6)}"
     env = [argument for value in SMOKE_ENV for argument in ("--env", value)]
-    run(engine, "run", "--detach", "--name", name, "--publish", "127.0.0.1::8080", *env, ref)
+    started = run(engine, "run", "--detach", "--name", name, "--publish", "127.0.0.1::8080", *env, ref)
+    if started.returncode != 0:
+        err(f"{ref}: container failed to start: {started.stderr.strip()}")
+        return False
 
     passed = False
     try:
@@ -352,6 +361,12 @@ def cmd_smoke_test(args: argparse.Namespace) -> int:
     refs = args.refs or container_images(Path(args.file).read_text())
     if not refs:
         err("no image references to test")
+        return 1
+
+    invalid = [ref for ref in refs if not is_pinned_ref(ref)]
+    for ref in invalid:
+        err(f"{ref}: not a digest pin on {IMAGE_REPO}")
+    if invalid:
         return 1
 
     return 0 if all(smoke_test_ref(engine, ref, args.timeout) for ref in refs) else 1

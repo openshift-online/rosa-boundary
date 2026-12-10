@@ -47,6 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # checkout fetches the PR merge ref; the ancestry check needs the base
       # branch as a remote-tracking ref of its own.
@@ -72,6 +73,8 @@ jobs:
       NUDGE_CONTAINER_ENGINE: docker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run the pinned image and exercise its API
         run: python3 scripts/konflux-nudge/gate.py smoke-test
@@ -89,6 +92,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install skopeo
         run: |
@@ -113,7 +117,7 @@ jobs:
         run: |
           marker='<!-- konflux-nudge-provenance -->'
           id="$(gh api "repos/${REPO}/issues/${PR}/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | tail -n 1)"
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"${marker}\"))) | .id" | tail -n 1)"
           if [[ -n "$id" ]]; then
             gh api --method PATCH "repos/${REPO}/issues/comments/${id}" -F body=@provenance.md >/dev/null
           else

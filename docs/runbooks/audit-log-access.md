@@ -94,16 +94,16 @@ administrator access patterns and will fail with AccessDenied.
 
 ## Audit CLI
 
-Run these commands inside the SAML session above (or pass the command after `--` to `rh-aws-saml-login`). Audit subcommands use the standard AWS credential chain, not `rosa-boundary login` or a saved Boundary profile. `--stage` and `--region` select the resource names; for S3, the bucket account is the caller's AWS account.
+Run these commands inside the SAML session above (or pass the command after `--` to `rh-aws-saml-login`). Audit subcommands use the standard AWS credential chain, not `rosa-boundary login` or a saved Boundary profile. Set `--region` to the region you want to inspect. If `--stage` is omitted, the CLI uses the caller’s AWS account and discovers `dev`, `stage`, or `prod` from the matching regional Boundary audit bucket. If there is no match, more than one match, or your credentials cannot list buckets (`s3:ListAllMyBuckets`), pass `--stage dev`, `--stage stage`, or `--stage prod` explicitly.
 
 ```bash
-rosa-boundary audit artifacts --stage stage --region us-east-1 \
+rosa-boundary audit artifacts --region us-east-1 \
   --cluster-id "$CLUSTER_ID" --investigation-id "$INVESTIGATION_ID" \
   --task-id "$TASK_ID" --out "$REVIEW_DIR"
-rosa-boundary audit logs --stage stage --region us-east-1 \
+rosa-boundary audit logs --region us-east-1 \
   --task-id "$TASK_ID" --investigation-id "$INVESTIGATION_ID" \
   --session-id "$SESSION_ID" --since 2h --out "$REVIEW_DIR"
-rosa-boundary audit metrics --stage stage --region us-east-1 --since 2h --output json
+rosa-boundary audit metrics --region us-east-1 --since 2h --output json
 ```
 
 - `artifacts` downloads attempt workspaces and reports, not legacy uploads or close receipts. Omit `--task-id` to read all tasks. A task can upload on a later UTC date than it started; the CLI discovers date prefixes before narrowing by task. Every attempt remains **unverified**, even when `transfer_rc` is zero. Authoritative close receipts are under `_boundary-close/`.

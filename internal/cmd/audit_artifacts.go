@@ -13,7 +13,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/spf13/cobra"
 )
 
@@ -73,7 +72,7 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 	if !auditID.MatchString(cluster) || !auditID.MatchString(investigation) || task != "" && !auditTaskID.MatchString(task) {
 		return inputError(cmd, errors.New("valid --cluster-id and --investigation-id are required; --task-id must be a 32-character ECS task ID"))
 	}
-	cfg, deployment, err := auditConfig(cmd)
+	cfg, deployment, account, err := auditConfig(cmd, true)
 	if err != nil {
 		return err
 	}
@@ -94,11 +93,6 @@ func runAuditArtifacts(cmd *cobra.Command, _ []string) error {
 	}
 	defer func() { _ = root.Close() }()
 	ctx := cmd.Context()
-	identity, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
-	if err != nil {
-		return fmt.Errorf("identify caller's AWS account: %w", err)
-	}
-	account := aws.ToString(identity.Account)
 	bucket := account + "-" + deployment + "-" + cfg.Region
 	prefix := cluster + "/" + investigation + "/"
 	client := s3.NewFromConfig(cfg)

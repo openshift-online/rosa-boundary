@@ -46,7 +46,7 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, deployment, err := auditConfig(cmd)
+	cfg, deployment, _, err := auditConfig(cmd, false)
 	if err != nil {
 		return err
 	}

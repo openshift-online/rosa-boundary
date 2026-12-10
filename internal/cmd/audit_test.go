@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -93,6 +94,79 @@ func auditTestAWS(t *testing.T, handler http.HandlerFunc) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "test")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "test")
 	t.Setenv("AWS_SESSION_TOKEN", "test")
+}
+
+func TestAuditStageDiscovery(t *testing.T) {
+	const account = "123456789012"
+	const prefix = account + "-rosa-boundary-"
+	for _, tc := range []struct {
+		name, explicit, want, wantErr string
+		pages                         [][]string
+	}{
+		{name: "unique across pages", want: "rosa-boundary-dev", pages: [][]string{{prefix + "dev-us-east-1-bedrock-invocations", prefix + "prod-us-west-2"}, {prefix + "dev-us-east-1"}}},
+		{name: "multiple", wantErr: "multiple Boundary deployments", pages: [][]string{{prefix + "dev-us-east-1"}, {prefix + "stage-us-east-1"}}},
+		{name: "no match", wantErr: "no Boundary audit bucket found", pages: [][]string{{prefix + "dev-us-east-1-bedrock-invocations", "999999999999-rosa-boundary-prod-us-east-1"}}},
+		{name: "denied", wantErr: "not checked: access denied"},
+		{name: "override", explicit: "prod", want: "rosa-boundary-prod"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			auditTestAWS(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/xml")
+				if tc.explicit != "" {
+					t.Error("an explicit stage for logs or metrics must not call STS or S3")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if r.Method == http.MethodPost {
+					_, _ = fmt.Fprintf(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>%s</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`, account)
+					return
+				}
+				query := r.URL.Query()
+				if query.Get("prefix") != prefix || query.Get("bucket-region") != "us-east-1" {
+					t.Errorf("unexpected discovery scope: %v", query)
+				}
+				if tc.pages == nil {
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = fmt.Fprint(w, `<Error><Code>AccessDenied</Code></Error>`)
+					return
+				}
+				page := 0
+				if query.Get("continuation-token") == "next" {
+					page++
+				}
+				_, _ = fmt.Fprint(w, `<ListAllMyBucketsResult><Buckets>`)
+				for _, bucket := range tc.pages[page] {
+					_, _ = fmt.Fprintf(w, `<Bucket><Name>%s</Name></Bucket>`, bucket)
+				}
+				_, _ = fmt.Fprint(w, `</Buckets>`)
+				if page+1 < len(tc.pages) {
+					_, _ = fmt.Fprint(w, `<ContinuationToken>next</ContinuationToken>`)
+				}
+				_, _ = fmt.Fprint(w, `</ListAllMyBucketsResult>`)
+			})
+			root := buildRootCommand()
+			leaf, _, err := root.Find([]string{"audit", "metrics"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			leaf.RunE = func(cmd *cobra.Command, _ []string) error {
+				_, deployment, _, err := auditConfig(cmd, false)
+				if deployment != tc.want {
+					t.Errorf("deployment = %q, want %q", deployment, tc.want)
+				}
+				return err
+			}
+			args := []string{"audit", "metrics", "--region", "us-east-1"}
+			if tc.explicit != "" {
+				args = append(args, "--stage", tc.explicit)
+			}
+			root.SetArgs(args)
+			err = root.Execute()
+			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), "--stage")) {
+				t.Fatalf("got %v, want error containing %q", err, tc.wantErr)
+			}
+		})
+	}
 }
 
 func TestAuditLogsJSONDenialAndPagination(t *testing.T) {

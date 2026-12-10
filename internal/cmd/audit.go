@@ -1,14 +1,18 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 	"github.com/openshift-online/rosa-boundary/internal/output"
 	"github.com/spf13/cobra"
@@ -32,7 +36,7 @@ var (
 
 func buildAuditCommand() *cobra.Command {
 	audit := commandGroup("audit", "Read Boundary evidence using your AWS credentials (no Boundary login)")
-	audit.PersistentFlags().String("stage", "", "Boundary deployment (stage, prod, or personal dev)")
+	audit.PersistentFlags().String("stage", "", "Boundary deployment (dev, stage, or prod; detected from the account and region if omitted)")
 	audit.PersistentFlags().String("region", "", "AWS region (us-east-1 or us-west-2)")
 	artifacts := commandLeaf("artifacts", "Download unverified task escrow attempts", cobra.NoArgs, runAuditArtifacts)
 	artifacts.Flags().String("cluster-id", "", "ROSA cluster ID")
@@ -54,16 +58,73 @@ func buildAuditCommand() *cobra.Command {
 	return audit
 }
 
-func auditConfig(cmd *cobra.Command) (aws.Config, string, error) {
+func auditConfig(cmd *cobra.Command, needAccount bool) (aws.Config, string, string, error) {
 	stage, region := flagString(cmd, "stage"), flagString(cmd, "region")
-	if stage != "stage" && stage != "prod" && stage != "dev" {
-		return aws.Config{}, "", inputError(cmd, errors.New("--stage must be stage, prod, or dev"))
+	if cmd.Flags().Changed("stage") && !validAuditStage(stage) {
+		return aws.Config{}, "", "", inputError(cmd, errors.New("--stage must be dev, stage, or prod"))
 	}
 	if region != "us-east-1" && region != "us-west-2" {
-		return aws.Config{}, "", inputError(cmd, errors.New("--region must be us-east-1 or us-west-2"))
+		return aws.Config{}, "", "", inputError(cmd, errors.New("--region must be us-east-1 or us-west-2"))
 	}
-	cfg, err := awsconfig.LoadDefaultConfig(cmd.Context(), awsconfig.WithRegion(region))
-	return cfg, "rosa-boundary-" + stage, err
+	ctx := cmd.Context()
+	cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(region))
+	if err != nil {
+		return aws.Config{}, "", "", err
+	}
+	var account string
+	if needAccount || stage == "" {
+		identity, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
+		if err != nil {
+			return aws.Config{}, "", "", fmt.Errorf("identify caller's AWS account: %w", err)
+		}
+		account = aws.ToString(identity.Account)
+		if account == "" {
+			return aws.Config{}, "", "", errors.New("AWS caller identity did not include an account ID")
+		}
+	}
+	if stage == "" {
+		stage, err = discoverAuditStage(ctx, cfg, account)
+		if err != nil {
+			return aws.Config{}, "", "", err
+		}
+	}
+	return cfg, "rosa-boundary-" + stage, account, nil
+}
+
+func validAuditStage(stage string) bool {
+	return stage == "dev" || stage == "stage" || stage == "prod"
+}
+
+func discoverAuditStage(ctx context.Context, cfg aws.Config, account string) (string, error) {
+	prefix := account + "-rosa-boundary-"
+	pages := s3.NewListBucketsPaginator(s3.NewFromConfig(cfg), &s3.ListBucketsInput{
+		Prefix: &prefix, BucketRegion: &cfg.Region,
+	})
+	var found string
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if auditAccessDenied(err) {
+			return "", errors.New("deployment discovery not checked: access denied; pass --stage dev, stage, or prod explicitly")
+		}
+		if err != nil {
+			return "", fmt.Errorf("discover Boundary deployment in %s (or pass --stage explicitly): %w", cfg.Region, err)
+		}
+		for _, bucket := range page.Buckets {
+			name, hasPrefix := strings.CutPrefix(aws.ToString(bucket.Name), prefix)
+			stage, hasRegion := strings.CutSuffix(name, "-"+cfg.Region)
+			if !hasPrefix || !hasRegion || !validAuditStage(stage) {
+				continue
+			}
+			if found != "" && found != stage {
+				return "", fmt.Errorf("multiple Boundary deployments in %s; pass --stage dev, stage, or prod explicitly", cfg.Region)
+			}
+			found = stage
+		}
+	}
+	if found == "" {
+		return "", fmt.Errorf("no Boundary audit bucket found in %s; check --region or pass --stage explicitly", cfg.Region)
+	}
+	return found, nil
 }
 
 func auditWindow(cmd *cobra.Command, now time.Time) (time.Time, time.Time, error) {

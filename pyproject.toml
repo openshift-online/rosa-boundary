@@ -3,7 +3,8 @@ name = "rosa-boundary"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.13"
+# Match the Python minor in mise.toml and the regional Lambda runtimes.
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "podman-compose==1.6.0",
     "pre-commit==4.7.0",

@@ -29,7 +29,11 @@ Mintmaker's `pep621` manager is enabled for the create-investigation Lambda's
 major updates separate. Python updates are **not automerged**, despite the
 repository-wide Renovate automerge setting. The root [`pyproject.toml`](../pyproject.toml)
 also applies a seven-day uv cooldown when resolving its development and LocalStack
-dependencies.
+dependencies. The root and Lambda tooling projects require Python 3.14,
+matching the minor version in [`mise.toml`](../mise.toml) and the regional
+Lambda runtimes. Mintmaker updates libraries, not `requires-python`; change
+runtime requirements and their pins together in a reviewed PR. The separate
+LocalStack CI compatibility project still supports Python 3.11.
 
 Mintmaker's Python coverage was verified in [PR #411](https://github.com/openshift-online/rosa-boundary/pull/411): it updated both the manifest and lockfile, and the Lambda build, unit tests, and integration tests passed. Dependabot's Python version-update configuration has therefore been retired. This does not affect GitHub Dependabot alerts, which remain controlled by repository security settings.
 

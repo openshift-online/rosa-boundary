@@ -298,8 +298,10 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 				b.InvestigationID = v
 			}
 			b.Width = terminalWidth(tty)
-			// A failed banner write must not block the session.
-			_, _ = fmt.Fprint(tty, b.render())
+			// The banner is informational: report a failed write but still attach.
+			if _, err := fmt.Fprint(tty, b.render()); err != nil {
+				output.Warning("could not display the session banner: %v", err)
+			}
 		} else {
 			fmt.Fprintln(os.Stderr)
 		}

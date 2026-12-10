@@ -154,11 +154,12 @@ func noCloseService(context.Context) (closeService, error) { return closeService
 func TestFinishStartSessionConnectReportsOnlyAfterShellExit(t *testing.T) {
 	savedStartProfile(t)
 	previousOpen, previousConnect, previousNoWait, previousFormat := openInteractiveSession, startConnect, startNoWait, startOutputFormat
-	previousPrompt, previousAuto := sessionClosePrompt, autoCloseRequested
+	previousPrompt, previousAuto, previousAuth := sessionClosePrompt, autoCloseRequested, cachedAuthResult
 	t.Cleanup(func() {
 		openInteractiveSession, startConnect, startNoWait, startOutputFormat = previousOpen, previousConnect, previousNoWait, previousFormat
-		sessionClosePrompt, autoCloseRequested = previousPrompt, previousAuto
+		sessionClosePrompt, autoCloseRequested, cachedAuthResult = previousPrompt, previousAuto, previousAuth
 	})
+	cachedAuthResult = &AuthResult{IDToken: credentialGuidanceToken("user-1"), Config: testJoinConfig(), Credentials: &awsclient.TemporaryCredentials{}}
 	// The exit prompt defaults to leaving the investigation open; never open a
 	// terminal from a unit test.
 	sessionClosePrompt = func(sessionCloseTarget) bool { return false }

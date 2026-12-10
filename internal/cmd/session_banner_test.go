@@ -176,3 +176,16 @@ func TestJoinAndCreateAttachBannerFromLiveSession(t *testing.T) {
 		t.Fatalf("create banner = %+v", seen)
 	}
 }
+
+func TestCachedIDTokenWithoutAuth(t *testing.T) {
+	previous := cachedAuthResult
+	t.Cleanup(func() { cachedAuthResult = previous })
+	cachedAuthResult = nil
+	if got := cachedIDToken(); got != "" {
+		t.Fatalf("cachedIDToken = %q, want empty", got)
+	}
+	cachedAuthResult = &AuthResult{IDToken: "tok"}
+	if got := cachedIDToken(); got != "tok" {
+		t.Fatalf("cachedIDToken = %q, want tok", got)
+	}
+}

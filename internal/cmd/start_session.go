@@ -274,7 +274,7 @@ func finishStartSession(cmd *cobra.Command, ecsClient *awsclient.ECSClient, cred
 			return requireOpenForJoin(ctx, service, target)
 		}
 		attachment := attachOCM{renewal: renewal, admit: admit}
-		attachment.banner = newSessionBanner(startOutputFormat, startNoWait, cachedAuthResult.IDToken, region, ecsCluster, sessionID, clusterID, investigationID)
+		attachment.banner = newSessionBanner(startOutputFormat, startNoWait, cachedIDToken(), region, ecsCluster, sessionID, clusterID, investigationID)
 		if err := openInteractiveSession(cmd.Context(), ecsClient, region, creds, sessionID, credentialContainer, defaultExecCommand, false, attachment); err != nil {
 			if autoCloseRequested {
 				// The SRE asked to close when their session ended, not when it

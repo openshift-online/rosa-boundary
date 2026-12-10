@@ -152,6 +152,15 @@ func newSessionBanner(format string, noWait bool, idToken, region, ecsCluster, s
 	}
 }
 
+// cachedIDToken returns the authenticated ID token, or "" when none is cached.
+// The banner only needs it for a display name, so its absence is not an error.
+func cachedIDToken() string {
+	if cachedAuthResult == nil {
+		return ""
+	}
+	return cachedAuthResult.IDToken
+}
+
 func terminalWidth(f *os.File) int {
 	w, _, err := term.GetSize(int(f.Fd()))
 	if err != nil {

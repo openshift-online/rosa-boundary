@@ -82,6 +82,22 @@ def test_invalid_payload_rejected_without_aws_calls(aws, event):
     assert not s3.mock_calls
 
 
+def test_bad_request_after_warm_reuse_does_not_log_previous_identity_or_payload(aws, caplog):
+    handler.lambda_handler(EVENT, None)
+    assert handler.logger.get_current_keys()['incident_id'] == EVENT['incident_id']
+    with pytest.raises(RuntimeError, match=f'^{ERROR}$'):
+        handler.lambda_handler(dict(EVENT, jwt='sensitive-value'), None)
+    keys = handler.logger.get_current_keys()
+    assert 'cluster_id' not in keys and 'incident_id' not in keys
+    assert 'sensitive-value' not in caplog.text
+
+
+def test_logging_failure_does_not_replace_sanitized_error(aws):
+    with patch.object(handler.logger, 'warning', side_effect=OSError('logging unavailable')):
+        with pytest.raises(RuntimeError, match=f'^{ERROR}$'):
+            handler.lambda_handler({}, None)
+
+
 def test_efs_path_can_be_exactly_one_hundred_characters(aws):
     efs, _ = aws
     handler.lambda_handler({'cluster_id': 'a' * 64, 'incident_id': 'P' * 31}, None)

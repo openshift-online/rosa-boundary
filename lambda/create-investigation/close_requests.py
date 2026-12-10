@@ -28,10 +28,10 @@ authorization matrix for each are pinned together by
 """
 
 import json
-import logging
+import boundary_observability as observability
 import re
 import uuid
-from contextlib import closing
+from contextlib import closing, suppress
 from datetime import datetime, timedelta, timezone
 
 import boto3
@@ -51,7 +51,7 @@ from investigation_store import (
     status_key,
 )
 
-logger = logging.getLogger(__name__)
+logger = observability.get_logger('boundary-create-investigation')
 
 REQUEST_SCHEMA_VERSION = 1
 INTENT_SCHEMA_VERSION = 1
@@ -645,8 +645,9 @@ def handle_request_close(body, identity, config, clients):
     _put_record(s3, bucket,
                 request_key(cluster_id, investigation_id, request_token, requested_at),
                 record, account_id)
-    logger.info('Recorded close request for %s/%s (basis=%s, scope=%s)',
-                cluster_id, investigation_id, basis, stop_scope)
+    with suppress(Exception):
+        logger.info('Recorded close request for %s/%s (basis=%s, scope=%s)',
+                    cluster_id, investigation_id, basis, stop_scope)
     return {
         'action': 'request_close',
         'request_token': request_token,
@@ -881,6 +882,6 @@ def dispatch(action, body, identity, config, clients=None):
         raise CloseRequestError(400, str(error))
     except (ClientError, BotoCoreError):
         # Outcome unknown: never let a transport failure read as a completed close.
-        logger.exception('Close action %s failed against AWS', action)
+        logger.error('Close action %s failed against AWS', action)
         raise CloseRequestError(503, 'the close service could not complete this request; '
                                      'look up its status before retrying')

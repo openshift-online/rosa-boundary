@@ -2,7 +2,7 @@ mock_provider "aws" {
   override_during = plan
 
   mock_data "aws_region" {
-    defaults = { region = "us-west-2" }
+    defaults = { region = "us-east-2" }
   }
 
   mock_data "aws_partition" {
@@ -12,7 +12,7 @@ mock_provider "aws" {
 
 variables {
   name                       = "boundary-dev-pagerduty-create-investigation"
-  filesystem_arn             = "arn:aws:elasticfilesystem:us-west-2:123456789012:file-system/fs-12345678"
+  filesystem_arn             = "arn:aws:elasticfilesystem:us-east-2:123456789012:file-system/fs-12345678"
   audit_bucket_arn           = "arn:aws:s3:::boundary-dev-audit"
   account_id                 = "123456789012"
   investigation_expiry_hours = 120
@@ -23,9 +23,10 @@ run "private_investigation_creator" {
 
   assert {
     condition = (
+      one(aws_lambda_function.creator.layers) == "arn:aws:lambda:us-east-2:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:44" &&
       aws_lambda_function.creator.handler == "handler.lambda_handler" &&
       aws_lambda_function.creator.reserved_concurrent_executions == 1 &&
-      endswith(aws_iam_role.creator.name, "-us-west-2") &&
+      endswith(aws_iam_role.creator.name, "-us-east-2") &&
       aws_cloudwatch_log_group.creator.retention_in_days == 30 &&
       aws_lambda_function.creator.environment[0].variables == tomap({
         EFS_FILESYSTEM_ID          = "fs-12345678"

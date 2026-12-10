@@ -6,14 +6,16 @@ An incident has one name. Reuse it only for the same PagerDuty incident;
 if another investigation owns the name, leave it alone.
 """
 
-import logging
 import os
-import re
+from contextlib import suppress
 from typing import Literal, TypedDict
 
 import boto3
+from aws_lambda_powertools.utilities.typing import LambdaContext
+from aws_lambda_powertools.utilities.validation import validate
 from botocore.exceptions import ClientError
 
+import boundary_observability as observability
 from investigation_store import (
     MANAGED_BY_LAMBDA,
     create_investigation_access_point,
@@ -22,10 +24,18 @@ from investigation_store import (
 )
 
 
-logger = logging.getLogger(__name__)
-IDENTIFIER = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}')
-# Leave room for the 'pd-' prefix in Boundary's 64-character identifier.
-INCIDENT_ID = re.compile(r'[A-Z0-9]{1,61}')
+SERVICE = 'boundary-pagerduty-create-investigation'
+logger = observability.get_logger(SERVICE)
+REQUEST_SCHEMA = {
+    'type': 'object',
+    'additionalProperties': False,
+    'required': ['cluster_id', 'incident_id'],
+    'properties': {
+        'cluster_id': {'type': 'string', 'pattern': '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'},
+        # Leave room for the 'pd-' prefix in Boundary's 64-character identifier.
+        'incident_id': {'type': 'string', 'pattern': '^[A-Z0-9]{1,61}$'},
+    },
+}
 
 
 class InvestigationCreated(TypedDict):
@@ -38,20 +48,18 @@ class NameCollision(TypedDict):
     status: Literal['name_collision']
 
 
-def lambda_handler(event: object, context: object) -> InvestigationCreated | NameCollision:
+def lambda_handler(event: dict, context: LambdaContext) -> InvestigationCreated | NameCollision:
+    observability.bind_invocation(logger, context)
     try:
-        if not isinstance(event, dict) or event.keys() != {'cluster_id', 'incident_id'}:
-            raise ValueError('Invalid investigation request fields')
+        validate(event=event, schema=REQUEST_SCHEMA)
         cluster_id = event['cluster_id']
         incident_id = event['incident_id']
-        if (not isinstance(cluster_id, str) or not IDENTIFIER.fullmatch(cluster_id)
-                or not isinstance(incident_id, str) or not INCIDENT_ID.fullmatch(incident_id)):
-            raise ValueError('Invalid cluster or incident identifier')
 
         investigation_id = f'pd-{incident_id}'
         if len(f'/{cluster_id}/{investigation_id}') > 100:
             raise ValueError('Investigation EFS path is too long')
 
+        observability.append_context(logger, cluster_id=cluster_id, incident_id=incident_id)
         filesystem_id = os.environ['EFS_FILESYSTEM_ID']
         admission_client = boto3.client('s3')
         efs = boto3.client('efs')
@@ -78,9 +86,9 @@ def lambda_handler(event: object, context: object) -> InvestigationCreated | Nam
             'access_point_id': access_point['AccessPointId'],
             'investigation_id': investigation_id,
         }
-    except ClientError as error:
-        logger.warning('PagerDuty investigation AWS operation failed (%s)', error.operation_name)
-        raise RuntimeError('PagerDuty investigation request failed') from None
     except Exception as error:
-        logger.warning('PagerDuty investigation request failed (%s)', type(error).__name__)
+        # Validation and AWS errors may contain the caller's payload.
+        reason = error.operation_name if isinstance(error, ClientError) else type(error).__name__
+        with suppress(Exception):
+            logger.warning('PagerDuty investigation request failed (%s)', reason)
         raise RuntimeError('PagerDuty investigation request failed') from None

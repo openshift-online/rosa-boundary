@@ -99,51 +99,80 @@ See [generated deployment reference](../../../openwiki/infrastructure/trusted-ac
 
 ## HCP Terraform (CI/CD)
 
-The existing workspaces are managed by the Boundary repository's
+The workspace definitions live in the Boundary repository's
 [`hcp-terraform/rosa-trusted-actions/main.tf`](../../../hcp-terraform/rosa-trusted-actions/main.tf).
-The meta-workspace and both workload workspaces were rebound in place from the
-archived Trusted Actions repository. Inspect the current Git-managed settings
-**and live HCP runs/settings** before planning or approving changes: the
-cutover temporarily set `auto_apply` and `auto_apply_run_trigger` to `false`,
-then [restored both to `true`](https://github.com/openshift-online/rosa-boundary/pull/517)
-after successful workspace runs. Do not assume an old runbook describes
-today's apply gate; the first meta cutover run auto-applied unexpectedly.
+That file declares **five** workspaces in two AWS accounts (see
+[Workspace summary](#workspace-summary)). The stage HCP workspaces were
+rebound in place from the archived Trusted Actions repository; the prod
+workspaces were added later (`76971e8`). Inspect the current Git-managed
+settings **and live HCP runs/settings** before planning or approving
+changes: the original cutover temporarily set `auto_apply` and
+`auto_apply_run_trigger` to `false`, then
+[restored both to `true`](https://github.com/openshift-online/rosa-boundary/pull/517)
+for stage after successful workspace runs — prod intentionally stays on
+`auto_apply = false` / `auto_apply_run_trigger = false` until its DNS and
+credentials are confirmed (`hcp-terraform/rosa-trusted-actions/main.tf:656-657,727-728`).
+Do not assume an old runbook describes today's apply gate; the first meta
+cutover run auto-applied unexpectedly.
 
 ### Workspace summary
 
-| Workspace                     | Working directory    | Must apply before       |
-|-------------------------------|----------------------|-------------------------|
-| `rosa-trusted-actions-global` | `components/trusted-actions/terraform/global`   | all regional workspaces |
-| `rosa-trusted-actions-stage`  | `components/trusted-actions/terraform/regional` | —                       |
+| Workspace | Working directory | Account | Auto-apply | Declares as source / state consumer |
+|---|---|---|---|---|
+| `rosa-trusted-actions-global` | `components/trusted-actions/terraform/global` | stage `150100906299` | `true` | `remote_state_consumer_workspaces = ["…-stage", "…-stage-us-west-2"]` |
+| `rosa-trusted-actions-stage` | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-east-1`) | `true` | `source_workspaces = ["…-global"]`, reads stage global via `global_workspace_name = "rosa-trusted-actions-global"` (default) |
+| `rosa-trusted-actions-stage-us-west-2` | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-west-2`) | `true` | `source_workspaces = ["…-global"]`, same default `global_workspace_name` |
+| `rosa-trusted-actions-prod-global` | `components/trusted-actions/terraform/global` | prod `514903006123` (`us-east-1`) | `false` (gated until DNS/credentials confirmed) | `remote_state_consumer_workspaces = ["…-prod-us-east-1"]`, DNS `rosav1.devshift.net` / `rosa-trusted-actions.rosav1.devshift.net` |
+| `rosa-trusted-actions-prod-us-east-1` | `components/trusted-actions/terraform/regional` | prod `514903006123` (`us-east-1`) | `false` (same gate) | `source_workspaces = ["…-prod-global"]`, `global_workspace_name = "rosa-trusted-actions-prod-global"` |
 
-### Apply order
+Gated prod entries use the prod variable set
+`rosa-trusted-actions-rosa-boundary-prod-rosa-trusted-actions-aws-dynamic-creds`
+and reuse Boundary's prod VPC `vpc-0f7b78f35f6edd98b`. The stage stack
+uses `rosa-trusted-actions-rosa-boundary-stage-…` and the two stage VPCs
+documented in the HCP workspace definitions.
+
+### Apply order (per account)
 
 ```
-1. rosa-trusted-actions-global   (creates IAM, Secrets, optional CNAME)
-         │
-         └─ run trigger fires automatically
-                  ↓
-2. rosa-trusted-actions-stage    (reads global outputs via remote state)
+rosa-trusted-actions-global   (creates IAM, Secrets, optional CNAME)
+        │
+        └─ run trigger fires automatically (if effective auto_apply_run_trigger = true)
+                 ↓
+rosa-trusted-actions-stage    (reads global outputs via remote state)
+
+— same shape in prod:
+rosa-trusted-actions-prod-global → rosa-trusted-actions-prod-us-east-1
 ```
 
-The `source_workspaces` setting queues a stage run after a successful global
-apply. Whether that queued run applies automatically depends on the current
-`auto_apply_run_trigger` setting and effective HCP configuration. The global
-workspace permits the stage workspace to read its remote state via
-`remote_state_consumer_workspaces`. Review global and stage plans separately;
-the meta plan alone does not establish whether AWS resources will change.
+`source_workspaces` queues a regional run after a successful global
+apply. Whether that queued run applies automatically depends on the
+current `auto_apply_run_trigger` setting and effective HCP configuration.
+The global workspace permits its regionals to read remote state via
+`remote_state_consumer_workspaces`. Review global and regional plans
+separately; the meta plan alone does not establish whether AWS resources
+will change.
 
 ### Workspace variables
 
 The [workspace definitions](../../../hcp-terraform/rosa-trusted-actions/main.tf)
-are the source of truth for Git-managed stage variables. In particular, the
-stage workspace now supplies the complete `app_config` file rather than only
-individual Backplane/OCM settings. Both workspaces have AWS dynamic credential
-attachments and the global workspace shares state with stage. Keep sensitive
-credentials in approved sensitive variables/variable sets; never commit them
-or edit the Git-managed workspace variables directly in HCP. Regional IAM
-ARNs and the Secrets Manager ARN come from global remote state. The regional
-workspace owns its own S3 bucket.
+are the source of truth for Git-managed variables, **stage and prod**.
+In particular, each regional workspace supplies the complete `app_config` file
+rather than only individual Backplane/OCM settings. Every workspace has an AWS
+dynamic-credential attachment; each account's global workspace shares state
+with its own regionals (stage global → stage regionals, prod-global →
+`rosa-trusted-actions-prod-us-east-1` via
+`global_workspace_name = "rosa-trusted-actions-prod-global"`). Keep
+sensitive credentials in approved sensitive variables/variable sets; never
+commit them or edit the Git-managed workspace variables directly in HCP.
+Regional IAM ARNs and the Secrets Manager ARN come from global remote state;
+the regional workspace owns its own S3 bucket. Stage enables Aurora
+(`enable_aurora = true`) and must pin `db_bootstrap_lambda_image` as a
+digest-pinned ECR URI on **every** workspace that owns the orchestrator —
+see [`#database-aurora-iam-authentication`](#database-aurora--iam-authentication) —
+including `rosa-trusted-actions-global` which owns the Lambda ECR source
+repository (`components/trusted-actions/terraform/global/ecr-lambda.tf`);
+prod intentionally leaves `db_bootstrap_lambda_image = ""` while
+`enable_aurora = false` (SQLite, `terraform/regional/rds.tf` gated off).
 
 Stage and prod use **separate OCM service accounts and Backplane clients**. The
 meta root declares only the non-secret client IDs, one pair per environment —
@@ -369,10 +398,14 @@ role's privileges, grant it for the session and revoke it afterwards
 For testing against an AWS account directly (without HCP Terraform), each root
 is applied with the Terraform CLI using a local state backend. The only
 complication is that `terraform/regional/remote_state.tf` points to the HCP
-Terraform remote backend by default. Terraform's **override file** feature
-solves this without touching any source file: a gitignored
-`local_override.tf` placed in `terraform/regional/` replaces the remote
-backend with a local one that reads from the global state file on disk.
+Terraform remote backend by default — and, for prod, to a different global
+workspace name (`components/trusted-actions/terraform/regional/variables.tf:6-10`
+defines `global_workspace_name`, default `rosa-trusted-actions-global`; prod
+sets it to `rosa-trusted-actions-prod-global` and the prod regional passes
+that name at `hcp-terraform/rosa-trusted-actions/main.tf:753-757`). Terraform's
+**override file** feature solves both without touching any source file: a
+gitignored `local_override.tf` placed in `terraform/regional/` replaces the
+remote backend with a local one that reads from the global state file on disk.
 
 Caveat for local testing: `jwk_cert_url` must point at a URL the task can
 fetch without credentials. A presigned S3 URL works for a one-off probe but
@@ -479,6 +512,8 @@ vpc_id                = "vpc-008ef33919b443f10"
 private_subnet_ids    = ["subnet-0042826174855e520", "subnet-0f9392e3159168d6f"]
 container_image       = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions@sha256:<digest>"
 internal_fqdn         = "rosa-trusted-actions.internal.company.com"
+# When reproducing the prod regional locally, also set its remote-state source:
+# global_workspace_name = "rosa-trusted-actions-prod-global"
 app_config            = <<-YAML
   actions:
     allowed_namespaces: []
@@ -493,6 +528,7 @@ app_config            = <<-YAML
       amsResource: BackplaneOsdSrepResource
 YAML
 ```
+
 
 
 ```bash

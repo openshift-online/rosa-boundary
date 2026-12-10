@@ -14,6 +14,7 @@ import (
 	"golang.org/x/term"
 )
 
+// Terminal decoration is best effort; only diagnostic payload writes return errors.
 type operationProgress struct {
 	out     io.Writer
 	started time.Time
@@ -85,7 +86,7 @@ func newOperationProgress(format string) *operationProgress {
 func (p *operationProgress) draw() {
 	track := sessionStartTrack(p.completed, p.frame)
 	seconds := int(time.Since(p.started) / time.Second)
-	fmt.Fprintf(p.out, "%s%d:%02d  [%s]  %s", clearSessionStatusLine, seconds/60, seconds%60, track, p.label)
+	_, _ = fmt.Fprintf(p.out, "%s%d:%02d  [%s]  %s", clearSessionStatusLine, seconds/60, seconds%60, track, p.label)
 }
 
 func sessionStartTrack(completed, frame int) string {
@@ -113,10 +114,10 @@ func (p *operationProgress) Write(b []byte) (int, error) {
 	if p.label == "" {
 		return p.out.Write(b)
 	}
-	fmt.Fprint(p.out, removeSessionStatusRow)
+	_, _ = fmt.Fprint(p.out, removeSessionStatusRow)
 	n, err := p.out.Write(b)
 	if err == nil {
-		fmt.Fprintln(p.out)
+		_, _ = fmt.Fprintln(p.out)
 		p.draw()
 	}
 	return n, err
@@ -133,7 +134,7 @@ func (p *operationProgress) phase(completed int, label string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.label == "" {
-		fmt.Fprintln(p.out) // Reserve a blank separator above the live row.
+		_, _ = fmt.Fprintln(p.out) // Reserve a blank separator above the live row.
 	}
 	p.completed, p.label = max(p.completed, completed), label
 	p.draw()
@@ -148,7 +149,7 @@ func (p *operationProgress) pause() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.label != "" {
-		fmt.Fprint(p.out, removeSessionStatusRow)
+		_, _ = fmt.Fprint(p.out, removeSessionStatusRow)
 		p.label = ""
 	}
 }

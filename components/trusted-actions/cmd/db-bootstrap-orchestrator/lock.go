@@ -44,10 +44,10 @@ const (
 
 // lockHandle is the acquired lock; release is idempotent.
 type lockHandle struct {
-	tableName  string
-	key        string
-	client     *dynamodb.Client
-	released   bool
+	tableName string
+	key       string
+	client    *dynamodb.Client
+	released  bool
 }
 
 // acquireLock conditionally puts the lock item. An existing, unexpired item

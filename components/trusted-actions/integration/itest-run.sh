@@ -152,12 +152,12 @@ SERVER_PID=""
 start_server() {
     local log_file=$1
     ACTIVE_SERVER_LOG="$log_file"
-    "$SERVER_BIN" --log-level debug --listen-addr ":8080" > "$log_file" 2>&1 &
+    "$SERVER_BIN" --log-level debug --listen-addr ":8080" >"$log_file" 2>&1 &
     SERVER_PID=$!
 
     local elapsed=0
-    until curl -sf "$SERVER_URL/health" > /dev/null 2>&1; do
-        kill -0 "$SERVER_PID" 2> /dev/null || fail "server exited early — check $ACTIVE_SERVER_LOG"
+    until curl -sf "$SERVER_URL/health" >/dev/null 2>&1; do
+        kill -0 "$SERVER_PID" 2>/dev/null || fail "server exited early — check $ACTIVE_SERVER_LOG"
         if [ "$elapsed" -ge "$WAIT_TIMEOUT" ]; then
             fail "server did not become healthy within ${WAIT_TIMEOUT}s — check $ACTIVE_SERVER_LOG"
         fi
@@ -375,11 +375,11 @@ ok "aws-get rejected an unaccepted param (execution $execution_id)"
 # and 'aws-get'.
 assert_out_of_region() {
     local action=$1 body=$2 status execution_id
-    read -r status execution_id <<< "$(run_action_status "$action" "$body")"
-    [ "$status" = "failed" ] \
-        || fail "out-of-region '$action' finished as '$status', expected 'failed'"
-    grep "execution_id=$execution_id" "$ACTIVE_SERVER_LOG" | grep -q "is outside the regions this deployment may act on" \
-        || fail "no cluster-region denial logged for execution $execution_id — check $ACTIVE_SERVER_LOG"
+    read -r status execution_id <<<"$(run_action_status "$action" "$body")"
+    [ "$status" = "failed" ] ||
+        fail "out-of-region '$action' finished as '$status', expected 'failed'"
+    grep "execution_id=$execution_id" "$ACTIVE_SERVER_LOG" | grep -q "is outside the regions this deployment may act on" ||
+        fail "no cluster-region denial logged for execution $execution_id — check $ACTIVE_SERVER_LOG"
     ok "out-of-region '$action' denied by the cluster-region gate (execution $execution_id)"
 }
 

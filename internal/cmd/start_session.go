@@ -12,7 +12,6 @@ import (
 
 	petname "github.com/dustinkirkland/golang-petname"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"github.com/openshift-online/rosa-boundary/internal/auth"
 	awsclient "github.com/openshift-online/rosa-boundary/internal/aws"
@@ -275,9 +274,7 @@ func finishStartSession(cmd *cobra.Command, ecsClient *awsclient.ECSClient, cred
 			return requireOpenForJoin(ctx, service, target)
 		}
 		attachment := attachOCM{renewal: renewal, admit: admit}
-		if startOutputFormat == "text" && os.Getenv("TERM") != "dumb" && term.IsTerminal(int(os.Stderr.Fd())) {
-			attachment.ready = func() { output.Status("\n%s\n", sessionReadyBeach) }
-		}
+		attachment.banner = newSessionBanner(startOutputFormat, startNoWait, cachedAuthResult.IDToken, region, ecsCluster, sessionID, clusterID, investigationID)
 		if err := openInteractiveSession(cmd.Context(), ecsClient, region, creds, sessionID, credentialContainer, defaultExecCommand, false, attachment); err != nil {
 			if autoCloseRequested {
 				// The SRE asked to close when their session ended, not when it

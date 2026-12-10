@@ -183,8 +183,8 @@ func TestFinishStartSessionConnectReportsOnlyAfterShellExit(t *testing.T) {
 					_ = stdoutFile.Close()
 				}()
 				openInteractiveSession = func(ctx context.Context, _ *awsclient.ECSClient, _ string, _ *awsclient.TemporaryCredentials, sessionID, _, _ string, _ bool, attachment attachOCM) error {
-					if format == "json" && attachment.ready != nil {
-						t.Fatal("JSON mode must not display the ready banner")
+					if format == "json" && attachment.banner != nil {
+						t.Fatal("JSON mode must not display the session banner")
 					}
 					if attachment.admit == nil {
 						t.Fatal("create auto-attach missing pre-Exec admission check")

@@ -22,14 +22,14 @@ name: Konflux nudge gate
 # is absent — which is why filtering the whole workflow out is safe here, and
 # why these two gate nudge PRs without touching anything else.
 #
-# The `paths` list below duplicates `TF_FILE` in scripts/konflux-nudge/gate.py;
+# The `paths` list below duplicates `TF_FILE` in scripts/konflux-nudge-gate.py;
 # keep the two in sync.
 
 on:
   pull_request:
     paths:
       - hcp-terraform/rosa-trusted-actions/main.tf
-      - scripts/konflux-nudge/**
+      - scripts/konflux-nudge-gate.py
       - .github/workflows/konflux-nudge-gate.yml
 
 concurrency:
@@ -64,7 +64,7 @@ jobs:
       - name: Verify the pinned image
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: python3 scripts/konflux-nudge/gate.py verify-image --git-ref "origin/${BASE_REF}"
+        run: python3 scripts/konflux-nudge-gate.py verify-image --git-ref "origin/${BASE_REF}"
 
   smoke-test:
     name: Smoke-test pinned image
@@ -77,7 +77,7 @@ jobs:
           persist-credentials: false
 
       - name: Run the pinned image and exercise its API
-        run: python3 scripts/konflux-nudge/gate.py smoke-test
+        run: python3 scripts/konflux-nudge-gate.py smoke-test
 
   provenance:
     name: Provenance report
@@ -104,7 +104,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          python3 scripts/konflux-nudge/gate.py provenance-report \
+          python3 scripts/konflux-nudge-gate.py provenance-report \
             --base "$BASE_SHA" --head "$HEAD_SHA" --output provenance.md
 
       # Replace this workflow's own previous comment, matched by its marker, so

@@ -66,7 +66,7 @@ instead. Report checks not run separately from skips reported by a suite.
 | `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |
 | `make test` | Go coverage plus the Lambda, build-helper and Bats suites. |
 | `make check` | `make test`, lint (including strict ShellCheck), Staticcheck, and pre-commit. Stops on failure. |
-| `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. TA's secret scan and Go build are component-scoped; see [TA's testing guide](../components/trusted-actions/TESTING.md) for its separate lint and tests. |
+| `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. The [unchecked-Go-error hook](go-unchecked-errors.md) reports findings on staged lines in either module. TA's secret scan and Go build are component-scoped; see [TA's testing guide](../components/trusted-actions/TESTING.md) for its separate lint and tests. |
 
 When writing Go tests, use the standard `testing` package. See
 [config tests](../internal/config/config_test.go) for table-driven subtests and

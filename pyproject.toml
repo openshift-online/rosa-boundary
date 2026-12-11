@@ -19,7 +19,6 @@ localstack = [
     "boto3==1.44.18",
     "requests==2.34.2",
     "PyJWT==2.15.1",
-    "cryptography==50.0.2",
     "defusedxml==0.7.1",
 ]
 

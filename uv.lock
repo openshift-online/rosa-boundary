@@ -628,7 +628,6 @@ dependencies = [
 localstack = [
     { name = "aws-lambda-powertools", extra = ["jwt", "validation"] },
     { name = "boto3" },
-    { name = "cryptography" },
     { name = "defusedxml" },
     { name = "pyjwt" },
     { name = "pytest" },
@@ -647,7 +646,6 @@ requires-dist = [
 localstack = [
     { name = "aws-lambda-powertools", extras = ["jwt", "validation"], specifier = "==3.41.0" },
     { name = "boto3", specifier = "==1.44.18" },
-    { name = "cryptography", specifier = "==50.0.2" },
     { name = "defusedxml", specifier = "==0.7.1" },
     { name = "pyjwt", specifier = "==2.15.1" },
     { name = "pytest", specifier = "==9.2.0" },

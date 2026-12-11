@@ -467,6 +467,11 @@ func buildSessionCommand() *cobra.Command {
 	join.Flags().String("ocm-auth-flow", "", "OCM-only sign-in override: auth-code or device (requires --renew-ocm)")
 	addAutoCloseFlags(join)
 	deploymentFlags(join, true, false)
+	upload := commandLeaf("upload <session-id> <local-file> [remote-path]", "Upload a file to a running session", validateSessionUploadArgs, runSessionUpload)
+	upload.Long = "Stream one regular local file as raw bytes through a single ECS Exec/Session Manager session. The receiver verifies the byte count and SHA-256 before installing the file."
+	upload.Example = `  rosa-boundary session upload task-123 ./bundle.tar.gz /tmp/bundle.tar.gz`
+	upload.Flags().Bool("overwrite", false, "Replace an existing remote file after verifying the upload")
+	deploymentFlags(upload, true, false)
 	stop := commandLeaf("close [session-id]", "Close a session without closing its investigation", cobra.ArbitraryArgs, func(cmd *cobra.Command, args []string) error {
 		stopReason, stopWait, stopYes = flagString(cmd, "reason"), flagBool(cmd, "wait"), flagBool(cmd, "yes")
 		if flagBool(cmd, "all") {
@@ -542,7 +547,7 @@ credentials or stop the session. The refresh grant stays on this workstation.`
 	configure.AddCommand(configureOCM)
 	clear.AddCommand(clearOCM)
 	credentials.AddCommand(configure, clear)
-	group.AddCommand(start, list, join, stop, credentials)
+	group.AddCommand(start, list, join, upload, stop, credentials)
 	return group
 }
 

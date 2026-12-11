@@ -48,7 +48,7 @@ func TestExecutionTailPoll(t *testing.T) {
 			q := r.URL.Query()
 			wantSince := ""
 			if phase == 1 || phase == 2 {
-				wantSince = history.CreatedAt.Format(time.RFC3339Nano)
+				wantSince = old.CreatedAt.Format(time.RFC3339Nano)
 			} else if phase >= 3 {
 				wantSince = newTime.Format(time.RFC3339Nano)
 			}
@@ -64,7 +64,7 @@ func TestExecutionTailPoll(t *testing.T) {
 			items := []openapi.Execution{old, history}
 			switch phase {
 			case 1, 2:
-				items = append(append([]openapi.Execution(nil), burst...), items...)
+				items = append(append([]openapi.Execution(nil), burst...), old)
 			case 3, 4:
 				items = append(append([]openapi.Execution(nil), burst...), lateTie)
 			}
@@ -104,7 +104,7 @@ func TestExecutionTailPoll(t *testing.T) {
 	var out, diagnostics bytes.Buffer
 	tail := executionTail{client: client, cluster: "one", out: &out, diagnostics: &diagnostics,
 		seen: make(map[uuid.UUID]bool), tracked: make(map[uuid.UUID]openapi.Execution)}
-	if err := tail.snapshot(t.Context()); err != nil {
+	if err := tail.snapshot(t.Context(), tailDefaultLines, false); err != nil {
 		t.Fatal(err)
 	}
 	snapshot := out.String()
@@ -154,7 +154,7 @@ func TestExecutionTailCommand(t *testing.T) {
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != basePath+"/runs" || r.URL.RawQuery != "limit=10&target=one" || r.Header.Get("Authorization") != "Bearer test" {
+		if r.URL.Path != basePath+"/runs" || r.URL.RawQuery != "limit=10&page=1&target=one" || r.Header.Get("Authorization") != "Bearer test" {
 			t.Errorf("unexpected snapshot request: %s", r.URL)
 		}
 		_ = writeJSON(w, openapi.ExecutionList{})
@@ -170,4 +170,82 @@ func TestExecutionTailCommand(t *testing.T) {
 	if out.String() != "No runs yet.\n" {
 		t.Errorf("unexpected snapshot: %q", out.String())
 	}
+
+	out.Reset()
+	cmd = NewCommand()
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"execution", "tail", "--cluster", "one", "-n", "0", "--no-follow"})
+	if err := cmd.ExecuteContext(t.Context()); err != nil || out.Len() != 0 {
+		t.Fatalf("zero-line snapshot: output %q, error %v", out.String(), err)
+	}
+
+	cmd = NewCommand()
+	cmd.SetArgs([]string{"execution", "tail", "--cluster", "one", "--lines=-1"})
+	if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), "--lines must be non-negative") {
+		t.Fatalf("expected lines validation, got %v", err)
+	}
+}
+
+func TestExecutionTailLookback(t *testing.T) {
+	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	runs := make([]openapi.Execution, 105)
+	for i := range runs {
+		runs[i] = openapi.Execution{Id: uuid.New(), Action: "get", CreatedAt: stamp.Add(-time.Duration(max(0, i-11)) * time.Second), Status: "failed"}
+	}
+	newRun := openapi.Execution{Id: uuid.New(), Action: "get", CreatedAt: stamp, Status: "failed"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		items := runs
+		if q.Get("since") == stamp.Format(time.RFC3339Nano) {
+			items = append(items[:12:12], newRun)
+		}
+		page, _ := strconv.Atoi(q.Get("page"))
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		if page < 1 || limit < 1 || limit > 100 || (page-1)*limit >= len(items) {
+			t.Errorf("unexpected query: %s", r.URL.RawQuery)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		start, end := (page-1)*limit, min(page*limit, len(items))
+		_ = writeJSON(w, openapi.ExecutionList{Items: items[start:end], Total: len(items), HasMore: end < len(items)})
+	}))
+	defer server.Close()
+
+	t.Run("snapshot across pages", func(t *testing.T) {
+		var out bytes.Buffer
+		cmd := NewCommand()
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"execution", "tail", "--cluster", "one", "-n", "102", "--no-follow", "--server", server.URL, "--token", "test"})
+		if err := cmd.ExecuteContext(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var want strings.Builder
+		for _, run := range runs[:102] {
+			fmt.Fprintf(&want, "%s  get  %s  failed\n", run.Id, run.CreatedAt.Format(time.RFC3339Nano))
+		}
+		if out.String() != want.String() {
+			t.Fatalf("expected only the newest 102 runs in order, got:\n%s", out.String())
+		}
+	})
+
+	t.Run("zero lines follows only new runs", func(t *testing.T) {
+		client, err := NewClient(server.URL, WithToken("test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		var out bytes.Buffer
+		tail := executionTail{client: client, cluster: "one", out: &out, diagnostics: &out,
+			seen: make(map[uuid.UUID]bool), tracked: make(map[uuid.UUID]openapi.Execution)}
+		if err := tail.snapshot(t.Context(), 0, false); err != nil || out.Len() != 0 {
+			t.Fatalf("zero-line snapshot: output %q, error %v", out.String(), err)
+		}
+		if err := tail.poll(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("%s  get  %s  failed\n%s  result: failed\n", newRun.Id, stamp.Format(time.RFC3339Nano), newRun.Id)
+		if out.String() != want {
+			t.Fatalf("follow output = %q, want %q", out.String(), want)
+		}
+	})
 }

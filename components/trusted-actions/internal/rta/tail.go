@@ -20,21 +20,31 @@ import (
 )
 
 const (
-	tailPageSize    = 10
-	tailInterval    = 5 * time.Second
-	tailReadTimeout = 30 * time.Second
+	tailDefaultLines = 10
+	tailPageSize     = 10
+	tailMaxPageSize  = 100
+	tailInterval     = 5 * time.Second
+	tailReadTimeout  = 30 * time.Second
 )
 
 func (g *commandGroup) executionTailCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tail",
-		Short: "Show the ten newest runs for a cluster and follow their results",
-		Long:  "Show the ten newest runs for a cluster, then poll for new runs and results.\nThis is best-effort polling, not a lossless event feed or live stdout stream.",
+		Short: "Show recent runs for a cluster and follow their results",
+		Long:  "Show recent runs for a cluster, then poll for new runs and results.\nThis is best-effort polling, not a lossless event feed or live stdout stream.",
 		Args:  rejectUnknownArgsAndSuggestSimilar,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cluster := strings.TrimSpace(fromFlag(cmd, "cluster"))
 			if cluster == "" {
 				return invalidUsage(cmd, "--cluster is required and must not be blank")
+			}
+			lines, _ := cmd.Flags().GetInt("lines")
+			if lines < 0 {
+				return invalidUsage(cmd, "--lines must be non-negative")
+			}
+			noFollow, _ := cmd.Flags().GetBool("no-follow")
+			if noFollow && lines == 0 {
+				return nil
 			}
 			client, err := g.newClient(cmd, true)
 			if err != nil {
@@ -53,8 +63,7 @@ func (g *commandGroup) executionTailCommand() *cobra.Command {
 				client: client, cluster: cluster, out: cmd.OutOrStdout(), diagnostics: cmd.ErrOrStderr(),
 				seen: make(map[uuid.UUID]bool), tracked: make(map[uuid.UUID]openapi.Execution),
 			}
-			noFollow, _ := cmd.Flags().GetBool("no-follow")
-			err = t.snapshot(ctx)
+			err = t.snapshot(ctx, lines, noFollow)
 			if err == nil && !noFollow {
 				err = t.follow(ctx)
 			}
@@ -65,6 +74,7 @@ func (g *commandGroup) executionTailCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().String("cluster", "", "Target cluster ID (required)")
+	cmd.Flags().IntP("lines", "n", tailDefaultLines, "Number of recent runs to show (0 to skip history)")
 	cmd.Flags().Bool("no-follow", false, "Print the recent runs and exit")
 	return cmd
 }
@@ -79,28 +89,33 @@ type executionTail struct {
 	tracked     map[uuid.UUID]openapi.Execution
 }
 
-func (t *executionTail) query() url.Values {
-	return url.Values{"target": {t.cluster}, "limit": {strconv.Itoa(tailPageSize)}}
-}
-
-func (t *executionTail) snapshot(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, tailReadTimeout)
-	defer cancel()
-	list, err := t.client.ListExecutions(ctx, t.query())
+func (t *executionTail) snapshot(ctx context.Context, lines int, noFollow bool) error {
+	pageSize := min(max(lines, tailPageSize), tailMaxPageSize)
+	runs, err := t.readPages(ctx, pageSize, func(runs []openapi.Execution) bool {
+		// Baseline every ID at the newest timestamp, including undisplayed ties.
+		return len(runs) >= lines && (noFollow || runs[len(runs)-1].CreatedAt.Before(runs[0].CreatedAt))
+	})
 	if err != nil {
 		return err
 	}
-	if len(list.Items) == 0 {
+	if len(runs) == 0 {
+		if lines == 0 {
+			return nil
+		}
 		_, err := fmt.Fprintln(t.out, "No runs yet.")
 		return err
 	}
-	// Start at the oldest displayed timestamp so ties at the cutoff are seen.
-	t.cursor = list.Items[len(list.Items)-1].CreatedAt
-	for _, run := range list.Items {
+	t.cursor = runs[0].CreatedAt
+	for _, run := range runs {
+		if !run.CreatedAt.Equal(t.cursor) {
+			break
+		}
+		t.seen[run.Id] = true
+	}
+	for _, run := range runs[:min(lines, len(runs))] {
 		if err := t.printRun(run); err != nil {
 			return err
 		}
-		t.seen[run.Id] = true
 		if !tailTerminal(run.Status) {
 			t.tracked[run.Id] = run
 		}
@@ -123,10 +138,10 @@ func (t *executionTail) follow(ctx context.Context) error {
 
 var errTailListingChanged = errors.New("runs changed during pagination; will retry from the same timestamp")
 
-func (t *executionTail) drain(ctx context.Context) ([]openapi.Execution, error) {
+func (t *executionTail) readPages(ctx context.Context, pageSize int, enough func([]openapi.Execution) bool) ([]openapi.Execution, error) {
 	ctx, cancel := context.WithTimeout(ctx, tailReadTimeout)
 	defer cancel()
-	query := t.query()
+	query := url.Values{"target": {t.cluster}, "limit": {strconv.Itoa(pageSize)}}
 	if !t.cursor.IsZero() {
 		query.Set("since", t.cursor.UTC().Format(time.RFC3339Nano))
 	}
@@ -144,7 +159,7 @@ func (t *executionTail) drain(ctx context.Context) ([]openapi.Execution, error) 
 		}
 		// shortcut: offset pages aren't a snapshot; a server cursor is needed
 		// to guarantee delivery under concurrent writes.
-		if list.Total != total || (list.HasMore && len(list.Items) != tailPageSize) {
+		if list.Total != total || (list.HasMore && len(list.Items) != pageSize) {
 			return nil, errTailListingChanged
 		}
 		for _, run := range list.Items {
@@ -160,11 +175,14 @@ func (t *executionTail) drain(ctx context.Context) ([]openapi.Execution, error) 
 			}
 			return runs, nil
 		}
+		if enough != nil && enough(runs) {
+			return runs, nil
+		}
 	}
 }
 
 func (t *executionTail) poll(ctx context.Context) error {
-	runs, err := t.drain(ctx)
+	runs, err := t.readPages(ctx, tailPageSize, nil)
 	if err != nil {
 		if !errors.Is(err, errTailListingChanged) && !tailRetryable(err) {
 			return err

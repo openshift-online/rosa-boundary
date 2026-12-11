@@ -27,7 +27,8 @@ func runJoinSession(cmd *cobra.Command, args []string) error {
 func joinSession(cmd *cobra.Command, args []string,
 	resolveTarget func(context.Context, *awsclient.ECSClient, string) (sessionCloseTarget, error),
 	serviceFor func(context.Context, *cobra.Command, *AuthResult) (closeService, error)) error {
-	if _, err := commandOutput(cmd); err != nil {
+	format, err := commandOutput(cmd)
+	if err != nil {
 		return err
 	}
 	sessionID := args[0]
@@ -85,6 +86,7 @@ func joinSession(cmd *cobra.Command, args []string,
 	if err != nil {
 		return fmt.Errorf("cannot verify close status; session was not joined: %w", err)
 	}
+	attachment.banner = newSessionBanner(format, joinNoWait, authRes.IDToken, authRes.Config.AWSRegion, clusterName, sessionID, target.ClusterID, target.InvestigationID)
 	attachment.admit = func(ctx context.Context) error {
 		current, err := service.refreshIfExpired(ctx, newService)
 		if err != nil {
@@ -108,7 +110,6 @@ func joinSession(cmd *cobra.Command, args []string,
 		return err
 	}
 
-	format, _ := commandOutput(cmd)
 	outcome := afterAttachedSession(cmd.Context(), newService, func() (sessionCloseTarget, error) { return target, nil }, format == "json")
 	return disconnectedSessionResult(cmd, sessionID, outcome)
 }
@@ -178,7 +179,7 @@ type attachOCM struct {
 	admit   func(context.Context) error
 	renewal *ocmRenewal
 	setup   func(context.Context) *ocmRenewal
-	ready   func()
+	banner  *sessionBanner
 }
 
 func (a *attachOCM) takeWorker() func(context.Context) {
@@ -271,7 +272,7 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 	}
 
 	// Start ECS Exec session
-	if attachment.ready == nil {
+	if attachment.banner == nil {
 		output.Status("\nConnecting to session...")
 	}
 	progress.phase(4, "Preparing interactive shell")
@@ -287,8 +288,20 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 
 	err = withAttachmentRenewal(ctx, attachment.takeWorker(), func(ctx context.Context) error {
 		progress.pause()
-		if attachment.ready != nil {
-			attachment.ready()
+		if attachment.banner != nil {
+			// Task tags are the live record of what this session belongs to.
+			b := *attachment.banner
+			if v := task.Tags["cluster_id"]; v != "" {
+				b.ClusterID = v
+			}
+			if v := task.Tags["investigation_id"]; v != "" {
+				b.InvestigationID = v
+			}
+			b.Width = terminalWidth(tty)
+			// The banner is informational: report a failed write but still attach.
+			if _, err := fmt.Fprint(tty, b.render()); err != nil {
+				output.Warning("could not display the session banner: %v", err)
+			}
 		} else {
 			fmt.Fprintln(os.Stderr)
 		}

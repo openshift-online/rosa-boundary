@@ -38,7 +38,10 @@
 # and hiding them would hang the run.
 set -euo pipefail
 
-[[ $# -ge 1 && $# -le 3 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [audit-reference]" >&2; exit 2; }
+[[ $# -ge 1 && $# -le 3 ]] || {
+    echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [audit-reference]" >&2
+    exit 2
+}
 classic=$1 hcp=${2:-} audit_reference=${3:-ROSAENG-76793}
 profile=${PROFILE:-stage}
 verbose=${SMOKE_VERBOSE:-0}
@@ -46,7 +49,10 @@ verbose=${SMOKE_VERBOSE:-0}
 # Cluster IDs are interpolated into sh -c; encode the reference separately
 # so URLs and other text cannot change the command.
 for arg in "$classic" "$hcp"; do
-    [[ -z "$arg" || "$arg" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid argument: $arg" >&2; exit 2; }
+    [[ -z "$arg" || "$arg" =~ ^[A-Za-z0-9._-]+$ ]] || {
+        echo "invalid argument: $arg" >&2
+        exit 2
+    }
 done
 
 # Fail fast before any session work: identical cluster ids would only re-run
@@ -57,17 +63,32 @@ if [[ -n "$hcp" && "$hcp" == "$classic" ]]; then
 fi
 here=$(cd "$(dirname "$0")" && pwd)
 smoke="$here/rta-smoke.sh"
-[[ -f "$smoke" ]] || { echo "missing $smoke" >&2; exit 1; }
+[[ -f "$smoke" ]] || {
+    echo "missing $smoke" >&2
+    exit 1
+}
 
 rb=${ROSA_BOUNDARY:-}
 if [[ -z "$rb" ]]; then
     for candidate in "$here/../../../bin/rosa-boundary" rosa-boundary; do
-        command -v "$candidate" >/dev/null 2>&1 && { rb=$candidate; break; }
+        command -v "$candidate" >/dev/null 2>&1 && {
+            rb=$candidate
+            break
+        }
     done
 fi
-[[ -n "$rb" ]] || { echo "rosa-boundary not found; build it (make build-cli at the repo root) or set ROSA_BOUNDARY" >&2; exit 1; }
-command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
-command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
+[[ -n "$rb" ]] || {
+    echo "rosa-boundary not found; build it (make build-cli at the repo root) or set ROSA_BOUNDARY" >&2
+    exit 1
+}
+command -v jq >/dev/null || {
+    echo "jq is required" >&2
+    exit 1
+}
+command -v python3 >/dev/null || {
+    echo "python3 is required" >&2
+    exit 1
+}
 
 # keep_line — output filter for join captures and CLI stderr. Whitelist,
 # not a chatter blacklist: the runner owns the smoke output's vocabulary, so
@@ -82,11 +103,13 @@ keep_line() {
     # Whitelist: the runner owns the smoke output's vocabulary, so exactly
     # those lines plus the auth challenges the run blocks on are kept. CLI
     # and plugin chatter cannot leak through, whatever its spacing.
-    grep -E '^(ok: |FAIL: |skip: |== |ALL PASSED|[0-9]+ FAILED|SMOKE FAILED|classic and hcp|usage: |Error: |reason: |Open this URL|https://sso\.|Waiting for OCM authorization|token acquired|Fresh OCM)' \
-        || true
+    grep -E '^(ok: |FAIL: |skip: |== |ALL PASSED|[0-9]+ FAILED|SMOKE FAILED|classic and hcp|usage: |Error: |reason: |Open this URL|https://sso\.|Waiting for OCM authorization|token acquired|Fresh OCM)' ||
+        true
 }
 
 session_id=""
+# Invoked by the EXIT trap below, including on early failure.
+# shellcheck disable=SC2329
 cleanup() {
     if [[ -n "$session_id" && "${SMOKE_KEEP:-0}" != 1 ]]; then
         echo "==> Cleaning up session $session_id" >&2
@@ -113,7 +136,8 @@ shell() {
 # child's controlling terminal, which is what the CLI's /dev/tty handoff
 # needs; the CLI's own stderr is merged into the same capture.
 run_join() {
-    local timeout=$1; shift
+    local timeout=$1
+    shift
     python3 - "$rb" --profile "$profile" --timeout "$timeout" session join "$session_id" -o json "$@" <<'PYEOF' | keep_line
 import os, pty, select, sys
 
@@ -145,7 +169,10 @@ echo "    Approve the Boundary/OCM challenges as they appear."
 result=$("$rb" --profile "$profile" --timeout 20m session create "$classic" --no-connect -o json 2> >(keep_line >&2)) || exit 1
 session_id=$(jq -r '.session_id // empty' <<<"$result")
 investigation_id=$(jq -r '.investigation_id // empty' <<<"$result")
-[[ -n "$session_id" && "$session_id" != null ]] || { echo "no session_id in create result: $result" >&2; exit 1; }
+[[ -n "$session_id" && "$session_id" != null ]] || {
+    echo "no session_id in create result: $result" >&2
+    exit 1
+}
 jq -r '.warnings[]?' <<<"$result" | sed 's/^/    warning: /' >&2 || true
 echo "==> Session ready (id $session_id, investigation $investigation_id)"
 
@@ -164,13 +191,13 @@ fi
 
 payload=$(gzip -c "$smoke" | base64 | tr -d '\n')
 chunk_size=512
-chunk_count=$(( (${#payload} + chunk_size - 1) / chunk_size ))
+chunk_count=$(((${#payload} + chunk_size - 1) / chunk_size))
 echo "==> Uploading rta-smoke.sh ($chunk_count chunks)"
 if ! run_join 5m --command "$(shell 'rm -f /tmp/rta-smoke.sh.b64')" >/dev/null 2>&1; then
     echo "upload: could not start (first join failed)" >&2
     exit 1
 fi
-for (( i = 0; i < chunk_count; i++ )); do
+for ((i = 0; i < chunk_count; i++)); do
     chunk=${payload:i*chunk_size:chunk_size}
     if ! run_join 5m --command "$(shell "printf %s $chunk >> /tmp/rta-smoke.sh.b64")" >/dev/null 2>&1; then
         echo "upload: chunk $((i + 1))/$chunk_count failed" >&2

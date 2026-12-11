@@ -67,7 +67,9 @@ func TestAuditCLIUsesBoundaryProfileWithoutBoundaryAuthentication(t *testing.T) 
 		if r.Method != http.MethodPost || !strings.Contains(r.Header.Get("Authorization"), "/ap-southeast-2/sts/") {
 			t.Errorf("expected AWS STS call in profile region: %s", r.Method)
 		}
-		fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
+		if _, err := fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`); err != nil {
+			t.Errorf("write STS response: %v", err)
+		}
 	})
 	original := assumeWebIdentity
 	t.Cleanup(func() { assumeWebIdentity = original })
@@ -227,7 +229,7 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 		"config":        map[string]any{"init": nil, "list-profiles": nil, "use-profile": nil, "get": nil, "sync-profiles": nil},
 		"investigation": map[string]any{"create": nil, "list": nil, "close": nil},
 		"session": map[string]any{
-			"create": nil, "list": nil, "join": nil, "close": nil,
+			"create": nil, "list": nil, "join": nil, "upload": nil, "close": nil,
 			"credentials": map[string]any{
 				"configure": map[string]any{"ocm": nil},
 				"clear":     map[string]any{"ocm": nil},
@@ -236,7 +238,19 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 		"audit": map[string]any{"artifacts": nil, "logs": nil, "metrics": nil},
 		"login": nil, "version": nil,
 	})
-	for _, args := range [][]string{{"session", "create"}, {"session", "create", "cluster", "--no-wait", "--connect"}, {"session", "create", "cluster", "--no-wait", "--with-credentials", "ocm"}, {"session", "create", "cluster", "--session-timeout", "-1s"}, {"session", "create", "cluster", "--session-timeout", "8h1s"}, {"session", "create", "cluster", "--with-credentials", "bogus"}, {"session", "list", "--status", "bad"}, {"investigation", "close", "cluster"}} {
+	for _, args := range [][]string{
+		{"session", "create"},
+		{"session", "create", "cluster", "--no-wait", "--connect"},
+		{"session", "create", "cluster", "--no-wait", "--with-credentials", "ocm"},
+		{"session", "create", "cluster", "--session-timeout", "-1s"},
+		{"session", "create", "cluster", "--session-timeout", "8h1s"},
+		{"session", "create", "cluster", "--with-credentials", "bogus"},
+		{"session", "upload"},
+		{"session", "upload", "task-1"},
+		{"session", "upload", "task-1", "file", "bad\npath"},
+		{"session", "list", "--status", "bad"},
+		{"investigation", "close", "cluster"},
+	} {
 		if _, err := runTestCLI(t, args...); err == nil {
 			t.Errorf("%v should be rejected", args)
 		}

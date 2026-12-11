@@ -129,18 +129,6 @@ func TestUsesOperationProgress(t *testing.T) {
 	}
 }
 
-func TestSessionReadyBeach(t *testing.T) {
-	plain := strings.NewReplacer(sandTan, "", trunkBrown, "", palmGreen, "", waveBlue, "", resetColor, "").Replace(sessionReadyBeach)
-	want := "                          _\\|/_\n" +
-		"                           /|\\\n" +
-		"Session ready!              |\n" +
-		"                 ___🦀______|___\n" +
-		scanlineTide + scanlineTide + "/"
-	if plain != want {
-		t.Fatalf("ready banner = %q, want %q", plain, want)
-	}
-}
-
 func TestOperationProgressPausesForRawTerminalOutput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var out bytes.Buffer

@@ -1,4 +1,3 @@
-import json
 import os
 import subprocess
 import sys
@@ -34,14 +33,20 @@ def repo(tmp_path, monkeypatch):
     fake = bin_dir / "golangci-lint"
     issues = [
         {"FromLinter": "errcheck", "Pos": {"Filename": file, "Line": line, "Column": 1}, "Text": message}
-        for file, line, message in [("pkg/file.go", 2, "legacy"), ("pkg/file.go", 3, "new unchecked"),
-                                    ("pkg/file.go", 4, "new blank assignment"), ("pkg/file_test.go", 2, "test discard")]
+        for file, line, message in [("pkg/file.go", 3, "new unchecked"), ("pkg/file.go", 4, "new blank assignment"),
+                                    ("pkg/file_test.go", 2, "test discard")]
     ]
     fake.write_text(
-        f"#!{sys.executable}\nimport os, sys\n"
+        f"#!{sys.executable}\nimport json, os, sys\nfrom pathlib import Path\n"
         "if sys.argv[1] == 'version':\n    print('golangci-lint has version 2.15.0 built with Go')\n"
         "elif os.environ.get('ANALYZER_FAIL'):\n    sys.exit(3)\n"
-        f"else:\n    print({json.dumps({'Issues': issues, 'Report': {}})!r})\n"
+        "else:\n"
+        "    patch = Path(sys.argv[sys.argv.index('--new-from-patch') + 1]).read_text()\n"
+        "    assert '+++ b/components/' not in patch and '+func legacy' not in patch\n"
+        f"    issues = {issues!r}\n"
+        "    findings = [issue for issue, marker in zip(issues, ('+func one', '+func two', '+func test'))\n"
+        "                if marker in patch]\n"
+        "    print(json.dumps({'Issues': findings, 'Report': {}}))\n"
     )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
@@ -95,4 +100,6 @@ def test_no_go_skips_but_analyzer_failure_exits_nonzero(repo, monkeypatch):
 
 def test_renamed_file_only_reports_new_lines(repo):
     repo("mv", "pkg/file.go", "pkg/renamed file.go")
-    assert "skipping" in run("--staged").stdout
+    result = run("--staged")
+    assert result.returncode == 0, result.stderr
+    assert "0 production, 0 test" in result.stdout

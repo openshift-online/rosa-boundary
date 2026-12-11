@@ -2,9 +2,9 @@
 
 The `go-unchecked-errors` pre-commit hook and optional Prow presubmit
 `ci/prow/go-checks-unchecked-errors` use the same [errcheck-only config](../.golangci.errcheck.yml).
-They analyze each touched Go module independently and report findings only on
-added Go lines. Both ignored calls and blank assignments such as `_ = f()` are
-checked. Findings are advisory (exit 0); an unusable analyzer, invalid config,
+They analyze each touched Go module independently and use golangci-lint's
+`--new-from-patch` to report findings only on added Go lines. Both ignored calls
+and blank assignments such as `_ = f()` are checked. Findings are advisory (exit 0); an unusable analyzer, invalid config,
 missing PR base, or typecheck error fails the check. Test diagnostics are
 labeled and counted separately. Existing lint, build, and test checks are unchanged.
 

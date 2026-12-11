@@ -8,31 +8,27 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 MODULES = (Path("."), Path("components/trusted-actions"))
 LINTER_PACKAGE = "github.com/golangci/golangci-lint/v2/cmd/golangci-lint"
 PIN = re.compile(r"^ *- repo: https://github\.com/golangci/golangci-lint\n +rev: (v\d+\.\d+\.\d+)\s*$", re.M)
-HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 
 
 def git(*args):
-    return subprocess.check_output(["git", "--literal-pathspecs", *args], text=True)
+    return subprocess.check_output(["git", *args], text=True)
 
 
-def changed_lines(compare):
-    diff = ("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--diff-filter=AMR", *compare)
-    entries = iter(git(*diff, "--name-status", "-z").split("\0")[:-1])
-    added = {}
-    for status in entries:
-        paths = [next(entries) for _ in range(2 if status.startswith("R") else 1)]
-        path = paths[-1]
-        if path.endswith(".go"):
-            patch = git(*diff, "--unified=0", "--text", "--", *paths)
-            ranges = [range(int(start), int(start) + int(count or 1)) for start, count in HUNK.findall(patch)]
-            if any(ranges):
-                added[Path(path)] = ranges
-    return added
+def module_patch(module, compare):
+    paths = ["*.go"]
+    if module == MODULES[0]:
+        paths.append(f":(exclude){MODULES[1]}/")
+    return subprocess.check_output(
+        ["git", "diff", "--relative", "--no-color", "--no-ext-diff", "--no-textconv",
+         "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--diff-filter=AMR",
+         *compare, "--", *paths], cwd=module,
+    )
 
 
 def pinned_linter():
@@ -48,14 +44,19 @@ def pinned_linter():
     return ["go", "run", f"{LINTER_PACKAGE}@{version}"]
 
 
-def lint(module, linter):
+def lint(module, linter, patch):
     config = Path(".golangci.errcheck.yml").resolve(strict=True)
-    result = subprocess.run(
-        [*linter, "run", "--config", str(config), "--issues-exit-code=0",
-         "--allow-serial-runners", "--path-mode=abs", "--show-stats=false",
-         "--output.text.path=", "--output.json.path=stdout", "./..."],
-        cwd=module, stdout=subprocess.PIPE, text=True, check=False,
-    )
+    with tempfile.NamedTemporaryFile() as diff:
+        diff.write(patch)
+        diff.flush()
+        result = subprocess.run(
+            [*linter, "run", "--config", str(config), "--new-from-patch", diff.name,
+             "--issues-exit-code=0", "--allow-serial-runners", "--path-mode=abs", "--show-stats=false",
+             "--output.text.path=", "--output.json.path=stdout", "./..."],
+            # Go may reuse a symlinked PWD, which stops native diff paths matching.
+            cwd=module, env={**os.environ, "PWD": str(module.resolve())},
+            stdout=subprocess.PIPE, text=True, check=False,
+        )
     if result.returncode:
         raise ValueError(f"{module}: golangci-lint exited {result.returncode}; analysis incomplete")
     report = json.loads(result.stdout)
@@ -102,9 +103,9 @@ def main():
             compare = (base, "HEAD")
         else:
             compare = ("--cached",)
-        added = changed_lines(compare)
-        if not added:
-            output.append("No added Go lines; skipping unchecked-error analysis.")
+        patches = {module: patch for module in MODULES if (patch := module_patch(module, compare))}
+        if not patches:
+            output.append("No Go patch; skipping unchecked-error analysis.")
         else:
             unstaged = git("diff", "--no-renames", "--name-only", "-z").split("\0") if args.staged else []
             if any(p.endswith(".go") or Path(p).name in {"go.mod", "go.sum", "go.work", "go.work.sum",
@@ -112,17 +113,8 @@ def main():
                    for p in unstaged):
                 raise ValueError("unstaged Go inputs; run this check via pre-commit to isolate staged edits")
             linter = pinned_linter()
-            findings = []
-            by_module = {module: set() for module in MODULES}
-            for path in added:
-                module = MODULES[1] if path.is_relative_to(MODULES[1]) else MODULES[0]
-                by_module[module].add(path)
-            for module, paths in by_module.items():
-                if paths:
-                    findings.extend((module, path, line, column, message)
-                                    for path, line, column, message in lint(module, linter)
-                                    if path in paths and any(line in span for span in added[path]))
-            output.extend(report(findings))
+            output.extend(report((module, *issue) for module, patch in patches.items()
+                                 for issue in lint(module, linter, patch)))
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         output.append(f"Unchecked Go error analysis failed: {exc}")
         status = 2

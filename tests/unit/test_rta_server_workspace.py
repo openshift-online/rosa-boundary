@@ -4,7 +4,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / "hcp-terraform/rosa-boundary/main.tf").read_text()
-TA_SOURCE = (ROOT / "hcp-terraform/rosa-trusted-actions/main.tf").read_text()
+TA_SOURCE = (ROOT / "hcp-terraform/rosa-trusted-actions/stage.tf").read_text()
 # terraform fmt keeps workspace declarations/closing braces at four spaces.
 WORKSPACE_BLOCK = re.compile(r"^    ([\w-]+) = \{\n(.*?)^    \}", re.M | re.S)
 WORKSPACES = dict(WORKSPACE_BLOCK.findall(SOURCE))

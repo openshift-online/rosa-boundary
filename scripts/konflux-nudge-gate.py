@@ -34,7 +34,7 @@ IMAGE_REPO = os.environ.get(
 # Source repository the pinned image must declare in its OCI labels.
 SOURCE_URL = os.environ.get("NUDGE_SOURCE_URL", "https://github.com/openshift-online/rosa-boundary")
 # Terraform file holding the staging container_image pins.
-TF_FILE = os.environ.get("NUDGE_TF_FILE", "hcp-terraform/rosa-trusted-actions/main.tf")
+TF_FILE = os.environ.get("NUDGE_TF_FILE", "hcp-terraform/rosa-trusted-actions/stage.tf")
 # Source tree whose commits a pin is expected to come from.
 SOURCE_PATH = os.environ.get("NUDGE_SOURCE_PATH", "components/trusted-actions")
 

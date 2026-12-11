@@ -21,6 +21,17 @@ ocm login
 
 The CLI waits for the result. To run several actions from one YAML file, see [`rta script run`](docs/rta-script.md). Use `rta --help` and `rta <command> --help` for options and output formats. For a prebuilt binary, use the [original repository's releases](https://github.com/openshift-online/rosa-trusted-actions/releases) until the monorepo release path is ready. Do not rely on the imported GoReleaser targets for local builds; see [contributor guidance](AGENTS.md#working-in-this-component).
 
+### Follow runs for a cluster
+
+```bash
+./rta execution tail --cluster <id>
+./rta execution tail --cluster <id> --no-follow
+```
+
+Tail lists the ten most recently submitted runs (or all if fewer), with their execution ID, action, creation time in UTC, and status. By default it then polls the authenticated API every five seconds. It reports new runs and follows pending or running ones to completion, printing the available structured output once or the failure reason. If a successful run has no output, tail reports that and keeps following. Already finished runs in the initial listing are not downloaded; use `rta execution output <id>` to retrieve one on demand. Stop with Ctrl+C, or set `--timeout` to bound the follow session.
+
+This is **best-effort polling**, not a lossless event feed or a live stdout stream. Concurrent changes can shift pages or make runs invisible behind the timestamp; restarting starts a fresh listing. Only the initial ten and runs discovered after that are tracked.
+
 To run the server locally, follow [Running locally](DEVELOPMENT.md#running-locally). For deployed environments, see the [Trusted Actions deployment guide](docs/deployment.md).
 
 ## Develop and operate

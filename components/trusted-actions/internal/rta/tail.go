@@ -1,0 +1,281 @@
+package rta
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
+	"github.com/spf13/cobra"
+)
+
+const (
+	tailPageSize    = 10
+	tailInterval    = 5 * time.Second
+	tailReadTimeout = 30 * time.Second
+)
+
+func (g *commandGroup) executionTailCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "tail",
+		Short: "Show the ten newest runs for a cluster and follow their results",
+		Long:  "Show the ten newest runs for a cluster, then poll for new runs and results.\nThis is best-effort polling, not a lossless event feed or live stdout stream.",
+		Args:  rejectUnknownArgsAndSuggestSimilar,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cluster := strings.TrimSpace(fromFlag(cmd, "cluster"))
+			if cluster == "" {
+				return invalidUsage(cmd, "--cluster is required and must not be blank")
+			}
+			client, err := g.newClient(cmd, true)
+			if err != nil {
+				return err
+			}
+			defer client.Close()
+
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			if g.explicitTimeout() {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, g.timeout("timeout"))
+				defer cancel()
+			}
+			t := executionTail{
+				client: client, cluster: cluster, out: cmd.OutOrStdout(), diagnostics: cmd.ErrOrStderr(),
+				seen: make(map[uuid.UUID]bool), tracked: make(map[uuid.UUID]openapi.Execution),
+			}
+			noFollow, _ := cmd.Flags().GetBool("no-follow")
+			err = t.snapshot(ctx)
+			if err == nil && !noFollow {
+				err = t.follow(ctx)
+			}
+			if ctx.Err() == context.Canceled {
+				return nil
+			}
+			return err
+		},
+	}
+	cmd.Flags().String("cluster", "", "Target cluster ID (required)")
+	cmd.Flags().Bool("no-follow", false, "Print the recent runs and exit")
+	return cmd
+}
+
+type executionTail struct {
+	client      *Client
+	cluster     string
+	out         io.Writer
+	diagnostics io.Writer
+	cursor      time.Time
+	seen        map[uuid.UUID]bool // IDs at the inclusive cursor (or in the initial snapshot)
+	tracked     map[uuid.UUID]openapi.Execution
+}
+
+func (t *executionTail) query() url.Values {
+	return url.Values{"target": {t.cluster}, "limit": {strconv.Itoa(tailPageSize)}}
+}
+
+func (t *executionTail) snapshot(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, tailReadTimeout)
+	defer cancel()
+	list, err := t.client.ListExecutions(ctx, t.query())
+	if err != nil {
+		return err
+	}
+	if len(list.Items) == 0 {
+		_, err := fmt.Fprintln(t.out, "No runs yet.")
+		return err
+	}
+	// Start at the oldest displayed timestamp so ties at the cutoff are seen.
+	t.cursor = list.Items[len(list.Items)-1].CreatedAt
+	for _, run := range list.Items {
+		if err := t.printRun(run); err != nil {
+			return err
+		}
+		t.seen[run.Id] = true
+		if !tailTerminal(run.Status) {
+			t.tracked[run.Id] = run
+		}
+	}
+	return nil
+}
+
+func (t *executionTail) follow(ctx context.Context) error {
+	for {
+		if err := t.poll(ctx); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(tailInterval):
+		}
+	}
+}
+
+var errTailListingChanged = errors.New("runs changed during pagination; will retry from the same timestamp")
+
+func (t *executionTail) drain(ctx context.Context) ([]openapi.Execution, error) {
+	ctx, cancel := context.WithTimeout(ctx, tailReadTimeout)
+	defer cancel()
+	query := t.query()
+	if !t.cursor.IsZero() {
+		query.Set("since", t.cursor.UTC().Format(time.RFC3339Nano))
+	}
+	var runs []openapi.Execution
+	ids := make(map[uuid.UUID]bool)
+	total := 0
+	for page := 1; ; page++ {
+		query.Set("page", strconv.Itoa(page))
+		list, err := t.client.ListExecutions(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		if page == 1 {
+			total = list.Total
+		}
+		// shortcut: offset pages aren't a snapshot; a server cursor is needed
+		// to guarantee delivery under concurrent writes.
+		if list.Total != total || (list.HasMore && len(list.Items) != tailPageSize) {
+			return nil, errTailListingChanged
+		}
+		for _, run := range list.Items {
+			if ids[run.Id] {
+				return nil, errTailListingChanged
+			}
+			ids[run.Id] = true
+			runs = append(runs, run)
+		}
+		if !list.HasMore {
+			if len(runs) != total {
+				return nil, errTailListingChanged
+			}
+			return runs, nil
+		}
+	}
+}
+
+func (t *executionTail) poll(ctx context.Context) error {
+	runs, err := t.drain(ctx)
+	if err != nil {
+		if !errors.Is(err, errTailListingChanged) && !tailRetryable(err) {
+			return err
+		}
+		fmt.Fprintf(t.diagnostics, "Could not list runs: %s\n", err)
+	} else if len(runs) > 0 {
+		// The API lists newest first. Display the newly discovered runs oldest first.
+		for i := len(runs) - 1; i >= 0; i-- {
+			run := runs[i]
+			if !t.seen[run.Id] {
+				if err := t.printRun(run); err != nil {
+					return err
+				}
+				t.tracked[run.Id] = run
+			}
+		}
+		t.cursor = runs[0].CreatedAt
+		clear(t.seen)
+		for _, run := range runs {
+			if !run.CreatedAt.Equal(t.cursor) {
+				break
+			}
+			t.seen[run.Id] = true
+		}
+	}
+
+	for _, run := range t.tracked {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		readCtx, cancel := context.WithTimeout(ctx, tailReadTimeout)
+		err := t.result(readCtx, run)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *executionTail) printRun(run openapi.Execution) error {
+	_, err := fmt.Fprintf(t.out, "%s  %s  %s  %s\n", run.Id, run.Action, run.CreatedAt.UTC().Format(time.RFC3339Nano), run.Status)
+	return err
+}
+
+func (t *executionTail) result(ctx context.Context, run openapi.Execution) error {
+	if !tailTerminal(run.Status) {
+		updated, err := t.client.GetExecution(ctx, run.Id.String())
+		if err != nil {
+			if tailNotFound(err) {
+				delete(t.tracked, run.Id)
+				fmt.Fprintf(t.diagnostics, "%s: run no longer available\n", run.Id)
+				return nil
+			}
+			return t.resultReadError(run, err)
+		}
+		if !tailTerminal(updated.Status) {
+			return nil
+		}
+		run = *updated
+		t.tracked[run.Id] = run
+	}
+
+	var output *openapi.ExecutionOutput
+	if run.Status == openapi.ExecutionStatusSucceeded {
+		var err error
+		output, err = t.client.GetExecutionOutput(ctx, run.Id.String())
+		if err != nil && !tailNotFound(err) {
+			return t.resultReadError(run, err)
+		}
+	}
+	if _, err := fmt.Fprintf(t.out, "%s  result: %s\n", run.Id, run.Status); err != nil {
+		return err
+	}
+	delete(t.tracked, run.Id)
+	switch {
+	case output != nil:
+		return writeJSON(t.out, output)
+	case run.Reason != nil && *run.Reason != "":
+		_, err := fmt.Fprintln(t.out, *run.Reason)
+		return err
+	case run.Status == openapi.ExecutionStatusSucceeded:
+		_, err := fmt.Fprintln(t.out, "No output available.")
+		return err
+	}
+	return nil
+}
+
+func (t *executionTail) resultReadError(run openapi.Execution, err error) error {
+	if tailRetryable(err) {
+		fmt.Fprintf(t.diagnostics, "%s: will retry result: %s\n", run.Id, err)
+		return nil
+	}
+	return err
+}
+
+func tailRetryable(err error) bool {
+	return retryablePollError(err) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func tailNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+}
+
+func tailTerminal(status openapi.ExecutionStatus) bool {
+	switch status {
+	case openapi.ExecutionStatusSucceeded, openapi.ExecutionStatusFailed, openapi.ExecutionStatusTimedOut:
+		return true
+	case openapi.ExecutionStatusPending, openapi.ExecutionStatusRunning:
+		return false
+	}
+	return false
+}

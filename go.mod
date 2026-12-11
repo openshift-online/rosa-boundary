@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/cloudwatch v1.78.0
 	github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs v1.93.0
 	github.com/aws/aws-sdk-go-v2/service/ecs v1.106.3
-	github.com/aws/aws-sdk-go-v2/service/efs v1.52.1
+	github.com/aws/aws-sdk-go-v2/service/efs v1.53.0
 	github.com/aws/aws-sdk-go-v2/service/lambda v1.118.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
 	github.com/aws/aws-sdk-go-v2/service/sts v1.56.0

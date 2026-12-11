@@ -11,9 +11,9 @@ import (
 
 // fakeFetcher serves a canned secret (or error) without AWS.
 type fakeFetcher struct {
-	secretJSON   string
-	err          error
-	gotSecretID  string
+	secretJSON  string
+	err         error
+	gotSecretID string
 }
 
 func (f *fakeFetcher) GetSecretValue(ctx context.Context, in *secretsmanager.GetSecretValueInput, opts ...func(*secretsmanager.Options)) (*secretsmanager.GetSecretValueOutput, error) {

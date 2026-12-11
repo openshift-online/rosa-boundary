@@ -67,7 +67,9 @@ func TestAuditCLIUsesBoundaryProfileWithoutBoundaryAuthentication(t *testing.T) 
 		if r.Method != http.MethodPost || !strings.Contains(r.Header.Get("Authorization"), "/ap-southeast-2/sts/") {
 			t.Errorf("expected AWS STS call in profile region: %s", r.Method)
 		}
-		fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`)
+		if _, err := fmt.Fprint(w, `<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>`); err != nil {
+			t.Errorf("write STS response: %v", err)
+		}
 	})
 	original := assumeWebIdentity
 	t.Cleanup(func() { assumeWebIdentity = original })

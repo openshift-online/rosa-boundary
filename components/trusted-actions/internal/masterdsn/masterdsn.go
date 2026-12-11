@@ -23,11 +23,11 @@ type Secret struct {
 // Only the secret is secret; these travel as plain values (task-definition
 // environment or Lambda invocation input).
 type Coordinates struct {
-	Host     string
-	Port     string
-	DBName   string
-	SSLMode  string
-	SSLRoot  string
+	Host    string
+	Port    string
+	DBName  string
+	SSLMode string
+	SSLRoot string
 }
 
 // FromMasterSecret parses the secret JSON and composes the keyword/value

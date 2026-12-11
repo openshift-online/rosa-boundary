@@ -1,0 +1,20 @@
+# Explicit config for the changed-line advisory check, not the default lint.
+version: "2"
+linters:
+  default: none
+  enable:
+    - errcheck
+  settings:
+    errcheck:
+      check-blank: true
+  exclusions:
+    generated: strict
+    # Keep errcheck's built-ins, not golangci-lint's broad std-error-handling preset.
+    presets: []
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
+run:
+  timeout: 5m
+  modules-download-mode: readonly

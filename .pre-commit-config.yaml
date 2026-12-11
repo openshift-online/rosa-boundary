@@ -45,6 +45,13 @@ repos:
         files: ^components/trusted-actions/
   - repo: local
     hooks:
+      - id: go-unchecked-errors
+        name: unchecked Go errors (advisory)
+        entry: python3 scripts/errcheck_changed.py --staged
+        language: system
+        files: \.go$
+        pass_filenames: false
+        verbose: true
       - id: trusted-actions-go-build
         name: go build (Trusted Actions)
         entry: bash -c 'cd components/trusted-actions && go build ./...'

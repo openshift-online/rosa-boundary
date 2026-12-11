@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
+	"github.com/openshift-online/rosa-trusted-actions/internal/timefilter"
 	"github.com/spf13/cobra"
 )
 
@@ -42,6 +44,17 @@ func (g *commandGroup) executionTailCommand() *cobra.Command {
 			if lines < 0 {
 				return invalidUsage(cmd, "--lines must be non-negative")
 			}
+			var cursor time.Time
+			if cmd.Flags().Changed("since") {
+				since, err := timefilter.ParseSince(fromFlag(cmd, "since"))
+				if err != nil {
+					return invalidUsage(cmd, "invalid --since: %v", err)
+				}
+				cursor = *since
+				if !cmd.Flags().Changed("lines") {
+					lines = math.MaxInt // Show every matching run unless a count was explicitly requested.
+				}
+			}
 			noFollow, _ := cmd.Flags().GetBool("no-follow")
 			if noFollow && lines == 0 {
 				return nil
@@ -60,7 +73,7 @@ func (g *commandGroup) executionTailCommand() *cobra.Command {
 				defer cancel()
 			}
 			t := executionTail{
-				client: client, cluster: cluster, out: cmd.OutOrStdout(), diagnostics: cmd.ErrOrStderr(),
+				client: client, cluster: cluster, out: cmd.OutOrStdout(), diagnostics: cmd.ErrOrStderr(), cursor: cursor,
 				seen: make(map[uuid.UUID]bool), tracked: make(map[uuid.UUID]openapi.Execution),
 			}
 			err = t.snapshot(ctx, lines, noFollow)
@@ -74,7 +87,8 @@ func (g *commandGroup) executionTailCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().String("cluster", "", "Target cluster ID (required)")
-	cmd.Flags().IntP("lines", "n", tailDefaultLines, "Number of recent runs to show (0 to skip history)")
+	cmd.Flags().IntP("lines", "n", tailDefaultLines, "Maximum recent runs to show (0 to skip history; all matching runs with --since unless set)")
+	cmd.Flags().String("since", "", "Show runs since an RFC3339 timestamp or a duration ago (e.g. 1h or 7d)")
 	cmd.Flags().Bool("no-follow", false, "Print the recent runs and exit")
 	return cmd
 }
@@ -136,7 +150,7 @@ func (t *executionTail) follow(ctx context.Context) error {
 	}
 }
 
-var errTailListingChanged = errors.New("runs changed during pagination; will retry from the same timestamp")
+var errTailListingChanged = errors.New("runs changed during pagination")
 
 func (t *executionTail) readPages(ctx context.Context, pageSize int, enough func([]openapi.Execution) bool) ([]openapi.Execution, error) {
 	ctx, cancel := context.WithTimeout(ctx, tailReadTimeout)

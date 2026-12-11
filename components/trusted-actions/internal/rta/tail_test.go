@@ -2,11 +2,15 @@ package rta
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,8 +188,147 @@ func TestExecutionTailCommand(t *testing.T) {
 	if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), "--lines must be non-negative") {
 		t.Fatalf("expected lines validation, got %v", err)
 	}
+
+	cmd = NewCommand()
+	cmd.SetArgs([]string{"execution", "tail", "--cluster", "one", "--since=-1h"})
+	if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), "invalid --since") {
+		t.Fatalf("expected since validation, got %v", err)
+	}
 }
 
+//nolint:gocyclo // Keep the HTTP scenarios and their expected command outcomes in one table.
+func TestExecutionTailCommandErrors(t *testing.T) {
+	listPath := basePath + "/runs"
+	run := openapi.Execution{Id: uuid.New(), Action: "get", CreatedAt: time.Now().UTC(), Status: "pending"}
+	getPath := listPath + "/" + run.Id.String()
+	for _, tt := range []struct {
+		name   string
+		path   string
+		status int
+	}{
+		{"list unauthorized", listPath, http.StatusUnauthorized},
+		{"list forbidden", listPath, http.StatusForbidden},
+		{"get unauthorized", getPath, http.StatusUnauthorized},
+		{"get forbidden", getPath, http.StatusForbidden},
+		{"output bad request", getPath + "/output", http.StatusBadRequest},
+		{"cancel during follow", listPath, 0},
+		{"snapshot listing changed", listPath, http.StatusOK},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			var attempts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				initialList := r.URL.Path == listPath && r.URL.Query().Get("since") == ""
+				switch {
+				case r.URL.Path == tt.path && (!initialList || tt.status == http.StatusOK):
+					attempts.Add(1)
+					switch tt.status {
+					case 0:
+						cancel()
+					case http.StatusOK:
+						_ = writeJSON(w, openapi.ExecutionList{Total: 1}) // A run disappeared during listing.
+					default:
+						w.WriteHeader(tt.status)
+					}
+				case r.URL.Path == listPath:
+					_ = writeJSON(w, openapi.ExecutionList{Items: []openapi.Execution{run}, Total: 1})
+				case r.URL.Path == getPath && tt.path == getPath+"/output":
+					finished := run
+					finished.Status = openapi.ExecutionStatusSucceeded
+					_ = writeJSON(w, finished)
+				default:
+					t.Errorf("unexpected request: %s", r.URL)
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}))
+			defer server.Close()
+
+			cmd := NewCommand()
+			var diagnostics bytes.Buffer
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(&diagnostics)
+			cmd.SetArgs([]string{"execution", "tail", "--cluster", "one", "--server", server.URL, "--token", "test"})
+			err := cmd.ExecuteContext(ctx)
+			switch tt.status {
+			case 0:
+				if err != nil {
+					t.Fatalf("expected cancellation to exit cleanly, got %v", err)
+				}
+			case http.StatusOK:
+				if !errors.Is(err, errTailListingChanged) || strings.Contains(err.Error(), "will retry") {
+					t.Fatalf("expected snapshot listing error, got %v", err)
+				}
+			default:
+				var apiErr *APIError
+				if !errors.As(err, &apiErr) || apiErr.StatusCode != tt.status {
+					t.Fatalf("expected status %d, got %v", tt.status, err)
+				}
+			}
+			if attempts.Load() != 1 || strings.Contains(diagnostics.String(), "will retry") {
+				t.Errorf("expected one attempt and no retry, got %d attempts and diagnostics %q", attempts.Load(), &diagnostics)
+			}
+		})
+	}
+}
+
+func TestExecutionTailSinceFollow(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	earliest := time.Now().Add(-time.Hour)
+	var requests atomic.Int32
+	var cutoff string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		since := r.URL.Query().Get("since")
+		if requests.Add(1) == 1 {
+			cutoff = since
+			stamp, err := time.Parse(time.RFC3339Nano, cutoff)
+			if err != nil || stamp.Before(earliest) || stamp.After(time.Now().Add(-time.Hour)) {
+				t.Errorf("expected absolute cutoff one hour ago, got %q", cutoff)
+			}
+		} else {
+			if since != cutoff {
+				t.Errorf("poll after empty snapshot used cutoff %q, want %q", since, cutoff)
+			}
+			cancel()
+		}
+		_ = writeJSON(w, openapi.ExecutionList{})
+	}))
+	defer server.Close()
+	cmd := NewCommand()
+	cmd.SetOut(io.Discard)
+	cmd.SetArgs([]string{"execution", "tail", "--cluster", "one", "--since", "1h", "--server", server.URL, "--token", "test"})
+	if err := cmd.ExecuteContext(ctx); err != nil || requests.Load() != 2 {
+		t.Fatalf("expected snapshot and one poll, got %d requests and error %v", requests.Load(), err)
+	}
+}
+
+func TestExecutionTailUntracksMissingRun(t *testing.T) {
+	run := openapi.Execution{Id: uuid.New(), Status: "running"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != basePath+"/runs/"+run.Id.String() {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.URL, WithToken("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var diagnostics bytes.Buffer
+	tail := executionTail{client: client, out: io.Discard, diagnostics: &diagnostics,
+		tracked: map[uuid.UUID]openapi.Execution{run.Id: run}}
+	if err := tail.result(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	if len(tail.tracked) != 0 || diagnostics.String() != run.Id.String()+": run no longer available\n" {
+		t.Errorf("expected run to be untracked and reported, got %d tracked runs and diagnostics %q", len(tail.tracked), &diagnostics)
+	}
+}
+
+//nolint:gocyclo // The shared paginated listing fixture exercises both snapshot and follow.
 func TestExecutionTailLookback(t *testing.T) {
 	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	runs := make([]openapi.Execution, 105)
@@ -196,12 +339,23 @@ func TestExecutionTailLookback(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		items := runs
-		if q.Get("since") == stamp.Format(time.RFC3339Nano) {
-			items = append(items[:12:12], newRun)
+		if since := q.Get("since"); since != "" {
+			cutoff, err := time.Parse(time.RFC3339Nano, since)
+			if err != nil {
+				t.Errorf("invalid cutoff: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			for len(items) > 0 && items[len(items)-1].CreatedAt.Before(cutoff) {
+				items = items[:len(items)-1]
+			}
+			if cutoff.Equal(stamp) {
+				items = append(items[:12:12], newRun)
+			}
 		}
 		page, _ := strconv.Atoi(q.Get("page"))
 		limit, _ := strconv.Atoi(q.Get("limit"))
-		if page < 1 || limit < 1 || limit > 100 || (page-1)*limit >= len(items) {
+		if page < 1 || limit < 1 || limit > 100 || (page > 1 && (page-1)*limit >= len(items)) {
 			t.Errorf("unexpected query: %s", r.URL.RawQuery)
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -211,22 +365,37 @@ func TestExecutionTailLookback(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Run("snapshot across pages", func(t *testing.T) {
-		var out bytes.Buffer
-		cmd := NewCommand()
-		cmd.SetOut(&out)
-		cmd.SetArgs([]string{"execution", "tail", "--cluster", "one", "-n", "102", "--no-follow", "--server", server.URL, "--token", "test"})
-		if err := cmd.ExecuteContext(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		var want strings.Builder
-		for _, run := range runs[:102] {
-			fmt.Fprintf(&want, "%s  get  %s  failed\n", run.Id, run.CreatedAt.Format(time.RFC3339Nano))
-		}
-		if out.String() != want.String() {
-			t.Fatalf("expected only the newest 102 runs in order, got:\n%s", out.String())
-		}
-	})
+	wide := stamp.Add(-90 * time.Second).Format(time.RFC3339) // 102 matching runs.
+	narrow := stamp.Add(-time.Second).Format(time.RFC3339)    // 13 matching runs, including the cutoff.
+	for _, tt := range []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"default count", nil, 10},
+		{"snapshot across pages", []string{"-n", "102"}, 102},
+		{"since alone across pages", []string{"--since", wide}, 102},
+		{"count is tighter", []string{"--since", wide, "-n", "2"}, 2},
+		{"time is tighter", []string{"--since", narrow, "-n", "25"}, 13},
+		{"zero lines with since", []string{"--since", wide, "-n", "0"}, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			cmd := NewCommand()
+			cmd.SetOut(&out)
+			cmd.SetArgs(append([]string{"execution", "tail", "--cluster", "one", "--no-follow", "--server", server.URL, "--token", "test"}, tt.args...))
+			if err := cmd.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			var want strings.Builder
+			for _, run := range runs[:tt.want] {
+				fmt.Fprintf(&want, "%s  get  %s  failed\n", run.Id, run.CreatedAt.Format(time.RFC3339Nano))
+			}
+			if out.String() != want.String() {
+				t.Fatalf("expected only the newest %d matching runs in order, got:\n%s", tt.want, out.String())
+			}
+		})
+	}
 
 	t.Run("zero lines follows only new runs", func(t *testing.T) {
 		client, err := NewClient(server.URL, WithToken("test"))

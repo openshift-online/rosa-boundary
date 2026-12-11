@@ -25,13 +25,13 @@ The CLI waits for the result. To run several actions from one YAML file, see [`r
 
 ```bash
 ./rta execution tail --cluster <id>
-./rta execution tail --cluster <id> -n 25 --no-follow
+./rta execution tail --cluster <id> --since 1h -n 25 --no-follow
 ./rta execution tail --cluster <id> -n 0
 ```
 
-Tail lists the ten most recently submitted runs by default, with their execution ID, action, creation time in UTC, and status. Set `-n` / `--lines` to change the initial count, or use `-n 0` to follow only new runs. `--no-follow` prints just the snapshot and exits. Follow polls the authenticated API every five seconds. It reports new runs and follows pending or running ones to completion, printing the available structured output once or the failure reason. If a successful run has no output, tail reports that and keeps following. Already finished runs in the initial listing are not downloaded; use `rta execution output <id>` to retrieve one on demand. Stop with Ctrl+C, or set `--timeout` to bound the follow session.
+Tail lists the ten most recently submitted runs by default, with their execution ID, action, creation time in UTC, and status. Set `--since` to an RFC3339 timestamp or a duration such as `1h` or `7d` to show all runs created at or after that cutoff. If you also set `-n` / `--lines`, only the newest N matching runs are shown; if fewer match, only those are shown. Without `--since`, `-n` overrides the default count of ten. Use `-n 0` to skip history and follow only new runs. `--no-follow` prints just the snapshot and exits. Follow polls the authenticated API every five seconds. It reports new runs and follows pending or running ones to completion, printing the available structured output once or the failure reason. If a successful run has no output, tail reports that and keeps following. Already finished runs in the initial listing are not downloaded; use `rta execution output <id>` to retrieve one on demand. Stop with Ctrl+C, or set `--timeout` to bound the follow session.
 
-This is **best-effort polling**, not a lossless event feed or a live stdout stream. Concurrent changes can shift pages or make runs invisible behind the timestamp; restarting starts a fresh listing. Only the initial ten and runs discovered after that are tracked.
+This is **best-effort polling**, not a lossless event feed or a live stdout stream. Concurrent changes can shift pages or make runs invisible behind the timestamp; restarting starts a fresh listing. Only runs shown in the initial listing and runs discovered afterward are tracked.
 
 To run the server locally, follow [Running locally](DEVELOPMENT.md#running-locally). For deployed environments, see the [Trusted Actions deployment guide](docs/deployment.md).
 

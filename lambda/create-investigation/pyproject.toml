@@ -10,6 +10,8 @@ dependencies = [
 [dependency-groups]
 typecheck = ["ty>=1,<2"]
 dev = [
+    # The PagerDuty creator suite shares this project for moto/pytest.
+    "aws-lambda-powertools[validation]==3.41.0",
     "PyJWT>=2.15.1",
     "cryptography>=50.0.2",
     "moto[ecs,efs,iam,kms,s3,sts]>=5.2.4",

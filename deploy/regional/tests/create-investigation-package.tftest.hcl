@@ -86,9 +86,10 @@ run "zip" {
       aws_lambda_function.create_investigation.runtime == "python3.14" &&
       aws_lambda_function.create_investigation.handler == "handler.lambda_handler" &&
       { for member in data.archive_file.create_investigation_lambda.source : member.filename => member.content } == {
-        "handler.py"             = file("${path.module}/../../lambda/create-investigation/handler.py")
-        "close_requests.py"      = file("${path.module}/../../lambda/create-investigation/close_requests.py")
-        "investigation_store.py" = file("${path.module}/../../lambda/common/investigation_store.py")
+        "handler.py"                = file("${path.module}/../../lambda/create-investigation/handler.py")
+        "boundary_observability.py" = file("${path.module}/../../lambda/common/boundary_observability.py")
+        "close_requests.py"         = file("${path.module}/../../lambda/create-investigation/close_requests.py")
+        "investigation_store.py"    = file("${path.module}/../../lambda/common/investigation_store.py")
       } &&
       aws_lambda_function.create_investigation.filename == data.archive_file.create_investigation_lambda.output_path &&
       aws_lambda_function.create_investigation.source_code_hash == data.archive_file.create_investigation_lambda.output_base64sha256 &&

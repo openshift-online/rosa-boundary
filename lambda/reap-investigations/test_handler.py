@@ -205,7 +205,7 @@ class TestReaperDiscovery(unittest.TestCase):
     def test_efs_discovery_failure_propagates(self):
         self.mock_efs.describe_access_points.side_effect = ClientError(
             {'Error': {'Code': 'AccessDenied'}}, 'DescribeAccessPoints')
-        with self.assertRaises(ClientError):
+        with self.assertRaisesRegex(RuntimeError, '^Investigation reaper failed$'):
             self.run_handler()
         self.reap.assert_not_called()
 
@@ -329,7 +329,7 @@ class TestCloseWorkOrchestration(unittest.TestCase):
 
                 self.finalizer.list_keys.side_effect = list_keys
                 with self.assertRaises(ClientError) as raised:
-                    handler.lambda_handler({}, self.context)
+                    handler._reap(self.context)
                 self.assertIs(raised.exception, failure)
                 self.assertEqual(self.finalizer.finalize.call_count, int(phase == 'intents'))
                 reap.assert_called_once()
@@ -342,7 +342,7 @@ class TestCloseWorkOrchestration(unittest.TestCase):
         self.enterContext(patch.object(handler, 'list_investigation_access_points', side_effect=failures[2]))
         reap = self.enterContext(patch.object(handler, 'reap_investigation'))
         with self.assertRaises(ExceptionGroup) as raised:
-            handler.lambda_handler({}, self.context)
+            handler._reap(self.context)
         self.assertEqual(raised.exception.exceptions, tuple(failures))
         reap.assert_not_called()
         self.finalizer.finalize.assert_not_called()
@@ -704,7 +704,7 @@ class TestAutoCloseIntents(unittest.TestCase):
         self.finalizer.observe.return_value = self.observation(
             records.STATE_ACTIVE, 'sre-b',
             [{'task_id': 'b' * 32, 'last_status': 'RUNNING', 'oidc_sub': 'sre-b'}])
-        with patch('close_observability.print') as output:
+        with patch('boundary_observability.print', create=True) as output:
             self.assertEqual(handler.activate_auto_close_intents(self.finalizer, self.context), 0)
         output.assert_called_once()
         event = json.loads(output.call_args.args[0])

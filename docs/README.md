@@ -29,6 +29,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Published content IAM policies**](configuration/aws-iam-policies.md) - Publisher, runtime read, and replication grants
 - [**Local Go coverage**](testing.md#local-go-coverage) - Coverage reports without CI credentials
 - [**Account trust and UUID allowlist changes**](../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) - Account-owned role trust, approval, and workspace changes
+- [**Lambda Powertools**](configuration/lambda-powertools.md) - Utility decisions, test dependencies, layer verification and rollback gates
 - [**Operations Metrics and Dashboard**](configuration/operations-metrics.md) - Lifecycle and close metrics, actor log queries, Bedrock usage, native estimated charges, direct CloudWatch queries and validation
 
 ## Testing

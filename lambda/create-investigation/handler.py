@@ -7,12 +7,12 @@ with ABAC (Attribute-Based Access Control) via OIDC session tags — no per-user
 role management required.
 """
 
+from contextlib import suppress
 import hashlib
 import os
 import json
-import logging
+import boundary_observability as observability
 import posixpath
-import time
 from typing import TYPE_CHECKING, Dict, Any, Optional, TypedDict, cast
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -65,8 +65,7 @@ def investigation_started_by(cluster_id: str, investigation_id: str) -> str:
 
 
 # Configure logging
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+logger = observability.get_logger('boundary-create-investigation')
 
 # AWS clients
 ecs = boto3.client('ecs')
@@ -105,15 +104,10 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
     Returns:
         API Gateway response with status code and body
     """
+    observability.bind_invocation(logger, context)
     task_creation_outcome = None
     actor_uuid = None
     try:
-        # Debug: log event structure (redact sensitive headers)
-        logger.info(f"Event keys: {list(event.keys())}")
-        headers_redacted = {k: '***REDACTED***' if k.lower() in ('authorization', 'x-oidc-token') else v
-                           for k, v in event.get('headers', {}).items()}
-        logger.info(f"Headers: {headers_redacted}")
-
         # CLI discovery uses its OIDC token at STS, not in the invocation payload.
         try:
             # Explicit null still reaches the existing TypeError handler.
@@ -185,8 +179,8 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
                     raise ValueError("Task timeout out of range")
                 if TASK_TIMEOUT_MINIMUM > 0 and task_timeout < TASK_TIMEOUT_MINIMUM:
                     raise ValueError(f"task_timeout below minimum ({TASK_TIMEOUT_MINIMUM}s)")
-            except (ValueError, TypeError) as e:
-                logger.warning(f"Invalid task_timeout: {task_timeout} — {str(e)}")
+            except (ValueError, TypeError):
+                logger.warning("Invalid task_timeout")
                 return response(400, {
                     'error': f'task_timeout must be an integer between {TASK_TIMEOUT_MINIMUM} and 28800'
                 })
@@ -196,7 +190,7 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
             validate_identifier(investigation_id, 'investigation_id')
             validate_identifier(cluster_id, 'cluster_id')
         except ValueError as e:
-            logger.warning(f"Invalid input: {str(e)}")
+            logger.warning("Invalid investigation or cluster identifier")
             return response(400, {'error': str(e)})
 
         # Validate OIDC token
@@ -245,21 +239,23 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
             abac_tag_value = username
         else:
             # Never substitute a display name for the configured principal tag.
-            logger.warning(f"ABAC tag key '{ABAC_TAG_KEY}' not found in principal_tags for user {username}")
+            logger.warning("Missing required ABAC tag")
             return response(403, {'error': f'Missing required ABAC claim: {ABAC_TAG_KEY}'})
 
-        logger.info(f"Token validated for user: {username} (sub: {user_sub}, {ABAC_TAG_KEY}: {abac_tag_value})")
+        logger.info("Token validated")
 
         # Check group membership (user must be in at least one of the required groups)
         matched_groups = [g for g in REQUIRED_GROUPS if g in groups]
         if not matched_groups:
-            logger.warning(f"User {username} not in any required group {REQUIRED_GROUPS}")
+            logger.warning("Required group not present")
             return response(403, {
                 'error': f'User not authorized: must be a member of at least one of {REQUIRED_GROUPS}',
                 'groups': groups
             })
 
-        logger.info(f"User {username} authorized via group(s): {matched_groups}")
+        observability.append_context(logger, cluster_id=cluster_id, investigation_id=investigation_id,
+                                     action=body.get('action', 'create'))
+        logger.info("Required group verified")
 
         # Close request/status actions reuse this authenticated front door but
         # share none of the creation path. Only close_session may stop a task.
@@ -282,10 +278,10 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
         # claim) propagate automatically during AssumeRoleWithWebIdentity and are matched
         # against ecs:ResourceTag/username in the role's permissions policy.
         role_arn = SHARED_ROLE_ARN
-        logger.info(f"Using shared SRE role: {role_arn}")
+        logger.info("Using shared SRE role")
 
         # Create investigation task
-        logger.info(f"Creating investigation: {investigation_id} for cluster {cluster_id} (skip_task={skip_task})")
+        logger.info("Creating investigation")
         if not skip_task:
             task_creation_outcome = 'failure'
         # The required-environment check above already rejected unset values.
@@ -330,14 +326,14 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
     except HandoverFailedError as e:
         if task_creation_outcome is not None and e.status_code == 409:
             task_creation_outcome = 'blocked'
-        logger.error(f"Investigation handover failed: {str(e)}")
+        logger.error("Investigation handover failed")
         body = {'error': str(e), 'failed_tasks': e.failed_tasks}
         if e.existing_session_id:
             body['existing_session_id'] = e.existing_session_id
         return response(e.status_code, body)
 
-    except Exception as e:
-        logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+    except Exception:
+        logger.error("Unexpected error")
         return response(500, {'error': 'Internal server error'})
     finally:
         if task_creation_outcome is not None:
@@ -346,30 +342,16 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
 
 def emit_task_creation_metric(outcome: str, actor_uuid: Optional[str] = None) -> None:
     """Emit a bounded EMF count without affecting the task-creation response."""
-    try:
-        metric = {
-            '_aws': {
-                'Timestamp': time.time_ns() // 1_000_000,
-                'CloudWatchMetrics': [{
-                    'Namespace': 'ROSABoundary',
-                    'Dimensions': [['ECSCluster', 'Outcome']],
-                    'Metrics': [{
-                        'Name': 'TaskCreationRequests',
-                        'Unit': 'Count',
-                        'StorageResolution': 60
-                    }]
-                }]
-            },
-            'ECSCluster': ECS_CLUSTER,
-            'Outcome': outcome,
-            'TaskCreationRequests': 1
-        }
-        if actor_uuid is not None:
-            metric['ActorUUID'] = actor_uuid
-        # EMF requires a standalone JSON log event, without a logger prefix.
-        print(json.dumps(metric), flush=True)
-    except Exception:
-        logger.warning('Failed to emit task-creation metric')
+    observability.emit({'ECSCluster': ECS_CLUSTER, 'Outcome': outcome},
+                       {'TaskCreationRequests': 1},
+                       {'ActorUUID': actor_uuid} if actor_uuid is not None else {}, logger=logger)
+
+
+def _actor_metadata(username: object) -> dict[str, str]:
+    # A malformed identity claim must not serialize an object into operational telemetry.
+    if isinstance(username, str) and 0 < len(username) <= 256 and username.isprintable():
+        return {'ActorUsername': username}
+    return {}
 
 
 def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
@@ -396,7 +378,7 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
             try:
                 event = {
                     'event': 'close_action_accepted', 'Action': action,
-                    'ActorUsername': username, 'ECSCluster': ECS_CLUSTER,
+                    **_actor_metadata(username), 'ECSCluster': ECS_CLUSTER,
                     'ClusterID': body.get('cluster_id'),
                     'InvestigationID': body.get('investigation_id'),
                 }
@@ -407,13 +389,13 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
                 ):
                     if key in result:
                         event[field] = result[key]
-                print(json.dumps(event), flush=True)
+                logger.info('Accepted close action', extra=event)
             except Exception:
-                logger.warning('Failed to log close action')
+                with suppress(Exception):
+                    logger.warning('Failed to log close action')
         return response(200, result)
     except close_requests.CloseRequestError as error:
-        logger.warning("Close action %s refused (%d): %s", action, error.status_code,
-                       error.message)
+        logger.warning("Close action %s refused (%d)", action, error.status_code)
         return response(error.status_code, {'error': error.message, **error.extra})
 
 
@@ -534,16 +516,11 @@ def find_running_tasks_for_investigation(cluster: str, cluster_id: str, investig
 def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username):
     """Keep human creation telemetry at EFS creation, before readiness checks."""
     def on_created(access_point):
-        print(json.dumps({
-            '_aws': {'Timestamp': time.time_ns() // 1_000_000, 'CloudWatchMetrics': [{
-                'Namespace': 'ROSABoundary', 'Dimensions': [['ECSCluster']],
-                'Metrics': [{'Name': 'InvestigationCreations', 'Unit': 'Count'}],
-            }]},
-            'ECSCluster': ECS_CLUSTER, 'InvestigationCreations': 1,
-            'event': 'investigation_created', 'ActorUsername': username,
+        observability.emit({'ECSCluster': ECS_CLUSTER}, {'InvestigationCreations': 1}, {
+            'event': 'investigation_created', **_actor_metadata(username),
             'ClusterID': cluster_id, 'InvestigationID': investigation_id,
             'AccessPointID': access_point['AccessPointId'],
-        }), flush=True)
+        }, logger=logger)
 
     return create_investigation_access_point(
         efs, efs_filesystem_id, cluster_id, investigation_id,
@@ -726,7 +703,7 @@ def verify_handover(cluster, investigation_id, task_arns, oidc_sub, abac_tag_key
         try:
             result = ecs.describe_tasks(cluster=cluster, tasks=[arn], include=['TAGS'])
         except (ClientError, BotoCoreError) as error:
-            logger.error(f"Failed to describe task {arn}: {error}")
+            logger.error(f"Failed to describe task {arn}")
             raise HandoverFailedError(
                 "Cannot verify task ownership due to AWS API error", failed_tasks=[arn]
             ) from error
@@ -767,7 +744,7 @@ def verify_handover(cluster, investigation_id, task_arns, oidc_sub, abac_tag_key
             active, incomplete = close_requests.active_session_count(
                 ssm, cluster, arn.rsplit('/', 1)[-1], task.get('containers', []))
         except (ClientError, BotoCoreError) as error:
-            logger.error(f"Failed to describe sessions for {arn}: {error}")
+            logger.error(f"Failed to describe sessions for {arn}")
             raise HandoverFailedError(
                 f"Cannot verify active sessions for investigation '{investigation_id}' due to AWS API error",
                 failed_tasks=[arn]
@@ -862,8 +839,8 @@ def create_investigation_task(
                 )
                 tasks_to_wait_for.append(existing_task)
                 logger.info(f"Initiated stop for existing task: {existing_task}")
-            except (ClientError, BotoCoreError) as e:
-                logger.error(f"Failed to initiate stop for existing task {existing_task}: {str(e)}")
+            except (ClientError, BotoCoreError):
+                logger.error(f"Failed to initiate stop for existing task {existing_task}")
                 failed_stops.append(existing_task)
 
         if tasks_to_wait_for:
@@ -878,8 +855,8 @@ def create_investigation_task(
                     }
                 )
                 logger.info(f"Successfully confirmed termination of existing tasks: {tasks_to_wait_for}")
-            except (ClientError, BotoCoreError, WaiterError) as e:
-                logger.error(f"Failed waiting for tasks to reach STOPPED state: {str(e)}")
+            except (ClientError, BotoCoreError, WaiterError):
+                logger.error("Failed waiting for tasks to reach STOPPED state")
                 failed_stops.extend(tasks_to_wait_for)
 
         if failed_stops:
@@ -919,8 +896,8 @@ def create_investigation_task(
             aws_region=aws_region,
             aws_account_id=aws_account_id
         )
-    except Exception as e:
-        logger.error(f"Failed to register investigation task definition: {str(e)}")
+    except Exception:
+        logger.error("Failed to register investigation task definition")
         raise
 
     # Build task tags (used for both run_task and tag_resource)
@@ -992,7 +969,7 @@ def create_investigation_task(
         )
 
         if run_response.get('failures'):
-            logger.error(f"Task launch failures: {run_response['failures']}")
+            logger.error("ECS reported task launch failures")
             _discard_investigation_task_definition(investigation_task_def_arn)
             raise Exception(f"Failed to launch task: {run_response['failures']}")
 
@@ -1049,23 +1026,15 @@ def create_investigation_task(
             'taskDefinitionArn': investigation_task_def_arn
         }
 
-    except ClientError as e:
-        logger.error(f"Failed to launch ECS task: {str(e)}")
+    except ClientError:
+        logger.error("Failed to launch ECS task")
         _discard_investigation_task_definition(investigation_task_def_arn)
         # Stop task if it was created
         if task_arn:
             try:
                 ecs.stop_task(cluster=cluster, task=task_arn, reason='Launch failed')
-            except ClientError as cleanup_error:
-                logger.error(
-                    f"Failed to stop task during cleanup. "
-                    f"Investigation: {investigation_id}, Cluster: {cluster_id}, Error: {cleanup_error.response.get('Error', {}).get('Code', 'Unknown')}"
-                )
-            except Exception as cleanup_error:
-                logger.error(
-                    f"Unexpected error stopping task. "
-                    f"Investigation: {investigation_id}, Cluster: {cluster_id}, Error: {str(cleanup_error)}"
-                )
+            except Exception:
+                logger.error("Failed to stop task during cleanup")
         raise
 
 

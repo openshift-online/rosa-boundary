@@ -58,7 +58,9 @@ change.
 
 ## Lambda packaging and image safety
 
-Regional Terraform packages `create-investigation` only as a ZIP: `handler.py`, `close_requests.py`, and `investigation_store.py` at the archive root, with a pinned regional Powertools layer. No Lambda image build, pin or packaging selector is required. This applies to personal dev and both staging and production in `us-east-1` and `us-west-2`. ECS image delivery is separate.
+Regional Terraform packages `create-investigation` only as a ZIP: `handler.py`, `close_requests.py`, `investigation_store.py`, and `boundary_observability.py` at the archive root, with a pinned regional Powertools layer. No Lambda image build, pin or packaging selector is required. This applies to personal dev and both staging and production in `us-east-1` and `us-west-2`. ECS image delivery is separate.
+
+All four Python 3.14 service ZIPs use the workspace's `powertools_layer_revision`. PagerDuty intake stays on Python 3.11 and pins its layer separately in the intake module. Personal-account read-only `GetLayerVersionByArn` verified publisher `017000801446`, x86_64 and Powertools 3.41.0 in both regions: revision 44 of the python314 layer has CodeSha256 `dHiwNWCdVisNTOP9LXSHRJyk3XUZPMlhJExh8JrO7RM=`; revision 44 of python311 has `jB2xwPLZaIeQ5B5ayVHNaj8s3OWym2hGhtf1u2YFUIo=`. The standalone personal-dev mock's creator in `us-east-2` was also verified at python314 revision 44 with the same hash. The matching revision numbers across runtimes are coincidental. Verify each ARN separately on upgrades; personal-account reads do not prove deployment-role access.
 
 Follow the [four-workspace cutover and rollback gates](../../docs/runbooks/create-investigation-zip-cutover.md) before replacing a serving Image. Preserve the specific regional rollback digests and prior image-capable revision; do not delete live repositories as part of cutover.
 

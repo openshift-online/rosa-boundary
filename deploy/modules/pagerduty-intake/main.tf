@@ -142,8 +142,15 @@ resource "aws_iam_role_policy" "intake" {
 }
 
 data "archive_file" "intake" {
-  type        = "zip"
-  source_file = "${path.module}/../../../lambda/pagerduty-intake/handler.py"
+  type = "zip"
+  source {
+    filename = "handler.py"
+    content  = file("${path.module}/../../../lambda/pagerduty-intake/handler.py")
+  }
+  source {
+    filename = "boundary_observability.py"
+    content  = file("${path.module}/../../../lambda/common/boundary_observability.py")
+  }
   output_path = "${path.root}/.terraform/${var.name}.zip"
 }
 
@@ -153,6 +160,8 @@ resource "aws_lambda_function" "intake" {
   filename         = data.archive_file.intake.output_path
   source_code_hash = data.archive_file.intake.output_base64sha256
   runtime          = "python3.11"
+  architectures    = ["x86_64"]
+  layers           = ["arn:aws:lambda:${data.aws_region.current.region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python311-x86_64:44"]
   handler          = "handler.lambda_handler"
   timeout          = var.timeout_seconds
   memory_size      = 256
@@ -168,6 +177,10 @@ resource "aws_lambda_function" "intake" {
   }
 
   lifecycle {
+    precondition {
+      condition     = contains(["us-east-1", "us-west-2"], data.aws_region.current.region)
+      error_message = "A qualified regional Python 3.11 Powertools layer is required."
+    }
     precondition {
       condition = alltrue([
         for arn in values(var.routes) :

@@ -14,6 +14,11 @@ data "archive_file" "create_investigation_lambda" {
   output_path = "${path.module}/.terraform/lambda/create-investigation.zip"
 
   source {
+    filename = "boundary_observability.py"
+    content  = file("${path.module}/../../lambda/common/boundary_observability.py")
+  }
+
+  source {
     filename = "handler.py"
     content  = file("${path.module}/../../lambda/create-investigation/handler.py")
   }
@@ -31,6 +36,7 @@ data "archive_file" "create_investigation_lambda" {
 
 # Lambda environment variables
 locals {
+  powertools_python314_layers = var.powertools_layer_revision == null ? [] : ["arn:aws:lambda:${var.aws_region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:${var.powertools_layer_revision}"]
   lambda_env_vars = {
     KEYCLOAK_URL              = regex("^(.+)/realms/", var.keycloak_issuer_url)[0]
     KEYCLOAK_REALM            = regex("/realms/(.+)$", var.keycloak_issuer_url)[0]
@@ -84,7 +90,7 @@ resource "aws_lambda_function" "create_investigation" {
   source_code_hash = data.archive_file.create_investigation_lambda.output_base64sha256
   runtime          = "python3.14"
   architectures    = ["x86_64"]
-  layers           = var.powertools_layer_revision == null ? [] : ["arn:aws:lambda:${var.aws_region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:${var.powertools_layer_revision}"]
+  layers           = local.powertools_python314_layers
 
   timeout     = 300
   memory_size = 256

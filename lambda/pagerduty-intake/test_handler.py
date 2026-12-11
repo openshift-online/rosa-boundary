@@ -5,6 +5,7 @@ import time
 import unittest
 from unittest.mock import Mock, call, patch
 
+from aws_lambda_powertools.utilities.data_classes import EventBridgeEvent
 from botocore.exceptions import ClientError
 
 import handler
@@ -44,18 +45,34 @@ class IntakeTests(unittest.TestCase):
         for field, value in [("source", "other"), ("detail-type", "other"), ("region", "ignored")]:
             envelope = {**event(), field: value}
             if field == "region":
-                self.assertEqual(handler.incident_id(envelope), INCIDENT)
+                self.assertEqual(handler.incident_id(EventBridgeEvent(envelope)), INCIDENT)
             else:
                 with self.assertRaises(handler.IntakeError):
-                    handler.incident_id(envelope)
+                    handler.incident_id(EventBridgeEvent(envelope))
         envelope = event()
         envelope["detail"]["incident"]["service"]["id"] = "OTHER"
         with self.assertRaises(handler.IntakeError):
-            handler.incident_id(envelope)
+            handler.incident_id(EventBridgeEvent(envelope))
         envelope = event()
         envelope["detail"]["incident"]["id"] = f"{INCIDENT}\n"
         with self.assertRaises(handler.IntakeError):
-            handler.incident_id(envelope)
+            handler.incident_id(EventBridgeEvent(envelope))
+
+    def test_all_failed_records_and_warm_reuse(self):
+        records = [{"messageId": "bad-json", "body": "secret-payload"},
+                   {"messageId": "dependency", "body": json.dumps(event())}]
+        with (
+            patch.object(handler, "destination", side_effect=ValueError("secret-detail")),
+            self.assertLogs(level="DEBUG") as logs,
+        ):
+            self.assertEqual(handler.lambda_handler({"Records": records}, None), {
+                "batchItemFailures": [{"itemIdentifier": r["messageId"]} for r in records]})
+        self.assertNotIn("secret-", "\n".join(logs.output))
+        self.assertNotIn("sqs_message_id", handler.LOG.get_current_keys())
+        self.assertEqual(handler.lambda_handler({"Records": []}, None), {"batchItemFailures": []})
+        self.assertEqual(handler.LOG.get_current_keys()["batch_size"], 0)
+        with self.assertRaises(KeyError):
+            handler.lambda_handler({}, None)
 
     def test_reads_short_lived_securestring(self):
         ssm = Mock()
@@ -139,9 +156,9 @@ class IntakeTests(unittest.TestCase):
                 }).encode())}
                 if suffix:
                     with self.assertRaises(handler.IntakeError):
-                        handler.process(event(), None)
+                        handler.process(EventBridgeEvent(event()), None)
                 else:
-                    handler.process(event(), None)
+                    handler.process(EventBridgeEvent(event()), None)
 
     @patch.object(handler, "destination", return_value=("example", ARN))
     @patch.object(handler.time, "sleep")
@@ -181,7 +198,10 @@ class IntakeTests(unittest.TestCase):
             "investigation_id": f"pd-{INCIDENT}", "status": "name_collision",
         }).encode())}
         records = [{"body": json.dumps(event()), "messageId": "occupied"}]
-        with patch.object(handler.boto3, "client", return_value=client):
+        with (
+            patch.object(handler.boto3, "client", return_value=client),
+            patch.object(handler.LOG, "info", side_effect=OSError),
+        ):
             self.assertEqual(handler.lambda_handler({"Records": records}, None), {"batchItemFailures": []})
 
 

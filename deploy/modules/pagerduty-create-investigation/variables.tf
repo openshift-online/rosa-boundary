@@ -1,3 +1,9 @@
+variable "powertools_layer_revision" {
+  description = "Qualified Python 3.14 x86_64 revision; the standalone mock uses Powertools 3.41.0."
+  type        = number
+  default     = 44
+}
+
 variable "name" {
   description = "Name of the private regional PagerDuty investigation Lambda."
   type        = string

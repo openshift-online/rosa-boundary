@@ -1059,13 +1059,20 @@ def idle_session_aws(monkeypatch):
     return harness
 
 
-def test_close_request_log_distinguishes_new_and_duplicate(authenticated_lambda, idle_session_aws, capsys):
+@pytest.fixture
+def accepted_events():
+    with patch.object(handler.logger, 'info', wraps=handler.logger.info) as log:
+        yield lambda: [call.kwargs['extra'] for call in log.call_args_list
+                       if call.args == ('Accepted close action',)]
+
+
+def test_close_request_log_distinguishes_new_and_duplicate(authenticated_lambda, idle_session_aws, accepted_events):
     for duplicate in (False, True):
         result = handler.lambda_handler(close_event(username='forged', request_token='forged'), None)
         assert result['statusCode'] == 200
         request_token = json.loads(result['body'])['request_token']
         assert idle_session_aws.request_key_for(request_token)
-        event = json.loads(capsys.readouterr().out)
+        event = accepted_events()[-1]
         assert event == {
             'event': 'close_action_accepted', 'Action': 'request_close',
             'ActorUsername': 'alice', 'ECSCluster': 'test-cluster',
@@ -1075,7 +1082,7 @@ def test_close_request_log_distinguishes_new_and_duplicate(authenticated_lambda,
     assert len(idle_session_aws.s3.put_calls) == 1
 
 
-def test_auto_close_logs_distinguish_missing_and_persisted_intent(authenticated_lambda, idle_session_aws, capsys):
+def test_auto_close_logs_distinguish_missing_and_persisted_intent(authenticated_lambda, idle_session_aws, accepted_events):
     for action, outcome, writes in (
         ('cancel_auto_close', {'Cancelled': False}, 0),
         ('register_auto_close', {'Registered': True}, 1),
@@ -1085,40 +1092,45 @@ def test_auto_close_logs_distinguish_missing_and_persisted_intent(authenticated_
         assert result['statusCode'] == 200
         assert json.loads(result['body'])['task_id'] == TASK_ID
         assert len(idle_session_aws.s3.put_calls) == writes
-        assert json.loads(capsys.readouterr().out) == {
+        assert accepted_events()[-1] == {
             'event': 'close_action_accepted', 'Action': action, 'ActorUsername': 'alice',
             'ECSCluster': 'test-cluster', 'ClusterID': CLUSTER, 'InvestigationID': INVESTIGATION,
             'TaskID': TASK_ID, **outcome,
         }
 
 
-def test_close_session_log_names_the_task_and_stop_request(authenticated_lambda, idle_session_aws, capsys):
+def test_close_session_log_names_the_task_and_stop_request(authenticated_lambda, idle_session_aws, accepted_events):
     result = handler.lambda_handler(close_event(action='close_session', task_id=TASK_ID), None)
     assert result['statusCode'] == 200
     idle_session_aws.ecs.stop_task.assert_called_once()
-    event = json.loads(capsys.readouterr().out)
+    event = accepted_events()[-1]
     assert (event['Action'], event['TaskID'], event['Status']) == ('close_session', TASK_ID, 'stop_requested')
     assert 'RequestToken' not in event
 
 
 @pytest.mark.parametrize('action', ['register_auto_close', 'cancel_auto_close'])
-def test_invalid_intent_task_has_no_accepted_event(authenticated_lambda, idle_session_aws, capsys, action):
+def test_invalid_intent_task_has_no_accepted_event(authenticated_lambda, idle_session_aws, accepted_events, action):
     result = handler.lambda_handler(close_event(action=action, task_id=TASK_ID + '\n'), None)
     assert result['statusCode'] == 400
     assert idle_session_aws.s3.put_calls == []
-    assert capsys.readouterr().out == ''
+    assert not accepted_events()
 
 
-def test_status_poll_has_no_close_action_log(authenticated_lambda, capsys):
+def test_status_poll_has_no_close_action_log(authenticated_lambda, accepted_events):
     with patch.object(close_requests, 'dispatch', return_value={'status': 'completed'}):
         handler.lambda_handler(close_event(action='close_status'), None)
-    assert capsys.readouterr().out == ''
+    assert not accepted_events()
 
 
-def test_close_action_log_failure_preserves_response(authenticated_lambda):
-    with patch.object(close_requests, 'dispatch', return_value={'ok': True}), \
-            patch('builtins.print', side_effect=OSError('log unavailable')):
-        assert handler.lambda_handler(close_event(), None)['statusCode'] == 200
+def test_close_action_log_failure_preserves_response(authenticated_lambda, idle_session_aws):
+    body = json.loads(close_event()['body'])
+    with patch.object(handler.logger, 'info', side_effect=OSError('log unavailable')), \
+            patch.object(handler.logger, 'warning', side_effect=OSError('log unavailable')) as warning:
+        result = handler.handle_close_action('request_close', body, HOLDER, 'alice')
+    warning.assert_called_once_with('Failed to log close action')
+    assert result['statusCode'] == 200
+    assert idle_session_aws.request_key_for(json.loads(result['body'])['request_token'])
+    assert len(idle_session_aws.s3.put_calls) == 1
 
 
 def test_a_marker_observed_before_launch_preserves_the_shared_access_point():

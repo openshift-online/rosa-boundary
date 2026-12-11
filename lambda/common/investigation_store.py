@@ -7,15 +7,18 @@ EFS and S3 checks are separate observations, not a lock across services.
 
 import hashlib
 import json
-import logging
 import os
 import re
 import time
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from botocore.exceptions import BotoCoreError, ClientError
 
+import boundary_observability as observability
+
+logger = observability.get_logger()
 CONTROL_PREFIX = '_boundary-close'
 TAG_SEAL = 'AuditCloseSeal'
 TAG_MANAGED = 'AuditCloseManagedBy'
@@ -103,11 +106,14 @@ def require_durable_admission(client, cluster_id: str, investigation_id: str) ->
                     status_code=409)
     except (ClientError, BotoCoreError, KeyError, ValueError) as error:
         response = error.response if isinstance(error, ClientError) else {}
-        logging.getLogger(__name__).warning(
-            'Durable admission lookup failed: lookup=%s exception=%s code=%s request_id=%s',
-            'requests' if prefix == requests else 'status', type(error).__name__,
-            response.get('Error', {}).get('Code', '-'),
-            response.get('ResponseMetadata', {}).get('RequestId', '-'))
+        with suppress(Exception):
+            code = response.get('Error', {}).get('Code', '-')
+            request_id = response.get('ResponseMetadata', {}).get('RequestId', '-')
+            logger.warning(
+                'Durable admission lookup failed: lookup=%s exception=%s code=%s request_id=%s',
+                'requests' if prefix == requests else 'status', type(error).__name__,
+                code if re.fullmatch(r'[A-Za-z0-9._-]{1,64}', code) else '-',
+                request_id if re.fullmatch(r'[A-Za-z0-9-]{1,128}', request_id) else '-')
         raise HandoverFailedError('Cannot verify durable close state', status_code=503) from error
 
 
@@ -194,7 +200,8 @@ def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, invest
             try:
                 on_created(ap_response)
             except Exception:
-                logging.getLogger(__name__).warning('Failed to emit investigation-creation metric')
+                with suppress(Exception):
+                    logger.warning('Failed to emit investigation-creation metric')
     except ClientError as error:
         if error.response['Error']['Code'] != 'AccessPointAlreadyExists':
             raise

@@ -10,6 +10,7 @@
 # the input-variable validation under test.
 
 mock_provider "aws" {
+  mock_data "aws_region" { defaults = { region = "us-east-1" } }
   mock_data "aws_kms_alias" {
     defaults = { target_key_arn = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222" }
   }

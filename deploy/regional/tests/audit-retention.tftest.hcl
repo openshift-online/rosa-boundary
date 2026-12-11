@@ -24,6 +24,8 @@ mock_provider "aws" {
 mock_provider "archive" {}
 
 variables {
+  powertools_layer_revision = 7 # Mock pin only.
+
   aws_account_id       = "123456789012"
   aws_region           = "us-east-1"
   legacy_policy_region = "us-east-1"

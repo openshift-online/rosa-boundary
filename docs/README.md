@@ -6,6 +6,7 @@ reference and source evidence, use [OpenWiki](../openwiki/quickstart.md).
 
 ## Architecture Documentation
 
+- [**Domain taxonomy**](architecture/domain-taxonomy.md) - How investigations, sessions and shells relate in Boundary, and how catalogs, actions and runs relate in Trusted Actions
 - [**System Overview**](architecture/overview.md) - High-level architecture with diagrams
 - [**CLI Authentication**](architecture/cli-authentication.md) - How the CLI exchanges an OIDC token for temporary AWS credentials
 - [**Configuration discovery decision**](architecture/config-discovery.md) - What `get_config` discloses and who can invoke it

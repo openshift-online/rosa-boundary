@@ -46,9 +46,9 @@ type auditRow interface {
 }
 
 // sqlStore holds the backend-agnostic SQL implementation shared by the SQLite
-// and Postgres stores. E, O, and A are each backend's row types; the read and
-// lifecycle methods are written once here, while each backend keeps its
-// dialect, constructors, and write/claim methods.
+// and Postgres stores. E, O, and A are each backend's row types; the read,
+// audit, and lifecycle methods are written once here, while each backend keeps
+// its dialect, constructors, and execution write/claim methods.
 type sqlStore[E executionRow, O outputRow, A auditRow] struct {
 	db      *sqlx.DB
 	logger  *logrus.Logger
@@ -161,7 +161,7 @@ func buildExecutionWhere(filter ExecutionFilter) ([]string, []interface{}) {
 
 // buildAuditWhere constructs WHERE clauses for audit queries. Same placeholder
 // convention as buildExecutionWhere; Since is excluded for the same reason and
-// is appended by each backend's ListAuditEntries.
+// is appended by the shared ListAuditEntries using the dialect's encoding.
 func buildAuditWhere(filter AuditFilter) ([]string, []interface{}) {
 	var clauses []string
 	var args []interface{}
@@ -296,6 +296,67 @@ func (s *sqlStore[E, O, A]) CountExecutions(ctx context.Context, filter Executio
 		items = append(items, ExecutionCountStatusTotal{Status: row.Status, Total: row.Total})
 	}
 	return &ExecutionCountResult{Items: items}, nil
+}
+
+func (s *sqlStore[E, O, A]) CreateAuditEntry(ctx context.Context, entry *models.AuditEntry) error {
+	q := s.dialect.rebind(`
+		INSERT INTO audit_entries (
+			id, timestamp, method, path, username, status_code,
+			action, execution_id, jira, approval_state, target_cluster
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+
+	_, err := s.db.ExecContext(ctx, q,
+		entry.ID.String(), s.dialect.encodeTime(entry.Timestamp),
+		entry.Method, entry.Path, entry.Username, entry.StatusCode,
+		entry.Action, entry.ExecutionID, entry.AuditReferenceLink, entry.ApprovalState, entry.TargetCluster,
+	)
+	if err != nil {
+		return fmt.Errorf("inserting audit entry: %w", err)
+	}
+	return nil
+}
+
+func (s *sqlStore[E, O, A]) ListAuditEntries(ctx context.Context, filter AuditFilter) (*AuditListResult, error) {
+	where, args := buildAuditWhere(filter)
+	if filter.Since != nil {
+		where = append(where, "timestamp >= ?")
+		args = append(args, s.dialect.encodeTime(*filter.Since))
+	}
+
+	whereClause := ""
+	if len(where) > 0 {
+		whereClause = "WHERE " + strings.Join(where, " AND ")
+	}
+
+	var total int
+	countQuery := s.dialect.rebind(fmt.Sprintf("SELECT COUNT(*) FROM audit_entries %s", whereClause))
+	if err := s.db.GetContext(ctx, &total, countQuery, args...); err != nil {
+		return nil, fmt.Errorf("counting audit entries: %w", err)
+	}
+
+	limit := clampLimit(filter.Limit, 50, 200)
+	offset := clampOffset(filter.Offset)
+
+	query := s.dialect.rebind(fmt.Sprintf(
+		"SELECT %s FROM audit_entries %s ORDER BY timestamp DESC, id ASC LIMIT ? OFFSET ?",
+		auditColumns, whereClause))
+	args = append(args, limit, offset)
+
+	var rows []A
+	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
+		return nil, fmt.Errorf("listing audit entries: %w", err)
+	}
+
+	items := make([]models.AuditEntry, 0, len(rows))
+	for _, row := range rows {
+		entry, err := row.toModel()
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, *entry)
+	}
+
+	return &AuditListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
 }
 
 func clampLimit(v, defaultVal, max int) int {

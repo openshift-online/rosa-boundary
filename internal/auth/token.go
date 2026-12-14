@@ -53,7 +53,7 @@ func cachedTokenForIssuer(issuer, clientID string) (string, error) {
 	}
 	cachePath := filepath.Join(cacheDir, tokenCacheFile)
 
-	data, err := os.ReadFile(cachePath)
+	data, err := os.ReadFile(cachePath) // #nosec G304 -- Fixed cache filename in the local user-selected XDG cache directory.
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil

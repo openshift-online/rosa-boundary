@@ -21,8 +21,13 @@ CLI_BIN := bin/rosa-boundary
 CLI_VERSION ?= dev
 CLI_LDFLAGS := -ldflags "-X github.com/openshift-online/rosa-boundary/internal/cmd.Version=$(CLI_VERSION)"
 
+CLI_SCAN_GOOS ?= $(shell go env GOHOSTOS)
+CLI_SCAN_GOARCH ?= $(shell go env GOHOSTARCH)
+# Build the scanner for the host; apply release target settings only when running it.
+CLI_SCAN_EXEC = env GOOS=$(CLI_SCAN_GOOS) GOARCH=$(CLI_SCAN_GOARCH) CGO_ENABLED=0 GOFLAGS=-mod=readonly
+
 .PHONY: all build build-amd64 build-arm64 manifest clean help \
-        build-cli install-cli test-cli test-coverage codecov fmt lint \
+        build-cli install-cli test-cli scan-cli-sast scan-cli-sca test-coverage codecov fmt lint \
         validate-findings convert-sarif upload-sarif \
         test-github-dl verify-image-tools verify-image-context test test-shell test-all check lint-shell pre-commit
 
@@ -258,6 +263,12 @@ install-cli: ## Install the rosa-boundary CLI to GOBIN
 test-cli: ## Run Go unit tests for the CLI
 	@echo "Running CLI unit tests..."
 	go test ./...
+
+scan-cli-sast: ## Scan Boundary CLI source with gosec
+	GOOS= GOARCH= go run -exec '$(CLI_SCAN_EXEC)' github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -fmt=golint ./cmd/rosa-boundary/... ./internal/...
+
+scan-cli-sca: ## Scan Boundary CLI dependencies with govulncheck
+	GOOS= GOARCH= go run -exec '$(CLI_SCAN_EXEC)' golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/rosa-boundary/...
 
 test-coverage: ## Run Go unit tests with coverage report
 	@echo "Running Go tests with coverage..."

@@ -79,7 +79,7 @@ func readProfiles(path string) (*ProfilesFile, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("config %s must be a regular file", path)
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- The local config path is caller-selected, not derived from its contents.
 	if err != nil {
 		return nil, fmt.Errorf("read config %s: %w", path, err)
 	}

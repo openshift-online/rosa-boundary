@@ -285,7 +285,7 @@ func runSessionUpload(cmd *cobra.Command, args []string) error {
 	if err := validateSessionUploadPath(remotePath); err != nil {
 		return err
 	}
-	file, err := os.Open(localPath)
+	file, err := os.Open(localPath) // #nosec G304 -- The operator explicitly selects the local upload source.
 	if err != nil {
 		return fmt.Errorf("cannot open local file: %w", err)
 	}

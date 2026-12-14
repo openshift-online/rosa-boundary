@@ -57,9 +57,16 @@ session-manager-plugin --version
 
 For other platforms, see the [AWS installation instructions](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
 
-### 2. Build the rosa-boundary CLI
+### 2. Install the rosa-boundary CLI
 
-Install the Go version required by [the root Go module](../../go.mod).
+Download the archive for your OS and architecture from
+[GitHub Releases](https://github.com/openshift-online/rosa-boundary/releases)
+and verify its SHA-256 against the published `sha256sum.txt`. Extract the
+`rosa-boundary` binary into `./bin` to follow the examples below, or place it
+on your PATH and run `rosa-boundary` directly.
+
+To build from source instead, install the Go version required by
+[the root Go module](../../go.mod).
 
 ```bash
 # From the repo root

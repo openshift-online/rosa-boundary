@@ -195,64 +195,6 @@ func (s *SQLiteStore) ClaimNextExecution(ctx context.Context) (*models.Execution
 	return raw.toModel()
 }
 
-func (s *SQLiteStore) CreateAuditEntry(ctx context.Context, entry *models.AuditEntry) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO audit_entries (
-			id, timestamp, method, path, username, status_code,
-			action, execution_id, jira, approval_state, target_cluster
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		entry.ID.String(),
-		entry.Timestamp.UTC().Format(timeLayout),
-		entry.Method, entry.Path, entry.Username, entry.StatusCode,
-		entry.Action, entry.ExecutionID, entry.AuditReferenceLink, entry.ApprovalState, entry.TargetCluster,
-	)
-	if err != nil {
-		return fmt.Errorf("inserting audit entry: %w", err)
-	}
-	return nil
-}
-
-func (s *SQLiteStore) ListAuditEntries(ctx context.Context, filter AuditFilter) (*AuditListResult, error) {
-	where, args := buildAuditWhere(filter)
-	if filter.Since != nil {
-		where = append(where, "timestamp >= ?")
-		args = append(args, filter.Since.UTC().Format(timeLayout))
-	}
-
-	whereClause := ""
-	if len(where) > 0 {
-		whereClause = "WHERE " + strings.Join(where, " AND ")
-	}
-
-	var total int
-	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM audit_entries %s", whereClause)
-	if err := s.db.GetContext(ctx, &total, countQuery, args...); err != nil {
-		return nil, fmt.Errorf("counting audit entries: %w", err)
-	}
-
-	limit := clampLimit(filter.Limit, 50, 200)
-	offset := clampOffset(filter.Offset)
-
-	query := fmt.Sprintf("SELECT %s FROM audit_entries %s ORDER BY timestamp DESC, id ASC LIMIT ? OFFSET ?", auditColumns, whereClause)
-	args = append(args, limit, offset)
-
-	var rows []sqliteAuditRow
-	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
-		return nil, fmt.Errorf("listing audit entries: %w", err)
-	}
-
-	items := make([]models.AuditEntry, 0, len(rows))
-	for _, row := range rows {
-		entry, err := row.toModel()
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, *entry)
-	}
-
-	return &AuditListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
-}
-
 // ---------------------------------------------------------------------------
 // SQLite-specific row types (timestamps stored as TEXT)
 // ---------------------------------------------------------------------------

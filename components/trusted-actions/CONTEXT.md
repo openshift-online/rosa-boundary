@@ -6,6 +6,10 @@ The Trusted Actions service: a regional Go API that executes pre-approved AWS ac
 
 ### Database access
 
+**Backend**:
+The database product the store runs on: SQLite for network-isolated CI and local development, PostgreSQL (Aurora) for deployed environments. The same store contract runs on both.
+_Avoid_: engine, driver, DB type
+
 **Application user**:
 The single IAM-authenticated database user (`trusted_actions_app`) that owns the application schema and performs both migrations and DML.
 _Avoid_: app user vs migrator split, service user

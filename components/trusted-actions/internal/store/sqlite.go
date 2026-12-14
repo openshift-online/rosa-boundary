@@ -43,6 +43,12 @@ func (sqliteDialect) encodeTimePtr(t *time.Time) any {
 
 func (sqliteDialect) migrationsDir() string { return "sqlite" }
 
+// claimLockClause returns no lock clause. SQLiteStore limits its pool to one
+// open connection (SetMaxOpenConns(1)), so claims are serialized on that
+// connection and the row selected inside the claim transaction cannot be read
+// or written by another claimant until the transaction ends.
+func (sqliteDialect) claimLockClause() string { return "" }
+
 var _ Store = (*SQLiteStore)(nil)
 
 func NewSQLiteStore(ctx context.Context, dsn string, logger *logrus.Logger) (*SQLiteStore, error) {
@@ -152,47 +158,6 @@ func (s *SQLiteStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUI
 		return fmt.Errorf("committing transaction: %w", err)
 	}
 	return nil
-}
-
-// ClaimNextExecution atomically claims the oldest pending execution. Safe
-// today because SetMaxOpenConns(1) serializes all DB access; see
-// PostgresStore.ClaimNextExecution for the multi-connection approach using
-// SELECT FOR UPDATE SKIP LOCKED.
-func (s *SQLiteStore) ClaimNextExecution(ctx context.Context) (*models.Execution, error) {
-	tx, err := s.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("beginning claim transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var id string
-	err = tx.GetContext(ctx, &id,
-		"SELECT id FROM executions WHERE status = 'pending' ORDER BY created_at ASC, id ASC LIMIT 1")
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("selecting next pending execution: %w", err)
-	}
-
-	if _, err := tx.ExecContext(ctx,
-		"UPDATE executions SET status = 'running', updated_at = ? WHERE id = ?",
-		time.Now().UTC().Format(timeLayout), id,
-	); err != nil {
-		return nil, fmt.Errorf("claiming execution: %w", err)
-	}
-
-	row := tx.QueryRowxContext(ctx, "SELECT "+executionColumns+" FROM executions WHERE id = ?", id)
-	var raw sqliteExecutionRow
-	if err := row.StructScan(&raw); err != nil {
-		return nil, fmt.Errorf("querying claimed execution: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("committing claim transaction: %w", err)
-	}
-
-	return raw.toModel()
 }
 
 func (s *SQLiteStore) CreateAuditEntry(ctx context.Context, entry *models.AuditEntry) error {

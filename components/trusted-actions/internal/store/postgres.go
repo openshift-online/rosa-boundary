@@ -44,6 +44,11 @@ func (postgresDialect) encodeTimePtr(t *time.Time) any {
 
 func (postgresDialect) migrationsDir() string { return "postgres" }
 
+// claimLockClause locks the selected pending row and skips rows already locked
+// by other claim transactions, so concurrent workers never claim the same
+// execution.
+func (postgresDialect) claimLockClause() string { return " FOR UPDATE SKIP LOCKED" }
+
 var _ Store = (*PostgresStore)(nil)
 
 // PostgresConfig holds pool-tuning settings for the PostgresStore.
@@ -161,51 +166,6 @@ func (s *PostgresStore) UpdateExecutionWithResult(ctx context.Context, id uuid.U
 		return fmt.Errorf("committing transaction: %w", err)
 	}
 	return nil
-}
-
-// ClaimNextExecution atomically claims the oldest pending execution using
-// SELECT FOR UPDATE SKIP LOCKED — the idiomatic Postgres pattern for
-// queue-style workloads. Multiple concurrent workers can call this safely
-// without serialization bottlenecks; each claim only locks the single row
-// being transitioned, leaving all other pending rows available.
-func (s *PostgresStore) ClaimNextExecution(ctx context.Context) (*models.Execution, error) {
-	tx, err := s.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("beginning claim transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var id string
-	err = tx.GetContext(ctx, &id,
-		`SELECT id FROM executions
-		 WHERE status = 'pending'
-		 ORDER BY created_at ASC, id ASC
-		 LIMIT 1
-		 FOR UPDATE SKIP LOCKED`)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("selecting next pending execution: %w", err)
-	}
-
-	updateQ := tx.Rebind(`UPDATE executions SET status = 'running', updated_at = ? WHERE id = ?`)
-	if _, err := tx.ExecContext(ctx, updateQ, time.Now().UTC(), id); err != nil {
-		return nil, fmt.Errorf("claiming execution: %w", err)
-	}
-
-	selectQ := tx.Rebind("SELECT " + executionColumns + " FROM executions WHERE id = ?")
-	row := tx.QueryRowxContext(ctx, selectQ, id)
-	var raw pgExecutionRow
-	if err := row.StructScan(&raw); err != nil {
-		return nil, fmt.Errorf("querying claimed execution: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("committing claim transaction: %w", err)
-	}
-
-	return raw.toModel()
 }
 
 func (s *PostgresStore) CreateAuditEntry(ctx context.Context, entry *models.AuditEntry) error {

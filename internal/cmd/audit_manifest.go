@@ -38,7 +38,7 @@ func readAuditManifest(ctx context.Context, path string) ([]byte, error) {
 		return nil, errAuditManifestFile
 	}
 	// Nonblocking open also rejects a FIFO substituted after the path check.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- The operator explicitly selects the local manifest.
 	if err != nil {
 		return nil, errAuditManifestFile
 	}

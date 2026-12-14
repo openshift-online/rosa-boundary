@@ -101,6 +101,7 @@ func RunSessionManagerPluginWithStreams(ctx context.Context, region string, sess
 		paramsJSON = string(params)
 	}
 
+	// #nosec G204 -- Resolve the fixed plugin name in the local user’s PATH and pass SSM parameters directly, without a shell.
 	cmd := exec.CommandContext(ctx, pluginPath,
 		string(session.RawSession),
 		region,

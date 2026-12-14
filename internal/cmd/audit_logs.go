@@ -147,7 +147,7 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 
 func downloadAuditLogs(ctx context.Context, client *cloudwatchlogs.Client, input *cloudwatchlogs.FilterLogEventsInput, match *regexp.Regexp, path string) (auditSource, error) {
 	source := auditSource{Source: aws.ToString(input.LogGroupName), Status: "checked"}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600) // #nosec G304 -- Basename in a fresh private directory; exclusive create refuses existing files.
 	if err != nil {
 		return source, err
 	}

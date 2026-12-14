@@ -68,6 +68,15 @@ instead. Report checks not run separately from skips reported by a suite.
 | `make check` | `make test`, lint (including strict ShellCheck), Staticcheck, and pre-commit. Stops on failure. |
 | `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. The [unchecked-Go-error hook](go-unchecked-errors.md) reports findings on staged lines in either module. TA's secret scan and Go build are component-scoped; see [TA's testing guide](../components/trusted-actions/TESTING.md) for its separate lint and tests. |
 
+The Boundary CLI source and dependency scans (`make scan-cli-sast` and
+`make scan-cli-sca`) are required pre-commit hooks for Boundary CLI changes.
+They scan the host OS and architecture locally. The release workflow runs the
+same targets for all published OS and architecture combinations on the release
+commit. The release workflow lets Go select the patched toolchain from `go.mod`;
+CI jobs that set `GOTOOLCHAIN=local` can still test with the module's minimum
+version. The first scan downloads the pinned scanners, and the dependency scan
+also queries the Go vulnerability database.
+
 When writing Go tests, use the standard `testing` package. See
 [config tests](../internal/config/config_test.go) for table-driven subtests and
 [Lambda client tests](../internal/lambda/client_test.go) for mocking the

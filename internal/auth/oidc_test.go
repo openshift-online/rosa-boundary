@@ -15,6 +15,15 @@ import (
 	"time"
 )
 
+func TestOpenBrowserRejectsNonWebURLs(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, raw := range []string{"--help", "file:///tmp/test", "//example.test/login", "https:///login"} {
+		if err := OpenBrowser(t.Context(), raw); err == nil || err.Error() != "browser URL must be an absolute HTTP or HTTPS URL" {
+			t.Errorf("OpenBrowser(%q) = %v, want validation error", raw, err)
+		}
+	}
+}
+
 func TestInvalidIDTokenRejectsWithoutCaching(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	cfg := PKCEConfig{KeycloakURL: "https://example.test", Realm: "test", ClientID: "boundary"}

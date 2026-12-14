@@ -20,7 +20,8 @@ import (
 )
 
 // sqlDialect owns the backend-specific value and SQL encoding: placeholder
-// rebinding, timestamp encoding, and the on-disk migration directory name.
+// rebinding, timestamp encoding, the on-disk migration directory name, and the
+// row-lock clause used when claiming work.
 // It deliberately holds no database handle so the shared store can drive
 // either backend.
 type sqlDialect interface {
@@ -28,6 +29,9 @@ type sqlDialect interface {
 	encodeTime(t time.Time) any
 	encodeTimePtr(t *time.Time) any
 	migrationsDir() string
+	// claimLockClause returns the backend's row-lock clause for the pending
+	// execution select, or "" when the backend serializes claims another way.
+	claimLockClause() string
 }
 
 // executionRow is implemented by each backend's execution row type, whose
@@ -48,8 +52,8 @@ type auditRow interface {
 
 // sqlStore holds the backend-agnostic SQL implementation shared by the SQLite
 // and Postgres stores. E, O, and A are each backend's row types; the read,
-// audit, lifecycle, and execution write methods are written once here, while
-// each backend keeps its dialect, constructors, and claim method.
+// audit, lifecycle, execution write, and claim methods are written once here,
+// while each backend keeps only its dialect and constructors.
 type sqlStore[E executionRow, O outputRow, A auditRow] struct {
 	db      *sqlx.DB
 	logger  *logrus.Logger
@@ -445,6 +449,49 @@ func (s *sqlStore[E, O, A]) ListAuditEntries(ctx context.Context, filter AuditFi
 	}
 
 	return &AuditListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
+}
+
+// ClaimNextExecution atomically claims the oldest pending execution by moving
+// it to running inside a transaction. The backend supplies only the row-lock
+// clause: Postgres skips rows already locked by another worker, while SQLite
+// relies on its single-connection pool to serialize claims.
+func (s *sqlStore[E, O, A]) ClaimNextExecution(ctx context.Context) (*models.Execution, error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("beginning claim transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var id string
+	err = tx.GetContext(ctx, &id,
+		"SELECT id FROM executions WHERE status = 'pending' ORDER BY created_at ASC, id ASC LIMIT 1"+
+			s.dialect.claimLockClause())
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("selecting next pending execution: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		s.dialect.rebind("UPDATE executions SET status = 'running', updated_at = ? WHERE id = ?"),
+		s.dialect.encodeTime(time.Now()), id,
+	); err != nil {
+		return nil, fmt.Errorf("claiming execution: %w", err)
+	}
+
+	row := tx.QueryRowxContext(ctx,
+		s.dialect.rebind("SELECT "+executionColumns+" FROM executions WHERE id = ?"), id)
+	var raw E
+	if err := row.StructScan(&raw); err != nil {
+		return nil, fmt.Errorf("querying claimed execution: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("committing claim transaction: %w", err)
+	}
+
+	return raw.toModel()
 }
 
 func clampLimit(v, defaultVal, max int) int {

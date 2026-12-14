@@ -7,7 +7,7 @@ The Trusted Actions service: a regional Go API that executes pre-approved AWS ac
 ### Database access
 
 **Backend**:
-The database product the store runs on: SQLite for network-isolated CI and local development, PostgreSQL (Aurora) for deployed environments. The same store contract runs on both.
+The database product the store runs on: SQLite for unit tests and local development without a database service; PostgreSQL (Aurora) for deployed environments and, through LocalStack, integration tests. The same store contract runs on both.
 _Avoid_: engine, driver, DB type
 
 **Application user**:

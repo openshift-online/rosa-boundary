@@ -6,29 +6,31 @@ import (
 	"testing"
 )
 
-// migrationDialects lists every dialect that ships embedded migrations. The
-// runner in migrations.go reads from the same embed.FS, so these tests need no
-// database, network, or container.
-var migrationDialects = []string{"sqlite", "postgres"}
-
 func TestMigrations_DialectParity(t *testing.T) {
+	// migrationDialects lists every dialect that ships embedded migrations. The
+	// runner in migrations.go reads from the same embed.FS, so these tests need
+	// no database, network, or container.
+	migrationDialects := []string{"sqlite", "postgres"}
+
 	ups := make(map[string]map[string]bool, len(migrationDialects))
 	downs := make(map[string]map[string]bool, len(migrationDialects))
 
 	for _, dialect := range migrationDialects {
-		ups[dialect] = migrationVersions(t, dialect, ".up.sql")
-		downs[dialect] = migrationVersions(t, dialect, ".down.sql")
+		t.Run(dialect, func(t *testing.T) {
+			ups[dialect] = migrationVersions(t, dialect, ".up.sql")
+			downs[dialect] = migrationVersions(t, dialect, ".down.sql")
 
-		for _, version := range sortedVersions(ups[dialect]) {
-			if !downs[dialect][version] {
-				t.Errorf("dialect %q: migration version %q has no down migration (missing migrations/%s/%s.down.sql)", dialect, version, dialect, version)
+			for _, version := range sortedVersions(ups[dialect]) {
+				if !downs[dialect][version] {
+					t.Errorf("dialect %q: migration version %q has no down migration (missing migrations/%s/%s.down.sql)", dialect, version, dialect, version)
+				}
 			}
-		}
-		for _, version := range sortedVersions(downs[dialect]) {
-			if !ups[dialect][version] {
-				t.Errorf("dialect %q: down migration version %q has no up migration (missing migrations/%s/%s.up.sql)", dialect, version, dialect, version)
+			for _, version := range sortedVersions(downs[dialect]) {
+				if !ups[dialect][version] {
+					t.Errorf("dialect %q: down migration version %q has no up migration (missing migrations/%s/%s.up.sql)", dialect, version, dialect, version)
+				}
 			}
-		}
+		})
 	}
 
 	// Every version that appears in any dialect must appear in all of them.

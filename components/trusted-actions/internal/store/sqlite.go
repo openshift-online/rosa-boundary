@@ -68,8 +68,7 @@ func NewSQLiteStore(ctx context.Context, dsn string, logger *logrus.Logger) (*SQ
 	// and prevents :memory: from splitting across pool connections.
 	db.SetMaxOpenConns(1)
 
-	db, err = openSQLStore(ctx, db, sqliteDialect{}.migrationsDir(), logger)
-	if err != nil {
+	if err := openSQLStore(ctx, db, sqliteDialect{}.migrationsDir(), logger); err != nil {
 		return nil, err
 	}
 

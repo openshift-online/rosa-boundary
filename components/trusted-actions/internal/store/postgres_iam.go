@@ -143,8 +143,7 @@ func newIAMPostgresStore(ctx context.Context, dbCfg IAMDBConfig, poolCfg Postgre
 		db.SetConnMaxLifetime(poolCfg.ConnMaxLifetime)
 	}
 
-	db, err = openSQLStore(ctx, db, postgresDialect{}.migrationsDir(), logger)
-	if err != nil {
+	if err := openSQLStore(ctx, db, postgresDialect{}.migrationsDir(), logger); err != nil {
 		return nil, err
 	}
 

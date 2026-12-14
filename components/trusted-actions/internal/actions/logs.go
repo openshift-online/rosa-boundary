@@ -94,7 +94,11 @@ func (a *LogsAction) Execute(ctx context.Context, clients KubeClients, req KubeA
 			// message that reads like an RBAC or verb problem.
 			return nil, fmt.Errorf("cannot read logs for pod %s/%s: the kubelet on its node refused the request, most likely because kubelet debugging handlers are disabled on this cluster; use the cluster's log forwarding instead: %w", namespace, pod, err)
 		}
-		return nil, fmt.Errorf("failed to get logs for pod %s/%s: %w", namespace, pod, err)
+		// StreamLogs already wraps with pod context (and, for a multi-container
+		// pod, the "choose one of: [...]" list); return it as-is rather than
+		// wrapping again, which doubled the message as "failed to get logs ...
+		// failed to stream logs ..." (ROSAENG-77550).
+		return nil, err
 	}
 	defer stream.Close()
 

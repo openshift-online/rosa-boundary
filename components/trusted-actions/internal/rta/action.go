@@ -2,7 +2,11 @@ package rta
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"strings"
 	"time"
 
@@ -14,7 +18,7 @@ import (
 func (g *commandGroup) actionCommands() *cobra.Command {
 	action := parent("action", "List, describe, and run trusted actions",
 		"Discover available trusted actions and execute them against ROSA clusters.",
-		"  rta action list\n  rta action describe get\n  rta action run get --cluster 1234 --jira OHSS-1234")
+		"  rta action list\n  rta action describe get\n  rta action run get --cluster 1234 --audit-reference-link OHSS-1234")
 
 	action.AddCommand(
 		g.actionListCommand(),
@@ -137,10 +141,10 @@ func (g *commandGroup) actionRunCommand() *cobra.Command {
 		Use:   "run <action>",
 		Short: "Execute a trusted action on a cluster",
 		Long:  "Submit an action for execution. By default, waits for completion and displays the output.",
-		Example: `  rta action run get --cluster 1234 --jira OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
-  rta action run get --cluster 1234 --jira OHSS-1234 --param group=apps --param version=v1 --param resource=deployments --param namespace=openshift-monitoring
-  rta action run describe-nodes --cluster 1234 --jira OHSS-1234
-  rta action run get --cluster 1234 --jira OHSS-1234 --param resource=pods --no-wait
+		Example: `  rta action run get --cluster 1234 --audit-reference-link OHSS-1234 --param resource=pods --param namespace=openshift-monitoring
+  rta action run get --cluster 1234 -l OHSS-1234 --param group=apps --param version=v1 --param resource=deployments --param namespace=openshift-monitoring
+  rta action run describe-nodes --cluster 1234 -l OHSS-1234
+  rta action run get --cluster 1234 -l OHSS-1234 --param resource=pods --no-wait
 
 Parameters are action-specific. Use 'rta action describe <action>' to see
 available parameters, their defaults, and which ones are required. For get,
@@ -170,11 +174,11 @@ set version explicitly.`,
 			dryRun := boolFlag(cmd, "dry-run")
 			force := boolFlag(cmd, "force")
 			req := openapi.ExecutionRequest{
-				TargetCluster: fromFlag(cmd, "cluster"),
-				Jira:          fromFlag(cmd, "jira"),
-				Params:        params,
-				DryRun:        &dryRun,
-				Force:         &force,
+				TargetCluster:      fromFlag(cmd, "cluster"),
+				AuditReferenceLink: fromFlag(cmd, auditReferenceFlag),
+				Params:             params,
+				DryRun:             &dryRun,
+				Force:              &force,
 			}
 
 			exec, err := client.CreateExecution(ctx, args[0], req)
@@ -190,7 +194,7 @@ set version explicitly.`,
 				return nil
 			}
 
-			exec, err = g.waitForCompletion(ctx, cmd, client, exec)
+			exec, err = waitForCompletion(ctx, cmd.ErrOrStderr(), client, exec)
 			if err != nil {
 				return err
 			}
@@ -256,13 +260,13 @@ set version explicitly.`,
 		},
 	}
 	cmd.Flags().String("cluster", "", "Target cluster ID (required)")
-	cmd.Flags().String("jira", "", "Associated Jira ticket, e.g. OHSS-1234 (required)")
+	cmd.Flags().StringP(auditReferenceFlag, "l", "", auditReferenceHelp)
 	cmd.Flags().StringSlice("param", nil, "Action parameter as key=value (repeatable)")
 	cmd.Flags().Bool("force", false, "Override safety preconditions")
 	cmd.Flags().Bool("dry-run", false, "Preview the action without executing")
 	cmd.Flags().Bool("no-wait", false, "Return immediately after submission")
 	_ = cmd.MarkFlagRequired("cluster")
-	_ = cmd.MarkFlagRequired("jira")
+	_ = cmd.MarkFlagRequired(auditReferenceFlag)
 	addOutputFormatFlag(cmd)
 	return cmd
 }
@@ -300,18 +304,25 @@ func parseParams(cmd *cobra.Command, action string) (*map[string]string, error) 
 		params[parts[0]] = parts[1]
 	}
 
+	return executionParams(action, params), nil
+}
+
+func executionParams(action string, params map[string]string) *map[string]string {
 	// An empty version is never a valid Kubernetes API version, so
 	// --param version= counts as omitted rather than reaching the server.
 	// v1 is only assumed for the core group: named groups version
 	// independently, so guessing could target the wrong API.
 	if params["version"] == "" && params["group"] == "" && takesDefaultVersion(action) {
+		if params == nil {
+			params = make(map[string]string)
+		}
 		params["version"] = defaultKubeAPIVersion
 	}
 
 	if len(params) == 0 {
-		return nil, nil
+		return nil
 	}
-	return &params, nil
+	return &params
 }
 
 func (g *commandGroup) requestContext(cmd *cobra.Command) (context.Context, context.CancelFunc) {
@@ -319,7 +330,7 @@ func (g *commandGroup) requestContext(cmd *cobra.Command) (context.Context, cont
 	return context.WithTimeout(cmd.Context(), timeout)
 }
 
-func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command, client *Client, exec *openapi.Execution) (*openapi.Execution, error) {
+func waitForCompletion(ctx context.Context, progress io.Writer, client *Client, exec *openapi.Execution) (*openapi.Execution, error) {
 	terminal := map[openapi.ExecutionStatus]bool{
 		"succeeded": true,
 		"failed":    true,
@@ -329,7 +340,7 @@ func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command
 		return exec, nil
 	}
 
-	fmt.Fprintf(cmd.ErrOrStderr(), "Waiting for execution %s...\n", exec.Id)
+	fmt.Fprintf(progress, "Waiting for execution %s...\n", exec.Id)
 
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -337,10 +348,13 @@ func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command
 	for {
 		select {
 		case <-ctx.Done():
-			return exec, fmt.Errorf("timed out waiting for execution %s (last status: %s)", exec.Id, exec.Status)
+			return exec, fmt.Errorf("waiting for execution %s (last status: %s): %w", exec.Id, exec.Status, ctx.Err())
 		case <-ticker.C:
 			updated, err := client.GetExecution(ctx, exec.Id.String())
 			if err != nil {
+				if retryablePollError(err) {
+					continue
+				}
 				return exec, fmt.Errorf("poll execution: %w", err)
 			}
 			exec = updated
@@ -349,4 +363,13 @@ func (g *commandGroup) waitForCompletion(ctx context.Context, cmd *cobra.Command
 			}
 		}
 	}
+}
+
+func retryablePollError(err error) bool {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout
+	}
+	var transportErr net.Error
+	return errors.As(err, &transportErr) || errors.Is(err, io.ErrUnexpectedEOF)
 }

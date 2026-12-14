@@ -60,7 +60,7 @@ resource "aws_lambda_function" "reap_tasks" {
   role             = data.aws_iam_role.reap_tasks_lambda.arn
   handler          = "handler.lambda_handler"
   source_code_hash = data.archive_file.reap_tasks_lambda.output_base64sha256
-  runtime          = "python3.11"
+  runtime          = "python3.14"
   timeout          = 120 # 2 minutes (enough to process large task lists)
   memory_size      = 128 # Minimal memory needed
 

@@ -1,13 +1,14 @@
 [project]
 name = "create-investigation"
 version = "0.1.0"
-requires-python = ">=3.11,<4"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "aws-lambda-powertools[jwt]==3.41.0",
     "boto3>=1.43.118",
 ]
 
 [dependency-groups]
+typecheck = ["ty>=1,<2"]
 dev = [
     "PyJWT>=2.15.1",
     "cryptography>=50.0.2",

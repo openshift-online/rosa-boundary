@@ -55,6 +55,8 @@ Both roles are assumed with the same ID token, but at different points in the wo
 
 All SREs assume a single shared role (`sre-shared`). Cross-user isolation is enforced at the AWS API layer using Attribute-Based Access Control.
 
+The CLI checks session ownership using the OIDC subject (`sub`). In UUID mode, IAM authorizes task access using the immutable EmployeeIDP `uuid` principal tag; Lambda denies requests without it rather than substituting `sub` or `preferred_username`. Display usernames need not be unique. Personal dev deployments can explicitly set `abac_tag_key = "username"` for compatibility; only in that mode does Lambda fall back to the display name when the tag is absent.
+
 **Tag flow:**
 
 1. The identity provider supplies the deployment's configured tag key in `https://aws.amazon.com/tags` `principal_tags` (for example `uuid` in staging or `username` in personal dev)

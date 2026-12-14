@@ -8,7 +8,8 @@ at eight hours of session age, even an attached shell is eligible.
 
 import os
 import logging
-from typing import Dict, Any, List
+from typing import TYPE_CHECKING, Dict, Any, List, cast
+
 from datetime import datetime, timedelta, timezone
 
 import boto3
@@ -39,6 +40,10 @@ ssm = boto3.client(
 
 # Environment variables
 ECS_CLUSTER = os.environ.get('ECS_CLUSTER')
+
+
+if TYPE_CHECKING:
+    from task_observability import TaskEvent
 
 
 class SessionCheckError(Exception):
@@ -129,7 +134,7 @@ def reap_reason(task, now):
     return None, False
 
 
-def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
+def lambda_handler(event: "TaskEvent", context: object) -> dict[str, int]:
     """
     Main Lambda handler for reaping expired ECS tasks.
 
@@ -249,7 +254,8 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         raise describe_failure
     if (not session_check_succeeded and session_failure_count > 1
             and len(session_failure_reasons) == 1 and None not in session_failure_reasons):
-        raise session_failure
+        # The counted failures above always save the first exception.
+        raise cast(BaseException, session_failure)
 
     return {
         'checked': checked,

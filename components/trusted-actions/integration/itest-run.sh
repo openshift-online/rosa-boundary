@@ -152,12 +152,12 @@ SERVER_PID=""
 start_server() {
     local log_file=$1
     ACTIVE_SERVER_LOG="$log_file"
-    "$SERVER_BIN" --log-level debug --listen-addr ":8080" > "$log_file" 2>&1 &
+    "$SERVER_BIN" --log-level debug --listen-addr ":8080" >"$log_file" 2>&1 &
     SERVER_PID=$!
 
     local elapsed=0
-    until curl -sf "$SERVER_URL/health" > /dev/null 2>&1; do
-        kill -0 "$SERVER_PID" 2> /dev/null || fail "server exited early — check $ACTIVE_SERVER_LOG"
+    until curl -sf "$SERVER_URL/health" >/dev/null 2>&1; do
+        kill -0 "$SERVER_PID" 2>/dev/null || fail "server exited early — check $ACTIVE_SERVER_LOG"
         if [ "$elapsed" -ge "$WAIT_TIMEOUT" ]; then
             fail "server did not become healthy within ${WAIT_TIMEOUT}s — check $ACTIVE_SERVER_LOG"
         fi
@@ -194,7 +194,7 @@ ok "get action succeeded (execution $EXEC_ID)"
 
 # --- 5. Test: describe-nodes action ---
 log "Running 'describe-nodes' action (all nodes)"
-run_action "describe-nodes" '{"target_cluster": "local", "jira": "ITEST-1"}'
+run_action "describe-nodes" '{"target_cluster": "local", "audit_reference_link": "ITEST-1"}'
 get_output "$EXEC_ID"
 
 node_count=$(echo "$EXEC_OUTPUT" | jq '.resources | length')
@@ -217,7 +217,7 @@ ok "describe-nodes action succeeded: $node_count node(s), first node '$first_nod
 
 # Test: describe-nodes with a specific node name
 log "Running 'describe-nodes' action (single node: $first_node_name)"
-run_action "describe-nodes" "{\"target_cluster\": \"local\", \"jira\": \"ITEST-2\", \"params\": {\"name\": \"$first_node_name\"}}"
+run_action "describe-nodes" "{\"target_cluster\": \"local\", \"audit_reference_link\": \"ITEST-2\", \"params\": {\"name\": \"$first_node_name\"}}"
 get_output "$EXEC_ID"
 
 single_node_count=$(echo "$EXEC_OUTPUT" | jq '.resources | length')
@@ -231,7 +231,7 @@ ok "describe-nodes (single node) succeeded (execution $EXEC_ID)"
 
 # --- 6. Test: get-pull-secret-email action ---
 log "Running 'get-pull-secret-email' action"
-run_action "get-pull-secret-email" '{"target_cluster": "local", "jira": "ITEST-3"}'
+run_action "get-pull-secret-email" '{"target_cluster": "local", "audit_reference_link": "ITEST-3"}'
 get_output "$EXEC_ID"
 
 email=$(echo "$EXEC_OUTPUT" | jq -r '.resources[0].email')
@@ -242,7 +242,7 @@ ok "get-pull-secret-email action succeeded: email=$email (execution $EXEC_ID)"
 
 # --- 7. Test: list-alerts action ---
 log "Running 'list-alerts' action (firing alerts)"
-run_action "list-alerts" '{"target_cluster": "local", "jira": "ITEST-4", "params": {"namespace": "openshift-monitoring", "state": "firing"}}'
+run_action "list-alerts" '{"target_cluster": "local", "audit_reference_link": "ITEST-4", "params": {"namespace": "openshift-monitoring", "state": "firing"}}'
 get_output "$EXEC_ID"
 
 critical_count=$(echo "$EXEC_OUTPUT" | jq '.resources[0].alerts.critical | length')
@@ -255,7 +255,7 @@ ok "list-alerts action succeeded: $critical_count critical, $warning_count warni
 
 # Test: list-alerts with severity filter
 log "Running 'list-alerts' action (critical only)"
-run_action "list-alerts" '{"target_cluster": "local", "jira": "ITEST-5", "params": {"namespace": "openshift-monitoring", "state": "firing", "severity": "critical"}}'
+run_action "list-alerts" '{"target_cluster": "local", "audit_reference_link": "ITEST-5", "params": {"namespace": "openshift-monitoring", "state": "firing", "severity": "critical"}}'
 get_output "$EXEC_ID"
 
 critical_only=$(echo "$EXEC_OUTPUT" | jq '.resources[0].alerts.critical | length')
@@ -375,11 +375,11 @@ ok "aws-get rejected an unaccepted param (execution $execution_id)"
 # and 'aws-get'.
 assert_out_of_region() {
     local action=$1 body=$2 status execution_id
-    read -r status execution_id <<< "$(run_action_status "$action" "$body")"
-    [ "$status" = "failed" ] \
-        || fail "out-of-region '$action' finished as '$status', expected 'failed'"
-    grep "execution_id=$execution_id" "$ACTIVE_SERVER_LOG" | grep -q "is outside the regions this deployment may act on" \
-        || fail "no cluster-region denial logged for execution $execution_id — check $ACTIVE_SERVER_LOG"
+    read -r status execution_id <<<"$(run_action_status "$action" "$body")"
+    [ "$status" = "failed" ] ||
+        fail "out-of-region '$action' finished as '$status', expected 'failed'"
+    grep "execution_id=$execution_id" "$ACTIVE_SERVER_LOG" | grep -q "is outside the regions this deployment may act on" ||
+        fail "no cluster-region denial logged for execution $execution_id — check $ACTIVE_SERVER_LOG"
     ok "out-of-region '$action' denied by the cluster-region gate (execution $execution_id)"
 }
 

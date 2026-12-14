@@ -1,16 +1,14 @@
 ---
 type: navigation
 title: OpenWiki quickstart
-description: Routes readers to maintained Boundary and Trusted Actions documentation for access, investigation workflows, deployment, development, and verification.
-tags: [navigation, quickstart, rosa-boundary, trusted-actions]
+description: Use the documentation taxonomy to find Boundary and Trusted Actions reference pages by topic, or choose a component below for its runbooks.
+tags: [navigation, taxonomy, quickstart, rosa-boundary, trusted-actions]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:05:26.727Z
+    at: 2026-12-11T19:44:41.156Z
 sources:
   - id: openwiki-source-ae5593482b4a82dcf59c4964
     resource: repo://.github/workflows/pr-lifecycle.yml
-  - id: openwiki-source-fcc8bea771df4307d9c58683
-    resource: repo://.tekton/create-investigation-lambda-pull-request.yaml
   - id: openwiki-source-b3cacc865e62dc31f0a55b4a
     resource: repo://.tekton/rosa-boundary-pull-request.yaml
   - id: openwiki-source-c6f2d5ea8ce979df43729c48
@@ -19,12 +17,18 @@ sources:
     resource: repo://.tekton/rosa-trusted-actions-pull-request.yaml
   - id: openwiki-source-12238a6f88dc834f61553058
     resource: repo://.tekton/rosa-trusted-actions-push.yaml
-  - id: openwiki-source-5907db318f1d6b8f7aa0b1a9
-    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile
-  - id: openwiki-source-9fab516eeb778d84eeb6976d
-    resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main.go
+  - id: openwiki-source-126b6b80f89e0dac5839d3bb
+    resource: repo://components/trusted-actions/cmd/server/bootstrap.go
+  - id: openwiki-source-2bb25a479cdb484130174f18
+    resource: repo://components/trusted-actions/internal/models/execution.go
   - id: openwiki-source-4c833b02bf6d5fc7a2476dea
     resource: repo://components/trusted-actions/Makefile
+  - id: openwiki-source-691e3595919207dd50c0ab04
+    resource: repo://components/trusted-actions/openapi/openapi.yaml
+  - id: openwiki-source-5680ca1d9f88011959763d26
+    resource: repo://components/trusted-actions/terraform/regional/bootstrap.tf
+  - id: openwiki-source-dec1ea0e552b146b0e96862b
+    resource: repo://docs/architecture/investigations-and-tasks.md
   - id: openwiki-source-37ce5ca787d481a0d0fc0453
     resource: repo://hcp-terraform/rosa-trusted-actions/main.tf
   - id: openwiki-source-f18b195b06299be0877c0d2e
@@ -35,12 +39,29 @@ sources:
     resource: repo://lambda/create-investigation/handler.py
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
-generated: { by: "pi", at: "2026-12-04T19:05:26.727Z" }
+generated: { by: "pi", at: "2026-12-11T19:44:41.156Z" }
 ---
 
 # OpenWiki quickstart
 
 This repository contains two separately owned components: **ROSA Boundary** and **Trusted Actions**. Use this map to reach maintained runbooks and component guidance; use the linked architecture pages for repository context. Git configuration and pipeline definitions describe intended setup, not verified live settings, runs, or deployments.
+
+## Documentation taxonomy
+
+Browse by the question you need answered. Use one primary section per page; link to related sections when a topic spans more than one.
+
+| Section | What belongs here? |
+| --- | --- |
+| [Architecture](architecture/index.md) | What does each component own? Start here for system boundaries and identity models. |
+| [Workflows](workflows/index.md) | What happens from start to finish? Follow an investigation through closure or an action request through execution. |
+| [Runtime](runtime/index.md) | What runs inside a Boundary task? See how the image is built and what starts when the container launches. |
+| [Infrastructure](infrastructure/index.md) | What provisions the system? Find Terraform roots, workspace ownership, and regional deployments. |
+| [Integrations](integrations/index.md) | How does a caller or external service connect? Find the Trusted Actions API contract and Boundary’s external identity provider. |
+| [Security](security/index.md) | Who issues credentials, under what trust conditions, and for how long? |
+| [Operations](operations/index.md) | Where do operators find audit evidence and contributors find CI gates? Choose the audit page for the component that produced the record. |
+| [Testing](testing/index.md) | Which checks prove a change, and what remains unverified? Choose the suite for the component you changed. |
+
+**Terms by component:** In [Boundary](../docs/architecture/investigations-and-tasks.md), an *investigation* owns the persistent workspace, a *session* is an ECS task using it, and a *shell* is a connection to that task. Disconnecting the shell does not stop the task. In [Trusted Actions](workflows/trusted-actions-execution.md), an *action* is an operation in the catalog; an *execution* (run) is one request to perform it, tracked by its own ID and status.
 
 ## ROSA Boundary
 
@@ -57,18 +78,17 @@ This repository contains two separately owned components: **ROSA Boundary** and 
 
 Trusted Actions has its own Go module, server and client, image, authentication and authorization model, audit paths, and global/regional Terraform roots. Start with its [component README](../components/trusted-actions/README.md), [contributor guidance](../components/trusted-actions/AGENTS.md), and [testing guide](../components/trusted-actions/TESTING.md). For deployment procedures use its [deployment guide](../components/trusted-actions/docs/deployment.md); for current repository boundaries see [Boundary and Trusted Actions](architecture/monorepo-and-trusted-actions.md), [Trusted Actions overview](architecture/trusted-actions-overview.md), and [Trusted Actions deployment](infrastructure/trusted-actions-deployment.md).
 
-The checked-in Trusted Actions HCP map declares one global and two regional workspaces rooted under `components/trusted-actions/terraform/`. Its push and pull-request Tekton definitions contain path filters for `components/trusted-actions/***`. These files are repository declarations only; they do not establish effective live HCP settings, successful pipeline runs, Prow/Tide behavior, or external release bindings.
+The checked-in Trusted Actions HCP map declares separate staging and production workspaces using the global and regional roots under `components/trusted-actions/terraform/`. Its push and pull-request Tekton definitions contain path filters for `components/trusted-actions/***`. These files are repository declarations only; they do not establish effective live HCP settings, successful pipeline runs, Prow/Tide behavior, or external release bindings.
 
-Trusted Actions' database schema is now bootstrapped by a dedicated `db-bootstrap-orchestrator` Lambda image, built from `components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile`, rather than only by the server's own startup bootstrap path. See [Trusted Actions deployment](infrastructure/trusted-actions-deployment.md) for the bootstrap mechanism and store selection, and [Trusted Actions test suites](testing/trusted-actions-testing.md) for its unit tests (including `masterdsn` DSN composition and the orchestrator's locking behavior).
+When Aurora and database bootstrap are enabled, Trusted Actions regional Terraform invokes the `db-bootstrap-orchestrator` Lambda during apply to prepare database access. The server also provides an explicit `bootstrap` subcommand. See [Trusted Actions deployment](infrastructure/trusted-actions-deployment.md) for the bootstrap mechanism and store selection, and [Trusted Actions test suites](testing/trusted-actions-testing.md) for its unit tests (including `masterdsn` DSN composition and the orchestrator's locking behavior).
 
 ## Tests and CI
 
 Boundary and Trusted Actions have separate local test targets; run each component's documented checks in its own module (`make test` at the repository root for Boundary, `make test` in `components/trusted-actions/` for Trusted Actions).
 
-The repository declares four distinct Konflux/Tekton pipeline families under `.tekton/`, each with a pull-request and a push `PipelineRun`:
+The repository declares three distinct Konflux/Tekton pipeline families under `.tekton/`, each with a pull-request and a push `PipelineRun`:
 
 - `rosa-boundary-*` — builds the root Boundary SRE investigation container from the repository's `Containerfile`.
-- `create-investigation-lambda-*` — builds the `create-investigation` Lambda container image from `lambda/create-investigation/`.
 - `rosa-trusted-actions-*` — builds the Trusted Actions server/API container from `components/trusted-actions/`.
 - `rosa-trusted-actions-lambda-*` — builds the `db-bootstrap-orchestrator` Lambda container image from `components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile`, with a pull-request trigger path-filtered to that command, `internal/masterdsn`, `internal/store`, and the component's `go.mod`/`go.sum`.
 

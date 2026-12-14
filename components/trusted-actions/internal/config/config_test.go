@@ -291,6 +291,7 @@ func clearLoadEnv(t *testing.T) {
 		"ROSA_TA_LISTEN_ADDR",
 		"ROSA_TA_LOG_LEVEL",
 		"ROSA_TA_LOG_JSON",
+		"ROSA_TA_METRICS_ENVIRONMENT",
 		"AWS_REGION",
 		"AWS_ACCESS_KEY_ID",
 		"AWS_SECRET_ACCESS_KEY",
@@ -623,6 +624,43 @@ func TestLoad_OCMBaseURLDefaultWhenFileAbsent(t *testing.T) {
 	}
 	if cfg.OCMBaseURL != "https://api.openshift.com" {
 		t.Errorf("OCMBaseURL = %q, want built-in default", cfg.OCMBaseURL)
+	}
+}
+
+func TestLoad_MetricsEnvironment(t *testing.T) {
+	tests := []struct {
+		name string
+		file string
+		env  string
+		want string
+	}{
+		{name: "default when unset", want: "local"},
+		{name: "from file", file: "metrics:\n  environment: staging\n", want: "staging"},
+		{name: "env overrides file", file: "metrics:\n  environment: staging\n", env: "production", want: "production"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearLoadEnv(t)
+			if tt.env != "" {
+				t.Setenv("ROSA_TA_METRICS_ENVIRONMENT", tt.env)
+			}
+			path := ""
+			if tt.file != "" {
+				path = filepath.Join(t.TempDir(), "c.yaml")
+				if err := os.WriteFile(path, []byte(tt.file), 0o600); err != nil {
+					t.Fatalf("WriteFile() error = %v", err)
+				}
+			}
+
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if cfg.MetricsEnvironment != tt.want {
+				t.Errorf("MetricsEnvironment = %q, want %q", cfg.MetricsEnvironment, tt.want)
+			}
+		})
 	}
 }
 

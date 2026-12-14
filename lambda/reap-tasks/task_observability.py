@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 import re
 import time
+from typing import TypedDict
 from uuid import UUID
 
 
@@ -11,7 +12,23 @@ STOP_CODES = {'TaskFailedToStart', 'EssentialContainerExited', 'UserInitiated',
               'ServiceSchedulerInitiated', 'SpotInterruption', 'TerminationNotice'}
 
 
-def observe(event, ecs, cluster):
+class TaskDetail(TypedDict, total=False):
+    clusterArn: str
+    lastStatus: str
+    taskArn: str
+    startedBy: str
+    stopCode: str
+    stoppedAt: str
+    startedAt: str
+    version: int
+
+
+TaskEvent = TypedDict('TaskEvent', {
+    'detail-type': str, 'detail': TaskDetail, 'source': str, 'id': str, 'time': str,
+}, total=False)
+
+
+def observe(event: TaskEvent, ecs, cluster: str) -> dict[str, int]:
     """Count delivered RUNNING/STOPPED observations, with owner details in logs only.
 
     EventBridge and Lambda can replay events. These are operational observations,
@@ -42,11 +59,12 @@ def observe(event, ecs, cluster):
     stop_code = 'none' if state == 'RUNNING' else detail.get('stopCode')
     if stop_code != 'none' and stop_code not in STOP_CODES:
         stop_code = 'unknown'
-    metrics = {'TaskLifecycleEvents': 1}
+    metrics: dict[str, int | float] = {'TaskLifecycleEvents': 1}
     if state == 'STOPPED':
         try:
             seconds = (datetime.fromisoformat(detail['stoppedAt'].replace('Z', '+00:00'))
-                       - datetime.fromisoformat(detail['startedAt'].replace('Z', '+00:00'))).total_seconds()
+                       - datetime.fromisoformat(detail['startedAt'].replace('Z', '+00:00'))  # ty: ignore[unsupported-operator]
+                       ).total_seconds()
             if seconds >= 0:
                 metrics['TaskRuntimeSeconds'] = seconds
         except (KeyError, ValueError, TypeError, AttributeError, OverflowError):

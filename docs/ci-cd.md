@@ -49,11 +49,14 @@ branch rules and app delivery rather than inferring them from the policy.
 The pinned config runs `pull-ci-openshift-online-rosa-boundary-main-localstack-integration-tests`
 with nested Podman. It exports `LOCALSTACK_AUTH_TOKEN` from the mounted
 LocalStack secret; confirm live provisioning and key/mount mapping with CI
-administrators, not by changing onboarding secrets. The test image's
-[Python 3.11 directory install](../tests/localstack/pyproject.toml) reads the
-root dependency group through [the setup adapter](../tests/localstack/setup.py)
-and requires the full checkout (it does not install the Python 3.13 root
-project). Keep that contract until the external runner is migrated.
+administrators, not by changing onboarding secrets.
+
+The Lambda unit test job and the LocalStack integration job use separate
+runners. Lambda tests target Python 3.14; the LocalStack integration image's
+[Python 3.11 compatibility install](../tests/localstack/pyproject.toml) reads
+the root dependency group through [the setup adapter](../tests/localstack/setup.py).
+It requires the full checkout but does not install the root project. Keep
+that contract until the external LocalStack runner is migrated.
 
 The [CI entrypoint](../tests/localstack/ci-run.sh) needs an existing writable
 `ARTIFACT_DIR` and the exported token, not the local `.env`. See the

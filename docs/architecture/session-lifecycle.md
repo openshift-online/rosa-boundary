@@ -93,6 +93,31 @@ leaves 10s before the base container's 120s ECS `stopTimeout`. Neither task
 STOPPED nor a successful CLI wait proves audit
 escrow. See [audit verification](../runbooks/investigation-workflow.md#verify-audit-evidence).
 
+### Can I leave a shell idle for an hour?
+
+No. ECS Exec fixes the shell idle timeout at 20 minutes. The [Session Manager
+idle preference](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-preferences-timeout.html)
+(`idleSessionTimeout`, 1–60 minutes) applies to ordinary Session Manager
+sessions; it does not override ECS Exec. Increasing `--session-timeout` can
+leave more time to rejoin a task but cannot extend its shell connection.
+
+**Recommended today:** save work in the investigation workspace. If your task
+is still running and the investigation still admits joins, use
+`rosa-boundary session join <session-id>` to open a new audited shell as the
+same user. This preserves task isolation, not the original terminal or its
+shell variables. Attachment-scoped OCM renewal stops on disconnect; it does
+not run through the idle gap.
+
+If keeping the *original* shell is mandatory, evaluate an ordinary Session
+Manager shell on a dedicated EC2 managed node per investigation, with a
+60-minute idle preference in an isolated development environment. This is a
+different compute and access model, not a setting for the Fargate task. It adds
+node provisioning, patching, and cleanup. Before adopting it, verify per-user
+admission, workspace and credential isolation, transcript and workspace audit
+coverage, renewal on attach/detach, and lifecycle cleanup. Test that the same
+idle shell survives 20 minutes and disconnects at 60. Do not change shared
+Session Manager preferences or simulate activity to keep ECS Exec attached.
+
 ## Actual resource tags: creator versus actor
 
 These are Lambda-supplied tags, with exact case. They are not a promise that AWS

@@ -46,18 +46,12 @@ post:
                 kind: Error
                 code: missing-target-cluster
                 reason: target_cluster is required
-            missing-jira:
-              summary: Missing Jira ticket
+            missing-audit-reference-link:
+              summary: Missing or blank audit reference
               value:
                 kind: Error
-                code: missing-jira
-                reason: jira is required
-            invalid-jira:
-              summary: Invalid Jira format
-              value:
-                kind: Error
-                code: invalid-jira
-                reason: 'jira does not have correct format; expected PROJECT-NUMBER (e.g. ROSAENG-1234)'
+                code: HTTP_400
+                reason: audit_reference_link is required
     '404':
       description: Trusted Action not found
       content:

@@ -15,11 +15,11 @@ resource "aws_security_group" "alb" {
     protocol    = "tcp"
     cidr_blocks = [data.aws_vpc.current.cidr_block]
   }
-
   tags = { Name = "${var.app_name}-alb-sg" }
 }
 
 resource "aws_security_group" "ec2" {
+  count       = var.enable_aurora ? 0 : 1
   name        = "${var.app_name}-ec2"
   description = "ECS EC2 host: inbound from ALB, all outbound for backplane/OCM/S3"
   vpc_id      = local.vpc_id
@@ -34,25 +34,40 @@ resource "aws_security_group" "ec2" {
   tags = { Name = "${var.app_name}-ec2-sg" }
 }
 
-# alb <-> ec2 reference each other, so these rules are split out of the
-# aws_security_group resources above to avoid a dependency cycle.
 resource "aws_vpc_security_group_egress_rule" "alb_to_ec2" {
+  count                        = var.enable_aurora ? 0 : 1
   security_group_id            = aws_security_group.alb.id
-  referenced_security_group_id = aws_security_group.ec2.id
+  referenced_security_group_id = aws_security_group.ec2[0].id
   from_port                    = 8080
   to_port                      = 8080
   ip_protocol                  = "tcp"
 }
 
 resource "aws_vpc_security_group_ingress_rule" "ec2_from_alb" {
-  security_group_id            = aws_security_group.ec2.id
+  count                        = var.enable_aurora ? 0 : 1
+  security_group_id            = aws_security_group.ec2[0].id
   referenced_security_group_id = aws_security_group.alb.id
   from_port                    = 8080
   to_port                      = 8080
   ip_protocol                  = "tcp"
 }
 
-# Phase 2 — Fargate task SG (created now, wired in Phase 2 ecs.tf)
+# ALB egress to the tasks' 8080. A separate rule, not an egress block on
+# aws_security_group.alb: that would create an alb↔ecs_task reference cycle,
+# because ecs_task's ingress already references alb. Without any egress the
+# ALB cannot reach its targets — health checks time out and ECS churns tasks
+# (observed live: declaring the SG in Terraform removes the default
+# allow-all egress).
+resource "aws_security_group_rule" "alb_egress_tasks" {
+  type                     = "egress"
+  from_port                = 8080
+  to_port                  = 8080
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.alb.id
+  source_security_group_id = aws_security_group.ecs_task.id
+}
+
+# Fargate task SG: inbound from ALB, outbound to Aurora and internet.
 resource "aws_security_group" "ecs_task" {
   name        = "${var.app_name}-ecs-task"
   description = "Fargate task: inbound from ALB, outbound to Aurora and internet"
@@ -74,8 +89,8 @@ resource "aws_security_group" "ecs_task" {
   tags = { Name = "${var.app_name}-ecs-task-sg" }
 }
 
-# Phase 2 — Aurora SG (created now, referenced in aurora.tf)
 resource "aws_security_group" "aurora" {
+  count       = var.enable_aurora ? 1 : 0
   name        = "${var.app_name}-aurora"
   description = "Aurora: inbound Postgres from Fargate tasks only"
   vpc_id      = local.vpc_id

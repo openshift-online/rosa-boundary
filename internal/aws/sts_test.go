@@ -79,6 +79,16 @@ func TestClassifyKnownNegativeAuthError_RolesPrincipalTagPresent(t *testing.T) {
 	}
 }
 
+func TestClassifyKnownNegativeAuthError_MissingUUIDIsNotMissingRole(t *testing.T) {
+	token := makeJWT(t, map[string]any{
+		"transitive_tag_keys": []string{"uuid", "roles"},
+		"principal_tags":      map[string][]string{"roles": {"ai-sd-sre"}},
+	})
+	if got := classifyKnownNegativeAuthError(transitiveTagError(), token); got != nil {
+		t.Fatalf("missing UUID should preserve the STS error, got %v", got)
+	}
+}
+
 func TestClassifyKnownNegativeAuthError_OtherInvalidParameterValue(t *testing.T) {
 	// Case 3: InvalidParameterValue for another reason => preserve original error.
 	token := makeJWT(t, map[string]any{

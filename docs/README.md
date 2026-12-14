@@ -6,6 +6,7 @@ reference and source evidence, use [OpenWiki](../openwiki/quickstart.md).
 
 ## Architecture Documentation
 
+- [**Domain taxonomy**](architecture/domain-taxonomy.md) - How investigations, sessions and shells relate in Boundary, and how catalogs, actions and runs relate in Trusted Actions
 - [**System Overview**](architecture/overview.md) - High-level architecture with diagrams
 - [**CLI Authentication**](architecture/cli-authentication.md) - How the CLI exchanges an OIDC token for temporary AWS credentials
 - [**Configuration discovery decision**](architecture/config-discovery.md) - What `get_config` discloses and who can invoke it
@@ -43,7 +44,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**User Access Guide**](runbooks/user-access-guide.md) - Request access, configure a profile, and sign in
 - [**Investigation Workflow**](runbooks/investigation-workflow.md) - Start and join a task, verify its audit evidence, and close or retain the investigation
 - [**Environment readiness smoke test**](runbooks/environment-readiness.md) - Check a deployed region using the Boundary CLI and in-session Trusted Actions CLI
-- [**Audit Log Access**](runbooks/audit-log-access.md) - Retrieve investigation audit logs from S3 without admin access
+- [**Audit Log Access**](runbooks/audit-log-access.md) - Use `rosa-boundary audit` to retrieve S3 escrow, correlated CloudWatch logs, and Boundary metrics without admin access
 - [**Personal Dev Bootstrap**](runbooks/personal-dev-bootstrap.md) - Deploy and validate a contributor-owned dev environment
 - [**Seed Personal Dev Content**](runbooks/seed-dev-content.md) - Publish and clean up approved synthetic fixtures; verify mounted content and managed skill links, conflicts, and client discovery
 - [**Troubleshooting**](runbooks/troubleshooting.md) - Common issues and solutions

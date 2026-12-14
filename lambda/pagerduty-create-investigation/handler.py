@@ -9,6 +9,7 @@ if another investigation owns the name, leave it alone.
 import logging
 import os
 import re
+from typing import Literal, TypedDict
 
 import boto3
 from botocore.exceptions import ClientError
@@ -27,7 +28,17 @@ IDENTIFIER = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}')
 INCIDENT_ID = re.compile(r'[A-Z0-9]{1,61}')
 
 
-def lambda_handler(event, context):
+class InvestigationCreated(TypedDict):
+    access_point_id: str
+    investigation_id: str
+
+
+class NameCollision(TypedDict):
+    investigation_id: str
+    status: Literal['name_collision']
+
+
+def lambda_handler(event: object, context: object) -> InvestigationCreated | NameCollision:
     try:
         if not isinstance(event, dict) or event.keys() != {'cluster_id', 'incident_id'}:
             raise ValueError('Invalid investigation request fields')

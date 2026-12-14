@@ -3,7 +3,8 @@ name = "rosa-boundary"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.13"
+# Match the Python minor in mise.toml and the regional Lambda runtimes.
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "podman-compose==1.6.0",
     "pre-commit==4.7.0",
@@ -14,10 +15,10 @@ dependencies = [
 [dependency-groups]
 localstack = [
     "pytest==9.2.0",
-    "boto3==1.44.16",
+    "boto3==1.44.19",
     "requests==2.34.2",
     "PyJWT==2.15.1",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "defusedxml==0.7.1",
 ]
 

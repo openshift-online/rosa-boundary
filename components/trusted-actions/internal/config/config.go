@@ -31,6 +31,11 @@ type Config struct {
 	LogLevel   string
 	LogJSON    bool
 
+	// MetricsEnvironment is the Environment dimension on every CloudWatch
+	// metric this deployment emits. Defaults to "local"; deployed configs
+	// should name their environment so their metrics stay separate.
+	MetricsEnvironment string
+
 	// AWS Configuration (environment variables)
 	AWSRegion          string
 	AWSAccessKeyID     string
@@ -72,11 +77,12 @@ type Config struct {
 	// URL and no password — the server mints a short-lived RDS IAM token
 	// per physical connection instead. DBSSLMode defaults to verify-full;
 	// only the LocalStack development env file lowers it to disable.
-	DBHost    string
-	DBPort    string
-	DBName    string
-	DBUser    string
-	DBSSLMode string
+	DBHost        string
+	DBPort        string
+	DBName        string
+	DBUser        string
+	DBSSLMode     string
+	DBSSLRootCert string
 	// Pool tuning applies to both database paths.
 	DBMaxOpenConns    int
 	DBMaxIdleConns    int
@@ -175,6 +181,10 @@ type configFile struct {
 		ProxyURL         string `yaml:"proxy_url"`
 	} `yaml:"backplane"`
 
+	Metrics struct {
+		Environment string `yaml:"environment"`
+	} `yaml:"metrics"`
+
 	Roles []RoleMapping `yaml:"roles"`
 }
 
@@ -243,6 +253,8 @@ func Load(configFilePath string) (*Config, error) {
 		LogLevel:   getEnv("ROSA_TA_LOG_LEVEL", "info"),
 		LogJSON:    getBoolEnv("ROSA_TA_LOG_JSON", false),
 
+		MetricsEnvironment: getEnv("ROSA_TA_METRICS_ENVIRONMENT", defaultString(configFile.Metrics.Environment, "local")),
+
 		// AWS Configuration
 		AWSRegion:          getEnv("AWS_REGION", ""),
 		AWSAccessKeyID:     getEnv("AWS_ACCESS_KEY_ID", ""),
@@ -278,6 +290,7 @@ func Load(configFilePath string) (*Config, error) {
 		DBName:            getEnv("ROSA_TA_DB_NAME", ""),
 		DBUser:            getEnv("ROSA_TA_DB_USER", ""),
 		DBSSLMode:         getEnv("ROSA_TA_DB_SSLMODE", "verify-full"),
+		DBSSLRootCert:     getEnv("ROSA_TA_DB_SSLROOTCERT", ""),
 		DBMaxOpenConns:    getPositiveIntEnv("ROSA_TA_DB_MAX_OPEN_CONNS", 10),
 		DBMaxIdleConns:    getPositiveIntEnv("ROSA_TA_DB_MAX_IDLE_CONNS", 5),
 		DBConnMaxLifetime: getPositiveDurationEnv("ROSA_TA_DB_CONN_MAX_LIFETIME", 5*time.Minute),

@@ -29,7 +29,7 @@ echo "  artifact_dir: ${ARTIFACT_DIR}"
 echo "  script_dir:   ${SCRIPT_DIR}"
 echo "========================="
 
-# Determine Python interpreter (prefer python3.11 to match Lambda runtime)
+# Determine Python interpreter (prefer python3.11 for the Prow test runner)
 if command -v python3.11 >/dev/null 2>&1; then
     PYTHON=python3.11
 elif command -v python3 >/dev/null 2>&1; then

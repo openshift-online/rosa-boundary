@@ -10,6 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
+	"github.com/openshift-online/rosa-trusted-actions/internal/masterdsn"
 	"github.com/openshift-online/rosa-trusted-actions/internal/store"
 )
 
@@ -17,8 +18,11 @@ import (
 // application database with master credentials and apply the idempotent
 // bootstrap SQL (create the IAM-auth application user, grant rds_iam and
 // CREATEDB, transfer database/schema ownership). Master credentials arrive
-// via the environment (ROSA_TA_DB_MASTER_DSN) or the --dsn flag; they are
-// used for this one connection and never logged or persisted.
+// in one of three forms, in precedence order: the --dsn flag, the
+// ROSA_TA_DB_MASTER_DSN environment variable, or connection coordinates plus
+// ROSA_TA_DB_MASTER_SECRET (the raw JSON of an RDS-managed master secret:
+// {"username":...,"password":...}). In every form the credentials are used
+// for this one connection and never logged or persisted.
 func newBootstrapCmd() *cobra.Command {
 	var dsnFlag string
 
@@ -50,21 +54,31 @@ func newBootstrapCmd() *cobra.Command {
 	return cmd
 }
 
-// resolveBootstrapDSN picks the master-credentials DSN: the --dsn flag
-// wins over the ROSA_TA_DB_MASTER_DSN environment variable; neither set is
-// an error.
-func resolveBootstrapDSN(dsnFlag, dsnEnv string) (string, error) {
+// resolveBootstrapDSN picks the master-credentials DSN, in precedence order:
+// the --dsn flag, the ROSA_TA_DB_MASTER_DSN environment variable, or
+// connection coordinates plus the raw JSON of an RDS-managed master secret
+// in ROSA_TA_DB_MASTER_SECRET. None set is an error.
+func resolveBootstrapDSN(dsnFlag, dsnEnv, secretEnv string, coords masterdsn.Coordinates) (string, error) {
 	if dsnFlag != "" {
 		return dsnFlag, nil
 	}
 	if dsnEnv != "" {
 		return dsnEnv, nil
 	}
-	return "", fmt.Errorf("bootstrap needs master credentials: pass --dsn or set ROSA_TA_DB_MASTER_DSN")
+	if secretEnv != "" {
+		return masterdsn.FromMasterSecret(secretEnv, coords)
+	}
+	return "", fmt.Errorf("bootstrap needs master credentials: pass --dsn, set ROSA_TA_DB_MASTER_DSN, or set ROSA_TA_DB_MASTER_SECRET with the master-secret JSON")
 }
 
 func runBootstrap(ctx context.Context, dsnFlag string) error {
-	dsn, err := resolveBootstrapDSN(dsnFlag, os.Getenv("ROSA_TA_DB_MASTER_DSN"))
+	dsn, err := resolveBootstrapDSN(dsnFlag, os.Getenv("ROSA_TA_DB_MASTER_DSN"), os.Getenv("ROSA_TA_DB_MASTER_SECRET"), masterdsn.Coordinates{
+		Host:    os.Getenv("ROSA_TA_DB_HOST"),
+		Port:    os.Getenv("ROSA_TA_DB_PORT"),
+		DBName:  os.Getenv("ROSA_TA_DB_NAME"),
+		SSLMode: os.Getenv("ROSA_TA_DB_SSLMODE"),
+		SSLRoot: os.Getenv("ROSA_TA_DB_SSLROOTCERT"),
+	})
 	if err != nil {
 		return err
 	}

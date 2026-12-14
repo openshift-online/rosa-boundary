@@ -19,10 +19,10 @@ type auditContextKey struct{}
 
 // AuditContext holds fields that handlers can attach to enrich the audit entry.
 type AuditContext struct {
-	ExecutionID   string
-	Jira          string
-	ApprovalState string
-	TargetCluster string
+	ExecutionID        string
+	AuditReferenceLink string
+	ApprovalState      string
+	TargetCluster      string
 }
 
 // SetAuditContext stores handler-provided audit fields in the request context.
@@ -70,8 +70,8 @@ func NewAuditLogger(s store.Store, logger *logrus.Logger) func(next http.Handler
 			if ac.ExecutionID != "" {
 				entry.ExecutionID = &ac.ExecutionID
 			}
-			if ac.Jira != "" {
-				entry.Jira = &ac.Jira
+			if ac.AuditReferenceLink != "" {
+				entry.AuditReferenceLink = &ac.AuditReferenceLink
 			}
 			if ac.ApprovalState != "" {
 				entry.ApprovalState = &ac.ApprovalState

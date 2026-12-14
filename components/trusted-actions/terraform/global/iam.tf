@@ -10,11 +10,11 @@
 #   firehose_audit_logs — grants PutLogEvents on the Firehose error log group.
 #                         Wildcarded to arn:aws:logs:*:ACCOUNT:log-group:/aws/kinesisfirehose/APP_NAME-audit-logs:*
 #
-#   task_app            — grants S3 access on the per-region bucket created by
-#                         the regional workspace (see terraform/regional/s3.tf).
+#   task_app            — SQLite/EC2 runtime permissions (S3 + CloudWatch).
 #                         Wildcarded to arn:aws:s3:::ACCOUNT-ENVIRONMENT-SUFFIX-*
-#                         (region is the only variable segment) so the same
-#                         role works against every region's bucket.
+#                         so the same role works against every region's bucket.
+#                         Aurora uses the regional task role instead.
+#
 #
 # The wildcard scope is narrow: it only covers the predictable resource names
 # this project creates and is further constrained by the Firehose / CWL service
@@ -26,21 +26,23 @@ locals {
   # Matches the bucket name built in terraform/regional/s3.tf:
   # ACCOUNT-ENVIRONMENT-SUFFIX-REGION. The trailing wildcard covers every
   # region's bucket without this workspace knowing which regions exist.
-  #
   # Known limitation: AWS ARN wildcard matching is not path-aware (`*`
-  # matches `/` like any other character), so statements below that append a
-  # literal key-prefix suffix to this pattern (task_app's .../trusted-actions/*,
-  # firehose_audit_logs' .../audit-logs*/*) can't fully exclude a crafted key
-  # that embeds the suffix as a later path segment (e.g.
-  # audit-logs/trusted-actions/x). Closing this requires enumerating concrete
-  # per-region bucket ARNs, which defeats the point of this wildcard — this
-  # workspace intentionally stays region-count-agnostic. Low risk in practice:
-  # only task_app's own role can craft such a key, and it already has
-  # unrestricted GetObject/ListBucket on the whole bucket.
+  # matches `/` like any other character), so the key-prefix suffix
+  # firehose_audit_logs appends to this pattern (.../audit-logs*/*) can't
+  # fully exclude a crafted key that embeds the suffix as a later path
+  # segment (e.g. audit-logs/trusted-actions/x). Closing this requires
+  # enumerating concrete per-region bucket ARNs, which defeats the point of
+  # this wildcard — this workspace intentionally stays region-count-agnostic.
+  # Low risk in practice: only the per-region task roles can craft such a
+  # key, and they already hold unrestricted GetObject/ListBucket on their own
+  # bucket.
   s3_bucket_arn_pattern = "arn:aws:s3:::${data.aws_caller_identity.current.account_id}-${var.environment}-${var.s3_bucket_name_suffix}-*"
 }
 
 # ── EC2 Instance Role ──────────────────────────────────────────────────────────
+#
+# Required by the SQLite/EC2 path (enable_aurora = false): the ECS host
+# assumes this role for the ECS agent and SSM. Aurora/Fargate does not use it.
 
 data "aws_iam_policy_document" "ec2_assume" {
   statement {
@@ -111,7 +113,11 @@ resource "aws_iam_role_policy_attachment" "task_execution_secrets" {
   policy_arn = aws_iam_policy.read_secrets.arn
 }
 
-# ── ECS Task Role (app permissions) ───────────────────────────────────────────
+# ── ECS Task Role (SQLite/EC2 path) ───────────────────────────────────────────
+#
+# Used when enable_aurora = false (SQLite on EC2). Aurora/Fargate uses the
+# region-owned APP_NAME-task-REGION role in terraform/regional/iam.tf, whose
+# rds-db:connect grant is scoped to that region's Aurora cluster.
 
 resource "aws_iam_role" "task" {
   name               = "${var.app_name}-task"
@@ -148,6 +154,7 @@ resource "aws_iam_role_policy_attachment" "task_app" {
   role       = aws_iam_role.task.name
   policy_arn = aws_iam_policy.task_app.arn
 }
+
 
 # ── CloudWatch Logs -> Firehose role ──────────────────────────────────────────
 #

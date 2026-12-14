@@ -1,12 +1,12 @@
 """Test ABAC (Attribute-Based Access Control) tag isolation model.
 
-The shared SRE role uses ${aws:PrincipalTag/username} in its permissions policy
-to match against ecs:ResourceTag/username on ECS tasks. This ensures each user
-can only exec into tasks tagged with their own username (preferred_username).
+The shared SRE role uses ${aws:PrincipalTag/uuid} in its permissions policy
+to match against ecs:ResourceTag/uuid on ECS tasks. This ensures each user
+can only exec into tasks tagged with their own UUID (not their display username).
 
 Session tags flow:
   Keycloak JWT → https://aws.amazon.com/tags claim → AssumeRoleWithWebIdentity
-  → AWS session tags → PrincipalTag/username in IAM conditions
+  → AWS session tags → PrincipalTag/uuid in IAM conditions
 """
 
 import pytest
@@ -14,6 +14,8 @@ import json
 from datetime import datetime
 from .test_helpers import get_policy_document
 
+ALICE_UUID = '00000000-0000-4000-8000-000000000001'
+BOB_UUID = '00000000-0000-4000-8000-000000000002'
 SHARED_ROLE_NAME_SUFFIX = "sre-shared"
 
 
@@ -42,8 +44,8 @@ def _shared_role_policy(oidc_provider_arn: str, oidc_client_id: str, oidc_domain
 def _abac_permissions_policy(cluster_arn: str) -> dict:
     """Return the ABAC permissions policy for the shared SRE role.
 
-    Uses ${aws:PrincipalTag/username} to dynamically match the session tag
-    against the ECS task's username resource tag.
+    Uses ${aws:PrincipalTag/uuid} to dynamically match the session tag
+    against the ECS task's UUID resource tag.
     """
     return {
         "Version": "2012-10-17",
@@ -61,7 +63,7 @@ def _abac_permissions_policy(cluster_arn: str) -> dict:
                 "Resource": "*",
                 "Condition": {
                     "StringEquals": {
-                        "ecs:ResourceTag/username": "${aws:PrincipalTag/username}"
+                        "ecs:ResourceTag/uuid": "${aws:PrincipalTag/uuid}"
                     }
                 }
             },
@@ -139,8 +141,8 @@ def test_shared_role_trust_policy_structure(iam_client):
 
 @pytest.mark.integration
 def test_abac_policy_uses_dynamic_principal_tag(iam_client):
-    """Test that the ABAC permissions policy uses ${aws:PrincipalTag/username}
-    (dynamic, per-session) rather than a hardcoded username value."""
+    """Test that the ABAC permissions policy uses ${aws:PrincipalTag/uuid}
+    (dynamic, per-session) rather than a hardcoded UUID value."""
     role_name = f'test-{SHARED_ROLE_NAME_SUFFIX}-policy-{int(datetime.now().timestamp())}'
     cluster_arn = "arn:aws:ecs:us-east-2:123456789012:cluster/test-cluster"
 
@@ -173,10 +175,10 @@ def test_abac_policy_uses_dynamic_principal_tag(iam_client):
     assert len(task_exec_stmts) == 1, "Must have exactly one ExecuteCommandOnOwnedTasks statement"
 
     task_exec = task_exec_stmts[0]
-    condition_val = task_exec['Condition']['StringEquals']['ecs:ResourceTag/username']
+    condition_val = task_exec['Condition']['StringEquals']['ecs:ResourceTag/uuid']
 
-    # The condition must use the dynamic PrincipalTag reference, not a hardcoded username
-    assert condition_val == "${aws:PrincipalTag/username}", (
+    # The condition must use the dynamic PrincipalTag reference, not a hardcoded UUID
+    assert condition_val == "${aws:PrincipalTag/uuid}", (
         f"Expected dynamic PrincipalTag reference, got: {condition_val!r}"
     )
 
@@ -193,9 +195,9 @@ def test_abac_policy_uses_dynamic_principal_tag(iam_client):
 
 
 @pytest.mark.integration
-def test_tasks_tagged_with_username_as_abac_key(ecs_client, test_vpc, iam_client, ecs_cleanup):
-    """Test that ECS tasks are tagged with 'username' (the ABAC key) and 'oidc_sub'
-    (for audit). The shared role policy conditions on ecs:ResourceTag/username."""
+def test_tasks_tagged_with_uuid_as_abac_key(ecs_client, test_vpc, iam_client, ecs_cleanup):
+    """Test that ECS tasks are tagged with 'uuid' (the ABAC key) and 'oidc_sub'
+    (for audit). The shared role policy conditions on ecs:ResourceTag/uuid."""
     cluster_name = f'test-cluster-{int(datetime.now().timestamp())}'
     ecs_client.create_cluster(clusterName=cluster_name)
     ecs_cleanup.register_cluster(cluster_name)
@@ -236,10 +238,10 @@ def test_tasks_tagged_with_username_as_abac_key(ecs_client, test_vpc, iam_client
     task_def_arn = task_def_response['taskDefinition']['taskDefinitionArn']
     ecs_cleanup.register_task_definition(task_def_arn)
 
-    user1_sub = 'user-abc-001-uuid'
-    user2_sub = 'user-def-002-uuid'
+    user1_sub = 'subject-1'
+    user2_sub = 'subject-2'
 
-    # Launch tasks for two different users — 'username' is the ABAC key,
+    # Launch tasks for two different users — 'uuid' is the ABAC key,
     # 'oidc_sub' is stored for audit purposes only.
     task1_response = ecs_client.run_task(
         cluster=cluster_name,
@@ -254,7 +256,7 @@ def test_tasks_tagged_with_username_as_abac_key(ecs_client, test_vpc, iam_client
         },
         tags=[
             {'key': 'oidc_sub', 'value': user1_sub},
-            {'key': 'username', 'value': 'alice'},
+            {'key': 'uuid', 'value': ALICE_UUID},
             {'key': 'investigation_id', 'value': 'inv-001'}
         ]
     )
@@ -272,7 +274,7 @@ def test_tasks_tagged_with_username_as_abac_key(ecs_client, test_vpc, iam_client
         },
         tags=[
             {'key': 'oidc_sub', 'value': user2_sub},
-            {'key': 'username', 'value': 'bob'},
+            {'key': 'uuid', 'value': BOB_UUID},
             {'key': 'investigation_id', 'value': 'inv-002'}
         ]
     )
@@ -282,7 +284,7 @@ def test_tasks_tagged_with_username_as_abac_key(ecs_client, test_vpc, iam_client
     ecs_cleanup.register_task(cluster_name, task1_arn)
     ecs_cleanup.register_task(cluster_name, task2_arn)
 
-    # Verify 'username' is the ABAC key and 'oidc_sub' is present for audit
+    # Verify 'uuid' is the ABAC key and 'oidc_sub' is present for audit
     # Use describe_tasks with include=['TAGS'] instead of list_tags_for_resource
     # because LocalStack's list_tags_for_resource is unreliable for ECS tasks.
     desc1 = ecs_client.describe_tasks(cluster=cluster_name, tasks=[task1_arn], include=['TAGS'])
@@ -290,24 +292,24 @@ def test_tasks_tagged_with_username_as_abac_key(ecs_client, test_vpc, iam_client
     tags1 = {t['key']: t['value'] for t in desc1['tasks'][0].get('tags', [])}
     tags2 = {t['key']: t['value'] for t in desc2['tasks'][0].get('tags', [])}
 
-    assert 'username' in tags1, "Task must have 'username' tag for ABAC"
-    assert 'username' in tags2, "Task must have 'username' tag for ABAC"
-    assert 'oidc_sub' in tags1, "Task must have 'oidc_sub' tag for audit"
-    assert 'oidc_sub' in tags2, "Task must have 'oidc_sub' tag for audit"
+    assert 'uuid' in tags1, "Task must have 'uuid' tag for ABAC"
+    assert 'uuid' in tags2, "Task must have 'uuid' tag for ABAC"
+    assert tags1['oidc_sub'] == user1_sub
+    assert tags2['oidc_sub'] == user2_sub
     assert 'sub' not in tags1, "Old 'sub' ABAC tag must not be used"
     assert 'sub' not in tags2, "Old 'sub' ABAC tag must not be used"
     assert 'owner_sub' not in tags1, "Old 'owner_sub' tag must not be used"
     assert 'owner_sub' not in tags2, "Old 'owner_sub' tag must not be used"
 
-    assert tags1['username'] == 'alice'
-    assert tags2['username'] == 'bob'
-    assert tags1['username'] != tags2['username'], "Different users must have different username tags"
+    assert tags1['uuid'] == ALICE_UUID
+    assert tags2['uuid'] == BOB_UUID
+    assert tags1['uuid'] != tags2['uuid'], "Different users must have different UUID tags"
     assert tags1['investigation_id'] != tags2['investigation_id']
 
 
 @pytest.mark.integration
 def test_single_role_serves_multiple_users(iam_client):
-    """Test that a single shared role policy (using dynamic PrincipalTag/username)
+    """Test that a single shared role policy (using dynamic PrincipalTag/uuid)
     correctly represents different isolation boundaries for different users —
     without creating per-user roles."""
     role_name = f'test-shared-role-{int(datetime.now().timestamp())}'
@@ -350,10 +352,10 @@ def test_single_role_serves_multiple_users(iam_client):
     exec_stmts = [s for s in doc['Statement'] if s.get('Sid') == 'ExecuteCommandOnOwnedTasks']
     assert len(exec_stmts) == 1
 
-    condition_val = exec_stmts[0]['Condition']['StringEquals']['ecs:ResourceTag/username']
+    condition_val = exec_stmts[0]['Condition']['StringEquals']['ecs:ResourceTag/uuid']
     # The condition is dynamic — it will resolve to different values for different sessions.
-    # No hardcoded username should appear here.
-    assert condition_val == "${aws:PrincipalTag/username}"
+    # No hardcoded UUID should appear here.
+    assert condition_val == "${aws:PrincipalTag/uuid}"
     assert 'user-' not in condition_val, "Condition must be dynamic, not hardcoded to a specific user"
 
     # Cleanup
@@ -366,7 +368,7 @@ def test_single_role_serves_multiple_users(iam_client):
     reason=(
         "LocalStack simulate_principal_policy does not evaluate ecs:ResourceTag/* "
         "context keys supplied via ContextEntries — returns implicitDeny even when "
-        "aws:PrincipalTag/username matches ecs:ResourceTag/username. "
+        "aws:PrincipalTag/uuid matches ecs:ResourceTag/uuid. "
         "Tracked at https://github.com/orgs/localstack/discussions/23"
     )
 )
@@ -374,11 +376,11 @@ def test_cross_user_isolation_via_policy_simulation(iam_client):
     """Test that the ABAC policy enforces cross-user isolation.
 
     Uses iam:SimulatePrincipalPolicy to verify:
-    - Alice (session tag username=alice) is ALLOWED to exec into her own task (tagged username=alice)
-    - Alice is DENIED exec into Bob's task (tagged username=bob)
+    - Alice is ALLOWED to exec into her own task (matching UUID)
+    - Alice is DENIED exec into Bob's task (different UUID)
     - Missing session tag results in deny (fail-closed)
 
-    This tests the runtime ABAC behavior, not just the policy document structure.
+    This simulates policy decisions; it does not test enforcement by ECS.
     Currently skipped due to LocalStack not supporting ecs:ResourceTag/* in simulation
     context (see skip reason above). Re-enable once LocalStack fixes this.
     """
@@ -410,10 +412,10 @@ def test_cross_user_isolation_via_policy_simulation(iam_client):
     alice_task_arn = 'arn:aws:ecs:us-east-2:123456789012:task/test-cluster/alice-task-001'
     bob_task_arn = 'arn:aws:ecs:us-east-2:123456789012:task/test-cluster/bob-task-002'
 
-    # Simulate alice's session (username session tag = alice)
+    # Simulate alice's session (matching UUIDs)
     alice_context = [
-        {'ContextKeyName': 'aws:PrincipalTag/username', 'ContextKeyValues': ['alice'], 'ContextKeyType': 'string'},
-        {'ContextKeyName': 'ecs:ResourceTag/username', 'ContextKeyValues': ['alice'], 'ContextKeyType': 'string'},
+        {'ContextKeyName': 'aws:PrincipalTag/uuid', 'ContextKeyValues': [ALICE_UUID], 'ContextKeyType': 'string'},
+        {'ContextKeyName': 'ecs:ResourceTag/uuid', 'ContextKeyValues': [ALICE_UUID], 'ContextKeyType': 'string'},
     ]
     alice_on_own_task = iam_client.simulate_principal_policy(
         PolicySourceArn=role_arn,
@@ -422,13 +424,13 @@ def test_cross_user_isolation_via_policy_simulation(iam_client):
         ContextEntries=alice_context
     )
     assert alice_on_own_task['EvaluationResults'][0]['EvalDecision'] == 'allowed', (
-        "Alice must be allowed to exec into her own task (username tag matches session tag)"
+        "Alice must be allowed to exec into her own task (UUID tag matches session tag)"
     )
 
-    # Simulate alice trying to exec into bob's task (ResourceTag/username = bob)
+    # Simulate alice trying to exec into bob's task (different UUIDs)
     alice_on_bob_task_context = [
-        {'ContextKeyName': 'aws:PrincipalTag/username', 'ContextKeyValues': ['alice'], 'ContextKeyType': 'string'},
-        {'ContextKeyName': 'ecs:ResourceTag/username', 'ContextKeyValues': ['bob'], 'ContextKeyType': 'string'},
+        {'ContextKeyName': 'aws:PrincipalTag/uuid', 'ContextKeyValues': [ALICE_UUID], 'ContextKeyType': 'string'},
+        {'ContextKeyName': 'ecs:ResourceTag/uuid', 'ContextKeyValues': [BOB_UUID], 'ContextKeyType': 'string'},
     ]
     alice_on_bob_task = iam_client.simulate_principal_policy(
         PolicySourceArn=role_arn,
@@ -437,13 +439,13 @@ def test_cross_user_isolation_via_policy_simulation(iam_client):
         ContextEntries=alice_on_bob_task_context
     )
     assert alice_on_bob_task['EvaluationResults'][0]['EvalDecision'] != 'allowed', (
-        "Alice must NOT be allowed to exec into Bob's task (username tag mismatch)"
+        "Alice must NOT be allowed to exec into Bob's task (UUID tag mismatch)"
     )
 
-    # Simulate missing session tag (no PrincipalTag/username — e.g. broken Keycloak mapper)
+    # Simulate missing session tag (no PrincipalTag/uuid — e.g. broken Keycloak mapper)
     no_session_tag_context = [
-        {'ContextKeyName': 'ecs:ResourceTag/username', 'ContextKeyValues': ['alice'], 'ContextKeyType': 'string'},
-        # aws:PrincipalTag/username intentionally absent
+        {'ContextKeyName': 'ecs:ResourceTag/uuid', 'ContextKeyValues': [ALICE_UUID], 'ContextKeyType': 'string'},
+        # aws:PrincipalTag/uuid intentionally absent
     ]
     no_tag_result = iam_client.simulate_principal_policy(
         PolicySourceArn=role_arn,
@@ -452,7 +454,7 @@ def test_cross_user_isolation_via_policy_simulation(iam_client):
         ContextEntries=no_session_tag_context
     )
     assert no_tag_result['EvaluationResults'][0]['EvalDecision'] != 'allowed', (
-        "Missing session tag must result in deny (fail-closed: empty PrincipalTag != task username)"
+        "Missing session tag must result in deny (fail-closed: empty PrincipalTag != task UUID)"
     )
 
     # Cleanup
@@ -463,11 +465,11 @@ def test_cross_user_isolation_via_policy_simulation(iam_client):
 @pytest.mark.integration
 def test_fail_closed_missing_session_tag(iam_client):
     """Test that the ABAC policy structure is fail-closed: if the session tag
-    (aws:PrincipalTag/username) is absent, the condition cannot match any task tag,
+    (aws:PrincipalTag/uuid) is absent, the condition cannot match any task tag,
     so access is denied by default.
 
     This is the IAM default-deny property — a missing PrincipalTag resolves to
-    an empty string or is absent, which will not match any real username value.
+    an empty string or is absent, which will not match any real UUID value.
     """
     role_name = f'test-fail-closed-{int(datetime.now().timestamp())}'
     cluster_arn = "arn:aws:ecs:us-east-2:123456789012:cluster/rosa-boundary-dev"
@@ -500,9 +502,9 @@ def test_fail_closed_missing_session_tag(iam_client):
     doc = get_policy_document(retrieved['PolicyDocument'])
 
     exec_stmts = [s for s in doc['Statement'] if s.get('Sid') == 'ExecuteCommandOnOwnedTasks']
-    condition_val = exec_stmts[0]['Condition']['StringEquals']['ecs:ResourceTag/username']
-    assert condition_val == "${aws:PrincipalTag/username}"
-    # Without session tags, aws:PrincipalTag/username is empty/absent → no task username can match → deny
+    condition_val = exec_stmts[0]['Condition']['StringEquals']['ecs:ResourceTag/uuid']
+    assert condition_val == "${aws:PrincipalTag/uuid}"
+    # Without session tags, aws:PrincipalTag/uuid is empty/absent → no task UUID can match → deny
 
     # Verify trust policy does NOT include sts:TagSession (simulating misconfiguration)
     role = iam_client.get_role(RoleName=role_name)

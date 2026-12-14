@@ -14,7 +14,7 @@ from botocore.exceptions import ClientError
 import boundary_close_records as records
 
 logger = logging.getLogger(__name__)
-_current = ContextVar('close_observation', default=None)
+_current: 'ContextVar[Pass | None]' = ContextVar('close_observation', default=None)
 FAILURES = {records.STATUS_RETAINED, records.STATUS_CLEANUP_INCOMPLETE}
 OUTCOMES = FAILURES | {'accepted', 'waiting_for_tasks', 'verifying', 'completed', 'cancelled', 'unknown'}
 PHASES = set('authorize resolve seal sealed drain quiet measuring measure copy verify verified '
@@ -34,7 +34,7 @@ def _label(value, allowed):
 
 def _age(stamp):
     try:
-        return max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()))
+        return max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()))  # ty: ignore[unsupported-operator]
     except (ValueError, TypeError, OverflowError):
         return None
 

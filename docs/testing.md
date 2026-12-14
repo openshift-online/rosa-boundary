@@ -60,17 +60,20 @@ instead. Report checks not run separately from skips reported by a suite.
 | Run from the root | What it checks |
 | --- | --- |
 | `make test-cli` | Root Go tests; CLI tests are alongside the code in [`internal/`](../internal/). |
-| `make test-lambda` | All three Lambda unit suites; use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one Lambda. Handlers and tests are co-located under [`lambda/`](../lambda/), with AWS clients mocked. |
+| `make test-lambda` | Type checking and all five Lambda unit suites under Python 3.14. Use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one unit suite. |
+| `make typecheck-lambda` | Runs uv-locked ty 1.x against each Lambda's production source and shared modules, targeting each function's deployed Python version. `make test-lambda` and the pre-commit hook both call this target. |
 | `make test-shell` | [Bats runtime tests](../tests/shell/) and LocalStack [Compose](../tests/localstack/compose.bats) and [CI startup](../tests/localstack/ci-run.bats) regressions; no running containers, license, AWS credentials, or AWS region needed. |
 | `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |
 | `make test` | Go coverage plus the Lambda, build-helper and Bats suites. |
 | `make check` | `make test`, lint (including strict ShellCheck), Staticcheck, and pre-commit. Stops on failure. |
-| `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. TA's secret scan and Go build are component-scoped; see [TA's testing guide](../components/trusted-actions/TESTING.md) for its separate lint and tests. |
+| `make pre-commit` | All [configured root hooks](../.pre-commit-config.yaml) via uv; may modify files. The [unchecked-Go-error hook](go-unchecked-errors.md) reports findings on staged lines in either module. TA's secret scan and Go build are component-scoped; see [TA's testing guide](../components/trusted-actions/TESTING.md) for its separate lint and tests. |
 
 When writing Go tests, use the standard `testing` package. See
 [config tests](../internal/config/config_test.go) for table-driven subtests and
 [Lambda client tests](../internal/lambda/client_test.go) for mocking the
 `lambdaInvoker` interface instead of calling the AWS SDK.
+
+The type check uses separate Python 3.14 `.venv-typecheck` environments: the create-investigation project includes its Powertools dependency, while the other four functions use the boto3-only project under [`lambda/typecheck`](../lambda/typecheck/pyproject.toml). PagerDuty intake explicitly targets Python 3.11 in ty to match its deployed runtime; the other functions target Python 3.14. ty is a development dependency and is not packaged into Lambda ZIPs or layers. The check uses the Lambda ZIP source paths, not locally vendored dependencies or Git metadata.
 
 For Python, see [create-investigation tests](../lambda/create-investigation/test_handler.py)
 for pytest cases grouped by feature, patching AWS client construction before
@@ -345,7 +348,9 @@ coverage/SARIF uploads ran. `make test-localstack-ci` is for the
 Compose workflow. It needs an exported `LOCALSTACK_AUTH_TOKEN` and an existing
 writable `ARTIFACT_DIR`; it does not load `tests/localstack/.env`. For the
 [reviewed Prow Lambda job](ci-cd.md#prow), use `make test-lambda-create-investigation`
-locally to cover the create-investigation tests without running the reaper suites.
+locally to match its create-investigation-only check. The
+[Prow follow-up](https://github.com/openshift/release/pull/90171) switches the job
+to `make test-lambda`, which also runs ty and the other Lambda suites.
 
 The remaining sections are acceptance checks for specific image changes. Skip
 them unless working on those changes.

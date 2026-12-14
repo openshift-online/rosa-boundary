@@ -116,7 +116,7 @@ RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py oc \
         --version "${OC_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)" --validate-installed
 
 # renovate: datasource=github-tags depName=aws/aws-cli
-ARG AWSCLI_VERSION="2.43.2"
+ARG AWSCLI_VERSION="2.43.3"
 RUN python3 /usr/local/share/sre-tools/sre_tools.py aws \
         --version "${AWSCLI_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)"
 RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py aws \
@@ -160,7 +160,7 @@ RUN mkdir --parents /opt/claude \
 FROM tools-base AS opencode-builder
 
 # renovate: datasource=github-releases depName=anomalyco/opencode
-ENV OPENCODE_VERSION="2.4.4"
+ENV OPENCODE_VERSION="2.4.5"
 ENV OPENCODE_URL_SLUG="anomalyco/opencode"
 ENV OPENCODE_URL="https://api.github.com/repos/${OPENCODE_URL_SLUG}/releases/tags/v${OPENCODE_VERSION}"
 ENV OPENCODE_CHECKSUM_FILE="SHA256SUMS"
@@ -355,7 +355,7 @@ RUN curl --silent --location --fail \
 # Build only the CLI from the nested module in this exact source context.
 # The compiler, source and module cache never enter the final image.
 # Go version and multi-arch manifest digest checked 2026-11-19.
-FROM registry.access.redhat.com/hi/go:1.27.4@sha256:0a300e5bd6ebfc1ec94d7a277926df78c39aa406e47f8a73edabc0ea41ae0f30 AS rta-builder
+FROM registry.access.redhat.com/hi/go:1.27.5@sha256:f7b3333555059fbaa09219283fcd91deffc958d8c249916f7e00c2b309f2c731 AS rta-builder
 
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/trusted-actions
@@ -471,6 +471,8 @@ COPY skel/sre/ /etc/skel-sre/
 # The credential helper accepts only fixed OCM configure/clear operations and
 # writes exclusively to task-scoped mounts overlaid below the EFS-backed home.
 COPY --chmod=755 utils/rosa-boundary-credential-helper utils/neighbors /usr/local/bin/
+# Warn at the prompt when a Backplane kubeconfig token expires (renewal stopped).
+COPY --chmod=644 utils/rosa-boundary-backplane-expiry.sh /etc/profile.d/rosa-boundary-backplane-expiry.sh
 # Run the unprivileged rsync loop independently of interactive shells.
 COPY --chmod=755 utils/rosa-boundary-skill-sync.sh /usr/local/libexec/rosa-boundary-skill-sync.sh
 # Seed provider defaults without persisting AWS credential material.

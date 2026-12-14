@@ -1,21 +1,11 @@
 // Command db-bootstrap-orchestrator is an AWS Lambda function invoked by
-// Terraform through aws_lambda_invocation to apply the database bootstrap.
+// Terraform through aws_lambda_invocation. It fetches the RDS-managed master
+// secret at runtime, connects to Aurora through the Lambda VPC, and applies
+// the idempotent bootstrap SQL; failure stops the Terraform apply.
 //
-// It applies the idempotent bootstrap SQL itself: fetches the cluster's
-// RDS-managed master secret with the AWS SDK (the function's own role, at
-// runtime — no credentials or CLI are needed on the apply machine),
-// composes the master DSN, and connects to Aurora through the function's
-// VPC attachment. A failing bootstrap fails the invocation — and therefore
-// the apply.
-//
-// The master secret is fetched at runtime into memory only, used for this
-// one connection, and never logged, persisted, or returned. The invocation
-// input and result carry identifiers and coordinates only.
-//
-// Concurrency: a single-run lock (conditional DynamoDB put + delete) makes
-// retried or interrupted applies fail loudly instead of running overlapping
-// bootstraps. See lock.go and README.md in this directory for the operator
-// recovery path.
+// The secret is used in memory for one connection and is never logged,
+// persisted, or returned. A DynamoDB lock prevents overlapping or retried
+// bootstraps; see lock.go and the directory README.md for recovery details.
 package main
 
 import (
@@ -45,13 +35,13 @@ const invocationTimeout = 15 * time.Minute
 // secret's ARN is an identifier; its value is fetched by the function's own
 // role at runtime.
 type request struct {
-	ClusterName       string `json:"cluster_name"`
-	MasterSecretArn   string `json:"master_secret_arn"`
-	LockTableName     string `json:"lock_table_name"`
-	DBHost            string `json:"db_host"`
-	DBPort            string `json:"db_port"`
-	DBName            string `json:"db_name"`
-	SSLRootCertPath   string `json:"ssl_rootcert_path"`
+	ClusterName     string `json:"cluster_name"`
+	MasterSecretArn string `json:"master_secret_arn"`
+	LockTableName   string `json:"lock_table_name"`
+	DBHost          string `json:"db_host"`
+	DBPort          string `json:"db_port"`
+	DBName          string `json:"db_name"`
+	SSLRootCertPath string `json:"ssl_rootcert_path"`
 }
 
 func (r *request) validate() error {
@@ -153,7 +143,6 @@ func runBootstrap(ctx context.Context, req request) error {
 	_, err := buildAndApply(ctx, newSecretFetcher(), req)
 	return err
 }
-
 
 func deref(s *string) string {
 	if s == nil {

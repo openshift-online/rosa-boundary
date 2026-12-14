@@ -2,7 +2,10 @@ package cmd
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -22,6 +25,36 @@ func TestOnlyCreatorMayJoin(t *testing.T) {
 		if err := requireSessionCreator(tc.token, tc.creator); (err == nil) != tc.ok {
 			t.Errorf("creator %q: %v", tc.creator, err)
 		}
+	}
+}
+
+func TestJoinOwnershipUsesSubjectNotABACOrDisplayIdentity(t *testing.T) {
+	const owner = "employee-sub-a"
+	const ownerUUID = "90679787-35ba-4f42-b620-b8f793f9173c"
+	const displayName = "shared-name"
+	for _, tc := range []struct {
+		name, subject, uuid, creator string
+		allow                        bool
+	}{
+		{"owner", owner, ownerUUID, owner, true},
+		{"other user with same display name", "employee-sub-b", "d3af45ad-585e-4ad6-b098-962eca362617", owner, false},
+		{"UUID is not the creator subject", owner, ownerUUID, ownerUUID, false},
+		{"display name is not the creator subject", owner, ownerUUID, displayName, false},
+		// This local ownership check is not the service's UUID ABAC check.
+		{"owner without UUID", owner, "", owner, true},
+		{"no subject", "", ownerUUID, ownerUUID, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			principalTags := `{}`
+			if tc.uuid != "" {
+				principalTags = fmt.Sprintf(`{"uuid":[%q]}`, tc.uuid)
+			}
+			claims := fmt.Sprintf(`{"sub":%q,"preferred_username":%q,"https://aws.amazon.com/tags":{"principal_tags":%s}}`, tc.subject, displayName, principalTags)
+			token := "header." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".signature"
+			if err := requireSessionCreator(token, tc.creator); (err == nil) != tc.allow {
+				t.Fatalf("requireSessionCreator: got error %v, want allowed=%t", err, tc.allow)
+			}
+		})
 	}
 }
 
@@ -300,5 +333,108 @@ func TestAnUnavailableCloseServiceLeavesTheInvestigationOpen(t *testing.T) {
 		resolvesTo(hookTarget()), false)
 	if outcome.Requested || outcome.Note == "" {
 		t.Fatalf("an unavailable service must not look like a close: %+v", outcome)
+	}
+}
+
+// The close prompt runs on a terminal the interactive session reconfigured, so
+// it reads the answer the SRE sees on the line rather than every keystroke
+// they typed to get there.
+func TestTheClosePromptAppliesLineEditingBeforeDecidingToClose(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+		close             bool
+	}{
+		{name: "plain yes", input: "y\r", want: "y", close: true},
+		{name: "uppercase yes", input: "Y\r", want: "Y", close: true},
+		{name: "empty answer defaults to no", input: "\r", want: "", close: false},
+		{name: "plain no", input: "n\r", want: "n", close: false},
+		// The reported bug: the correction was read as "N\x7fY" and ignored.
+		{name: "backspace corrects a no into a yes", input: "N\x7fy\r", want: "y", close: true},
+		{name: "backspace corrects a yes into a no", input: "y\x7fn\r", want: "n", close: false},
+		{name: "backspace to an empty line defaults to no", input: "y\x7f\r", want: "", close: false},
+		{name: "arrow keys move the cursor instead of entering text", input: "n\x1b[D\x1b[Cy\r", want: "ny", close: false},
+		// Only "y" closes; a longer answer leaves the investigation open.
+		{name: "yes spelled out", input: "yes\r", want: "yes", close: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			answer, err := readEditedLine(readWriter{Reader: strings.NewReader(tc.input), Writer: io.Discard}, "close? [y/N]: ", 0, 0)
+			if err != nil {
+				t.Fatalf("reading the answer: %v", err)
+			}
+			if answer != tc.want {
+				t.Fatalf("answer = %q, want %q", answer, tc.want)
+			}
+			if got := closeAnswerRequestsClose(answer); got != tc.close {
+				t.Fatalf("close requested = %t for %q, want %t", got, answer, tc.close)
+			}
+		})
+	}
+}
+
+// A disconnect is not a decision: no answer at all leaves the investigation
+// open instead of closing it.
+func TestAnAnswerlessClosePromptLeavesTheInvestigationOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		read func() (string, error)
+	}{
+		{"edited line", func() (string, error) {
+			return readEditedLine(readWriter{Reader: strings.NewReader(""), Writer: io.Discard}, "close? ", 0, 0)
+		}},
+		{"plain line", func() (string, error) {
+			return readPlainLine(readWriter{Reader: strings.NewReader(""), Writer: io.Discard}, "close? ")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			answer, err := tc.read()
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("read without input: answer %q, error %v, want io.EOF", answer, err)
+			}
+			if closeAnswerRequestsClose(answer) {
+				t.Fatal("an unanswered prompt requested a close")
+			}
+		})
+	}
+}
+
+// The prompt owns the terminal only for as long as it takes to read the
+// answer: it puts the settings back before the command carries on.
+func TestTheClosePromptAsksInRawModeAndHandsTheTerminalBack(t *testing.T) {
+	fake := &fakeTerminalState{isTerminal: true}
+	fake.install(t)
+	asked := &strings.Builder{}
+	answer, err := readCloseAnswer(7, readWriter{Reader: strings.NewReader("N\x7fy\r"), Writer: asked}, closePromptText(hookTarget()))
+	if err != nil {
+		t.Fatalf("reading the answer: %v", err)
+	}
+	if !closeAnswerRequestsClose(answer) {
+		t.Fatalf("corrected answer %q did not request a close", answer)
+	}
+	if !strings.Contains(asked.String(), "Close investigation cluster/inv?") {
+		t.Fatalf("prompt text = %q, want the close question", asked.String())
+	}
+	if len(fake.restored) != 1 || fake.restored[0] != 7 {
+		t.Fatalf("restored %v, want the prompt terminal exactly once", fake.restored)
+	}
+}
+
+// Without raw mode there is no line editing to add, but the question is still
+// asked and the answer still read.
+func TestTheClosePromptStillAsksWhenRawModeIsUnavailable(t *testing.T) {
+	fake := &fakeTerminalState{isTerminal: true, makeRawErr: errors.New("ioctl failed")}
+	fake.install(t)
+	asked := &strings.Builder{}
+	answer, err := readCloseAnswer(7, readWriter{Reader: strings.NewReader("y\n"), Writer: asked}, closePromptText(hookTarget()))
+	if err != nil {
+		t.Fatalf("reading the answer: %v", err)
+	}
+	if !closeAnswerRequestsClose(answer) {
+		t.Fatalf("answer %q did not request a close", answer)
+	}
+	if !strings.Contains(asked.String(), "Close investigation cluster/inv?") {
+		t.Fatalf("prompt text = %q, want the close question", asked.String())
+	}
+	if len(fake.restored) != 0 {
+		t.Fatalf("restored %v although the terminal was never reconfigured", fake.restored)
 	}
 }

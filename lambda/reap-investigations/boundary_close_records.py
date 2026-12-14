@@ -31,6 +31,7 @@ a decision that has already been made.
 import json
 import re
 from datetime import datetime, timezone
+from typing import Protocol
 
 CONTROL_PREFIX = '_boundary-close'
 
@@ -115,7 +116,11 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def work_seconds(context) -> float:
+class RemainingTimeContext(Protocol):
+    def get_remaining_time_in_millis(self) -> int: ...
+
+
+def work_seconds(context: RemainingTimeContext) -> float:
     """Seconds available for new work, excluding the cleanup reserve."""
     if context is None:
         return 300.0

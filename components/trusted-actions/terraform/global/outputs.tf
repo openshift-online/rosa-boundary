@@ -4,7 +4,7 @@ output "secretsmanager_secret_arn" {
 }
 
 output "iam_role_task_arn" {
-  description = "ECS task role ARN — pass to regional workspaces as var.iam_role_task_arn."
+  description = "ECS task role ARN — SQLite/EC2 path (enable_aurora = false)."
   value       = aws_iam_role.task.arn
 }
 
@@ -12,9 +12,8 @@ output "iam_role_task_execution_arn" {
   description = "ECS task execution role ARN — pass to regional workspaces as var.iam_role_task_execution_arn."
   value       = aws_iam_role.task_execution.arn
 }
-
 output "iam_instance_profile_name" {
-  description = "EC2 instance profile name — pass to regional workspaces as var.iam_instance_profile_name."
+  description = "EC2 instance profile name — SQLite/EC2 path (enable_aurora = false)."
   value       = aws_iam_instance_profile.ecs_instance.name
 }
 

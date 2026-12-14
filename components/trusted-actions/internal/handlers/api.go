@@ -102,6 +102,10 @@ func (h *APIHandler) CreateExecution(w http.ResponseWriter, r *http.Request, act
 		h.respondError(w, r, http.StatusBadRequest, "Invalid request body", err)
 		return
 	}
+	if strings.TrimSpace(req.AuditReferenceLink) == "" {
+		h.respondError(w, r, http.StatusBadRequest, "audit_reference_link is required", nil)
+		return
+	}
 
 	identity := auth.GetCallerIdentityFromContext(r.Context())
 	username := ""
@@ -121,8 +125,8 @@ func (h *APIHandler) CreateExecution(w http.ResponseWriter, r *http.Request, act
 	if ac := middleware.GetAuditContext(r.Context()); ac != nil {
 		ac.ExecutionID = exec.ID.String()
 		ac.TargetCluster = exec.TargetCluster
-		if exec.Jira != nil {
-			ac.Jira = *exec.Jira
+		if exec.AuditReferenceLink != nil {
+			ac.AuditReferenceLink = *exec.AuditReferenceLink
 		}
 		if exec.ApprovalState != nil {
 			ac.ApprovalState = *exec.ApprovalState

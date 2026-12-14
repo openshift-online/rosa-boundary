@@ -13,7 +13,7 @@ import json
 import logging
 import posixpath
 import time
-from typing import Dict, Any, Optional
+from typing import TYPE_CHECKING, Dict, Any, Optional, TypedDict, cast
 from datetime import datetime, timedelta
 from uuid import UUID
 from functools import lru_cache
@@ -31,6 +31,22 @@ from investigation_store import (
     investigation_admission_block,
     require_durable_admission,
 )
+
+if TYPE_CHECKING:
+    from aws_lambda_powertools.utilities.typing import LambdaContext
+
+
+class InvocationEvent(TypedDict, total=False):
+    # The CLI sends a proxy-shaped invocation, and missing fields are validated.
+    headers: dict[str, str]
+    body: str | None
+
+
+class ProxyResponse(TypedDict):
+    statusCode: int
+    headers: dict[str, str]
+    body: str
+
 
 def investigation_started_by(cluster_id: str, investigation_id: str) -> str:
     """
@@ -70,7 +86,7 @@ SECURITY_GROUP = os.environ.get('SECURITY_GROUP')
 EFS_FILESYSTEM_ID = os.environ.get('EFS_FILESYSTEM_ID')
 SHARED_ROLE_ARN = os.environ.get('SHARED_ROLE_ARN')
 REQUIRED_GROUPS = [g.strip() for g in os.environ.get('REQUIRED_GROUPS', '').split(',') if g.strip()]
-ABAC_TAG_KEY = os.environ.get('ABAC_TAG_KEY', 'username')
+ABAC_TAG_KEY = os.environ.get('ABAC_TAG_KEY', 'uuid')
 TASK_TIMEOUT_MINIMUM = int(os.environ.get('TASK_TIMEOUT_MINIMUM', '30'))
 STAGE_KEYCLOAK_ISSUER_URL = os.environ.get('STAGE_KEYCLOAK_ISSUER_URL', '')
 STAGE_OIDC_CLIENT_ID = os.environ.get('STAGE_OIDC_CLIENT_ID', '')
@@ -78,7 +94,7 @@ PROD_KEYCLOAK_ISSUER_URL = os.environ.get('PROD_KEYCLOAK_ISSUER_URL', '')
 PROD_OIDC_CLIENT_ID = os.environ.get('PROD_OIDC_CLIENT_ID', '')
 
 
-def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
+def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyResponse:
     """
     Main Lambda handler for creating investigation tasks.
 
@@ -100,7 +116,8 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
 
         # CLI discovery uses its OIDC token at STS, not in the invocation payload.
         try:
-            body = json.loads(event.get('body', '{}'))
+            # Explicit null still reaches the existing TypeError handler.
+            body = json.loads(cast(str, event.get('body', '{}')))
         except (json.JSONDecodeError, TypeError):
             return response(400, {'error': 'Invalid JSON in request body'})
         if not isinstance(body, dict):
@@ -222,16 +239,14 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         elif not isinstance(abac_values, list):
             abac_values = []
 
-        if abac_values:
+        if len(abac_values) == 1 and isinstance(abac_values[0], str) and abac_values[0].strip():
             abac_tag_value = abac_values[0]
-        elif ABAC_TAG_KEY != 'username':
-            # Non-default ABAC key configured but not present in token — fail fast rather
-            # than silently falling back to username, which would produce a task whose ABAC
-            # tag can't be matched by the shared SRE role's PrincipalTag condition.
+        elif ABAC_TAG_KEY == 'username' and 'username' not in principal_tags:
+            abac_tag_value = username
+        else:
+            # Never substitute a display name for the configured principal tag.
             logger.warning(f"ABAC tag key '{ABAC_TAG_KEY}' not found in principal_tags for user {username}")
             return response(403, {'error': f'Missing required ABAC claim: {ABAC_TAG_KEY}'})
-        else:
-            abac_tag_value = username
 
         logger.info(f"Token validated for user: {username} (sub: {user_sub}, {ABAC_TAG_KEY}: {abac_tag_value})")
 
@@ -273,9 +288,10 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         logger.info(f"Creating investigation: {investigation_id} for cluster {cluster_id} (skip_task={skip_task})")
         if not skip_task:
             task_creation_outcome = 'failure'
+        # The required-environment check above already rejected unset values.
         task_info = create_investigation_task(
-            cluster=ECS_CLUSTER,
-            task_def=TASK_DEFINITION,
+            cluster=cast(str, ECS_CLUSTER),
+            task_def=cast(str, TASK_DEFINITION),
             oidc_sub=user_sub,
             username=username,
             abac_tag_key=ABAC_TAG_KEY,
@@ -283,8 +299,8 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             investigation_id=investigation_id,
             cluster_id=cluster_id,
             subnets=SUBNETS,
-            security_group=SECURITY_GROUP,
-            efs_filesystem_id=EFS_FILESYSTEM_ID,
+            security_group=cast(str, SECURITY_GROUP),
+            efs_filesystem_id=cast(str, EFS_FILESYSTEM_ID),
             task_timeout=task_timeout,
             skip_task=skip_task
         )
@@ -357,7 +373,7 @@ def emit_task_creation_metric(outcome: str, actor_uuid: Optional[str] = None) ->
 
 
 def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
-                        username: str) -> Dict[str, Any]:
+                        username: str) -> ProxyResponse:
     """Run one authenticated close request/status action.
 
     Identity comes from the already-validated OIDC claims, never from the
@@ -467,7 +483,8 @@ def validate_identifier(identifier: str, field_name: str) -> bool:
 def _oidc_verifier():
     """Keep verifiers (and their JWKS caches) across warm invocations."""
     providers = [
-        (f"{KEYCLOAK_URL.rstrip('/')}/realms/{KEYCLOAK_REALM}", KEYCLOAK_CLIENT_ID),
+        (f"{cast(str, KEYCLOAK_URL).rstrip('/')}/realms/{KEYCLOAK_REALM}",
+         cast(str, KEYCLOAK_CLIENT_ID)),
         (STAGE_KEYCLOAK_ISSUER_URL, STAGE_OIDC_CLIENT_ID),
         (PROD_KEYCLOAK_ISSUER_URL, PROD_OIDC_CLIENT_ID),
     ]
@@ -788,8 +805,8 @@ def create_investigation_task(
     Args:
         cluster: ECS cluster name
         task_def: ECS task definition name/ARN
-        oidc_sub: OIDC subject claim (UUID, stored for audit purposes)
-        username: User's preferred username (used as task tag for ABAC)
+        oidc_sub: OIDC subject claim (stored separately from the ABAC identifier)
+        username: User's display name (ABAC only in explicit username compatibility mode)
         investigation_id: Investigation identifier
         cluster_id: ROSA cluster identifier
         subnets: List of subnet IDs
@@ -910,7 +927,7 @@ def create_investigation_task(
     # The ABAC tag (key = ABAC_TAG_KEY env var, e.g. 'username' or 'uuid') enforces
     # per-user isolation: the shared SRE role policy conditions on
     # ecs:ResourceTag/<key> == ${aws:PrincipalTag/<key>}.
-    # The 'oidc_sub' tag stores the immutable OIDC subject UUID for audit purposes.
+    # The 'oidc_sub' tag stores the immutable OIDC subject for audit purposes.
     created_at = datetime.utcnow()
     task_tags = [
         {'key': 'BoundaryResource', 'value': 'session'},
@@ -1052,7 +1069,7 @@ def create_investigation_task(
         raise
 
 
-def get_config_response() -> Dict[str, Any]:
+def get_config_response() -> ProxyResponse:
     """Return CLI configuration values from Lambda environment variables.
 
     AWS authorizes invocation. Any principal with effective invoke permission
@@ -1076,7 +1093,7 @@ def get_config_response() -> Dict[str, Any]:
     })
 
 
-def response(status_code: int, body: Dict[str, Any]) -> Dict[str, Any]:
+def response(status_code: int, body: Dict[str, Any]) -> ProxyResponse:
     """
     Format API Gateway response.
 

@@ -27,7 +27,8 @@ func runJoinSession(cmd *cobra.Command, args []string) error {
 func joinSession(cmd *cobra.Command, args []string,
 	resolveTarget func(context.Context, *awsclient.ECSClient, string) (sessionCloseTarget, error),
 	serviceFor func(context.Context, *cobra.Command, *AuthResult) (closeService, error)) error {
-	if _, err := commandOutput(cmd); err != nil {
+	format, err := commandOutput(cmd)
+	if err != nil {
 		return err
 	}
 	sessionID := args[0]
@@ -62,6 +63,9 @@ func joinSession(cmd *cobra.Command, args []string,
 			if err == nil {
 				authorization := newRenewalAWS(cfg, authRes.Credentials, cfg.SRERoleARN, "rosa-boundary-session", authRes.IDToken, options)
 				renewal, err = prepareJoinOCM(ctx, ecsClient, authRes, sessionID, setup, authorization, attachment.admit)
+				if err == nil {
+					remindBackplaneLogin(ctx, ecsClient, sessionID)
+				}
 			}
 			if err != nil && ctx.Err() == nil {
 				output.Warning("OCM setup was not confirmed: %v. To retry without renewal, run: %s", err, setup.configureCommand(cfg.AWSRegion, cfg.ClusterName, sessionID))
@@ -70,7 +74,6 @@ func joinSession(cmd *cobra.Command, args []string,
 		}
 	}
 	// Check durable close state before registering intent or opening ECS Exec.
-	progressFor(cmd.Context()).phase(1, "Looking up session")
 	target, err := resolveTarget(cmd.Context(), ecsClient, sessionID)
 	if err != nil {
 		return err
@@ -79,11 +82,11 @@ func joinSession(cmd *cobra.Command, args []string,
 		return err
 	}
 	newService := func(ctx context.Context) (closeService, error) { return serviceFor(ctx, cmd, authRes) }
-	progressFor(cmd.Context()).phase(2, "Checking investigation access")
 	service, err := newService(cmd.Context())
 	if err != nil {
 		return fmt.Errorf("cannot verify close status; session was not joined: %w", err)
 	}
+	attachment.banner = newSessionBanner(format, joinNoWait, authRes.IDToken, authRes.Config.AWSRegion, clusterName, sessionID, target.ClusterID, target.InvestigationID)
 	attachment.admit = func(ctx context.Context) error {
 		current, err := service.refreshIfExpired(ctx, newService)
 		if err != nil {
@@ -107,9 +110,7 @@ func joinSession(cmd *cobra.Command, args []string,
 		return err
 	}
 
-	format, _ := commandOutput(cmd)
 	outcome := afterAttachedSession(cmd.Context(), newService, func() (sessionCloseTarget, error) { return target, nil }, format == "json")
-	progressFor(cmd.Context()).pause()
 	return disconnectedSessionResult(cmd, sessionID, outcome)
 }
 
@@ -178,7 +179,7 @@ type attachOCM struct {
 	admit   func(context.Context) error
 	renewal *ocmRenewal
 	setup   func(context.Context) *ocmRenewal
-	ready   func()
+	banner  *sessionBanner
 }
 
 func (a *attachOCM) takeWorker() func(context.Context) {
@@ -257,7 +258,6 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 	}
 	defer func() { _ = tty.Close() }()
 	if attachment.setup != nil {
-		progress.phase(3, "Configuring OCM credentials")
 		attachment.renewal = attachment.setup(ctx)
 	}
 	if err := ctx.Err(); err != nil {
@@ -272,7 +272,7 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 	}
 
 	// Start ECS Exec session
-	if attachment.ready == nil {
+	if attachment.banner == nil {
 		output.Status("\nConnecting to session...")
 	}
 	progress.phase(4, "Preparing interactive shell")
@@ -288,12 +288,26 @@ func connectToSession(ctx context.Context, ecsClient *awsclient.ECSClient, regio
 
 	err = withAttachmentRenewal(ctx, attachment.takeWorker(), func(ctx context.Context) error {
 		progress.pause()
-		if attachment.ready != nil {
-			attachment.ready()
+		if attachment.banner != nil {
+			// Task tags are the live record of what this session belongs to.
+			b := *attachment.banner
+			if v := task.Tags["cluster_id"]; v != "" {
+				b.ClusterID = v
+			}
+			if v := task.Tags["investigation_id"]; v != "" {
+				b.InvestigationID = v
+			}
+			b.Width = terminalWidth(tty)
+			// The banner is informational: report a failed write but still attach.
+			if _, err := fmt.Fprint(tty, b.render()); err != nil {
+				output.Warning("could not display the session banner: %v", err)
+			}
 		} else {
 			fmt.Fprintln(os.Stderr)
 		}
-		return awsclient.RunSessionManagerPluginWithStreams(ctx, region, session, creds, tty, tty, tty)
+		return runInteractiveShell(tty, func() error {
+			return awsclient.RunSessionManagerPluginWithStreams(ctx, region, session, creds, tty, tty, tty)
+		})
 	})
 	if ctx.Err() != nil {
 		return fmt.Errorf("interactive connection ended (%w); Boundary session %s may still be running and must be stopped separately", ctx.Err(), sessionID)

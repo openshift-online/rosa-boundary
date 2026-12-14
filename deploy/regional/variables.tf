@@ -157,7 +157,7 @@ variable "container_image" {
 }
 
 variable "powertools_layer_revision" {
-  description = "Approved AWS Powertools Python 3.11 x86_64 layer revision for create-investigation ZIP in this region. Null means no approval."
+  description = "Approved AWS Powertools Python 3.14 x86_64 layer revision for create-investigation ZIP in this region. Null means no approval."
   type        = number
   default     = null
 
@@ -168,7 +168,7 @@ variable "powertools_layer_revision" {
 }
 
 variable "lambda_ecr_destination_source_region" {
-  description = "Source Region for the ordinary Lambda ECR image repository. When nonempty, create a matching destination repository in this Region; leave empty in the source Region, where the account root owns the repository."
+  description = "Source AWS Region for the Lambda ECR repository. Set to create this Region's replica; leave empty in the source Region, where the account root owns the repository."
   type        = string
   default     = ""
 

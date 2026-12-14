@@ -82,9 +82,9 @@ resource "aws_lambda_function" "create_investigation" {
   role             = data.aws_iam_role.create_investigation_lambda.arn
   handler          = "handler.lambda_handler"
   source_code_hash = data.archive_file.create_investigation_lambda.output_base64sha256
-  runtime          = "python3.11"
+  runtime          = "python3.14"
   architectures    = ["x86_64"]
-  layers           = var.powertools_layer_revision == null ? [] : ["arn:aws:lambda:${var.aws_region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python311-x86_64:${var.powertools_layer_revision}"]
+  layers           = var.powertools_layer_revision == null ? [] : ["arn:aws:lambda:${var.aws_region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:${var.powertools_layer_revision}"]
 
   timeout     = 300
   memory_size = 256

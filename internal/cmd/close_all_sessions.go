@@ -41,8 +41,6 @@ func closeAllSessions(cmd *cobra.Command, client sessionCloser, subject, account
 	if err != nil {
 		return err
 	}
-	progress := progressFor(cmd.Context())
-	progress.phase(1, "Finding your active sessions")
 	tasks, err := client.ListRunningTasks(cmd.Context(), "RUNNING")
 	if err != nil {
 		return fmt.Errorf("cannot list active sessions; no sessions were closed: %w", err)
@@ -58,7 +56,6 @@ func closeAllSessions(cmd *cobra.Command, client sessionCloser, subject, account
 		printStopSessionTarget(selectedProfile, account, region, task.TaskID, &task)
 	}
 	if len(targets) > 0 && !stopYes {
-		progress.pause()
 		if err := requireTerminal(); err != nil {
 			return fmt.Errorf("--yes is required without a terminal: %w", err)
 		}
@@ -73,8 +70,7 @@ func closeAllSessions(cmd *cobra.Command, client sessionCloser, subject, account
 	ids := make([]string, 0, len(targets))
 	var failures []error
 	// Request every stop before waiting for any task's shutdown.
-	for i, task := range targets {
-		progress.phase(2, fmt.Sprintf("Requesting stops (%d/%d)", i+1, len(targets)))
+	for _, task := range targets {
 		if err := client.StopTask(cmd.Context(), task.TaskID, stopReason); err != nil {
 			failures = append(failures, fmt.Errorf("session %s stop failed: %w", task.TaskID, err))
 			continue
@@ -83,8 +79,7 @@ func closeAllSessions(cmd *cobra.Command, client sessionCloser, subject, account
 		output.Status("Session %s stop requested; investigation remains open", task.TaskID)
 	}
 	if stopWait {
-		for i, id := range ids {
-			progress.phase(3, fmt.Sprintf("Waiting for stops (%d/%d)", i+1, len(ids)))
+		for _, id := range ids {
 			if err := client.WaitForStopped(cmd.Context(), id); err != nil {
 				failures = append(failures, fmt.Errorf("session %s did not reach STOPPED: %w", id, err))
 			}
@@ -93,7 +88,6 @@ func closeAllSessions(cmd *cobra.Command, client sessionCloser, subject, account
 	if len(failures) > 0 {
 		return fmt.Errorf("bulk close incomplete (stop requested for %s); check session list --status all and verify audit evidence: %w", strings.Join(ids, ", "), errors.Join(failures...))
 	}
-	progress.pause()
 	if format == "json" {
 		status := "STOPPING"
 		if stopWait {

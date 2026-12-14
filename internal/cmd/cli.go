@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/openshift-online/rosa-boundary/internal/auth"
@@ -45,7 +47,7 @@ func buildRootCommand() *cobra.Command {
 			commandCancel = nil
 		}
 	}
-	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
+	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), buildAuditCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
 		return err
 	}})
@@ -54,7 +56,7 @@ func buildRootCommand() *cobra.Command {
 
 // commandPreRun runs only after Cobra validates arguments and flags. Offline
 // config operations never resolve environment values or request credentials.
-func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
+func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 	output.Verbose = verbose
 	if cmd.HasAvailableSubCommands() || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
 		return nil
@@ -69,10 +71,10 @@ func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 	}
 	if deadline == 0 && !cmd.Flags().Changed("timeout") {
 		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-		if err != nil {
-			deadline = 5 * time.Minute
-		} else {
+		if err == nil {
 			_ = tty.Close()
+		} else if !flagBool(cmd, "auto-renew") {
+			deadline = 5 * time.Minute
 		}
 	} else if deadline == 0 {
 		return inputError(cmd, fmt.Errorf("--timeout must be greater than zero"))
@@ -82,7 +84,10 @@ func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 		commandCancel = cancel
 		cmd.SetContext(ctx)
 	}
-	progress := newOperationProgress(format)
+	var progress *operationProgress
+	if usesOperationProgress(cmd, args) {
+		progress = newOperationProgress(format)
+	}
 	if progress != nil {
 		cmd.SetContext(context.WithValue(cmd.Context(), operationProgressKey{}, progress))
 		defer func() {
@@ -91,7 +96,7 @@ func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 			}
 		}()
 	}
-	if cmd.Parent() != nil && cmd.Parent().Name() == "config" || cmd.Name() == "login" {
+	if cmd.Parent() != nil && cmd.Parent().Name() == "config" || cmd.Name() == "login" || isAuditCommand(cmd) {
 		return nil
 	}
 	flags := map[string]string{}
@@ -462,6 +467,11 @@ func buildSessionCommand() *cobra.Command {
 	join.Flags().String("ocm-auth-flow", "", "OCM-only sign-in override: auth-code or device (requires --renew-ocm)")
 	addAutoCloseFlags(join)
 	deploymentFlags(join, true, false)
+	upload := commandLeaf("upload <session-id> <local-file> [remote-path]", "Upload a file to a running session", validateSessionUploadArgs, runSessionUpload)
+	upload.Long = "Stream one regular local file as raw bytes through a single ECS Exec/Session Manager session. The receiver verifies the byte count and SHA-256 before installing the file."
+	upload.Example = `  rosa-boundary session upload task-123 ./bundle.tar.gz /tmp/bundle.tar.gz`
+	upload.Flags().Bool("overwrite", false, "Replace an existing remote file after verifying the upload")
+	deploymentFlags(upload, true, false)
 	stop := commandLeaf("close [session-id]", "Close a session without closing its investigation", cobra.ArbitraryArgs, func(cmd *cobra.Command, args []string) error {
 		stopReason, stopWait, stopYes = flagString(cmd, "reason"), flagBool(cmd, "wait"), flagBool(cmd, "yes")
 		if flagBool(cmd, "all") {
@@ -495,15 +505,29 @@ func buildSessionCommand() *cobra.Command {
 	configure := commandGroup("configure", "Obtain and configure credentials")
 	clear := commandGroup("clear", "Remove session credentials")
 	configureOCM := commandLeaf("ocm [session-id]", "Obtain fresh OCM access for a session", optionalCredentialSessionID, func(cmd *cobra.Command, args []string) error {
+		if flagBool(cmd, "auto-renew") {
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			cmd.SetContext(ctx)
+		}
 		credentialsOCMFlow = flagString(cmd, "auth-flow")
 		return runCredentialsConfigureOCM(cmd, args)
 	})
-	configureOCM.Long = "Obtain fresh OCM access for a session. Without a session ID, discover your RUNNING sessions and suggest a command without changing credentials."
+	configureOCM.Long = `Obtain fresh OCM access for a session. Without a session ID, discover your RUNNING
+sessions and suggest a command without changing credentials.
+Add --auto-renew to keep renewing in the foreground, without a shell, until you
+press Ctrl+C. Renewal keeps the session's OCM credentials and its Backplane
+kubeconfig tokens valid while no shell is attached. Stopping does not clear
+credentials or stop the session. The refresh grant stays on this workstation.`
+	configureOCM.Flags().Bool("auto-renew", false, "Keep renewing credentials until stopped (no default deadline)")
 	configureOCM.Flags().String("ocm-url", "", "OCM environment or approved canonical URL")
 	configureOCM.Flags().String("auth-flow", "", "OCM-only override: auth-code or device")
 	configureOCM.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
 		if err := optionalCredentialSessionID(cmd, args); err != nil {
 			return err
+		}
+		if flagBool(cmd, "auto-renew") && len(args) == 0 {
+			return errors.New("--auto-renew requires a session ID")
 		}
 		if flow := flagString(cmd, "auth-flow"); cmd.Flags().Changed("auth-flow") && flow != "auth-code" && flow != "device" {
 			return fmt.Errorf("invalid --auth-flow %q: use auth-code or device", flow)
@@ -523,7 +547,7 @@ func buildSessionCommand() *cobra.Command {
 	configure.AddCommand(configureOCM)
 	clear.AddCommand(clearOCM)
 	credentials.AddCommand(configure, clear)
-	group.AddCommand(start, list, join, stop, credentials)
+	group.AddCommand(start, list, join, upload, stop, credentials)
 	return group
 }
 

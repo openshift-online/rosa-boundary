@@ -143,18 +143,9 @@ func newIAMPostgresStore(ctx context.Context, dbCfg IAMDBConfig, poolCfg Postgre
 		db.SetConnMaxLifetime(poolCfg.ConnMaxLifetime)
 	}
 
-	if err := db.PingContext(ctx); err != nil {
-		if closeErr := db.Close(); closeErr != nil {
-			logger.WithError(closeErr).Warn("Failed to close database after ping failure")
-		}
-		return nil, fmt.Errorf("pinging postgres database: %w", err)
-	}
-
-	if err := runMigrations(ctx, db, "postgres"); err != nil {
-		if closeErr := db.Close(); closeErr != nil {
-			logger.WithError(closeErr).Warn("Failed to close database after migration failure")
-		}
-		return nil, fmt.Errorf("running postgres migrations: %w", err)
+	db, err = openSQLStore(ctx, db, "postgres", logger)
+	if err != nil {
+		return nil, err
 	}
 
 	logger.Info("PostgreSQL database initialized (IAM token authentication)")

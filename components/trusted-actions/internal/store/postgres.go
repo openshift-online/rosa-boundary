@@ -50,18 +50,9 @@ func NewPostgresStore(ctx context.Context, dsn string, cfg PostgresConfig, logge
 		db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 	}
 
-	if err := db.PingContext(ctx); err != nil {
-		if closeErr := db.Close(); closeErr != nil {
-			logger.WithError(closeErr).Warn("Failed to close database after ping failure")
-		}
-		return nil, fmt.Errorf("pinging postgres database: %w", err)
-	}
-
-	if err := runMigrations(ctx, db, "postgres"); err != nil {
-		if closeErr := db.Close(); closeErr != nil {
-			logger.WithError(closeErr).Warn("Failed to close database after migration failure")
-		}
-		return nil, fmt.Errorf("running postgres migrations: %w", err)
+	db, err = openSQLStore(ctx, db, "postgres", logger)
+	if err != nil {
+		return nil, err
 	}
 
 	logger.Info("PostgreSQL database initialized")
@@ -197,16 +188,8 @@ func (s *PostgresStore) UpdateExecutionWithResult(ctx context.Context, id uuid.U
 	}()
 
 	updateQ := s.db.Rebind(`UPDATE executions SET status = ?, reason = ?, updated_at = ?, completed_at = ? WHERE id = ?`)
-	result, err := tx.ExecContext(ctx, updateQ, status, reason, time.Now().UTC(), completedAt, id.String())
-	if err != nil {
+	if err := execExpectRows(ctx, tx, updateQ, status, reason, time.Now().UTC(), completedAt, id.String()); err != nil {
 		return fmt.Errorf("updating execution status: %w", err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("checking rows affected: %w", err)
-	}
-	if n == 0 {
-		return fmt.Errorf("updating execution status: %w", ErrNotFound)
 	}
 
 	deleteQ := s.db.Rebind(`DELETE FROM executions_output WHERE exec_id = ?`)
@@ -221,7 +204,7 @@ func (s *PostgresStore) UpdateExecutionWithResult(ctx context.Context, id uuid.U
 		}
 
 		insertQ := s.db.Rebind(`INSERT INTO executions_output (` + outputColumns + `) VALUES (?, ?, ?, ?)`)
-		if _, err := tx.ExecContext(ctx, insertQ, uuid.New().String(), id.String(), output.Message, string(resourcesData)); err != nil {
+		if err := execExpectRows(ctx, tx, insertQ, uuid.New().String(), id.String(), output.Message, string(resourcesData)); err != nil {
 			return fmt.Errorf("creating execution output: %w", err)
 		}
 	}

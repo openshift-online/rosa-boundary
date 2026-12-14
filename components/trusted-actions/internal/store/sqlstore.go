@@ -65,22 +65,22 @@ type sqlStore[E executionRow, O outputRow, A auditRow] struct {
 // fails the pool is closed before the error is returned, so a failed
 // constructor never leaks connections. Backend-specific DSN handling, pool
 // tuning, and connectors stay with each constructor.
-func openSQLStore(ctx context.Context, db *sqlx.DB, dialect string, logger *logrus.Logger) (*sqlx.DB, error) {
+func openSQLStore(ctx context.Context, db *sqlx.DB, migrationsDir string, logger *logrus.Logger) error {
 	if err := db.PingContext(ctx); err != nil {
 		if closeErr := db.Close(); closeErr != nil {
 			logger.WithError(closeErr).Warn("Failed to close database after ping failure")
 		}
-		return nil, fmt.Errorf("pinging %s database: %w", dialect, err)
+		return fmt.Errorf("pinging %s database: %w", migrationsDir, err)
 	}
 
-	if err := runMigrations(ctx, db, dialect); err != nil {
+	if err := runMigrations(ctx, db, migrationsDir); err != nil {
 		if closeErr := db.Close(); closeErr != nil {
 			logger.WithError(closeErr).Warn("Failed to close database after migration failure")
 		}
-		return nil, fmt.Errorf("running %s migrations: %w", dialect, err)
+		return fmt.Errorf("running %s migrations: %w", migrationsDir, err)
 	}
 
-	return db, nil
+	return nil
 }
 
 // execExpectRows executes a statement inside tx and reports ErrNotFound when

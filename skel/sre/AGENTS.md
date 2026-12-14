@@ -45,6 +45,29 @@ SOP and skill rather than relying on a generic troubleshooting recipe.
   login; stop and resolve any mismatch before proceeding.
 - Follow the applicable SOP's approval requirements. Do not create debug workloads,
   collect broad diagnostics, or perform remediation without appropriate approval.
+- Use `neighbors for <cluster-id>` to look up related clusters in the active OCM
+  environment (`neighbors schema` shows the JSON format). Discovery does not
+  authorize access to those clusters.
+
+## Trusted Actions
+
+- Use `rta action list` to discover available actions and `rta action describe
+  <action>` to check scope, type, and parameters. Prefer the narrowest read-only
+  action that answers the question.
+- Confirm the authorized cluster and environment, then use `rta action run
+  <action> --cluster <cluster-id> --audit-reference-link <reference>` with the
+  real audit reference and any action-specific `--param key=value` flags. If
+  access is denied or no action fits, report the blocker.
+- To run independent actions in parallel, put them in separate `parallel_groups`
+  in a YAML file and use `rta script run <file> --cluster <cluster-id>
+  --audit-reference-link <reference>`. Actions within a group run in order.
+  The JSON report includes each action's output and can be large; filter it to
+  the results you need before displaying it.
+- Submissions are asynchronous; `rta action run` waits for output by default.
+  With `--no-wait`, save the execution ID and poll it with `rta execution get
+  <id>` every few seconds, with a time limit. On `succeeded`, use
+  `rta execution output <id>`; on `failed` or `timed_out`, report the status.
+  If the client stops waiting, check the existing execution before retrying.
 
 ## Evidence and Credentials
 

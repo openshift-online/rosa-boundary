@@ -10,7 +10,7 @@ The synchronous API layer (router → middleware → handlers → store) and asy
 
 The [server entry point](cmd/server/main.go) owns middleware order: logging, request ID, recovery, real IP, 60-second timeout and permissive CORS are global. Within the action API, authentication precedes auditing, which wraps API and action authorization; the health check is outside that chain. Request audit rows carry caller identity and may link to executions. Execution decision/outcome logging is separate from request audit and from Boundary's audit trail. Do not assume that unauthenticated requests produce database audit rows, or that the legacy `ROSA_TA_ALLOWED_ACCOUNTS` setting enforces an account allowlist: it is parsed, but is not wired into authorization.
 
-Use SQLite for local development and Postgres for deployed storage. Execution metadata and output are stored separately; callers can retrieve output after completion. See the [generated execution flow](../../openwiki/workflows/trusted-actions-execution.md) and [audit reference](../../openwiki/operations/trusted-actions-audit.md).
+Use SQLite for local development and for network-isolated CI: Prow runs `make test` without a database service or network, and the store unit tests use `NewSQLiteStore(":memory:")`. Use Postgres (Aurora) for deployed storage. Execution metadata and output are stored separately; callers can retrieve output after completion. See the [generated execution flow](../../openwiki/workflows/trusted-actions-execution.md) and [audit reference](../../openwiki/operations/trusted-actions-audit.md).
 
 ## Configuration file
 

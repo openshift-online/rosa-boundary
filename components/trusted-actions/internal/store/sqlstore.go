@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -46,9 +47,9 @@ type auditRow interface {
 }
 
 // sqlStore holds the backend-agnostic SQL implementation shared by the SQLite
-// and Postgres stores. E, O, and A are each backend's row types; the read and
-// lifecycle methods are written once here, while each backend keeps its
-// dialect, constructors, and write/claim methods.
+// and Postgres stores. E, O, and A are each backend's row types; reads and
+// execution writes are written once here, while each backend keeps its
+// dialect, constructors, claims, and audit queries.
 type sqlStore[E executionRow, O outputRow, A auditRow] struct {
 	db      *sqlx.DB
 	logger  *logrus.Logger
@@ -188,6 +189,93 @@ func buildAuditWhere(filter AuditFilter) ([]string, []interface{}) {
 	}
 
 	return clauses, args
+}
+
+// CreateExecution inserts one execution row. Params are stored as raw JSON
+// text when set, and every timestamp goes through the dialect so SQLite keeps
+// fixed-width TEXT while Postgres keeps native TIMESTAMPTZ.
+func (s *sqlStore[E, O, A]) CreateExecution(ctx context.Context, exec *models.Execution) error {
+	var paramsStr *string
+	if exec.Params != nil {
+		p := string(*exec.Params)
+		paramsStr = &p
+	}
+
+	q := s.dialect.rebind(`
+		INSERT INTO executions (
+			id, action, status, reason, approval_state, username, target_cluster,
+			jira, dry_run, force, params, scope, type, revision,
+			manifest_work_name,
+			runner_seconds, upload_seconds, duration_seconds,
+			created_at, updated_at, completed_at
+		) VALUES (
+			?, ?, ?, ?, ?, ?, ?,
+			?, ?, ?, ?, ?, ?, ?,
+			?,
+			?, ?, ?,
+			?, ?, ?
+		)`)
+
+	_, err := s.db.ExecContext(ctx, q,
+		exec.ID.String(), exec.Action, exec.Status, exec.Reason, exec.ApprovalState, exec.Username, exec.TargetCluster,
+		exec.AuditReferenceLink, exec.DryRun, exec.Force, paramsStr, exec.Scope, exec.Type, exec.Revision,
+		exec.ManifestWorkName,
+		exec.RunnerSeconds, exec.UploadSeconds, exec.DurationSeconds,
+		s.dialect.encodeTime(exec.CreatedAt), s.dialect.encodeTime(exec.UpdatedAt),
+		s.dialect.encodeTimePtr(exec.CompletedAt),
+	)
+	if err != nil {
+		return fmt.Errorf("inserting execution: %w", err)
+	}
+	return nil
+}
+
+// UpdateExecutionWithResult applies the terminal state and replaces the
+// execution's output row in one transaction: status update (which reports
+// ErrNotFound for a missing execution), output delete, optional output insert,
+// commit. BeginTxx runs on the single SQLite connection there, and on an
+// ordinary pooled connection for Postgres.
+func (s *sqlStore[E, O, A]) UpdateExecutionWithResult(ctx context.Context, id uuid.UUID, status, reason string, completedAt *time.Time, output *models.ExecutionOutput) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("initiating transaction: %w", err)
+	}
+	defer func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			s.logger.WithError(err).Warn("Failed to rollback transaction")
+		}
+	}()
+
+	err = execExpectRows(ctx, tx, s.dialect.rebind(
+		`UPDATE executions SET status = ?, reason = ?, updated_at = ?, completed_at = ? WHERE id = ?`),
+		status, reason, s.dialect.encodeTime(time.Now().UTC()), s.dialect.encodeTimePtr(completedAt), id.String())
+	if err != nil {
+		return fmt.Errorf("updating execution status: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, s.dialect.rebind(
+		`DELETE FROM executions_output WHERE exec_id = ?`), id.String()); err != nil {
+		return fmt.Errorf("deleting execution output: %w", err)
+	}
+
+	if output != nil {
+		resourcesData, err := json.Marshal(output.Resources)
+		if err != nil {
+			return fmt.Errorf("serialising execution output resources: %w", err)
+		}
+
+		err = execExpectRows(ctx, tx, s.dialect.rebind(
+			`INSERT INTO executions_output (`+outputColumns+`) VALUES (?, ?, ?, ?)`),
+			uuid.New().String(), id.String(), output.Message, string(resourcesData))
+		if err != nil {
+			return fmt.Errorf("creating execution output: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing transaction: %w", err)
+	}
+	return nil
 }
 
 func (s *sqlStore[E, O, A]) Close() error {

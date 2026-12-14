@@ -21,9 +21,28 @@ import (
 // local testing against a real Postgres instance and for production deployments
 // on AWS RDS or Aurora PostgreSQL.
 type PostgresStore struct {
-	db     *sqlx.DB
-	logger *logrus.Logger
+	*sqlStore[pgExecutionRow, pgExecutionOutputRow, pgAuditRow]
 }
+
+// postgresDialect encodes values for PostgreSQL: native TIMESTAMPTZ values and
+// $N placeholders.
+type postgresDialect struct{}
+
+func (postgresDialect) rebind(query string) string {
+	return sqlx.Rebind(sqlx.DOLLAR, query)
+}
+
+func (postgresDialect) encodeTime(t time.Time) any { return t.UTC() }
+
+func (postgresDialect) encodeTimePtr(t *time.Time) any {
+	if t == nil {
+		return (*time.Time)(nil)
+	}
+	utc := t.UTC()
+	return &utc
+}
+
+func (postgresDialect) migrationsDir() string { return "postgres" }
 
 var _ Store = (*PostgresStore)(nil)
 
@@ -50,18 +69,24 @@ func NewPostgresStore(ctx context.Context, dsn string, cfg PostgresConfig, logge
 		db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 	}
 
-	db, err = openSQLStore(ctx, db, "postgres", logger)
+	db, err = openSQLStore(ctx, db, postgresDialect{}.migrationsDir(), logger)
 	if err != nil {
 		return nil, err
 	}
 
 	logger.Info("PostgreSQL database initialized")
 
-	return &PostgresStore{db: db, logger: logger}, nil
+	return newPostgresStore(db, logger), nil
 }
 
-func (s *PostgresStore) Close() error {
-	return s.db.Close()
+// newPostgresStore wraps an opened, migrated pool in the shared store using
+// Postgres row types and dialect. Both constructors use it.
+func newPostgresStore(db *sqlx.DB, logger *logrus.Logger) *PostgresStore {
+	return &PostgresStore{sqlStore: &sqlStore[pgExecutionRow, pgExecutionOutputRow, pgAuditRow]{
+		db:      db,
+		logger:  logger,
+		dialect: postgresDialect{},
+	}}
 }
 
 func (s *PostgresStore) CreateExecution(ctx context.Context, exec *models.Execution) error {
@@ -97,83 +122,6 @@ func (s *PostgresStore) CreateExecution(ctx context.Context, exec *models.Execut
 		return fmt.Errorf("inserting execution: %w", err)
 	}
 	return nil
-}
-
-func (s *PostgresStore) GetExecution(ctx context.Context, id uuid.UUID) (*models.Execution, error) {
-	q := s.db.Rebind("SELECT " + executionColumns + " FROM executions WHERE id = ?")
-	row := s.db.QueryRowxContext(ctx, q, id.String())
-
-	var raw pgExecutionRow
-	if err := row.StructScan(&raw); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("querying execution: %w", err)
-	}
-
-	return raw.toModel()
-}
-
-func (s *PostgresStore) GetExecutionOutput(ctx context.Context, execId uuid.UUID) (*models.ExecutionOutput, error) {
-	q := s.db.Rebind("SELECT " + outputColumns + " FROM executions_output WHERE exec_id = ?")
-	row := s.db.QueryRowxContext(ctx, q, execId.String())
-
-	var raw pgExecutionOutputRow
-	if err := row.StructScan(&raw); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("querying execution output: %w", err)
-	}
-
-	return raw.toModel()
-}
-
-func (s *PostgresStore) ListExecutions(ctx context.Context, filter ExecutionFilter) (*ExecutionListResult, error) {
-	where, args := buildExecutionWhere(filter)
-	if filter.Since != nil {
-		where = append(where, "created_at >= ?")
-		args = append(args, filter.Since.UTC())
-	}
-
-	whereClause := ""
-	if len(where) > 0 {
-		whereClause = "WHERE " + strings.Join(where, " AND ")
-	}
-
-	countQ := s.db.Rebind(fmt.Sprintf("SELECT COUNT(*) FROM executions %s", whereClause))
-	var total int
-	if err := s.db.GetContext(ctx, &total, countQ, args...); err != nil {
-		return nil, fmt.Errorf("counting executions: %w", err)
-	}
-
-	limit := clampLimit(filter.Limit, 20, 100)
-	offset := clampOffset(filter.Offset)
-
-	q := s.db.Rebind(fmt.Sprintf(
-		"SELECT %s FROM executions %s ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
-		executionColumns, whereClause))
-	args = append(args, limit, offset)
-
-	var rows []pgExecutionRow
-	if err := s.db.SelectContext(ctx, &rows, q, args...); err != nil {
-		return nil, fmt.Errorf("listing executions: %w", err)
-	}
-
-	items := make([]models.Execution, 0, len(rows))
-	for _, row := range rows {
-		exec, err := row.toModel()
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, *exec)
-	}
-
-	return &ExecutionListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
-}
-
-func (s *PostgresStore) CountExecutions(ctx context.Context, filter ExecutionCountFilter) (*ExecutionCountResult, error) {
-	return countExecutions(ctx, s.db, filter)
 }
 
 func (s *PostgresStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUID, status, reason string, completedAt *time.Time, output *models.ExecutionOutput) error {
@@ -349,7 +297,7 @@ type pgExecutionRow struct {
 	CompletedAt        *time.Time `db:"completed_at"`
 }
 
-func (r *pgExecutionRow) toModel() (*models.Execution, error) {
+func (r pgExecutionRow) toModel() (*models.Execution, error) {
 	id, err := uuid.Parse(r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("parsing execution id: %w", err)
@@ -398,7 +346,7 @@ type pgExecutionOutputRow struct {
 	Resources string `db:"resources"`
 }
 
-func (r *pgExecutionOutputRow) toModel() (*models.ExecutionOutput, error) {
+func (r pgExecutionOutputRow) toModel() (*models.ExecutionOutput, error) {
 	var resources []map[string]interface{}
 	if err := json.Unmarshal([]byte(r.Resources), &resources); err != nil {
 		return nil, fmt.Errorf("parsing execution output resources: %w", err)
@@ -420,7 +368,7 @@ type pgAuditRow struct {
 	TargetCluster      *string   `db:"target_cluster"`
 }
 
-func (r *pgAuditRow) toModel() (*models.AuditEntry, error) {
+func (r pgAuditRow) toModel() (*models.AuditEntry, error) {
 	id, err := uuid.Parse(r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("parsing audit entry id: %w", err)

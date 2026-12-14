@@ -1,0 +1,316 @@
+package store
+
+// The database keeps its original jira columns for existing audit history and
+// storage compatibility; the API exposes their values as audit_reference_link.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
+	"github.com/sirupsen/logrus"
+
+	"github.com/openshift-online/rosa-trusted-actions/internal/models"
+)
+
+// sqlDialect owns the backend-specific value and SQL encoding: placeholder
+// rebinding, timestamp encoding, and the on-disk migration directory name.
+// It deliberately holds no database handle so the shared store can drive
+// either backend.
+type sqlDialect interface {
+	rebind(query string) string
+	encodeTime(t time.Time) any
+	encodeTimePtr(t *time.Time) any
+	migrationsDir() string
+}
+
+// executionRow is implemented by each backend's execution row type, whose
+// toModel method translates one scanned row into the API model.
+type executionRow interface {
+	toModel() (*models.Execution, error)
+}
+
+// outputRow is implemented by each backend's execution output row type.
+type outputRow interface {
+	toModel() (*models.ExecutionOutput, error)
+}
+
+// auditRow is implemented by each backend's audit row type.
+type auditRow interface {
+	toModel() (*models.AuditEntry, error)
+}
+
+// sqlStore holds the backend-agnostic SQL implementation shared by the SQLite
+// and Postgres stores. E, O, and A are each backend's row types; the read and
+// lifecycle methods are written once here, while each backend keeps its
+// dialect, constructors, and write/claim methods.
+type sqlStore[E executionRow, O outputRow, A auditRow] struct {
+	db      *sqlx.DB
+	logger  *logrus.Logger
+	dialect sqlDialect
+}
+
+// openSQLStore completes the backend-agnostic half of store construction:
+// verify the connection, then apply the dialect's migrations. If either step
+// fails the pool is closed before the error is returned, so a failed
+// constructor never leaks connections. Backend-specific DSN handling, pool
+// tuning, and connectors stay with each constructor.
+func openSQLStore(ctx context.Context, db *sqlx.DB, dialect string, logger *logrus.Logger) (*sqlx.DB, error) {
+	if err := db.PingContext(ctx); err != nil {
+		if closeErr := db.Close(); closeErr != nil {
+			logger.WithError(closeErr).Warn("Failed to close database after ping failure")
+		}
+		return nil, fmt.Errorf("pinging %s database: %w", dialect, err)
+	}
+
+	if err := runMigrations(ctx, db, dialect); err != nil {
+		if closeErr := db.Close(); closeErr != nil {
+			logger.WithError(closeErr).Warn("Failed to close database after migration failure")
+		}
+		return nil, fmt.Errorf("running %s migrations: %w", dialect, err)
+	}
+
+	return db, nil
+}
+
+// execExpectRows executes a statement inside tx and reports ErrNotFound when
+// it affects no rows. Both backends use it for the status update and output
+// insert so a missing parent row is detected identically.
+func execExpectRows(ctx context.Context, tx *sqlx.Tx, query string, args ...any) error {
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("checking rows affected: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Column lists used by both SQLiteStore and PostgresStore. The order must
+// match the corresponding *Row struct field order for sqlx StructScan.
+const executionColumns = `id, action, status, reason, approval_state, username, target_cluster,
+	jira, dry_run, force, params, scope, type, revision,
+	manifest_work_name,
+	runner_seconds, upload_seconds, duration_seconds,
+	created_at, updated_at, completed_at`
+
+const outputColumns = `id, exec_id, message, resources`
+
+const auditColumns = `id, timestamp, method, path, username, status_code,
+	action, execution_id, jira, approval_state, target_cluster`
+
+// buildExecutionWhere constructs WHERE clauses for execution queries. Placeholders
+// are written as "?" and must be rebound for Postgres via the dialect before use.
+//
+// The Since filter is intentionally excluded: timestamp formatting differs
+// between SQLite (fixed-width TEXT) and Postgres (native TIMESTAMPTZ). The
+// shared list query appends the Since clause using the dialect's encoding.
+func buildExecutionWhere(filter ExecutionFilter) ([]string, []interface{}) {
+	var clauses []string
+	var args []interface{}
+
+	if filter.Status != nil {
+		clauses = append(clauses, "status = ?")
+		args = append(args, *filter.Status)
+	}
+	if filter.Action != nil {
+		clauses = append(clauses, "action = ?")
+		args = append(args, *filter.Action)
+	}
+	if filter.Target != nil {
+		clauses = append(clauses, "target_cluster = ?")
+		args = append(args, *filter.Target)
+	}
+	if filter.Operator != nil {
+		clauses = append(clauses, "username = ?")
+		args = append(args, *filter.Operator)
+	}
+	if filter.Scope != nil {
+		clauses = append(clauses, "scope = ?")
+		args = append(args, *filter.Scope)
+	}
+	if filter.Type != nil {
+		clauses = append(clauses, "type = ?")
+		args = append(args, *filter.Type)
+	}
+	if filter.ApprovalState != nil {
+		clauses = append(clauses, "approval_state = ?")
+		args = append(args, *filter.ApprovalState)
+	}
+	if filter.DryRun != nil {
+		clauses = append(clauses, "dry_run = ?")
+		args = append(args, *filter.DryRun)
+	}
+	if filter.Force != nil {
+		clauses = append(clauses, "force = ?")
+		args = append(args, *filter.Force)
+	}
+
+	return clauses, args
+}
+
+// buildAuditWhere constructs WHERE clauses for audit queries. Same placeholder
+// convention as buildExecutionWhere; Since is excluded for the same reason and
+// is appended by each backend's ListAuditEntries.
+func buildAuditWhere(filter AuditFilter) ([]string, []interface{}) {
+	var clauses []string
+	var args []interface{}
+
+	if filter.Action != nil {
+		clauses = append(clauses, "action = ?")
+		args = append(args, *filter.Action)
+	}
+	if filter.Target != nil {
+		clauses = append(clauses, "target_cluster = ?")
+		args = append(args, *filter.Target)
+	}
+	if filter.Operator != nil {
+		clauses = append(clauses, "username = ?")
+		args = append(args, *filter.Operator)
+	}
+	if filter.Method != nil {
+		clauses = append(clauses, "method = ?")
+		args = append(args, *filter.Method)
+	}
+	if filter.ApprovalState != nil {
+		clauses = append(clauses, "approval_state = ?")
+		args = append(args, *filter.ApprovalState)
+	}
+
+	return clauses, args
+}
+
+func (s *sqlStore[E, O, A]) Close() error {
+	return s.db.Close()
+}
+
+func (s *sqlStore[E, O, A]) GetExecution(ctx context.Context, id uuid.UUID) (*models.Execution, error) {
+	q := s.dialect.rebind("SELECT " + executionColumns + " FROM executions WHERE id = ?")
+	row := s.db.QueryRowxContext(ctx, q, id.String())
+
+	var raw E
+	if err := row.StructScan(&raw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("querying execution: %w", err)
+	}
+
+	return raw.toModel()
+}
+
+func (s *sqlStore[E, O, A]) GetExecutionOutput(ctx context.Context, execId uuid.UUID) (*models.ExecutionOutput, error) {
+	q := s.dialect.rebind("SELECT " + outputColumns + " FROM executions_output WHERE exec_id = ?")
+	row := s.db.QueryRowxContext(ctx, q, execId.String())
+
+	var raw O
+	if err := row.StructScan(&raw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("querying execution output: %w", err)
+	}
+
+	return raw.toModel()
+}
+
+func (s *sqlStore[E, O, A]) ListExecutions(ctx context.Context, filter ExecutionFilter) (*ExecutionListResult, error) {
+	where, args := buildExecutionWhere(filter)
+	if filter.Since != nil {
+		where = append(where, "created_at >= ?")
+		args = append(args, s.dialect.encodeTime(*filter.Since))
+	}
+
+	whereClause := ""
+	if len(where) > 0 {
+		whereClause = "WHERE " + strings.Join(where, " AND ")
+	}
+
+	var total int
+	countQuery := s.dialect.rebind(fmt.Sprintf("SELECT COUNT(*) FROM executions %s", whereClause))
+	if err := s.db.GetContext(ctx, &total, countQuery, args...); err != nil {
+		return nil, fmt.Errorf("counting executions: %w", err)
+	}
+
+	limit := clampLimit(filter.Limit, 20, 100)
+	offset := clampOffset(filter.Offset)
+
+	query := s.dialect.rebind(fmt.Sprintf(
+		"SELECT %s FROM executions %s ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?",
+		executionColumns, whereClause))
+	args = append(args, limit, offset)
+
+	var rows []E
+	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
+		return nil, fmt.Errorf("listing executions: %w", err)
+	}
+
+	items := make([]models.Execution, 0, len(rows))
+	for _, row := range rows {
+		exec, err := row.toModel()
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, *exec)
+	}
+
+	return &ExecutionListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
+}
+
+// CountExecutions returns counts grouped by status for the statuses in
+// filter.Status. An empty filter returns an empty result without querying.
+func (s *sqlStore[E, O, A]) CountExecutions(ctx context.Context, filter ExecutionCountFilter) (*ExecutionCountResult, error) {
+	if len(filter.Status) == 0 {
+		return &ExecutionCountResult{Items: []ExecutionCountStatusTotal{}}, nil
+	}
+
+	placeholders := make([]string, len(filter.Status))
+	args := make([]interface{}, len(filter.Status))
+	for i, status := range filter.Status {
+		placeholders[i] = "?"
+		args[i] = status
+	}
+	query := s.dialect.rebind("SELECT status, COUNT(*) AS total FROM executions WHERE status IN (" +
+		strings.Join(placeholders, ", ") + ") GROUP BY status ORDER BY status")
+
+	var rows []struct {
+		Status string `db:"status"`
+		Total  int    `db:"total"`
+	}
+	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
+		return nil, fmt.Errorf("counting executions: %w", err)
+	}
+
+	items := make([]ExecutionCountStatusTotal, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, ExecutionCountStatusTotal{Status: row.Status, Total: row.Total})
+	}
+	return &ExecutionCountResult{Items: items}, nil
+}
+
+func clampLimit(v, defaultVal, max int) int {
+	if v <= 0 {
+		return defaultVal
+	}
+	if v > max {
+		return max
+	}
+	return v
+}
+
+func clampOffset(v int) int {
+	if v < 0 {
+		return 0
+	}
+	return v
+}

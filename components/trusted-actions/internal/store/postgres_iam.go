@@ -143,11 +143,11 @@ func newIAMPostgresStore(ctx context.Context, dbCfg IAMDBConfig, poolCfg Postgre
 		db.SetConnMaxLifetime(poolCfg.ConnMaxLifetime)
 	}
 
-	db, err = openSQLStore(ctx, db, "postgres", logger)
+	db, err = openSQLStore(ctx, db, postgresDialect{}.migrationsDir(), logger)
 	if err != nil {
 		return nil, err
 	}
 
 	logger.Info("PostgreSQL database initialized (IAM token authentication)")
-	return &PostgresStore{db: db, logger: logger}, nil
+	return newPostgresStore(db, logger), nil
 }

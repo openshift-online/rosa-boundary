@@ -24,9 +24,24 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 // SQLiteStore implements Store using a SQLite database. Intended for local
 // development and testing; use PostgresStore for production deployments.
 type SQLiteStore struct {
-	db     *sqlx.DB
-	logger *logrus.Logger
+	*sqlStore[sqliteExecutionRow, sqliteExecutionOutputRow, sqliteAuditRow]
 }
+
+// sqliteDialect encodes values for SQLite: TEXT timestamps in the fixed-width
+// timeLayout and native "?" placeholders.
+type sqliteDialect struct{}
+
+func (sqliteDialect) rebind(query string) string { return query }
+
+func (sqliteDialect) encodeTime(t time.Time) any {
+	return t.UTC().Format(timeLayout)
+}
+
+func (sqliteDialect) encodeTimePtr(t *time.Time) any {
+	return formatTimePtr(t)
+}
+
+func (sqliteDialect) migrationsDir() string { return "sqlite" }
 
 var _ Store = (*SQLiteStore)(nil)
 
@@ -49,18 +64,18 @@ func NewSQLiteStore(ctx context.Context, dsn string, logger *logrus.Logger) (*SQ
 	// and prevents :memory: from splitting across pool connections.
 	db.SetMaxOpenConns(1)
 
-	db, err = openSQLStore(ctx, db, "sqlite", logger)
+	db, err = openSQLStore(ctx, db, sqliteDialect{}.migrationsDir(), logger)
 	if err != nil {
 		return nil, err
 	}
 
 	logger.Info("SQLite database initialized")
 
-	return &SQLiteStore{db: db, logger: logger}, nil
-}
-
-func (s *SQLiteStore) Close() error {
-	return s.db.Close()
+	return &SQLiteStore{sqlStore: &sqlStore[sqliteExecutionRow, sqliteExecutionOutputRow, sqliteAuditRow]{
+		db:      db,
+		logger:  logger,
+		dialect: sqliteDialect{},
+	}}, nil
 }
 
 func (s *SQLiteStore) CreateExecution(ctx context.Context, exec *models.Execution) error {
@@ -95,79 +110,6 @@ func (s *SQLiteStore) CreateExecution(ctx context.Context, exec *models.Executio
 		return fmt.Errorf("inserting execution: %w", err)
 	}
 	return nil
-}
-
-func (s *SQLiteStore) GetExecution(ctx context.Context, id uuid.UUID) (*models.Execution, error) {
-	row := s.db.QueryRowxContext(ctx, "SELECT "+executionColumns+" FROM executions WHERE id = ?", id.String())
-
-	var raw sqliteExecutionRow
-	if err := row.StructScan(&raw); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("querying execution: %w", err)
-	}
-
-	return raw.toModel()
-}
-
-func (s *SQLiteStore) GetExecutionOutput(ctx context.Context, execId uuid.UUID) (*models.ExecutionOutput, error) {
-	row := s.db.QueryRowxContext(ctx, "SELECT "+outputColumns+" FROM executions_output WHERE exec_id = ?", execId.String())
-
-	var raw sqliteExecutionOutputRow
-	if err := row.StructScan(&raw); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("querying execution output: %w", err)
-	}
-
-	return raw.toModel()
-}
-
-func (s *SQLiteStore) ListExecutions(ctx context.Context, filter ExecutionFilter) (*ExecutionListResult, error) {
-	where, args := buildExecutionWhere(filter)
-	if filter.Since != nil {
-		where = append(where, "created_at >= ?")
-		args = append(args, filter.Since.UTC().Format(timeLayout))
-	}
-
-	whereClause := ""
-	if len(where) > 0 {
-		whereClause = "WHERE " + strings.Join(where, " AND ")
-	}
-
-	var total int
-	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM executions %s", whereClause)
-	if err := s.db.GetContext(ctx, &total, countQuery, args...); err != nil {
-		return nil, fmt.Errorf("counting executions: %w", err)
-	}
-
-	limit := clampLimit(filter.Limit, 20, 100)
-	offset := clampOffset(filter.Offset)
-
-	query := fmt.Sprintf("SELECT %s FROM executions %s ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?", executionColumns, whereClause)
-	args = append(args, limit, offset)
-
-	var rows []sqliteExecutionRow
-	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
-		return nil, fmt.Errorf("listing executions: %w", err)
-	}
-
-	items := make([]models.Execution, 0, len(rows))
-	for _, row := range rows {
-		exec, err := row.toModel()
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, *exec)
-	}
-
-	return &ExecutionListResult{Items: items, Total: total, Limit: limit, Offset: offset}, nil
-}
-
-func (s *SQLiteStore) CountExecutions(ctx context.Context, filter ExecutionCountFilter) (*ExecutionCountResult, error) {
-	return countExecutions(ctx, s.db, filter)
 }
 
 func (s *SQLiteStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUID, status, reason string, completedAt *time.Time, output *models.ExecutionOutput) error {
@@ -339,7 +281,7 @@ type sqliteExecutionRow struct {
 	CompletedAt        *string `db:"completed_at"`
 }
 
-func (r *sqliteExecutionRow) toModel() (*models.Execution, error) {
+func (r sqliteExecutionRow) toModel() (*models.Execution, error) {
 	id, err := uuid.Parse(r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("parsing execution id: %w", err)
@@ -400,7 +342,7 @@ type sqliteExecutionOutputRow struct {
 	Resources string `db:"resources"`
 }
 
-func (r *sqliteExecutionOutputRow) toModel() (*models.ExecutionOutput, error) {
+func (r sqliteExecutionOutputRow) toModel() (*models.ExecutionOutput, error) {
 	var resources []map[string]interface{}
 	if err := json.Unmarshal([]byte(r.Resources), &resources); err != nil {
 		return nil, fmt.Errorf("parsing execution output resources: %w", err)
@@ -422,7 +364,7 @@ type sqliteAuditRow struct {
 	TargetCluster      *string `db:"target_cluster"`
 }
 
-func (r *sqliteAuditRow) toModel() (*models.AuditEntry, error) {
+func (r sqliteAuditRow) toModel() (*models.AuditEntry, error) {
 	id, err := uuid.Parse(r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("parsing audit entry id: %w", err)
@@ -472,21 +414,4 @@ func formatTimePtr(t *time.Time) *string {
 	}
 	s := t.UTC().Format(timeLayout)
 	return &s
-}
-
-func clampLimit(v, defaultVal, max int) int {
-	if v <= 0 {
-		return defaultVal
-	}
-	if v > max {
-		return max
-	}
-	return v
-}
-
-func clampOffset(v int) int {
-	if v < 0 {
-		return 0
-	}
-	return v
 }

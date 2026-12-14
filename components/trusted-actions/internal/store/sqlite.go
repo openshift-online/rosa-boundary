@@ -49,18 +49,9 @@ func NewSQLiteStore(ctx context.Context, dsn string, logger *logrus.Logger) (*SQ
 	// and prevents :memory: from splitting across pool connections.
 	db.SetMaxOpenConns(1)
 
-	if err := db.PingContext(ctx); err != nil {
-		if closeErr := db.Close(); closeErr != nil {
-			logger.WithError(closeErr).Warn("Failed to close database after ping failure")
-		}
-		return nil, fmt.Errorf("pinging database: %w", err)
-	}
-
-	if err := runMigrations(ctx, db, "sqlite"); err != nil {
-		if closeErr := db.Close(); closeErr != nil {
-			logger.WithError(closeErr).Warn("Failed to close database after migration failure")
-		}
-		return nil, fmt.Errorf("running migrations: %w", err)
+	db, err = openSQLStore(ctx, db, "sqlite", logger)
+	if err != nil {
+		return nil, err
 	}
 
 	logger.Info("SQLite database initialized")
@@ -180,9 +171,9 @@ func (s *SQLiteStore) CountExecutions(ctx context.Context, filter ExecutionCount
 }
 
 func (s *SQLiteStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUID, status, reason string, completedAt *time.Time, output *models.ExecutionOutput) error {
-	opts := &sql.TxOptions{Isolation: sql.LevelSerializable}
-
-	tx, err := s.db.BeginTx(ctx, opts)
+	// modernc.org/sqlite ignores isolation levels and SQLite already
+	// serializes transactions, so no explicit TxOptions are needed.
+	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("initiating transaction: %w", err)
 	}
@@ -192,31 +183,13 @@ func (s *SQLiteStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUI
 		}
 	}()
 
-	txExec := func(query string, mustAffectRows bool, args ...any) error {
-		result, err := tx.ExecContext(ctx, query, args...)
-		if err != nil {
-			return fmt.Errorf("updating table: %w", err)
-		}
-		if mustAffectRows {
-			n, err := result.RowsAffected()
-			if err != nil {
-				return fmt.Errorf("checking rows affected: %w", err)
-			}
-			if n == 0 {
-				return ErrNotFound
-			}
-		}
-		return nil
-	}
-
-	err = txExec(`UPDATE executions SET status = ?, reason = ?, updated_at = ?, completed_at = ? WHERE id = ?`,
-		true, status, reason, time.Now().UTC().Format(timeLayout), formatTimePtr(completedAt), id.String())
+	err = execExpectRows(ctx, tx, `UPDATE executions SET status = ?, reason = ?, updated_at = ?, completed_at = ? WHERE id = ?`,
+		status, reason, time.Now().UTC().Format(timeLayout), formatTimePtr(completedAt), id.String())
 	if err != nil {
 		return fmt.Errorf("updating execution status: %w", err)
 	}
 
-	err = txExec(`DELETE FROM executions_output WHERE exec_id = ?`, false, id.String())
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM executions_output WHERE exec_id = ?`, id.String()); err != nil {
 		return fmt.Errorf("deleting execution output: %w", err)
 	}
 
@@ -226,8 +199,8 @@ func (s *SQLiteStore) UpdateExecutionWithResult(ctx context.Context, id uuid.UUI
 			return fmt.Errorf("serialising execution output resources: %w", err)
 		}
 
-		err = txExec(`INSERT INTO executions_output (`+outputColumns+`) VALUES (?, ?, ?, ?)`,
-			true, uuid.New().String(), id.String(), output.Message, string(resourcesData))
+		err = execExpectRows(ctx, tx, `INSERT INTO executions_output (`+outputColumns+`) VALUES (?, ?, ?, ?)`,
+			uuid.New().String(), id.String(), output.Message, string(resourcesData))
 		if err != nil {
 			return fmt.Errorf("creating execution output: %w", err)
 		}

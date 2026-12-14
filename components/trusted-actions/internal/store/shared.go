@@ -9,7 +9,49 @@ import (
 	"strings"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/sirupsen/logrus"
 )
+
+// openSQLStore completes the backend-agnostic half of store construction:
+// verify the connection, then apply the dialect's migrations. If either step
+// fails the pool is closed before the error is returned, so a failed
+// constructor never leaks connections. Backend-specific DSN handling, pool
+// tuning, and connectors stay with each constructor.
+func openSQLStore(ctx context.Context, db *sqlx.DB, dialect string, logger *logrus.Logger) (*sqlx.DB, error) {
+	if err := db.PingContext(ctx); err != nil {
+		if closeErr := db.Close(); closeErr != nil {
+			logger.WithError(closeErr).Warn("Failed to close database after ping failure")
+		}
+		return nil, fmt.Errorf("pinging %s database: %w", dialect, err)
+	}
+
+	if err := runMigrations(ctx, db, dialect); err != nil {
+		if closeErr := db.Close(); closeErr != nil {
+			logger.WithError(closeErr).Warn("Failed to close database after migration failure")
+		}
+		return nil, fmt.Errorf("running %s migrations: %w", dialect, err)
+	}
+
+	return db, nil
+}
+
+// execExpectRows executes a statement inside tx and reports ErrNotFound when
+// it affects no rows. Both backends use it for the status update and output
+// insert so a missing parent row is detected identically.
+func execExpectRows(ctx context.Context, tx *sqlx.Tx, query string, args ...any) error {
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("checking rows affected: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
 
 // Column lists used by both SQLiteStore and PostgresStore. The order must
 // match the corresponding *Row struct field order for sqlx StructScan.

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -285,7 +286,7 @@ func runSessionUpload(cmd *cobra.Command, args []string) error {
 	if err := validateSessionUploadPath(remotePath); err != nil {
 		return err
 	}
-	file, err := os.Open(localPath) // #nosec G304 -- The operator explicitly selects the local upload source.
+	file, err := os.OpenFile(localPath, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- The operator explicitly selects the local upload source.
 	if err != nil {
 		return fmt.Errorf("cannot open local file: %w", err)
 	}

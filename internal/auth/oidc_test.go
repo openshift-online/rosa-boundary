@@ -15,6 +15,35 @@ import (
 	"time"
 )
 
+func TestTokenCacheDoesNotFollowExternalLink(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", base)
+	dir := filepath.Join(base, "rosa-boundary")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "other")
+	if err := os.WriteFile(target, []byte("unchanged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, tokenCacheFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CachedToken(); err == nil {
+		t.Fatal("cache read followed an external link")
+	}
+	token := testJWT(t, time.Now().Add(time.Hour))
+	if err := SaveToken(token); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := CachedToken(); err != nil || got != token {
+		t.Fatal("replacement cache not readable", err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "unchanged" {
+		t.Fatal("cache write modified the link target", err)
+	}
+}
+
 func TestOpenBrowserRejectsNonWebURLs(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	for _, raw := range []string{"--help", "file:///tmp/test", "//example.test/login", "https:///login"} {

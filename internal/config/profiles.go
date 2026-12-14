@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"gopkg.in/yaml.v3"
 )
@@ -69,17 +70,22 @@ func ReadProfiles(path string) (*ProfilesFile, error) {
 }
 
 func readProfiles(path string) (*ProfilesFile, error) {
-	info, err := os.Lstat(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- Caller selects the config path; reject links and validate the open descriptor.
 	if os.IsNotExist(err) {
 		return &ProfilesFile{Profiles: make(map[string]Profile)}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("inspect config %s: %w", path, err)
 	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("config %s must be a regular file", path)
 	}
-	data, err := os.ReadFile(path) // #nosec G304 -- The local config path is caller-selected, not derived from its contents.
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return nil, fmt.Errorf("read config %s: %w", path, err)
 	}

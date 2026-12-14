@@ -51,9 +51,12 @@ func cachedTokenForIssuer(issuer, clientID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cachePath := filepath.Join(cacheDir, tokenCacheFile)
-
-	data, err := os.ReadFile(cachePath) // #nosec G304 -- Fixed cache filename in the local user-selected XDG cache directory.
+	root, err := os.OpenRoot(cacheDir)
+	if err != nil {
+		return "", fmt.Errorf("open token cache directory: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(tokenCacheFile)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil
@@ -81,7 +84,7 @@ func cachedTokenForIssuer(issuer, clientID string) (string, error) {
 		if debugErr := output.Debug("Cached token invalid"); debugErr != nil {
 			return "", fmt.Errorf("debug output failed: %w", debugErr)
 		}
-		if removeErr := os.Remove(cachePath); removeErr != nil && !os.IsNotExist(removeErr) {
+		if removeErr := root.Remove(tokenCacheFile); removeErr != nil && !os.IsNotExist(removeErr) {
 			return "", fmt.Errorf("cached token invalid: %w; cannot remove token cache: %w", err, removeErr)
 		}
 		return "", nil
@@ -125,12 +128,21 @@ func saveToken(token, issuer, clientID string) error {
 			return fmt.Errorf("cannot encode token cache: %w", err)
 		}
 	}
-	if err := os.WriteFile(cachePath, data, 0o600); err != nil {
-		return fmt.Errorf("cannot write token cache: %w", err)
+	// Replace the directory entry instead of following links or reusing an insecure mode.
+	tmp, err := os.CreateTemp(cacheDir, ".token-cache-*")
+	if err != nil {
+		return fmt.Errorf("create token cache: %w", err)
 	}
-	// Existing caches may have permissive permissions. Restrict them on every write.
-	if err := os.Chmod(cachePath, 0o600); err != nil {
-		return fmt.Errorf("cannot restrict token cache permissions: %w", err)
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write token cache: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close token cache: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), cachePath); err != nil {
+		return fmt.Errorf("replace token cache: %w", err)
 	}
 	return nil
 }

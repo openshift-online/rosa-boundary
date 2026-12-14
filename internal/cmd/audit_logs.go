@@ -60,6 +60,11 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 			_ = os.RemoveAll(dir)
 		}
 	}()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
 	client := cloudwatchlogs.NewFromConfig(cfg)
 	ctx := cmd.Context()
 	result := struct {
@@ -71,8 +76,7 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 	read := func(input cloudwatchlogs.FilterLogEventsInput, match *regexp.Regexp, filename string) error {
 		input.StartTime, input.EndTime = aws.Int64(result.Since.UnixMilli()), aws.Int64(result.Until.UnixMilli())
 		name := aws.ToString(input.LogGroupName)
-		path := filepath.Join(dir, filename+".jsonl")
-		source, err := downloadAuditLogs(ctx, client, &input, match, path)
+		source, err := downloadAuditLogs(ctx, client, &input, match, root, filename+".jsonl")
 		if len(input.LogStreamNames) == 1 {
 			source.Source = name + ":" + input.LogStreamNames[0]
 		}
@@ -145,9 +149,9 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 	})
 }
 
-func downloadAuditLogs(ctx context.Context, client *cloudwatchlogs.Client, input *cloudwatchlogs.FilterLogEventsInput, match *regexp.Regexp, path string) (auditSource, error) {
+func downloadAuditLogs(ctx context.Context, client *cloudwatchlogs.Client, input *cloudwatchlogs.FilterLogEventsInput, match *regexp.Regexp, root *os.Root, name string) (auditSource, error) {
 	source := auditSource{Source: aws.ToString(input.LogGroupName), Status: "checked"}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600) // #nosec G304 -- Basename in a fresh private directory; exclusive create refuses existing files.
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return source, err
 	}
@@ -167,7 +171,7 @@ func downloadAuditLogs(ctx context.Context, client *cloudwatchlogs.Client, input
 		}
 		if err != nil {
 			source.Count = 0
-			return source, errors.Join(f.Close(), os.Remove(path))
+			return source, errors.Join(f.Close(), root.Remove(name))
 		}
 		for _, event := range page.Events {
 			if match != nil && !match.MatchString(aws.ToString(event.Message)) {
@@ -179,6 +183,6 @@ func downloadAuditLogs(ctx context.Context, client *cloudwatchlogs.Client, input
 			source.Count++
 		}
 	}
-	source.File = path
+	source.File = filepath.Join(root.Name(), name)
 	return source, f.Close()
 }

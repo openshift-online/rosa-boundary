@@ -985,7 +985,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_lambda_image"
-          value       = "514903006123.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:4812ad3fb4fda771a409e9db757fcc3e97413980d3b1bb7cebd2ac804c673e5e"
+          value       = "514903006123.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:16b069a9a2a1c0420cc9246d87d39f891cf93a2792cdae256cd31e95d8a13450"
           category    = "terraform"
           description = "Production ECR image pinned by SHA-256 digest. Image availability is time-limited; apply within five days."
         },

@@ -273,7 +273,7 @@ func validateSessionUploadPath(path string) error {
 	return nil
 }
 
-func runSessionUpload(cmd *cobra.Command, args []string) error {
+func runSessionUpload(cmd *cobra.Command, args []string) (retErr error) {
 	format, err := commandOutput(cmd)
 	if err != nil {
 		return err
@@ -290,7 +290,11 @@ func runSessionUpload(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("cannot open local file: %w", err)
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("cannot close local upload source: %w", err))
+		}
+	}()
 	info, err := file.Stat()
 	if err != nil {
 		return fmt.Errorf("cannot inspect local file: %w", err)

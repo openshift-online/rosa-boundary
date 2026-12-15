@@ -980,7 +980,7 @@ module "rosa_trusted_actions" {
         },
         {
           key         = "db_bootstrap_enabled"
-          value       = "true"
+          value       = "false"
           category    = "terraform"
           description = "Keep true for the first PostgreSQL apply; set false only in a follow-up after the bootstrap invocation succeeds."
         },

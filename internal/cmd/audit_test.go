@@ -115,6 +115,8 @@ func TestAuditStageDiscovery(t *testing.T) {
 		{name: "no match", wantErr: "no Boundary audit bucket found", pages: [][]string{{prefix + "dev-us-east-1-bedrock-invocations", "999999999999-rosa-boundary-prod-us-east-1"}}},
 		{name: "denied", wantErr: "not checked: access denied"},
 		{name: "override", explicit: "prod", want: "rosa-boundary-prod"},
+		{name: "alias override", explicit: "production", want: "rosa-boundary-prod"},
+		{name: "unknown stage", explicit: "production-east", wantErr: "unsupported environment"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			auditTestAWS(t, func(w http.ResponseWriter, r *http.Request) {

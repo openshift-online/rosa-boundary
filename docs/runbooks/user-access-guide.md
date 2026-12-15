@@ -97,6 +97,12 @@ environment `stage`:
 ./bin/rosa-boundary config get --profile stage-east
 ```
 
+`--environment` names the deployed stage Boundary uses in its resource names and
+is saved as the canonical token (`prod`, `stage`, or `dev`). The aliases
+`production`/`prd` and `staging`/`stg` are accepted and normalized, matching the
+`--ocm-url` environment spellings. An unrecognized value fails immediately
+instead of deriving a nonexistent invoker role or Lambda.
+
 The example uses the browser. **For headless discovery**, add
 `--use-device-code` to that same init command before running it. Open the URL
 printed on stderr on another device, enter the code and approve the request.

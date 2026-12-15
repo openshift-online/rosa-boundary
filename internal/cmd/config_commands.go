@@ -37,7 +37,7 @@ func buildConfigCommand() *cobra.Command {
 	init := commandLeaf("init", "Add a deployment profile", cobra.NoArgs, runConfigInit)
 	for _, flag := range []struct{ name, help string }{
 		{"name", "Profile name (required without a terminal)"}, {"account-id", "AWS account containing Boundary"}, {"region", "Boundary deployment region"},
-		{"project", "Deployment project (default rosa-boundary)"}, {"environment", "Deployment environment (default prod)"},
+		{"project", "Deployment project (default rosa-boundary)"}, {"environment", "Deployment environment: dev, stage, prod, or an alias (production/prd, staging/stg; default prod)"},
 		{"keycloak-url", "OIDC provider base URL"}, {"realm", "OIDC realm (default EmployeeIDP)"}, {"client-id", "OIDC client ID (default rosa-boundary-sre)"},
 		{"lambda-function-name", "Create-investigation Lambda"}, {"invoker-role-arn", "Lambda invoker role ARN"}, {"sre-role-arn", "SRE role ARN"},
 		{"ocm-url", "OCM environment or approved canonical URL (optional)"},
@@ -150,6 +150,11 @@ func runConfigInit(cmd *cobra.Command, _ []string) error {
 	if !regexp.MustCompile(`^[0-9]{12}$`).MatchString(values["account-id"]) {
 		return inputError(cmd, fmt.Errorf("--account-id must be a 12-digit AWS account ID"))
 	}
+	environment, err := config.NormalizeEnvironment(values["environment"])
+	if err != nil {
+		return inputError(cmd, fmt.Errorf("--environment: %w", err))
+	}
+	values["environment"] = environment
 	// Persist only an explicitly selected, approved destination, never local tokens.
 	if values["ocm-url"] != "" {
 		environment, err := ocmcredentials.ResolveEnvironment(values["ocm-url"])

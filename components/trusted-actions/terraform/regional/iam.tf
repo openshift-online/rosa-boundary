@@ -48,7 +48,7 @@ resource "aws_iam_role_policy" "task_app" {
       {
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
-        Resource = [aws_s3_object.config.arn]
+        Resource = [aws_s3_object.workspace_config.arn]
       },
       {
         Effect   = "Allow"

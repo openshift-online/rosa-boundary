@@ -18,6 +18,14 @@ S3 buckets in each regional workspace: the application/audit bucket
 match the global workspace. The `enable_worm` setting applies only to the
 application/audit bucket; the config bucket always has Object Lock disabled.
 
+For an existing regional state, the previous config object is detached without
+deleting it. Terraform's `removed` block records that state-only change. If
+the plan hits a cycle between this forget action and task-definition
+`create_before_destroy`, run `terraform state rm aws_s3_object.config` against
+that regional state before the full plan. This command removes only the state
+entry; it leaves the S3 object in the application/audit bucket. Keep
+`create_before_destroy` on the task definition for Aurora cutovers.
+
 ### Resource ownership and multi-region fan-out
 
 ```mermaid

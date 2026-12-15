@@ -125,7 +125,7 @@ run "configuration_bucket_is_separate_and_never_object_locked" {
   assert {
     condition = (
       aws_s3_bucket.app.bucket != aws_s3_bucket.config.bucket &&
-      aws_s3_object.config.bucket == aws_s3_bucket.config.bucket
+      aws_s3_object.workspace_config.bucket == aws_s3_bucket.config.bucket
     )
     error_message = "The workspace config object must live in its separate regional config bucket."
   }
@@ -147,7 +147,7 @@ run "configuration_bucket_is_separate_and_never_object_locked" {
     condition = anytrue([
       for statement in jsondecode(aws_iam_role_policy.task_app[0].policy).Statement :
       statement.Action == ["s3:GetObject"] &&
-      statement.Resource == [aws_s3_object.config.arn]
+      statement.Resource == [aws_s3_object.workspace_config.arn]
     ])
     error_message = "The regional task role must read only the config object from the dedicated config bucket."
   }
@@ -156,7 +156,7 @@ run "configuration_bucket_is_separate_and_never_object_locked" {
     condition = !anytrue([
       for statement in jsondecode(aws_iam_role_policy.task_app[0].policy).Statement :
       contains(statement.Action, "s3:PutObject") &&
-      contains(statement.Resource, aws_s3_object.config.arn)
+      contains(statement.Resource, aws_s3_object.workspace_config.arn)
     ])
     error_message = "The regional task role must not write to the config object."
   }

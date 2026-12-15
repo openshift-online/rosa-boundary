@@ -29,7 +29,7 @@ variable "environment" {
 }
 
 variable "s3_bucket_name_suffix" {
-  description = "Suffix segment of the per-region S3 bucket name (ACCOUNT-ENVIRONMENT-SUFFIX-REGION). The bucket itself is created in the regional workspace (terraform/regional/s3.tf); this value must match the regional workspace's s3_bucket_name_suffix so the IAM wildcard ARN here covers it."
+  description = "Suffix segment of regional bucket names: the application/audit bucket is ACCOUNT-ENVIRONMENT-SUFFIX-REGION and the config bucket is ACCOUNT-ENVIRONMENT-config-SUFFIX-REGION. Both are created in regional workspaces; this must match their s3_bucket_name_suffix so global IAM patterns cover both."
   type        = string
   default     = "rosa-trusted-actions"
 }

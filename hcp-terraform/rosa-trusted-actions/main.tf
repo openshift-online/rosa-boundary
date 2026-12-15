@@ -121,9 +121,10 @@ module "rosa_trusted_actions" {
     # ── Regional workspace: us-east-1 stage ────────────────────────────────────
     # Apply after rosa-trusted-actions-global.
     # IAM ARNs and the Secrets Manager ARN are read directly from the global
-    # workspace state via terraform_remote_state — no manual copying. The S3
-    # bucket is created in this workspace (s3_bucket_name_suffix must match
-    # the global workspace's value).
+    # workspace state via terraform_remote_state — no manual copying. This
+    # workspace creates separate application/audit and config buckets;
+    # s3_bucket_name_suffix must match the global workspace so its IAM patterns
+    # cover both names.
     rosa-trusted-actions-stage = {
       terraform_version      = "1.17.1"
       auto_apply             = true
@@ -152,7 +153,7 @@ module "rosa_trusted_actions" {
           key         = "s3_bucket_name_suffix"
           value       = "rosa-trusted-actions"
           category    = "terraform"
-          description = "Must match the global workspace's s3_bucket_name_suffix — used to build this region's bucket name."
+          description = "Must match the global workspace's s3_bucket_name_suffix; it builds this region's application/audit and config bucket names."
         },
         {
           key      = "vpc_id"
@@ -307,7 +308,7 @@ module "rosa_trusted_actions" {
               execution_timeout: 2m
           YAML
           category    = "terraform"
-          description = "Complete application config file (config.yaml) uploaded to S3. The Go loader applies env-over-file precedence, so settings here must not also be env vars on the task definition."
+          description = "Complete application config file (config.yaml) uploaded to the dedicated regional config bucket with Object Lock disabled. The Go loader applies env-over-file precedence, so settings here must not also be env vars on the task definition."
         },
         {
           key         = "internal_fqdn"
@@ -417,7 +418,7 @@ module "rosa_trusted_actions" {
           key         = "s3_bucket_name_suffix"
           value       = "rosa-trusted-actions"
           category    = "terraform"
-          description = "Must match the global workspace's s3_bucket_name_suffix — used to build this region's bucket name."
+          description = "Must match the global workspace's s3_bucket_name_suffix; it builds this region's application/audit and config bucket names."
         },
         {
           key      = "vpc_id"
@@ -572,7 +573,7 @@ module "rosa_trusted_actions" {
               execution_timeout: 2m
           YAML
           category    = "terraform"
-          description = "Complete application config file (config.yaml) uploaded to S3. The Go loader applies env-over-file precedence, so settings here must not also be env vars on the task definition."
+          description = "Complete application config file (config.yaml) uploaded to the dedicated regional config bucket with Object Lock disabled. The Go loader applies env-over-file precedence, so settings here must not also be env vars on the task definition."
         },
         {
           key         = "internal_fqdn"
@@ -748,7 +749,7 @@ module "rosa_trusted_actions" {
           key         = "s3_bucket_name_suffix"
           value       = "rosa-trusted-actions"
           category    = "terraform"
-          description = "Must match the global workspace's s3_bucket_name_suffix."
+          description = "Must match the global workspace's s3_bucket_name_suffix; it builds this region's application/audit and config bucket names."
         },
         {
           key         = "global_workspace_name"
@@ -904,7 +905,7 @@ module "rosa_trusted_actions" {
               execution_timeout: 2m
           YAML
           category    = "terraform"
-          description = "Complete application config file (config.yaml) uploaded to S3. Prod OCM/Backplane use non-stage base URLs."
+          description = "Complete application config file (config.yaml) uploaded to the dedicated regional config bucket with Object Lock disabled. Prod OCM/Backplane use non-stage base URLs."
         },
         {
           key         = "internal_fqdn"

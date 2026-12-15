@@ -11,9 +11,9 @@
 #                         Wildcarded to arn:aws:logs:*:ACCOUNT:log-group:/aws/kinesisfirehose/APP_NAME-audit-logs:*
 #
 #   task_app            — SQLite/EC2 runtime permissions (S3 + CloudWatch).
-#                         Wildcarded to arn:aws:s3:::ACCOUNT-ENVIRONMENT-SUFFIX-*
-#                         so the same role works against every region's bucket.
-#                         Aurora uses the regional task role instead.
+# Application/audit access uses ACCOUNT-ENVIRONMENT-SUFFIX-*; config reads
+# use ACCOUNT-ENVIRONMENT-config-SUFFIX-*/config/*. Separate patterns keep
+# the config bucket read-only to this legacy task role.
 #
 #
 # The wildcard scope is narrow: it only covers the predictable resource names
@@ -23,20 +23,19 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  # Matches the bucket name built in terraform/regional/s3.tf:
-  # ACCOUNT-ENVIRONMENT-SUFFIX-REGION. The trailing wildcard covers every
-  # region's bucket without this workspace knowing which regions exist.
-  # Known limitation: AWS ARN wildcard matching is not path-aware (`*`
-  # matches `/` like any other character), so the key-prefix suffix
-  # firehose_audit_logs appends to this pattern (.../audit-logs*/*) can't
-  # fully exclude a crafted key that embeds the suffix as a later path
-  # segment (e.g. audit-logs/trusted-actions/x). Closing this requires
-  # enumerating concrete per-region bucket ARNs, which defeats the point of
-  # this wildcard — this workspace intentionally stays region-count-agnostic.
-  # Low risk in practice: only the per-region task roles can craft such a
-  # key, and they already hold unrestricted GetObject/ListBucket on their own
-  # bucket.
-  s3_bucket_arn_pattern = "arn:aws:s3:::${data.aws_caller_identity.current.account_id}-${var.environment}-${var.s3_bucket_name_suffix}-*"
+  # Matches both regional bucket naming patterns:
+  #   application/audit: ACCOUNT-ENVIRONMENT-SUFFIX-REGION
+  #   config:            ACCOUNT-ENVIRONMENT-config-SUFFIX-REGION
+  # Region wildcards keep this account-global policy independent of the set of
+  # regional workspaces.
+  #
+  # The Firehose policy appends an audit-log prefix to the application pattern.
+  # AWS ARN wildcards are not path-aware (`*` matches `/`), so the key-prefix
+  # suffix is not a complete path-segment boundary. Only regional task roles
+  # can craft such a key, and their PutObject grant is limited to
+  # trusted-actions/*; this workspace remains region-count-agnostic.
+  s3_bucket_arn_pattern        = "arn:aws:s3:::${data.aws_caller_identity.current.account_id}-${var.environment}-${var.s3_bucket_name_suffix}-*"
+  s3_config_bucket_arn_pattern = "arn:aws:s3:::${data.aws_caller_identity.current.account_id}-${var.environment}-config-${var.s3_bucket_name_suffix}-*"
 }
 
 # ── EC2 Instance Role ──────────────────────────────────────────────────────────
@@ -139,6 +138,12 @@ resource "aws_iam_policy" "task_app" {
         Effect    = "Allow"
         Action    = ["s3:PutObject"]
         Resource  = ["${local.s3_bucket_arn_pattern}/trusted-actions/*"]
+        Condition = { StringEquals = { "aws:ResourceAccount" = data.aws_caller_identity.current.account_id } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["s3:GetObject"]
+        Resource  = ["${local.s3_config_bucket_arn_pattern}/config/*"]
         Condition = { StringEquals = { "aws:ResourceAccount" = data.aws_caller_identity.current.account_id } }
       },
       {

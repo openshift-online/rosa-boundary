@@ -113,6 +113,55 @@ run "disabled_means_no_invocation" {
   }
 }
 
+# The config object remains outside the application/audit bucket even when
+# production WORM retention is enabled on that bucket.
+run "configuration_bucket_is_separate_and_never_object_locked" {
+  command = apply
+
+  variables {
+    enable_worm = true
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket.app.bucket != aws_s3_bucket.config.bucket &&
+      aws_s3_object.config.bucket == aws_s3_bucket.config.bucket
+    )
+    error_message = "The workspace config object must live in its separate regional config bucket."
+  }
+
+  assert {
+    condition     = aws_s3_bucket.config.object_lock_enabled == false
+    error_message = "The config bucket must never enable S3 Object Lock, even when application/audit WORM is enabled."
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket.app.object_lock_enabled &&
+      length(aws_s3_bucket_object_lock_configuration.app) == 1
+    )
+    error_message = "enable_worm must continue to apply retention to the application/audit bucket only."
+  }
+
+  assert {
+    condition = anytrue([
+      for statement in jsondecode(aws_iam_role_policy.task_app[0].policy).Statement :
+      statement.Action == ["s3:GetObject"] &&
+      statement.Resource == [aws_s3_object.config.arn]
+    ])
+    error_message = "The regional task role must read only the config object from the dedicated config bucket."
+  }
+
+  assert {
+    condition = !anytrue([
+      for statement in jsondecode(aws_iam_role_policy.task_app[0].policy).Statement :
+      contains(statement.Action, "s3:PutObject") &&
+      contains(statement.Resource, aws_s3_object.config.arn)
+    ])
+    error_message = "The regional task role must not write to the config object."
+  }
+}
+
 # ── Gate on: invocation exists, service gated, ordering holds ────────────────
 
 run "enabled_invokes_and_gates_service" {

@@ -8,7 +8,7 @@ resource "aws_ecs_cluster" "main" {
 }
 
 locals {
-  # app_config (see variables.tf) is the complete config file uploaded to S3.
+  # app_config (see variables.tf) is uploaded to the dedicated regional config bucket.
   #
   # Compatibility window: the deployed container image may predate the
   # config-file keys for backplane/ocm/workers/allowlists — it reads those
@@ -79,7 +79,7 @@ locals {
 }
 
 resource "aws_s3_object" "config" {
-  bucket       = aws_s3_bucket.app.bucket
+  bucket       = aws_s3_bucket.config.bucket
   key          = "config/${var.aws_region}/config.yaml"
   content      = local.app_config_effective
   content_type = "application/yaml"
@@ -114,7 +114,7 @@ resource "aws_ecs_task_definition" "app" {
       image     = "public.ecr.aws/aws-cli/aws-cli:latest"
       essential = false
 
-      command = ["s3", "cp", "s3://${aws_s3_bucket.app.bucket}/${aws_s3_object.config.key}", "/config/config.yaml", "--region", var.aws_region]
+      command = ["s3", "cp", "s3://${aws_s3_bucket.config.bucket}/${aws_s3_object.config.key}", "/config/config.yaml", "--region", var.aws_region]
 
       mountPoints = [{ sourceVolume = "config-data", containerPath = "/config", readOnly = false }]
 
@@ -178,6 +178,9 @@ resource "aws_ecs_task_definition" "app" {
 
   depends_on = [
     aws_s3_object.config,
+    # Ensure the config-init container's S3 read permission is attached before
+    # the service launches tasks that download the regional config object.
+    aws_iam_role_policy.task_app,
   ]
 
   # Task definitions are immutable revisions: register the new revision

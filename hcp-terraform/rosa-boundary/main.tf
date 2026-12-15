@@ -14,9 +14,16 @@ provider "tfe" {
 }
 
 locals {
-  # Populate the same client hostname in every regional workspace.
-  # Regional private DNS/networking determines which TA endpoint it reaches.
-  rta_server_url = "https://rosa-trusted-actions.dev0.rosav1.devshift.net"
+  # TA publishes one private FQDN per environment. Every regional workspace
+  # uses its own environment's endpoint: the hostname is not shared between
+  # stage and production, because prod TA uses the rosav1.devshift.net zone
+  # while stage uses the dev0.rosav1.devshift.net zone. Within an environment
+  # the hostname is identical in every region; private DNS and networking
+  # determine which regional ALB it reaches.
+  rta_server_url = {
+    stage = "https://rosa-trusted-actions.dev0.rosav1.devshift.net"
+    prod  = "https://rosa-trusted-actions.rosav1.devshift.net"
+  }
 
   # Pass this same configuration to account and regional roots. Destination
   # keys drive ECR; content metadata activates S3 only after replica bootstrap.
@@ -452,7 +459,7 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.stage
           category = "terraform"
         },
         {
@@ -627,7 +634,7 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.stage
           category = "terraform"
         },
         {
@@ -1045,7 +1052,7 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.prod
           category = "terraform"
         },
         {
@@ -1284,7 +1291,7 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.prod
           category = "terraform"
         },
         {

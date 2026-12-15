@@ -132,8 +132,9 @@ that is deliberate, not leftover friction:
   same shell, right where the failure happened.
 - **You control the target.** The profile selects account and region; the
   arguments select the clusters. Note that `RTA_SERVER` is the same URL in
-  every region — each regional deployment resolves it through its own private
-  DNS/VPC path, so per-region runs do exercise per-region networking.
+  every region of a deployment — each regional deployment resolves it through
+  its own private DNS/VPC path, so per-region runs do exercise per-region
+  networking.
 
 Working inside the session:
 

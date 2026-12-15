@@ -73,15 +73,19 @@ Use TA's approved regional origin as the configuration handoff. Its existing
 already returns a URL, not merely a hostname; require its HTTPS form. Do not
 grant Boundary broad access to TA Terraform state solely to discover this value.
 
-All four staging and production Boundary regional workspaces select
-`https://rosa-trusted-actions.dev0.rosav1.devshift.net` through one shared
-local in the HCP definition. There is no need for a different
-client URL per Region: private DNS and networking determine where that hostname
-resolves and whether it is reachable from each VPC.
+All four staging and production Boundary regional workspaces select their own
+environment's TA origin from the HCP definition: staging uses
+`https://rosa-trusted-actions.dev0.rosav1.devshift.net` and production uses
+`https://rosa-trusted-actions.rosav1.devshift.net`, matching the
+`internal_fqdn` of that environment's TA deployment. The hostname is not shared
+between environments, because TA publishes a different FQDN per environment.
+There is no need for a different client URL per Region: private DNS and
+networking determine where that hostname resolves and whether it is reachable
+from each VPC.
 
 Primary staging Boundary and the currently declared TA stage deployment share
 a VPC/subnets. TA has an internal ALB, private DNS, HTTPS support and VPC-CIDR
-ingress; Boundary already permits outbound traffic. Configuring the shared URL
+ingress; Boundary already permits outbound traffic. Configuring the endpoint
 does not itself establish regional DNS or connectivity. Verify deployed DNS,
 trusted TLS, network access and backend health separately in each Region.
 Internet NAT does not make an internal ALB reachable.

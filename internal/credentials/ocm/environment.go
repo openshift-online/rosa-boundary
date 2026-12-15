@@ -58,9 +58,7 @@ func readLocalURL() (localURL string, err error) {
 		}
 		base = filepath.Join(home, ".config")
 	}
-	configPath := filepath.Join(base, "ocm", "ocm.json")
-
-	file, err := os.Open(configPath) // #nosec G304 G703 -- Fixed OCM config filename under the local user-selected XDG directory.
+	file, err := os.OpenInRoot(base, "ocm/ocm.json")
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return "", errors.New("OCM environment is required; set --ocm-url because the local OCM configuration has no URL")

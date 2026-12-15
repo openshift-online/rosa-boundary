@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,14 +47,22 @@ func issuerForConfig(cfg PKCEConfig) string {
 	return strings.TrimRight(cfg.KeycloakURL, "/") + "/realms/" + cfg.Realm
 }
 
-func cachedTokenForIssuer(issuer, clientID string) (string, error) {
+func cachedTokenForIssuer(issuer, clientID string) (result string, retErr error) {
 	cacheDir, err := config.CacheDir()
 	if err != nil {
 		return "", err
 	}
-	cachePath := filepath.Join(cacheDir, tokenCacheFile)
-
-	data, err := os.ReadFile(cachePath) // #nosec G304 -- Fixed cache filename in the local user-selected XDG cache directory.
+	root, err := os.OpenRoot(cacheDir)
+	if err != nil {
+		return "", fmt.Errorf("open token cache directory: %w", err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			result = ""
+			retErr = errors.Join(retErr, fmt.Errorf("close token cache directory: %w", err))
+		}
+	}()
+	data, err := root.ReadFile(tokenCacheFile)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", nil
@@ -81,7 +90,7 @@ func cachedTokenForIssuer(issuer, clientID string) (string, error) {
 		if debugErr := output.Debug("Cached token invalid"); debugErr != nil {
 			return "", fmt.Errorf("debug output failed: %w", debugErr)
 		}
-		if removeErr := os.Remove(cachePath); removeErr != nil && !os.IsNotExist(removeErr) {
+		if removeErr := root.Remove(tokenCacheFile); removeErr != nil && !os.IsNotExist(removeErr) {
 			return "", fmt.Errorf("cached token invalid: %w; cannot remove token cache: %w", err, removeErr)
 		}
 		return "", nil
@@ -111,7 +120,7 @@ func SaveTokenForConfig(token string, cfg PKCEConfig) error {
 	return saveToken(token, issuerForConfig(cfg), cfg.ClientID)
 }
 
-func saveToken(token, issuer, clientID string) error {
+func saveToken(token, issuer, clientID string) (retErr error) {
 	cacheDir, err := config.CacheDir()
 	if err != nil {
 		return err
@@ -125,12 +134,28 @@ func saveToken(token, issuer, clientID string) error {
 			return fmt.Errorf("cannot encode token cache: %w", err)
 		}
 	}
-	if err := os.WriteFile(cachePath, data, 0o600); err != nil {
-		return fmt.Errorf("cannot write token cache: %w", err)
+	// Replace the directory entry instead of following links or reusing an insecure mode.
+	tmp, err := os.CreateTemp(cacheDir, ".token-cache-*")
+	if err != nil {
+		return fmt.Errorf("create token cache: %w", err)
 	}
-	// Existing caches may have permissive permissions. Restrict them on every write.
-	if err := os.Chmod(cachePath, 0o600); err != nil {
-		return fmt.Errorf("cannot restrict token cache permissions: %w", err)
+	defer func() {
+		if retErr != nil {
+			if err := os.Remove(tmp.Name()); err != nil && !os.IsNotExist(err) {
+				retErr = errors.Join(retErr, fmt.Errorf("remove temporary token cache: %w", err))
+			}
+		}
+	}()
+	_, writeErr := tmp.Write(data)
+	closeErr := tmp.Close()
+	if writeErr != nil {
+		return fmt.Errorf("write token cache: %w", errors.Join(writeErr, closeErr))
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close token cache: %w", closeErr)
+	}
+	if err := os.Rename(tmp.Name(), cachePath); err != nil {
+		return fmt.Errorf("replace token cache: %w", err)
 	}
 	return nil
 }

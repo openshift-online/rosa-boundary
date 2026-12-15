@@ -33,9 +33,17 @@ reviews:
     - path: "internal/auth/**/*.go"
       instructions: |
         - Review OIDC PKCE flow for security correctness
-        - Ensure token caching does not leak credentials
+        - Confine token-cache reads to the selected cache directory (os.OpenRoot or equivalent). For writes, create a 0600 file in that directory, check write and close errors, then rename it over the cache entry and clean up on failure. Writing through an existing entry and chmodding afterward can expose the token.
+        - Look for a regression test that reads cannot follow an escaping symlink and saving a token leaves the link target unchanged.
         - Verify token expiry and refresh handling
         - Check that secrets are not logged or exposed in error messages
+    - path: "internal/credentials/ocm/**/*.go"
+      instructions: |
+        - For implicit OCM config lookup, treat the selected XDG config base as the root. Use os.OpenInRoot or equivalent; filepath.Join alone cannot stop an intermediate symlink from escaping. Test an external link to an otherwise valid config.
+    - path: "internal/cmd/**/*.go"
+      instructions: |
+        - Confine audit artifact creation and per-file cleanup to the private download directory using os.Root or equivalent. Create outputs exclusively with mode 0600 so existing entries are never overwritten.
+        - Upload sources and audit manifests are operator-selected; do not require them to be under the working directory. When a regular file is required, open without blocking on a FIFO, check the open descriptor with Stat, and read from that same descriptor. Look for a bounded FIFO rejection test with no writer.
     - path: "internal/aws/**/*.go"
       instructions: |
         - Review AWS SDK usage for correct error handling and retries
@@ -50,6 +58,7 @@ reviews:
     - path: "internal/config/**/*.go"
       instructions: |
         - Verify XDG base directory compliance for config and cache paths
+        - Profile paths are operator-selected, but the final entry must be a regular file, not a symlink. Reject links during open, avoid blocking on FIFOs, and inspect and read the same descriptor rather than checking a path and reopening it. Test with a symlink to valid YAML so a parse failure cannot mask a link-following bug.
         - Check that viper binding maps env vars and config keys
         - Ensure no credentials are written to config files
     - path: "**/*_test.go"
@@ -99,6 +108,7 @@ reviews:
         - This is the separate Trusted Actions Go module, not the Boundary CLI/Lambda/ECS Exec workflow.
         - Review API request validation, account-scoped authorization, action allowlists, and audit coverage.
         - Review credential handling and whether logs or audit records expose sensitive action output.
+        - Distinguish public resource identifiers (such as the openshift-config namespace) from credential values. Prefer accurate names to hardcoded-secret suppressions; never disguise an actual credential to silence a scanner.
         - Do not edit generated internal/openapi/api.go by hand; change the OpenAPI sources and regenerate.
     - path: "components/trusted-actions/internal/{auth,authorization,backplane,executor,worker,store,audit}/**/*.go"
       instructions: |
@@ -108,6 +118,7 @@ reviews:
     - path: "components/trusted-actions/**/*_test.go"
       instructions: |
         - Verify isolation, denied access, audit failures, and worker lifecycle edge cases are covered.
+        - Omit passwords from fixture DSNs when only precedence is tested. When password parsing or escaping is the behavior under test, use synthetic values that never authenticate; any necessary gosec suppression should identify the specific rule and explain why the fixture is safe.
         - Do not remove tests; update them to work against changes.
     - path: "components/trusted-actions/terraform/{global,regional}/**/*.tf"
       instructions: |

@@ -69,7 +69,7 @@ func ReadProfiles(path string) (*ProfilesFile, error) {
 	return file, nil
 }
 
-func readProfiles(path string) (*ProfilesFile, error) {
+func readProfiles(path string) (result *ProfilesFile, retErr error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- Caller selects the config path; reject links and validate the open descriptor.
 	if os.IsNotExist(err) {
 		return &ProfilesFile{Profiles: make(map[string]Profile)}, nil
@@ -77,7 +77,12 @@ func readProfiles(path string) (*ProfilesFile, error) {
 	if err != nil {
 		return nil, fmt.Errorf("inspect config %s: %w", path, err)
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if err := f.Close(); err != nil && retErr == nil {
+			result = nil
+			retErr = fmt.Errorf("close config %s: %w", path, err)
+		}
+	}()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err

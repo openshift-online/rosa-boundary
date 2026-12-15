@@ -25,7 +25,7 @@ func auditLogStreams(deployment, group, task, session string) (string, []string)
 	return name, []string{"rosa-boundary/rosa-boundary/" + task, "kube-proxy/kube-proxy/" + task}
 }
 
-func runAuditLogs(cmd *cobra.Command, _ []string) error {
+func runAuditLogs(cmd *cobra.Command, _ []string) (retErr error) {
 	investigation, task, session := flagString(cmd, "investigation-id"), flagString(cmd, "task-id"), flagString(cmd, "session-id")
 	if investigation == "" && task == "" || investigation != "" && !auditID.MatchString(investigation) || task != "" && !auditTaskID.MatchString(task) {
 		return inputError(cmd, errors.New("provide a valid --investigation-id or --task-id"))
@@ -64,7 +64,11 @@ func runAuditLogs(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = root.Close() }()
+	defer func() {
+		if err := root.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close audit download directory: %w", err))
+		}
+	}()
 	client := cloudwatchlogs.NewFromConfig(cfg)
 	ctx := cmd.Context()
 	result := struct {

@@ -44,6 +44,29 @@ func TestTokenCacheDoesNotFollowExternalLink(t *testing.T) {
 	}
 }
 
+func TestTokenCacheCleansUpAfterFailedReplacement(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", base)
+	dir := filepath.Join(base, "rosa-boundary")
+	dst := filepath.Join(dir, tokenCacheFile)
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	err := SaveToken(testJWT(t, time.Now().Add(time.Hour)))
+	var renameErr *os.LinkError
+	if !errors.As(err, &renameErr) || renameErr.Op != "rename" || renameErr.New != dst {
+		t.Fatalf("SaveToken error = %v, want replacement failure", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != tokenCacheFile || !entries[0].IsDir() {
+		t.Fatalf("cache directory after failed replacement = %v, want only original entry", entries)
+	}
+}
+
 func TestOpenBrowserRejectsNonWebURLs(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	for _, raw := range []string{"--help", "file:///tmp/test", "//example.test/login", "https:///login"} {

@@ -7,14 +7,16 @@ Infrastructure is split into two Terraform roots that must be applied in order:
 | Root         | Path                  | Scope                                                                                                      | Apply cadence    |
 |--------------|-----------------------|------------------------------------------------------------------------------------------------------------|------------------|
 | **global**   | `terraform/global/`   | Account-wide: IAM (task execution role, audit-log roles), Secrets Manager app secret, ACM validation CNAME | Once per account |
-| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, ALB, ECS Fargate, Aurora PostgreSQL, S3 bucket, CloudWatch, Route 53 PHZ, regional ACM certificate | Once per region  |
+| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, ALB, ECS Fargate, Aurora PostgreSQL, application/audit and config S3 buckets, CloudWatch, Route 53 PHZ, regional ACM certificate | Once per region  |
 
 The regional root reads IAM ARNs, the Secrets Manager ARN, and the public
 hosted zone ID directly from the global workspace's Terraform state via
-`terraform_remote_state`. No values need to be copied by hand. The S3 bucket
-is created directly in each regional workspace — `s3_bucket_name_suffix` must
-match the value set in the global workspace so its IAM wildcard ARN covers
-the bucket.
+`terraform_remote_state`. No values need to be copied by hand. It creates two
+S3 buckets in each regional workspace: the application/audit bucket
+(`ACCOUNT-ENVIRONMENT-SUFFIX-REGION`) and a separate configuration bucket
+(`ACCOUNT-ENVIRONMENT-config-SUFFIX-REGION`). `s3_bucket_name_suffix` must
+match the global workspace. The `enable_worm` setting applies only to the
+application/audit bucket; the config bucket always has Object Lock disabled.
 
 ### Resource ownership and multi-region fan-out
 
@@ -22,7 +24,7 @@ the bucket.
 flowchart LR
     subgraph GLOBAL["terraform/global — apply ONCE per AWS account"]
         direction TB
-        IAM["IAM roles & policies<br/>task_execution, cwl_to_firehose,<br/>firehose_audit_logs<br/><i>(read_secrets: app secret only;<br/>firehose policy grants S3 access<br/>via wildcard ARN ACCOUNT-ENV-SUFFIX-*)</i>"]
+        IAM["IAM roles & policies<br/>task_execution, cwl_to_firehose,<br/>firehose_audit_logs<br/><i>(read_secrets: app secret only;<br/>firehose writes to ACCOUNT-ENV-SUFFIX-*;<br/>task_app config reads use ACCOUNT-ENV-config-SUFFIX-*/config/*)</i>"]
         SECRETS["Secrets Manager app secret<br/>ocm_client_secret, ocm_token,<br/>backplane_client_secret"]
         DNSG["ACM validation CNAME<br/>(public hosted zone, optional)"]
     end
@@ -33,7 +35,7 @@ flowchart LR
         NET1["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB1["ALB + listeners + target group"]
         ECS1["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
-        S31["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-us-east-1"]
+        S31["Application/audit bucket<br/>ACCOUNT-ENV-SUFFIX-us-east-1<br/>Config bucket (Object Lock disabled)<br/>ACCOUNT-ENV-config-SUFFIX-us-east-1"]
         AUDIT1["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS1["Private Hosted Zone +<br/>regional ACM certificate"]
     end
@@ -44,7 +46,7 @@ flowchart LR
         NET2["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB2["ALB + listeners + target group"]
         ECS2["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
-        S32["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-eu-central-1"]
+        S32["Application/audit bucket<br/>ACCOUNT-ENV-SUFFIX-eu-central-1<br/>Config bucket (Object Lock disabled)<br/>ACCOUNT-ENV-config-SUFFIX-eu-central-1"]
         AUDIT2["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS2["Private Hosted Zone +<br/>regional ACM certificate"]
     end
@@ -56,21 +58,21 @@ flowchart LR
     GLOBAL -. "terraform_remote_state<br/>(IAM ARNs, secret ARN)" .-> R1
     GLOBAL -. "terraform_remote_state<br/>(IAM ARNs, secret ARN)" .-> R2
     GLOBAL -. "terraform_remote_state" .-> R3
-    IAM -. "wildcard ARN covers<br/>every region's bucket" .-> S31
-    IAM -. "wildcard ARN covers<br/>every region's bucket" .-> S32
+    IAM -. "separate regional bucket patterns<br/>for app data and config reads" .-> S31
+    IAM -. "separate regional bucket patterns<br/>for app data and config reads" .-> S32
 ```
 
 - **Blue (global)** — created once, shared by every region: the task
   execution role, audit-log roles/policies, the app secret, and (optionally)
   the ACM validation CNAME.
 - **Green (regional)** — created per region: networking, ALB, ECS Fargate
-  compute, the region's Aurora cluster and task role, the region's own S3
-  bucket, the Firehose audit-log pipeline, and DNS/TLS.
+  compute, the region's Aurora cluster and task role, two S3 buckets (application/
+  audit data and mutable configuration), the Firehose audit-log pipeline, and
+  DNS/TLS.
 - **Yellow** — adding region N+1 only touches `terraform/regional`: a new
   tfvars file / HCP Terraform workspace. `global` is never re-applied — the
-  firehose policy's S3 wildcard ARN (`ACCOUNT-ENVIRONMENT-SUFFIX-*`) already
-  covers any region's bucket by construction, and each region creates its own
-  task role and Aurora cluster.
+  IAM naming patterns cover the region's application/audit and config buckets,
+  and each region creates its own task role and Aurora cluster.
 
 ## Private DNS and certificate ownership
 
@@ -158,7 +160,7 @@ Backplane/OCM settings. Both have AWS dynamic credential attachments; each
 regional workspace reads IAM ARNs and the Secrets Manager ARN from its own
 account's global state. Keep sensitive credentials in approved sensitive
 variables/variable sets; never commit them or edit Git-managed workspace
-variables directly in HCP. Each region owns its own S3 bucket.
+variables directly in HCP. Each region owns an application/audit bucket and a separate config bucket; the config bucket never uses Object Lock.
 
 Stage and prod use **separate OCM service accounts and Backplane clients**.
 The meta root declares only the non-secret client IDs, one pair per
@@ -191,7 +193,7 @@ the RDS CA bundle baked into the image at `/etc/ssl/certs/rds-global-bundle.pem`
 
 | Principal | What it holds |
 |---|---|
-| `APP_NAME-task-REGION` (regional task role) | Runtime grants (S3, CloudWatch, ECS Exec) plus an inline `rds-db:connect` policy scoped to `dbuser:<this cluster's resource ID>/trusted_actions_app` only — structural cross-region isolation |
+| `APP_NAME-task-REGION` (regional task role) | Runtime grants (application/audit S3 data, read-only access to the regional config object, CloudWatch, ECS Exec) plus an inline `rds-db:connect` policy scoped to `dbuser:<this cluster's resource ID>/trusted_actions_app` only — structural cross-region isolation |
 | `APP_NAME-db-bootstrap-orchestrator-REGION` (Lambda role) | Runtime grants (logs, VPC networking) plus the sole read of this cluster's exact master-secret ARN and the bootstrap lock table; nothing else |
 | `trusted_actions` (Aurora master user) | Password fully RDS-managed (`manage_master_user_password = true`): RDS creates the secret, rotates it every 7 days, and deletes it with the cluster. Reserved for bootstrap and break-glass |
 | `trusted_actions_app` (application user) | Created by the bootstrap; owns the database and schema, holds `rds_iam` and `CREATEDB` |

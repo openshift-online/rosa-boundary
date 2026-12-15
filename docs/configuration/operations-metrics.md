@@ -447,13 +447,17 @@ its [deployment ConfigMap](../../dashboards/manifests/grafana-dashboard-rosa-bou
 python3 scripts/generate_dashboard_manifest.py
 ```
 
-Commit both files. From the repository root, check the generated manifest and
+Commit both files. From the repository root, check the generated manifests and
 run the dashboard query and panel tests (no AWS credentials required).
 
 ```sh
 python3 scripts/generate_dashboard_manifest.py --check
-uv run --group localstack pytest -q tests/unit/test_operations_dashboard.py
+uv run --group localstack pytest -q tests/unit/test_operations_dashboard.py tests/unit/test_trusted_actions_dashboard.py
 ```
+
+The generator also packages the
+[Trusted Actions dashboard](../../dashboards/rosa-trusted-actions.json); see the
+[dashboards README](../../dashboards/README.md).
 
 The manifest check also runs through pre-commit when dashboard files or the
 generator change. To preview changes, import the JSON into Grafana stage. Keep changes in

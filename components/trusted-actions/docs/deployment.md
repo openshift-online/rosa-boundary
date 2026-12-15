@@ -602,12 +602,14 @@ aws cloudwatch list-metrics \
 #   ActionRequests          (Count, one per POST /{action}/run)
 #   ActionRequestDuration   (Seconds; percentiles available)
 # Dimension Environment — read from the database every 15s, so values can lag
-# by up to one interval. Every task reports the same database-wide value: use
-# the Maximum statistic, never Sum or SampleCount. Counts are only emitted after
-# a successful refresh, so missing datapoints mean the counts are stale:
+# by up to one interval. Every task reports the same database-wide value: read
+# the values with the Maximum statistic, never Sum. Counts are only emitted after
+# a successful refresh, so missing datapoints mean the counts are stale, and the
+# SampleCount of ExecutionQueueDepth counts successful refreshes across tasks:
 #   ExecutionQueueDepth            (Count)
 #   ExecutionsRunning              (Count; includes rows stranded by a killed task)
 #   ExecutionCountRefreshFailures  (Count, one per failed refresh)
+# Grafana: "ROSA Trusted Actions — operations" (dashboards/rosa-trusted-actions.json)
 
 # Container logs
 aws logs filter-log-events \

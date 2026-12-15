@@ -924,6 +924,12 @@ module "rosa_trusted_actions" {
           category = "terraform"
         },
         {
+          key         = "cloudwatch_log_retention_days"
+          value       = "90"
+          category    = "terraform"
+          description = "Keep production application CloudWatch logs at their existing 90-day retention."
+        },
+        {
           key      = "default_tags"
           value    = <<-EOT
             {

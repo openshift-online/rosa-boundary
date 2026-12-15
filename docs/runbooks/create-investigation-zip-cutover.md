@@ -8,12 +8,12 @@ From the repository root, inspect the inputs without contacting HCP:
 
 ```sh
 rg -n 'rosa-boundary-(stage|prod)-regional|working_directory|trigger_patterns|trigger_prefixes|file_triggers_enabled|auto_apply|powertools_layer_revision' hcp-terraform/rosa-boundary/main.tf
-git ls-files -- '*terraformignore*' 'lambda/create-investigation/handler.py' 'lambda/create-investigation/close_requests.py' 'lambda/common/investigation_store.py'
+git ls-files -- '*terraformignore*' 'lambda/create-investigation/handler.py' 'lambda/create-investigation/close_requests.py' 'lambda/common/investigation_store.py' 'lambda/common/boundary_observability.py'
 ```
 
-All four regional workspaces run from `deploy/regional`. None of the three Python files are under that working directory. An apply gate is not a VCS path filter. Verify both the effective trigger filters and which files a hosted worker receives.
+All four regional workspaces run from `deploy/regional`. None of the four Python files are under that working directory. An apply gate is not a VCS path filter. Verify both the effective trigger filters and which files a hosted worker receives.
 
-Before cutover, have the workspace owner inspect the effective repository/branch, working directory, automatic VCS run settings, watched paths and apply policy. In an approved isolated HCP-backed ZIP workspace with the same delivery settings, test a change **only** to `lambda/create-investigation/handler.py`, then independently to `close_requests.py` and `lambda/common/investigation_store.py`. Each must queue a VCS plan for the expected commit without a manual run. Record the configuration version, run ID and changed code hash; verify all three archived members match the checkout. If any edit fails to trigger or any file is unavailable at plan time, stop. Have the workspace owner review any filter or upload-scope correction separately and repeat the checks.
+Before cutover, have the workspace owner inspect the effective repository/branch, working directory, automatic VCS run settings, watched paths and apply policy. In an approved isolated HCP-backed ZIP workspace with the same delivery settings, test a change **only** to `lambda/create-investigation/handler.py`, then independently to `close_requests.py`, `lambda/common/investigation_store.py` and `lambda/common/boundary_observability.py`. Each must queue a VCS plan for the expected commit without a manual run. Record the configuration version, run ID and changed code hash; verify all four archived members match the checkout. If any edit fails to trigger or any file is unavailable at plan time, stop. Have the workspace owner review any filter or upload-scope correction separately and repeat the checks.
 
 ## Current candidate: Python 3.14
 
@@ -33,7 +33,7 @@ With the layer mounted under `/opt` in a local amd64 Lambda Python 3.11 image (d
 
 ## Qualify before touching the serving name
 
-1. Use an isolated target or a separately named candidate with equivalent scoped invocation permissions and its own IAM Function URL. Verify the exact AWS-published layer ARN, SHA and attach permission for that account/Region and Python 3.14/x86_64. Inspect the archive: only `handler.py`, `close_requests.py`, and `investigation_store.py` at the root, contents identical to the approved revision.
+1. Use an isolated target or a separately named candidate with equivalent scoped invocation permissions and its own IAM Function URL. Verify the exact AWS-published layer ARN, SHA and attach permission for that account/Region and Python 3.14/x86_64. Inspect the archive: only `handler.py`, `close_requests.py`, `investigation_store.py`, and `boundary_observability.py` at the root, contents identical to the approved revision.
 2. Require a clean hosted plan and its **matching apply after the normal approval boundary**. The archive is generated at plan time: a local plan or speculative run does not prove the apply worker has it. Compare deployed `CodeSha256` with the plan's base64 SHA-256, and record actual runtime, architecture and layer version. If apply cannot read the archive, stop; do not substitute a locally built ZIP.
 3. Check cold imports and HTTPS JWKS retrieval with the managed SDK/urllib3. Check representative ID tokens from every enabled issuer without logging them: exact issuer spelling and audience, RS256 with nonempty `kid`, no unsupported critical header or detached payload, numeric `exp` (and `nbf`/`iat` if present), nonblank subject, groups and tag mapping. Do not substitute a Cognito access token. Test discovery and an authenticated disposable investigation (launch, status, close) via the real CLI, with each configured issuer. Verify signed Function URL access, unsigned/IAM denial and group/ABAC denials without side effects. Record redacted results, audit evidence and cleanup; `get_config` alone skips token verification. Do not promote on missing evidence.
 

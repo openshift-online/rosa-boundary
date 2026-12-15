@@ -146,7 +146,7 @@ CloudWatch Logs extracts the metric asynchronously from the Lambda log stream.
 The JSON must reach Logs unchanged, without a logging prefix or an outer JSON
 wrapper. Keep this requirement when changing runtime logging configuration.
 This uses existing Lambda logging permissions; no `cloudwatch:PutMetricData`
-permission, new AWS client, or package dependency is required. An emission error
+permission or new AWS client is required. The shared helper uses the pinned Powertools layer and writes one standalone EMF document per emission. Single samples remain scalar properties for Logs Insights. An emission error
 is logged with a fixed message and does not change the creation response.
 
 TaskCreationRequests has at most three custom metric identities per ECS cluster,
@@ -213,7 +213,7 @@ reaper alarms or notifications.
 The task reaper also handles ECS lifecycle observations. Its native invocation,
 error and duration metrics include both event-driven observation and scheduled
 reaping; check the log event type before attributing an error to cleanup.
-Invocation activity alone cannot prove the scheduled reaper ran. Use the
+Invocation activity alone cannot prove the scheduled reaper ran. In Logs Insights select the task-reaper group and filter structured logs with `filter message like /^Reaper summary:/`; select `function_request_id` to correlate related messages. Use the
 scheduled rule's delivery metrics and the reaper summary logs for that check.
 
 A failed invocation contributes one error; asynchronous retries can contribute
@@ -281,7 +281,7 @@ cluster and investigation. Read the result fields to determine what happened.
 ### Find who opened or closed an investigation
 
 Use CloudWatch Logs Insights under the existing Lambda log access controls.
-For the create-investigation log group:
+For the create-investigation log group, query the top-level `event` field, not the human-readable `message`. The same query covers `investigation_created` EMF and the structured `close_action_accepted` log:
 
 ```text
 filter event in ["investigation_created", "close_action_accepted"]

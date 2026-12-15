@@ -1,19 +1,18 @@
 """Best-effort reaper observations. Never a source of lifecycle decisions."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from datetime import datetime, timezone
 import hashlib
 import json
-import logging
-import time
+import boundary_observability as observability
 import uuid
 
 from botocore.exceptions import ClientError
 
 import boundary_close_records as records
 
-logger = logging.getLogger(__name__)
+logger = observability.get_logger('boundary-reap-investigations')
 _current: 'ContextVar[Pass | None]' = ContextVar('close_observation', default=None)
 FAILURES = {records.STATUS_RETAINED, records.STATUS_CLEANUP_INCOMPLETE}
 OUTCOMES = FAILURES | {'accepted', 'waiting_for_tasks', 'verifying', 'completed', 'cancelled', 'unknown'}
@@ -41,14 +40,7 @@ def _age(stamp):
 
 def _emit(cluster, event, labels, metrics, **properties):
     dimensions = {'ECSCluster': cluster or 'unknown', **labels}
-    print(json.dumps({
-        '_aws': {'Timestamp': int(time.time() * 1000), 'CloudWatchMetrics': [{
-            'Namespace': 'ROSABoundary', 'Dimensions': [list(dimensions)],
-            'Metrics': [{'Name': name, 'Unit': 'Seconds' if name.endswith('Seconds') else 'Count'}
-                        for name in metrics],
-        }]},
-        **dimensions, **metrics, 'event': event, **properties,
-    }, separators=(',', ':')), flush=True)
+    observability.emit(dimensions, metrics, {'event': event, **properties}, logger=logger)
 
 
 def _state(status):
@@ -197,7 +189,8 @@ def observe_pass(finalizer, client, request, existing, recovery, context):
         try:
             observation.flush(client, context)
         except Exception:
-            logger.warning('Close pass telemetry could not be published')
+            with suppress(Exception):
+                logger.warning('Close pass telemetry could not be published')
 
 
 def persisted(record, reason):
@@ -243,4 +236,5 @@ def intent_cancelled(cluster):
             {'status': 'cancelled', 'phase': 'intent', 'retryable': False}, 'request_superseded'),
             {'InvestigationCloseIntentCancellations': 1})
     except Exception:
-        logger.warning('Close intent telemetry could not be published')
+        with suppress(Exception):
+            logger.warning('Close intent telemetry could not be published')

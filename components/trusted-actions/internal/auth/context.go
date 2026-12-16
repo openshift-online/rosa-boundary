@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/golang-jwt/jwt/v4" // Match the token type returned by the OCM SDK.
 	"github.com/openshift-online/ocm-sdk-go/authentication"
 )
 

@@ -3,12 +3,9 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"path"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/render"
 	"github.com/oapi-codegen/runtime/types"
@@ -20,6 +17,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/models"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
 	"github.com/openshift-online/rosa-trusted-actions/internal/store"
+	"github.com/openshift-online/rosa-trusted-actions/internal/timefilter"
 )
 
 // ExecutionNotifier is notified when a new execution is ready to be
@@ -192,7 +190,7 @@ func (h *APIHandler) ListAuditEntries(w http.ResponseWriter, r *http.Request, pa
 	}
 
 	if params.Since != nil {
-		t, err := parseSince(*params.Since)
+		t, err := timefilter.ParseSince(*params.Since)
 		if err != nil {
 			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
 			return
@@ -285,7 +283,7 @@ func (h *APIHandler) ListExecutions(w http.ResponseWriter, r *http.Request, para
 	}
 
 	if params.Since != nil {
-		t, err := parseSince(*params.Since)
+		t, err := timefilter.ParseSince(*params.Since)
 		if err != nil {
 			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
 			return
@@ -397,48 +395,4 @@ func (h *APIHandler) respondError(w http.ResponseWriter, r *http.Request, status
 
 	w.WriteHeader(status)
 	render.JSON(w, r, errorResp)
-}
-
-func parseSince(since string) (*time.Time, error) {
-	if t, err := time.Parse(time.RFC3339, since); err == nil {
-		return &t, nil
-	}
-
-	since = strings.TrimSpace(since)
-	if len(since) < 2 {
-		return nil, fmt.Errorf("invalid duration: %s", since)
-	}
-
-	unit := since[len(since)-1]
-	numStr := since[:len(since)-1]
-	num, err := strconv.Atoi(numStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid duration: %s", since)
-	}
-	if num <= 0 {
-		return nil, fmt.Errorf("duration must be positive: %s", since)
-	}
-
-	var multiplier int64
-	switch unit {
-	case 's':
-		multiplier = int64(time.Second)
-	case 'm':
-		multiplier = int64(time.Minute)
-	case 'h':
-		multiplier = int64(time.Hour)
-	case 'd':
-		multiplier = 24 * int64(time.Hour)
-	default:
-		return nil, fmt.Errorf("unknown duration unit: %c", unit)
-	}
-
-	const maxDurationNs = int64(math.MaxInt64)
-	if int64(num) > maxDurationNs/multiplier {
-		return nil, fmt.Errorf("duration too large: %s", since)
-	}
-	d := time.Duration(int64(num) * multiplier)
-
-	t := time.Now().UTC().Add(-d)
-	return &t, nil
 }

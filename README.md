@@ -6,15 +6,58 @@ access sessions.
 
 ## Getting started
 
+Install SSM (AWS Session Manager Plugin):
+```bash
+# MacOS
+brew install --cask session-manager-plugin
+
+# Linux
+curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/linux_64bit/session-manager-plugin.rpm" -o session-manager-plugin.rpm
+sudo dnf install -y ./session-manager-plugin.rpm
+```
+
+Install rosa-boundary CLI
+```bash
+# Backplane Tools
+backplane-tools install rosa-boundary
+
+# From the repo
+make install-cli
+```
+
+Configure profiles:
+```bash
+# Internal URL
+rosa-boundary config sync-profiles --url $URL
+
+# Manual configuration
+rosa-boundary config init
+```
+
+Start and join a session:
+```bash
+rosa-boundary session start $CLUSTER_ID
+```
+
+Within the session, run trusted-actions:
+```bash
+$ rta action list
+$ rta action describe <action>
+$ rta action run <action>
+```
+
+### Further steps
 - **Use Boundary:** Follow the [user access guide](docs/runbooks/user-access-guide.md)
   to request access, build the CLI, and sign in. Then follow the
   [investigation workflow](docs/runbooks/investigation-workflow.md) to start a
   session, verify audit evidence, and close the investigation.
+- **Operate Boundary:** Use the [deployment and operations runbooks](docs/README.md#runbooks)
+  for staging delivery, personal dev deployment, readiness checks, and audit access.
+
+## Contributing
 - **Contribute:** Start with [CONTRIBUTING.md](CONTRIBUTING.md) for workstation
   setup, testing, and PRs. To build the task container, use the
   [Boundary image build procedure](docs/runbooks/contributor-local-setup.md#build-the-boundary-image).
-- **Operate Boundary:** Use the [deployment and operations runbooks](docs/README.md#runbooks)
-  for staging delivery, personal dev deployment, readiness checks, and audit access.
 
 ## Reference
 

@@ -97,6 +97,24 @@ variables {
   db_bootstrap_lambda_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
 }
 
+# The production workspace keeps the deployed log retention and service tag.
+run "production_cloudwatch_log_group_settings" {
+  command = plan
+
+  variables {
+    environment                 = "prod"
+    cloudwatch_log_retention_days = 90
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_log_group.app.retention_in_days == 90 &&
+      aws_cloudwatch_log_group.app.tags["service-name"] == "rosa-infra"
+    )
+    error_message = "Production log group plans must retain 90 days and the rosa-infra service tag."
+  }
+}
+
 # ── Gate off (steady state, and the default for existing deployments) ───────
 
 run "disabled_means_no_invocation" {

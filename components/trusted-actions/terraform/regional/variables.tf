@@ -29,6 +29,12 @@ variable "ignored_tag_keys" {
   default     = []
 }
 
+variable "cloudwatch_log_retention_days" {
+  description = "Retention period for the application CloudWatch log group."
+  type        = number
+  default     = 30
+}
+
 variable "vpc_id" {
   description = "ID of an existing VPC. When set, vpc.tf resources are skipped and private_subnet_ids must also be provided."
   type        = string

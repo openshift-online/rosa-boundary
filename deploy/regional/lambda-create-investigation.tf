@@ -58,6 +58,21 @@ locals {
     PROD_OIDC_CLIENT_ID       = var.prod_keycloak_issuer_url != "" ? var.prod_oidc_client_id : ""
 
     INVESTIGATION_EXPIRY_HOURS = tostring(var.investigation_grace_period_hours)
+
+    # ROSAENG-77370: regional backend selector for NEW sessions.
+    #
+    # FARGATE is the default and the only backend that launches a session
+    # today. The handler refuses SESSION_BACKEND = EC2 with a retryable 503
+    # because one-session-per-host admission is not implemented; see
+    # lambda/create-investigation/handler.py and
+    # docs/runbooks/ec2-session-pool.md. The selector and the matching base
+    # task-definition reference are plumbed here so the wiring is reviewable
+    # and so listing, joining, reaping and closing keep working across a
+    # later cutover.
+    SESSION_BACKEND = var.session_backend
+    TASK_DEFINITION_EC2 = (
+      var.enable_ec2_session_pool ? aws_ecs_task_definition.rosa_boundary_ec2[0].family : ""
+    )
   }
 
 }

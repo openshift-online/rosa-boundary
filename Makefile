@@ -185,9 +185,9 @@ test-shell: ## Run shell runtime and LocalStack startup regression tests (no con
 		PATH="$$test_path" bats tests/shell/ tests/localstack/ci-run.bats tests/localstack/compose.bats
 
 # Lambda unit testing
-.PHONY: test-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation
+.PHONY: test-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-ec2-fleet
 
-test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-pagerduty-create-investigation test-lambda-pagerduty-intake ## Type-check and run all Lambda unit tests
+test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigations test-lambda-create-investigation test-lambda-pagerduty-create-investigation test-lambda-pagerduty-intake test-lambda-ec2-fleet ## Type-check and run all Lambda unit tests
 
 .PHONY: typecheck-lambda test-lambda-pagerduty-create-investigation test-lambda-pagerduty-intake
 # Use the locked Lambda tooling projects, not the root development Python.
@@ -224,6 +224,10 @@ test-lambda-reap-investigations: ## Run reap-investigations Lambda unit tests
 test-lambda-create-investigation: ## Run create-investigation Lambda unit tests
 	@echo "Running create-investigation unit tests..."
 	cd lambda/create-investigation && uv run --locked --python 3.14 pytest test_handler.py test_close_requests.py -v
+
+test-lambda-ec2-fleet: ## Run ec2-fleet Lambda unit tests
+	@echo "Running ec2-fleet unit tests..."
+	cd lambda/ec2-fleet && uv run --with boto3 python -m unittest test_handler -v
 
 # Build helper unit tests
 test-github-dl: ## Run all build-helper unit and contract tests (venv auto-created in /tmp)
@@ -350,6 +354,7 @@ help:
 	@echo "  make test-lambda-reap-tasks              - Run reap-tasks unit tests"
 	@echo "  make test-lambda-reap-investigations     - Run reap-investigations unit tests"
 	@echo "  make test-lambda-create-investigation    - Run create-investigation unit tests"
+	@echo "  make test-lambda-ec2-fleet               - Run ec2-fleet fleet controller unit tests"
 	@echo ""
 	@echo "Build Helper Targets:"
 	@echo "  make test-github-dl  - Run build-helper unit and contract tests"

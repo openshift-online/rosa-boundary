@@ -148,6 +148,13 @@ variable "enable_s3_replication_role" {
   default     = false
 }
 
+# ROSAENG-77370
+variable "enable_ec2_session_pool_roles" {
+  description = "Create the ECS-on-EC2 session pool identities (container instance, fleet controller, canary task) and the node instance profile. Identity and trust only: permissions come from the regional root. Off by default, and a regional workspace cannot enable enable_ec2_session_pool until these exist, because the regional root looks them up by name."
+  type        = bool
+  default     = false
+}
+
 # ROSAENG-68823
 variable "enable_metrics_read_role" {
   description = "Create the identity an external metrics collector assumes to read this account's CloudWatch metrics. Identity and trust only: the permissions come from the regional root's enable_metrics_read_grant, which must be enabled in a later, separate apply because it looks this role up by name."

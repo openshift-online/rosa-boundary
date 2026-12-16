@@ -148,3 +148,52 @@ required_groups = ["ai-sd-sre"]
 # Bucket/Region/prefix paths are derived; AWS manages synchronization.
 # Ephemeral storage is for container images and task scratch, not managed content.
 # task_ephemeral_storage_gib = 21
+
+# ----------------------------------------------------------------------------
+# ECS-on-EC2 session pool (ROSAENG-77370). Disabled by default.
+#
+# Enabling the pool provisions hosts, the fleet controller and the AMI canary.
+# It does NOT move sessions onto them: create-investigation refuses the EC2
+# backend until one-session-per-host admission is implemented. See
+# docs/runbooks/ec2-session-pool.md.
+#
+# The account root must already have applied enable_ec2_session_pool_roles,
+# otherwise the regional plan fails looking up the pool identities.
+# ----------------------------------------------------------------------------
+# enable_ec2_session_pool = false
+
+# Backend for new sessions. FARGATE is the default and the only value that
+# currently launches a session.
+# session_backend = "FARGATE"
+
+# Must be x86_64: the published session image is built for linux/x86_64 only.
+# Changing this requires re-deriving the task sizing below.
+# ec2_pool_instance_type = "m7i.large"
+
+# Task sizing is derived from the instance so a host runs one session at a
+# time. Re-derive both values when the instance type changes.
+# ec2_session_task_cpu        = 2048
+# ec2_session_task_memory_mib = 7168
+
+# Pool bounds and warm headroom.
+# ec2_pool_min_size    = 0
+# ec2_pool_max_size    = 4
+# ec2_pool_ready_floor = 1
+
+# Independent scale-out targets. Either signal can add capacity; neither
+# removes it.
+# ec2_pool_cpu_target     = 60
+# ec2_pool_memory_target  = 70
+# ec2_pool_warmup_seconds = 300
+
+# Encrypted, delete-on-termination host disk. Holds the session image and all
+# task scratch; ephemeral_storage does not apply on EC2.
+# ec2_pool_root_volume_gib = 100
+# ec2_pool_ebs_kms_key_arn = ""  # Empty uses the AWS managed aws/ebs key.
+
+# AMI rotation and the unattended S3 Files canary.
+# ec2_ami_refresh_schedule     = "rate(6 hours)"
+# ec2_canary_baseline_schedule = "rate(1 hour)"
+# ec2_canary_max_retries       = 3
+# ec2_pool_rollout_batch       = 1
+# ec2_pool_max_host_age_days   = 30

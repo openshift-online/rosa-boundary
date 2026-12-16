@@ -425,3 +425,363 @@ resource "aws_iam_role_policy" "bedrock_invocation_logging" {
     }]
   })
 }
+
+# ---------------------------------------------------------------------------
+# ROSAENG-77370: ECS-on-EC2 session pool grants.
+#
+# Identities are account-owned (deploy/account/modules/shared-iam/
+# ec2-session-pool.tf); these are their regional grants.
+#
+# Deliberately absent: no principal here is granted ecs:PutAttributes,
+# ecs:ListContainerInstances or ecs:DescribeContainerInstances for host
+# admission. The claim/consumption mechanism that would have needed them is
+# not implemented, because neither ECS task resource reservation nor ECS/EC2
+# attribute and tag writes carry documented compare-and-set or
+# read-after-write semantics strong enough to guarantee that a host is
+# consumed exactly once and never reused after its task stops. Granting the
+# permissions for a mechanism that is not there would widen the blast radius
+# of the create-investigation role for no benefit.
+# ---------------------------------------------------------------------------
+
+# Container instances. The least-privilege ECS agent set, scoped to this
+# cluster where the API supports it. No EFS, no S3 Files, no iam:PassRole:
+# a host is never a data-plane principal, and the EFS and S3 Files resource
+# policies deny it independently.
+resource "aws_iam_role_policy" "ec2_node" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "ec2-session-pool-node${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.ec2_node[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        # RegisterContainerInstance acts on the cluster, so it is scoped by
+        # resource: a pool host may join these two clusters and no other.
+        Sid    = "EcsAgentRegistration"
+        Effect = "Allow"
+        Action = "ecs:RegisterContainerInstance"
+        Resource = [
+          aws_ecs_cluster.main.arn,
+          aws_ecs_cluster.ami_canary[0].arn,
+        ]
+      },
+      {
+        # DiscoverPollEndpoint takes no resource.
+        Sid      = "EcsAgentDiscovery"
+        Effect   = "Allow"
+        Action   = "ecs:DiscoverPollEndpoint"
+        Resource = "*"
+      },
+      {
+        # ECS agent telemetry / state-change actions. These act on the CONTAINER
+        # INSTANCE, not the cluster, and - unlike the ecs:Describe* and
+        # ecs:UpdateContainerInstancesState actions used by the fleet
+        # controller - they do NOT support the ecs:cluster condition key.
+        # Applying that condition here is an implicit deny: the key is absent
+        # from the request, ArnEquals is false, and the Allow never matches.
+        # Verified live - the agent registered and received the task (ACS
+        # websocket) but SubmitTaskStateChange was denied, so the ENI
+        # attachment was never confirmed and ECS stopped every awsvpc task with
+        # the misleading "Timeout waiting for network interface provisioning to
+        # complete" after its 5-minute attachment ack timer expired. Resource
+        # "*" with no condition matches AWS's AmazonEC2ContainerServiceforEC2Role;
+        # cluster confinement is still enforced by the resource-scoped
+        # RegisterContainerInstance above, which is the only way a host joins a
+        # cluster in the first place. ecs:UpdateContainerInstancesState is NOT
+        # granted here: it supports ecs:cluster scoping (see the fleet role),
+        # agent-side draining is disabled (ECS_ENABLE_SPOT_INSTANCE_DRAINING=
+        # false), and retirement is driven by the fleet Lambda, not the host.
+        Sid    = "EcsAgentClusterOperations"
+        Effect = "Allow"
+        Action = [
+          "ecs:DeregisterContainerInstance",
+          "ecs:Poll",
+          "ecs:StartTelemetrySession",
+          "ecs:SubmitAttachmentStateChanges",
+          "ecs:SubmitContainerStateChange",
+          "ecs:SubmitTaskStateChange",
+        ]
+        Resource = "*"
+      },
+      {
+        # Image pulls for session and canary tasks.
+        Sid    = "EcrPull"
+        Effect = "Allow"
+        Action = [
+          "ecr:GetAuthorizationToken",
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:BatchGetImage",
+        ]
+        Resource = "*"
+      },
+      {
+        # Both groups: on the EC2 launch type the awslogs driver authenticates
+        # as the container instance role unless
+        # ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE is set, which the
+        # bootstrap deliberately does not set.
+        Sid    = "AgentLogs"
+        Effect = "Allow"
+        Action = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+        Resource = [
+          "${aws_cloudwatch_log_group.rosa_boundary.arn}:*",
+          "${aws_cloudwatch_log_group.ec2_canary[0].arn}:*",
+        ]
+      },
+      {
+        # The CloudWatch agent resolves the AutoScalingGroupName dimension
+        # from instance tags. Without this the memory target-tracking policy
+        # has no metric at all.
+        Sid      = "ResolveAutoScalingDimension"
+        Effect   = "Allow"
+        Action   = "ec2:DescribeTags"
+        Resource = "*"
+      },
+      {
+        # CloudWatch agent memory telemetry. Namespace-scoped so a host
+        # cannot overwrite application metrics.
+        Sid      = "HostMemoryTelemetry"
+        Effect   = "Allow"
+        Action   = "cloudwatch:PutMetricData"
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "cloudwatch:namespace" = local.ec2_pool_cwagent_namespace
+          }
+        }
+      },
+    ]
+  })
+}
+
+# Fleet controller. Reads the published AMI, manages launch-template versions,
+# runs disposable canaries and retires hosts. It cannot read investigation
+# data, mount EFS or S3 Files, or alter user access.
+resource "aws_iam_role_policy" "ec2_fleet_lambda" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "ec2-session-pool-fleet${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.ec2_fleet_lambda[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ControllerLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.ec2_fleet[0].arn}:*"
+      },
+      {
+        # The published AMI pointer and its validation.
+        Sid      = "ReadPublishedAmi"
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters"]
+        Resource = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}::parameter/aws/service/ecs/optimized-ami/*"
+      },
+      {
+        Sid      = "ValidateAmiPublisher"
+        Effect   = "Allow"
+        Action   = ["ec2:DescribeImages", "ec2:DescribeInstances", "ec2:DescribeInstanceStatus"]
+        Resource = "*"
+      },
+      {
+        # Describe* launch-template actions do not support resource-level
+        # scoping, so they stay at Resource "*".
+        Sid    = "DescribeLaunchTemplates"
+        Effect = "Allow"
+        Action = [
+          "ec2:DescribeLaunchTemplates",
+          "ec2:DescribeLaunchTemplateVersions",
+        ]
+        Resource = "*"
+      },
+      {
+        # Numbered launch-template versions, scoped to the pool template only -
+        # Create/Modify DO support resource-level scoping, so the controller
+        # can never touch any other launch template in the account. Deleting a
+        # template is NOT granted: a rollback moves the default version back to
+        # the last known-good one, it never destroys history.
+        Sid    = "ManageLaunchTemplateVersions"
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateLaunchTemplateVersion",
+          "ec2:ModifyLaunchTemplate",
+        ]
+        Resource = aws_launch_template.ec2_session_pool[0].arn
+      },
+      {
+        # Describe* are account-level actions with no resource ARN and no
+        # ResourceTag support; conditioning them would make them unusable.
+        Sid    = "ObservePoolCapacity"
+        Effect = "Allow"
+        Action = [
+          "autoscaling:DescribeAutoScalingGroups",
+          "autoscaling:DescribeAutoScalingInstances",
+          "autoscaling:DescribeLifecycleHooks",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ManagePoolCapacity"
+        Effect = "Allow"
+        Action = [
+          "autoscaling:SetDesiredCapacity",
+          "autoscaling:SetInstanceProtection",
+          "autoscaling:CompleteLifecycleAction",
+          "autoscaling:RecordLifecycleActionHeartbeat",
+          "autoscaling:TerminateInstanceInAutoScalingGroup",
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "autoscaling:ResourceTag/Project" = var.project
+            "autoscaling:ResourceTag/Stage"   = var.stage
+          }
+        }
+      },
+      {
+        # Cluster-collection reads. ListContainerInstances and ListTasks act on
+        # the cluster resource itself and do NOT support the ecs:cluster
+        # condition key, so they must be scoped by the cluster ARN directly.
+        # (Scoping them via Resource=* + ecs:cluster is an implicit deny.)
+        Sid    = "ListClusterState"
+        Effect = "Allow"
+        Action = [
+          "ecs:ListContainerInstances",
+          "ecs:ListTasks",
+        ]
+        Resource = [
+          aws_ecs_cluster.main.arn,
+          aws_ecs_cluster.ami_canary[0].arn,
+        ]
+      },
+      {
+        # Observing sessions so a host is only retired once its task is
+        # STOPPED, and observing capacity for the ReadySlots signal. These act
+        # on container-instance/task sub-resources, which support ecs:cluster.
+        Sid    = "ObserveClusterState"
+        Effect = "Allow"
+        Action = [
+          "ecs:DescribeContainerInstances",
+          "ecs:DescribeTasks",
+          "ecs:UpdateContainerInstancesState",
+        ]
+        Resource = "*"
+        Condition = {
+          ArnEquals = {
+            "ecs:cluster" = [
+              aws_ecs_cluster.main.arn,
+              aws_ecs_cluster.ami_canary[0].arn,
+            ]
+          }
+        }
+      },
+      {
+        # Canary task lifecycle, confined to the canary cluster. The
+        # controller cannot start or stop an investigation session.
+        Sid      = "RunCanaryTasks"
+        Effect   = "Allow"
+        Action   = ["ecs:RunTask", "ecs:StopTask"]
+        Resource = "*"
+        Condition = {
+          ArnEquals = { "ecs:cluster" = aws_ecs_cluster.ami_canary[0].arn }
+        }
+      },
+      {
+        # The task-definition registry actions do not support resource-level
+        # permissions: IAM authorizes them against "*", so any ARN-scoped
+        # Resource is an implicit deny (verified live: DeregisterTaskDefinition
+        # was denied "on resource: *" while scoped to the canary family).
+        # Register/Deregister/Describe therefore must use Resource="*"; the
+        # controller code, not IAM, confines these to canary families, and it
+        # never touches the live session task definition.
+        Sid    = "ManageCanaryTaskDefinitions"
+        Effect = "Allow"
+        Action = [
+          "ecs:RegisterTaskDefinition",
+          "ecs:DeregisterTaskDefinition",
+          "ecs:DescribeTaskDefinition",
+        ]
+        Resource = "*"
+      },
+      {
+        # Only the canary identities may be passed, and only to ECS.
+        Sid    = "PassCanaryRoles"
+        Effect = "Allow"
+        Action = "iam:PassRole"
+        Resource = [
+          data.aws_iam_role.ec2_canary_task[0].arn,
+          data.aws_iam_role.execution.arn,
+        ]
+        Condition = {
+          StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" }
+        }
+      },
+      {
+        # Disposable canary hosts, launched from the template version under
+        # test and torn down on every outcome.
+        Sid      = "LaunchCanaryHosts"
+        Effect   = "Allow"
+        Action   = "ec2:RunInstances"
+        Resource = "*"
+      },
+      {
+        # Tagging is confined to the RunInstances call itself. Granting
+        # CreateTags outright would let the controller stamp
+        # BoundaryCanary onto any instance in the account and then satisfy
+        # its own termination condition below.
+        Sid      = "TagCanaryHostsAtLaunch"
+        Effect   = "Allow"
+        Action   = "ec2:CreateTags"
+        Resource = "*"
+        Condition = {
+          StringEquals = { "ec2:CreateAction" = "RunInstances" }
+        }
+      },
+      {
+        Sid      = "TerminateCanaryHosts"
+        Effect   = "Allow"
+        Action   = "ec2:TerminateInstances"
+        Resource = "*"
+        Condition = {
+          StringEquals = { "ec2:ResourceTag/BoundaryCanary" = local.ec2_canary_name }
+        }
+      },
+      {
+        Sid      = "PassNodeProfileToCanaryHosts"
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = data.aws_iam_role.ec2_node[0].arn
+        Condition = {
+          StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" }
+        }
+      },
+    ]
+  })
+}
+
+# Canary task. Mounts exactly one file system, read-only, and nothing else.
+resource "aws_iam_role_policy" "ec2_canary_task" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "ec2-canary-task${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.ec2_canary_task[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "MountCanaryFileSystem"
+        Effect   = "Allow"
+        Action   = ["s3files:ClientMount"]
+        Resource = aws_s3files_file_system.ec2_canary[0].arn
+      },
+      {
+        Sid      = "CanaryLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.ec2_canary[0].arn}:*"
+      },
+    ]
+  })
+}

@@ -132,14 +132,16 @@ cutover run auto-applied unexpectedly.
 | `rosa-trusted-actions-global`          | `components/trusted-actions/terraform/global`   | stage `150100906299`               | `true`                                          | `remote_state_consumer_workspaces = ["…-stage", "…-stage-us-west-2"]`                                                             |
 | `rosa-trusted-actions-stage`           | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-east-1`) | `true`                                          | `source_workspaces = ["…-global"]`, reads stage global via `global_workspace_name = "rosa-trusted-actions-global"` (default)      |
 | `rosa-trusted-actions-stage-us-west-2` | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-west-2`) | `true`                                          | `source_workspaces = ["…-global"]`, same default `global_workspace_name`                                                          |
-| `rosa-trusted-actions-prod-global`     | `components/trusted-actions/terraform/global`   | prod `514903006123` (`us-east-1`)  | `false` (gated until DNS/credentials confirmed) | `remote_state_consumer_workspaces = ["…-prod-us-east-1"]`, DNS `rosav1.devshift.net` / `rosa-trusted-actions.rosav1.devshift.net` |
-| `rosa-trusted-actions-prod-us-east-1`  | `components/trusted-actions/terraform/regional` | prod `514903006123` (`us-east-1`)  | `false` (same gate)                             | `source_workspaces = ["…-prod-global"]`, `global_workspace_name = "rosa-trusted-actions-prod-global"`                             |
+| `rosa-trusted-actions-prod-global`     | `components/trusted-actions/terraform/global`   | prod `514903006123` (`us-east-1`)  | `false` (gated until DNS/credentials confirmed) | `remote_state_consumer_workspaces` includes both prod regional workspaces                                                        |
+| `rosa-trusted-actions-prod-us-east-1`  | `components/trusted-actions/terraform/regional` | prod `514903006123` (`us-east-1`) | `false` (same gate)                             | `source_workspaces = ["…-prod-global"]`, `global_workspace_name = "rosa-trusted-actions-prod-global"`                             |
+| `rosa-trusted-actions-prod-us-west-2`  | `components/trusted-actions/terraform/regional` | prod `514903006123` (`us-west-2`) | `false` (same gate)                             | `source_workspaces = ["…-prod-global"]`, shares prod global state and Boundary prod west network                                  |
 
-Gated prod entries use the prod variable set
-`rosa-trusted-actions-rosa-boundary-prod-rosa-trusted-actions-aws-dynamic-creds`
-and reuse Boundary's prod VPC `vpc-0f7b78f35f6edd98b`. The stage stack
+Both gated prod regional workspaces use the prod variable set
+`rosa-trusted-actions-rosa-boundary-prod-rosa-trusted-actions-aws-dynamic-creds`.
+They reuse Boundary's production VPCs: `vpc-0f7b78f35f6edd98b` in
+`us-east-1` and `vpc-0090f03fd69c0d808` in `us-west-2`. The stage stack
 uses `rosa-trusted-actions-rosa-boundary-stage-…` and the two stage VPCs
-documented in the HCP workspace definitions.
+declared in the HCP workspace definitions.
 
 ### Apply order (per account)
 
@@ -149,7 +151,7 @@ regional workspace(s):
 ```
 stage: rosa-trusted-actions-global → rosa-trusted-actions-stage
 prod:  rosa-trusted-actions-prod-global → rosa-trusted-actions-prod-us-east-1
-```
+       rosa-trusted-actions-prod-global → rosa-trusted-actions-prod-us-west-2
 
 The matching `source_workspaces` setting queues regional runs after a
 successful global apply. Whether each queued run applies automatically
@@ -158,6 +160,10 @@ configuration. The global workspace permits its regional workspaces to read
 remote state via `remote_state_consumer_workspaces`. Review the global and
 each regional plan separately; the meta plan alone does not establish whether
 AWS resources will change.
+For a new prod `us-west-2` Aurora deployment, the first regional apply must
+set `db_bootstrap_enabled = true` and use a digest verified in that region's
+ECR repository. Keep the existing manual apply gate. After bootstrap succeeds,
+set the flag to `false` in a separate reviewed change and apply.
 
 ### Workspace variables
 

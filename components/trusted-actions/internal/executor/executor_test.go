@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/audit"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 	"k8s.io/client-go/dynamic"
 )
 
@@ -62,7 +64,7 @@ func newTestExecutor(namespaces, secrets []string, bp backplane.ClientProvider) 
 	logger := logrus.New()
 	auditor := audit.NewMockLogger(logger)
 	authz := authorization.New(logger, namespaces, secrets)
-	return New(logger, auditor, nil, nil, NewKubeScope(authz, bp)), auditor
+	return New(logger, auditor, nil, nil, NewKubeScope(authz, bp, catalog.New())), auditor
 }
 
 func newFakeClient(objects ...runtime.Object) *dynamicfake.FakeDynamicClient {
@@ -230,6 +232,34 @@ func TestExecutor_AllowedSecret(t *testing.T) {
 	}
 }
 
+func TestExecutor_PullSecretEmailUsesAndAuditsFixedTarget(t *testing.T) {
+	action := actions.NewGetPullSecretEmailAction()
+	want := action.FixedTarget()
+	const email = "operator@example.com"
+	secret := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata":   map[string]any{"namespace": want.Namespace, "name": want.Name},
+		"data": map[string]any{".dockerconfigjson": base64.StdEncoding.EncodeToString(
+			[]byte(`{"auths":{"cloud.openshift.com":{"email":"` + email + `"}}}`),
+		)},
+	}}
+	bp := &fakeClientProvider{client: newFakeClient(secret)}
+	exec, auditor := newTestExecutor([]string{testTarget.Namespace, want.Namespace}, nil, bp)
+
+	result := exec.Execute(context.Background(), Request{Action: action, Target: testTarget})
+	if !result.Allowed || result.Error != nil {
+		t.Fatalf("expected allowed, got %+v", result)
+	}
+	if len(auditor.Records) != 1 || auditor.Records[0].Target != want {
+		t.Fatalf("audit records = %+v, want fixed target %+v", auditor.Records, want)
+	}
+	if result.Output == nil || len(result.Output.Resources) != 1 ||
+		len(result.Output.Resources[0]) != 1 || result.Output.Resources[0]["email"] != email {
+		t.Fatalf("output = %+v, want only the email", result.Output)
+	}
+}
+
 func TestExecutor_BackplaneError(t *testing.T) {
 	bp := &fakeClientProvider{err: fmt.Errorf("backplane unavailable")}
 	exec, auditor := newTestExecutor([]string{"openshift-monitoring"}, nil, bp)
@@ -377,7 +407,7 @@ func TestExecutor_RegionAllowlist_UnsetAllowsEveryRegion(t *testing.T) {
 	logger := logrus.New()
 	auditor := audit.NewMockLogger(logger)
 	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
-	exec := New(logger, auditor, nil, &fakeRegionResolver{t: t}, NewKubeScope(authz, bp))
+	exec := New(logger, auditor, nil, &fakeRegionResolver{t: t}, NewKubeScope(authz, bp, catalog.New()))
 
 	result := exec.Execute(context.Background(), Request{
 		ClusterID: "cluster-123",
@@ -405,7 +435,7 @@ func TestExecutor_RegionAllowlist_RegionInList(t *testing.T) {
 	auditor := audit.NewMockLogger(logger)
 	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
 	allowed := []string{"eu-west-1", "eu-central-1", testClusterRegion}
-	exec := New(logger, auditor, allowed, &fakeRegionResolver{region: testClusterRegion}, NewKubeScope(authz, bp))
+	exec := New(logger, auditor, allowed, &fakeRegionResolver{region: testClusterRegion}, NewKubeScope(authz, bp, catalog.New()))
 
 	result := exec.Execute(context.Background(), Request{
 		ClusterID: "cluster-123",
@@ -433,7 +463,7 @@ func TestExecutor_RegionAllowlist_RegionNotInList_Kube(t *testing.T) {
 	auditor := audit.NewMockLogger(logger)
 	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
 	exec := New(logger, auditor, otherRegions, &fakeRegionResolver{region: testClusterRegion},
-		NewKubeScope(authz, &panicOnCallClientProvider{t: t}))
+		NewKubeScope(authz, &panicOnCallClientProvider{t: t}, catalog.New()))
 
 	result := exec.Execute(context.Background(), Request{
 		ClusterID: "cluster-123",
@@ -493,7 +523,7 @@ func TestExecutor_RegionAllowlist_ResolverError(t *testing.T) {
 	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
 	cause := errors.New("OCM unavailable")
 	exec := New(logger, auditor, otherRegions, &fakeRegionResolver{err: cause},
-		NewKubeScope(authz, &panicOnCallClientProvider{t: t}))
+		NewKubeScope(authz, &panicOnCallClientProvider{t: t}, catalog.New()))
 
 	result := exec.Execute(context.Background(), Request{
 		ClusterID: "cluster-123",

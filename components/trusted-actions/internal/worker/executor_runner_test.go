@@ -21,6 +21,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/audit"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 	"github.com/openshift-online/rosa-trusted-actions/internal/executor"
 	"github.com/openshift-online/rosa-trusted-actions/internal/models"
 )
@@ -59,7 +60,7 @@ func newTestRunner(namespaces []string, bp backplane.ClientProvider) *ExecutorRu
 	logger.SetOutput(io.Discard)
 	authz := authorization.New(logger, namespaces, nil)
 	auditor := audit.NewMockLogger(logger)
-	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp))
+	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp, catalog.New()))
 	return NewExecutorRunner(logger, exec, 5*time.Second)
 }
 
@@ -251,7 +252,7 @@ func TestExecutorRunner_Run_RespectsExecutionTimeout(t *testing.T) {
 	logger.SetOutput(io.Discard)
 	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
 	auditor := audit.NewMockLogger(logger)
-	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, &slowClientProvider{}))
+	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, &slowClientProvider{}, catalog.New()))
 	runner := NewExecutorRunner(logger, exec, 20*time.Millisecond)
 
 	e := testExecution("get", map[string]string{

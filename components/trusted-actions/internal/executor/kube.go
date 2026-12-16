@@ -3,10 +3,13 @@ package executor
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
+	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
 )
 
 // KubeScope runs actions against the Kubernetes API of a managed cluster,
@@ -14,14 +17,16 @@ import (
 type KubeScope struct {
 	authorizer authorization.Authorizer
 	backplane  backplane.ClientProvider
+	catalog    *catalog.Catalog
 }
 
 var _ Scope = (*KubeScope)(nil)
 
-func NewKubeScope(authorizer authorization.Authorizer, bp backplane.ClientProvider) *KubeScope {
+func NewKubeScope(authorizer authorization.Authorizer, bp backplane.ClientProvider, actionCatalog *catalog.Catalog) *KubeScope {
 	return &KubeScope{
 		authorizer: authorizer,
 		backplane:  bp,
+		catalog:    actionCatalog,
 	}
 }
 
@@ -75,12 +80,40 @@ func (s *KubeScope) Authorize(req Request) authorization.Result {
 		}
 	}
 
+	fixedSecretRead := false
+	if def, ok := s.catalog.Get(req.Action.Name()); ok && def.FixedSecretRead != nil {
+		if _, err := fixedSecretReadRBAC(def, req.Action, target); err != nil {
+			return authorization.Result{Allowed: false, Reason: err.Error()}
+		}
+		fixedSecretRead = true
+	}
 	return s.authorizer.Authorize(authorization.Request{
-		Namespace:     target.Namespace,
-		ResourceType:  target.Resource,
-		ResourceName:  target.Name,
-		ClusterScoped: target.ClusterScoped,
+		Namespace:       target.Namespace,
+		ResourceType:    target.Resource,
+		ResourceName:    target.Name,
+		ClusterScoped:   target.ClusterScoped,
+		FixedSecretRead: fixedSecretRead,
 	})
+}
+
+func fixedSecretReadRBAC(def *catalog.ActionDefinition, action actions.Action, target actions.ResourceTarget) ([]backplane.RBACRule, error) {
+	fixed, ok := action.(actions.FixedTargetAction)
+	if def.Type != openapi.Read || def.Scope != openapi.KubeApi || !ok ||
+		target != *def.FixedSecretRead || target != fixed.FixedTarget() ||
+		target.Group != "" || target.Version != "v1" || target.Resource != "secrets" ||
+		target.Namespace == "" || target.Name == "" || target.Name == "*" || target.ClusterScoped {
+		return nil, fmt.Errorf("action %q does not match its fixed Secret read grant", def.Name)
+	}
+
+	rules := fixed.RequiredRBAC(target)
+	if len(rules) != 1 || rules[0].Namespace != target.Namespace ||
+		!slices.Equal(rules[0].APIGroups, []string{""}) ||
+		!slices.Equal(rules[0].Resources, []string{"secrets"}) ||
+		!slices.Equal(rules[0].ResourceNames, []string{target.Name}) ||
+		!slices.Equal(rules[0].Verbs, []string{"get"}) {
+		return nil, fmt.Errorf("action %q must request only get on its fixed Secret", def.Name)
+	}
+	return rules, nil
 }
 
 func (s *KubeScope) Run(ctx context.Context, req Request) (*actions.ActionResult, error) {
@@ -97,7 +130,16 @@ func (s *KubeScope) Run(ctx context.Context, req Request) (*actions.ActionResult
 	// RBAC it needs (least-privilege). Composite actions could merge RBAC rules
 	// from all sub-actions and call GetClient once to reuse a single session.
 	// (possible design decision for later)
-	rbacRules := action.RequiredRBAC(target)
+	var rbacRules []backplane.RBACRule
+	if def, ok := s.catalog.Get(action.Name()); ok && def.FixedSecretRead != nil {
+		var err error
+		rbacRules, err = fixedSecretReadRBAC(def, action, target)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		rbacRules = action.RequiredRBAC(target)
+	}
 	client, err := s.backplane.GetClient(ctx, req.ClusterID, req.Action.Name(), rbacRules)
 	if err != nil {
 		return nil, &Failure{Message: "failed to get cluster client", Cause: err}

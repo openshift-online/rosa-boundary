@@ -17,6 +17,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/audit"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/awsapi"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 )
 
 // fakeEC2 serves the one read these tests use. The scope's job is routing,
@@ -343,7 +344,7 @@ func TestAWSScope_DoesNotClaimKubeActions(t *testing.T) {
 func TestKubeScope_DoesNotClaimAWSActions(t *testing.T) {
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	scope := NewKubeScope(authorization.New(logger, nil, nil), &fakeClientProvider{})
+	scope := NewKubeScope(authorization.New(logger, nil, nil), &fakeClientProvider{}, catalog.New())
 
 	if scope.Supports(actions.NewAWSGetAction()) {
 		t.Error("Kubernetes scope must not claim aws-get")

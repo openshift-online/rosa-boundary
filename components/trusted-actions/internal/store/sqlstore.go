@@ -473,6 +473,8 @@ func (s *sqlStore[E, O, A]) ClaimNextExecution(ctx context.Context) (*models.Exe
 		return nil, fmt.Errorf("selecting next pending execution: %w", err)
 	}
 
+	// #nosec G701 -- the query is a constant literal rebound to the backend's
+	// placeholder syntax; no caller input reaches the statement.
 	if _, err := tx.ExecContext(ctx,
 		s.dialect.rebind("UPDATE executions SET status = 'running', updated_at = ? WHERE id = ?"),
 		s.dialect.encodeTime(time.Now()), id,

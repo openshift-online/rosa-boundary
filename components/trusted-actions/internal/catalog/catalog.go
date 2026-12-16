@@ -27,6 +27,9 @@ type ActionDefinition struct {
 	DryRunAction         string
 	WriteCooldownSeconds int
 	Approval             string
+	// FixedSecretRead grants this action alone one get on a named core Secret.
+	// It is server policy, not part of the API catalog or deployment config.
+	FixedSecretRead *actions.ResourceTarget
 }
 
 type Catalog struct {
@@ -104,6 +107,9 @@ func New() *Catalog {
 		Type:         openapi.Read,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
+		FixedSecretRead: &actions.ResourceTarget{
+			Version: "v1", Resource: "secrets", Namespace: "openshift-config", Name: "pull-secret",
+		},
 	})
 
 	c.register(&ActionDefinition{

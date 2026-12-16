@@ -23,6 +23,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/audit"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 	"github.com/openshift-online/rosa-trusted-actions/internal/executor"
 )
 
@@ -295,7 +296,7 @@ func newTestExecutor(t *testing.T, allowedNS []string, allowedSecrets []string) 
 	authorizer := authorization.New(logger, allowedNS, allowedSecrets)
 	auditor := audit.NewMockLogger(logger)
 	provider := newMockBackplaneProvider(t)
-	return executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authorizer, provider)), auditor
+	return executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authorizer, provider, catalog.New())), auditor
 }
 
 // mockBackplaneProvider implements backplane.ClientProvider by talking to the
@@ -536,5 +537,5 @@ func newTestExecutorWithProxy(t *testing.T, allowedNS []string, allowedSecrets [
 	authorizer := authorization.New(logger, allowedNS, allowedSecrets)
 	auditor := audit.NewMockLogger(logger)
 	provider := newProxyBackplaneProvider(t)
-	return executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authorizer, provider)), auditor
+	return executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authorizer, provider, catalog.New())), auditor
 }

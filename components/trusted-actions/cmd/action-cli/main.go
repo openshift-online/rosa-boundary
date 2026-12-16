@@ -16,6 +16,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/awsapi"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 	"github.com/openshift-online/rosa-trusted-actions/internal/executor"
 )
 
@@ -146,7 +147,7 @@ func main() {
 				}
 				authz := authorization.New(logger, nsList, splitCSV(allowedSecrets))
 				bp := backplane.NewKubeconfigProvider(logger, kubeconfig)
-				exec = executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp))
+				exec = executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp, catalog.New()))
 
 				target = actions.ResourceTarget{
 					Group:         group,

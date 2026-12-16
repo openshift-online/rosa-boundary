@@ -10,6 +10,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 )
 
 // bareKubeAction is a KubeAction with none of the optional scope interfaces,
@@ -89,7 +90,7 @@ func TestKubeScope_DeriveTarget(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			scope := NewKubeScope(nil, nil)
+			scope := NewKubeScope(nil, nil, catalog.New())
 			target, err := scope.DeriveTarget(context.Background(), Request{Action: tt.action, Params: tt.params})
 			if err != nil {
 				t.Fatalf("DeriveTarget() error = %v", err)
@@ -113,12 +114,13 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 	logger.SetOutput(io.Discard)
 
 	tests := []struct {
-		name        string
-		action      actions.Action
-		params      map[string]string
-		namespaces  []string
-		secrets     []string
-		wantAllowed bool
+		name          string
+		action        actions.Action
+		params        map[string]string
+		namespaces    []string
+		sharedSecrets []string
+		noGrant       bool
+		wantAllowed   bool
 	}{
 		{
 			name:        "generic action without a namespace is denied",
@@ -160,12 +162,46 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 				"resource": "pods", "namespace": "kube-system", "name": "prometheus-k8s",
 			},
 			namespaces:  []string{"openshift-config"},
-			secrets:     []string{"openshift-config/pull-secret"},
 			wantAllowed: true,
 		},
 		{
-			name:        "get-pull-secret-email is denied when the fixed secret is not allowlisted",
+			name:        "a fixed action needing a Secret is denied without a grant",
 			action:      actions.NewGetPullSecretEmailAction(),
+			namespaces:  []string{"openshift-config"},
+			noGrant:     true,
+			wantAllowed: false,
+		},
+		{
+			name:          "a fixed action without a catalog grant still uses the shared policy",
+			action:        actions.NewGetPullSecretEmailAction(),
+			namespaces:    []string{"openshift-config"},
+			sharedSecrets: []string{"openshift-config/pull-secret"},
+			noGrant:       true,
+			wantAllowed:   true,
+		},
+		{
+			name:        "a fixed Secret read never bypasses the namespace allowlist",
+			action:      actions.NewGetPullSecretEmailAction(),
+			namespaces:  []string{"openshift-monitoring"},
+			wantAllowed: false,
+		},
+		{
+			name:        "generic get cannot use the grant even without a namespace allowlist",
+			action:      actions.NewGetAction(),
+			params:      map[string]string{"namespace": "openshift-config", "resource": "secrets", "name": "pull-secret"},
+			wantAllowed: false,
+		},
+		{
+			name:        "generic patch cannot use the grant",
+			action:      actions.NewPatchAction(),
+			params:      map[string]string{"namespace": "openshift-config", "resource": "secrets", "name": "pull-secret"},
+			namespaces:  []string{"openshift-config"},
+			wantAllowed: false,
+		},
+		{
+			name:        "generic delete cannot use the grant",
+			action:      actions.NewDeleteAction(),
+			params:      map[string]string{"namespace": "openshift-config", "resource": "secrets", "name": "pull-secret"},
 			namespaces:  []string{"openshift-config"},
 			wantAllowed: false,
 		},
@@ -173,7 +209,11 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			scope := NewKubeScope(authorization.New(logger, tt.namespaces, tt.secrets), nil)
+			actionCatalog := catalog.New()
+			if tt.noGrant {
+				actionCatalog = &catalog.Catalog{}
+			}
+			scope := NewKubeScope(authorization.New(logger, tt.namespaces, tt.sharedSecrets), nil, actionCatalog)
 			req := Request{Action: tt.action, Params: tt.params}
 			target, err := scope.DeriveTarget(context.Background(), req)
 			if err != nil {
@@ -187,5 +227,28 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 					got.Allowed, got.Reason, tt.wantAllowed)
 			}
 		})
+	}
+}
+
+type broaderSecretAction struct {
+	*actions.GetPullSecretEmailAction
+}
+
+func (a broaderSecretAction) RequiredRBAC(target actions.ResourceTarget) []backplane.RBACRule {
+	rules := a.GetPullSecretEmailAction.RequiredRBAC(target)
+	rules[0].Verbs = append(rules[0].Verbs, "patch")
+	return rules
+}
+
+func TestKubeScope_FixedSecretGrantRejectsBroaderRBAC(t *testing.T) {
+	action := broaderSecretAction{actions.NewGetPullSecretEmailAction()}
+	authz := authorization.New(logrus.New(), []string{"openshift-config"}, nil)
+	scope := NewKubeScope(authz, &panicOnCallClientProvider{t: t}, catalog.New())
+	req := Request{Action: action, Target: action.FixedTarget()}
+	if got := scope.Authorize(req); got.Allowed {
+		t.Fatalf("allowed broader RBAC: %+v", got)
+	}
+	if _, err := scope.Run(context.Background(), req); err == nil {
+		t.Fatal("execution accepted broader RBAC")
 	}
 }

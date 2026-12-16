@@ -39,26 +39,29 @@ func (g *GetPullSecretEmailAction) Name() string      { return "get-pull-secret-
 func (g *GetPullSecretEmailAction) UsesPodExec() bool { return false }
 func (g *GetPullSecretEmailAction) FixedTarget() ResourceTarget {
 	return ResourceTarget{
-		Group: "", Version: "v1", Resource: "secrets", Namespace: openshiftConfigNamespace, Name: pullSecretName,
+		Group: secretsGVR.Group, Version: secretsGVR.Version, Resource: secretsGVR.Resource,
+		Namespace: openshiftConfigNamespace, Name: pullSecretName,
 	}
 }
 
 func (g *GetPullSecretEmailAction) RequiredRBAC(_ ResourceTarget) []backplane.RBACRule {
+	target := g.FixedTarget()
 	return []backplane.RBACRule{
 		{
-			Namespace:     openshiftConfigNamespace,
-			APIGroups:     []string{""},
-			Resources:     []string{"secrets"},
-			ResourceNames: []string{pullSecretName},
+			Namespace:     target.Namespace,
+			APIGroups:     []string{target.Group},
+			Resources:     []string{target.Resource},
+			ResourceNames: []string{target.Name},
 			Verbs:         []string{"get"},
 		},
 	}
 }
 
 func (g *GetPullSecretEmailAction) Execute(ctx context.Context, clients KubeClients, _ KubeActionRequest) (*ActionResult, error) {
-	secret, err := clients.Dynamic.Resource(secretsGVR).Namespace(openshiftConfigNamespace).Get(ctx, pullSecretName, metav1.GetOptions{})
+	target := g.FixedTarget()
+	secret, err := clients.Dynamic.Resource(secretsGVR).Namespace(target.Namespace).Get(ctx, target.Name, metav1.GetOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to get secret %s/%s: %w", openshiftConfigNamespace, pullSecretName, err)
+		return nil, fmt.Errorf("failed to get secret %s/%s: %w", target.Namespace, target.Name, err)
 	}
 
 	email, err := extractEmail(secret)

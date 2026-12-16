@@ -389,8 +389,9 @@ func runServer(cmd *cobra.Command, args []string) error {
 	// judged with (executor.ClusterRegionResolver): it already has a
 	// DefaultRegion method, the same cache-backed OCM lookup AWS actions use
 	// for their own region resolution, so the check costs no extra OCM call.
+	actionCatalog := catalog.New()
 	actionExecutor := executor.New(logger, actionAuditor, cfg.AllowedClusterRegions, awsProvider,
-		executor.NewKubeScope(actionAuthorizer, bp),
+		executor.NewKubeScope(actionAuthorizer, bp, actionCatalog),
 		executor.NewAWSScope(awsAuthorizer, awsProvider),
 	)
 
@@ -408,7 +409,6 @@ func runServer(cmd *cobra.Command, args []string) error {
 	executionMetrics.Start(workerCtx)
 
 	// Create handler implementation
-	actionCatalog := catalog.New()
 	apiHandler := handlers.NewAPIHandler(logger, actionCatalog, dataStore, workerPool)
 
 	// -------------------------------------------------------------------------

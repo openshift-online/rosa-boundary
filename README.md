@@ -36,7 +36,7 @@ rosa-boundary config init
 
 Start and join a session:
 ```bash
-rosa-boundary session start $CLUSTER_ID
+rosa-boundary session create "$CLUSTER_ID"
 ```
 
 Within the session, run trusted-actions:

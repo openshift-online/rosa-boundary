@@ -1,4 +1,4 @@
-"""Every managed Boundary Region must receive the shared TA origin."""
+"""Every managed Boundary Region must receive its environment's TA origin."""
 from pathlib import Path
 import re
 
@@ -12,9 +12,16 @@ REGIONAL = {
     name: body for name, body in WORKSPACES.items()
     if re.search(r'working_directory\s*=\s*"deploy/regional"', body)
 }
+TA_WORKSPACES = dict(WORKSPACE_BLOCK.findall(TA_SOURCE))
+
+LOCAL_ORIGINS = re.search(r"^  rta_server_url = \{\n(.*?)^  \}", SOURCE, re.M | re.S)
+assert LOCAL_ORIGINS, "local.rta_server_url map not found"
+ORIGINS = dict(re.findall(
+    r'^\s+(stage|prod)\s*=\s*"([^"]+)"\s*$', LOCAL_ORIGINS.group(1), re.M
+))
 
 
-def test_all_regions_use_the_shared_origin():
+def test_every_region_uses_its_environment_origin():
     assert {
         "rosa-boundary-stage-regional",
         "rosa-boundary-stage-regional-us-west-2",
@@ -22,23 +29,27 @@ def test_all_regions_use_the_shared_origin():
         "rosa-boundary-prod-regional-us-west-2",
     } <= REGIONAL.keys()
     for name, body in REGIONAL.items():
+        environment = re.search(r'rosa-boundary-(stage|prod)-regional', name).group(1)
         assert len(re.findall(r'key\s*=\s*"rta_server_url"', body)) == 1, name
         assert re.search(
-            r'key\s*=\s*"rta_server_url"\s+value\s*=\s*local\.rta_server_url\b',
+            rf'key\s*=\s*"rta_server_url"\s+value\s*=\s*local\.rta_server_url\.{environment}\b',
             body,
         ), name
 
 
-def test_shared_origin_matches_the_declared_ta_staging_hostname():
-    origin = re.search(r'rta_server_url\s*=\s*"([^"]+)"', SOURCE)
-    assert origin
-    ta_workspaces = dict(WORKSPACE_BLOCK.findall(TA_SOURCE))
-    # Global staging requests the certificate used by both staging regions.
-    for name in ("rosa-trusted-actions-global", "rosa-trusted-actions-stage", "rosa-trusted-actions-stage-us-west-2"):
-        hostnames = re.findall(
-            r'key\s*=\s*"internal_fqdn"\s+value\s*=\s*"([^"]+)"', ta_workspaces[name]
-        )
-        assert [origin[1]] == ["https://" + hostname for hostname in hostnames], name
+def test_each_origin_matches_the_declared_ta_hostname():
+    assert {"stage", "prod"} <= set(ORIGINS)
+    ta_origins = {}
+    for name, body in TA_WORKSPACES.items():
+        environment = re.search(r'key\s*=\s*"environment"\s+value\s*=\s*"(stage|prod)"', body)
+        hostname = re.search(r'key\s*=\s*"internal_fqdn"\s+value\s*=\s*"([^"]+)"', body)
+        if not (environment and hostname):
+            continue
+        ta_origins.setdefault(environment.group(1), set()).add(hostname.group(1))
+    assert {"stage", "prod"} <= set(ta_origins)
+    for environment, hostnames in ta_origins.items():
+        assert len(hostnames) == 1, (environment, hostnames)
+        assert ORIGINS[environment] == "https://" + next(iter(hostnames)), environment
 
 
 def test_no_credential_or_timeout_overrides_are_added():

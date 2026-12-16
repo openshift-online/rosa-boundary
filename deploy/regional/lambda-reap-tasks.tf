@@ -14,6 +14,11 @@ data "archive_file" "reap_tasks_lambda" {
   output_path = "${path.module}/.terraform/lambda/reap-tasks.zip"
 
   source {
+    filename = "boundary_observability.py"
+    content  = file("${path.module}/../../lambda/common/boundary_observability.py")
+  }
+
+  source {
     filename = "handler.py"
     content  = file("${path.module}/../../lambda/reap-tasks/handler.py")
   }
@@ -61,8 +66,18 @@ resource "aws_lambda_function" "reap_tasks" {
   handler          = "handler.lambda_handler"
   source_code_hash = data.archive_file.reap_tasks_lambda.output_base64sha256
   runtime          = "python3.14"
-  timeout          = 120 # 2 minutes (enough to process large task lists)
-  memory_size      = 128 # Minimal memory needed
+  architectures    = ["x86_64"]
+  layers           = local.powertools_python314_layers
+
+  timeout     = 120 # 2 minutes (enough to process large task lists)
+  memory_size = 128 # Minimal memory needed
+
+  lifecycle {
+    precondition {
+      condition     = var.powertools_layer_revision != null && contains(["us-east-1", "us-west-2"], var.aws_region)
+      error_message = "The reaper requires a qualified Python 3.14 Powertools layer."
+    }
+  }
 
   environment {
     variables = {

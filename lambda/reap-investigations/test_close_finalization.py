@@ -728,7 +728,7 @@ class TestMultipartBackup(FinalizerCase):
         with (patch.object(self.s3, 'upload_part', side_effect=exhaust_budget),
               patch.object(self.s3, 'complete_multipart_upload') as complete,
               patch.object(self.s3, 'abort_multipart_upload', side_effect=abort_error) as abort,
-              self.assertLogs('close_finalization', level='WARNING') as logs):
+              self.assertLogs(close_finalization.logger.service, level='WARNING') as logs):
             status = self.finalize(mode='stale', context=context)
         self.assert_retained(status)
         self.assertIn('deadline reached', status['reason'])
@@ -825,7 +825,7 @@ class TestCloseTelemetry(FinalizerCase):
         finalize = self.finalizer.finalize
         self.finalizer.finalize = lambda **kwargs: finalize(sleep=self.sleep, **kwargs)
         self.enterContext(patch.object(handler, 'telemetry_s3', self.s3))
-        self.output = self.enterContext(patch('close_observability.print'))
+        self.output = self.enterContext(patch('boundary_observability.print', create=True))
 
     def run_pass(self, request=None, context=None):
         self.output.reset_mock()
@@ -941,6 +941,17 @@ class TestCloseTelemetry(FinalizerCase):
         self.assertTrue(self.samples(events, 'InvestigationCloseAccountingGap'))
         self.assertFalse(self.samples(events, 'InvestigationCloseFailedRequests'))
         self.assertNotIn('private detail', json.dumps(events))
+
+    def test_logging_failures_do_not_undo_close_or_escape_telemetry(self):
+        telemetry = self.handler.telemetry
+        with patch.object(telemetry.logger, 'info', side_effect=OSError), \
+                patch.object(telemetry, '_emit', side_effect=OSError), \
+                patch.object(telemetry.logger, 'warning', side_effect=OSError) as warning:
+            self.assertEqual(self.run_pass(), (True, []))
+            warning.assert_called_once_with('Close pass telemetry could not be published')
+            telemetry.intent_cancelled('cluster')
+            warning.assert_called_with('Close intent telemetry could not be published')
+        self.assertEqual(self.s3.json_at(self.key)['status'], 'completed')
 
     def test_initial_completion_is_not_a_failure(self):
         complete, events = self.run_pass()

@@ -13,7 +13,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/spf13/cobra"
 
 	awsclient "github.com/openshift-online/rosa-boundary/internal/aws"
 )
@@ -142,6 +146,23 @@ func runLocalUploadReceiver(t *testing.T, path string, payload []byte, overwrite
 		err = fmt.Errorf("%w: %s", err, stderr.String())
 	}
 	return stdout.Bytes(), err
+}
+
+func TestSessionUploadRejectsFIFOWithoutWaitingForWriter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- runSessionUpload(&cobra.Command{}, []string{"session", path}) }()
+	select {
+	case err := <-done:
+		if err == nil || err.Error() != "local source must be a regular file" {
+			t.Fatalf("unexpected result: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("blocked opening a FIFO")
+	}
 }
 
 func TestValidateSessionUploadPath(t *testing.T) {

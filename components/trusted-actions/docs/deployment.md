@@ -7,14 +7,24 @@ Infrastructure is split into two Terraform roots that must be applied in order:
 | Root         | Path                  | Scope                                                                                                      | Apply cadence    |
 |--------------|-----------------------|------------------------------------------------------------------------------------------------------------|------------------|
 | **global**   | `terraform/global/`   | Account-wide: IAM (task execution role, audit-log roles), Secrets Manager app secret, ACM validation CNAME | Once per account |
-| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, ALB, ECS Fargate, Aurora PostgreSQL, S3 bucket, CloudWatch, Route 53 PHZ, regional ACM certificate | Once per region  |
+| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, ALB, ECS Fargate, Aurora PostgreSQL, application/audit and config S3 buckets, CloudWatch, Route 53 PHZ, regional ACM certificate | Once per region  |
 
 The regional root reads IAM ARNs, the Secrets Manager ARN, and the public
 hosted zone ID directly from the global workspace's Terraform state via
-`terraform_remote_state`. No values need to be copied by hand. The S3 bucket
-is created directly in each regional workspace — `s3_bucket_name_suffix` must
-match the value set in the global workspace so its IAM wildcard ARN covers
-the bucket.
+`terraform_remote_state`. No values need to be copied by hand. It creates two
+S3 buckets in each regional workspace: the application/audit bucket
+(`ACCOUNT-ENVIRONMENT-SUFFIX-REGION`) and a separate configuration bucket
+(`ACCOUNT-ENVIRONMENT-config-SUFFIX-REGION`). `s3_bucket_name_suffix` must
+match the global workspace. The `enable_worm` setting applies only to the
+application/audit bucket; the config bucket always has Object Lock disabled.
+
+For an existing regional state, the previous config object is detached without
+deleting it. Terraform's `removed` block records that state-only change. If
+the plan hits a cycle between this forget action and task-definition
+`create_before_destroy`, run `terraform state rm aws_s3_object.config` against
+that regional state before the full plan. This command removes only the state
+entry; it leaves the S3 object in the application/audit bucket. Keep
+`create_before_destroy` on the task definition for Aurora cutovers.
 
 ### Resource ownership and multi-region fan-out
 
@@ -22,7 +32,7 @@ the bucket.
 flowchart LR
     subgraph GLOBAL["terraform/global — apply ONCE per AWS account"]
         direction TB
-        IAM["IAM roles & policies<br/>task_execution, cwl_to_firehose,<br/>firehose_audit_logs<br/><i>(read_secrets: app secret only;<br/>firehose policy grants S3 access<br/>via wildcard ARN ACCOUNT-ENV-SUFFIX-*)</i>"]
+        IAM["IAM roles & policies<br/>task_execution, cwl_to_firehose,<br/>firehose_audit_logs<br/><i>(read_secrets: app secret only;<br/>firehose writes to ACCOUNT-ENV-SUFFIX-*;<br/>task_app config reads use ACCOUNT-ENV-config-SUFFIX-*/config/*)</i>"]
         SECRETS["Secrets Manager app secret<br/>ocm_client_secret, ocm_token,<br/>backplane_client_secret"]
         DNSG["ACM validation CNAME<br/>(public hosted zone, optional)"]
     end
@@ -33,7 +43,7 @@ flowchart LR
         NET1["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB1["ALB + listeners + target group"]
         ECS1["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
-        S31["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-us-east-1"]
+        S31["Application/audit bucket<br/>ACCOUNT-ENV-SUFFIX-us-east-1<br/>Config bucket (Object Lock disabled)<br/>ACCOUNT-ENV-config-SUFFIX-us-east-1"]
         AUDIT1["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS1["Private Hosted Zone +<br/>regional ACM certificate"]
     end
@@ -44,7 +54,7 @@ flowchart LR
         NET2["VPC, subnets, IGW, NAT,<br/>route tables, security groups"]
         ALB2["ALB + listeners + target group"]
         ECS2["ECS cluster, Fargate task + service,<br/>regional task role (rds-db:connect),<br/>Aurora cluster"]
-        S32["S3 bucket<br/>ACCOUNT-ENV-SUFFIX-eu-central-1"]
+        S32["Application/audit bucket<br/>ACCOUNT-ENV-SUFFIX-eu-central-1<br/>Config bucket (Object Lock disabled)<br/>ACCOUNT-ENV-config-SUFFIX-eu-central-1"]
         AUDIT2["CloudWatch log group → Firehose<br/>→ S3 (audit-logs/)"]
         DNS2["Private Hosted Zone +<br/>regional ACM certificate"]
     end
@@ -56,21 +66,21 @@ flowchart LR
     GLOBAL -. "terraform_remote_state<br/>(IAM ARNs, secret ARN)" .-> R1
     GLOBAL -. "terraform_remote_state<br/>(IAM ARNs, secret ARN)" .-> R2
     GLOBAL -. "terraform_remote_state" .-> R3
-    IAM -. "wildcard ARN covers<br/>every region's bucket" .-> S31
-    IAM -. "wildcard ARN covers<br/>every region's bucket" .-> S32
+    IAM -. "separate regional bucket patterns<br/>for app data and config reads" .-> S31
+    IAM -. "separate regional bucket patterns<br/>for app data and config reads" .-> S32
 ```
 
 - **Blue (global)** — created once, shared by every region: the task
   execution role, audit-log roles/policies, the app secret, and (optionally)
   the ACM validation CNAME.
 - **Green (regional)** — created per region: networking, ALB, ECS Fargate
-  compute, the region's Aurora cluster and task role, the region's own S3
-  bucket, the Firehose audit-log pipeline, and DNS/TLS.
+  compute, the region's Aurora cluster and task role, two S3 buckets (application/
+  audit data and mutable configuration), the Firehose audit-log pipeline, and
+  DNS/TLS.
 - **Yellow** — adding region N+1 only touches `terraform/regional`: a new
   tfvars file / HCP Terraform workspace. `global` is never re-applied — the
-  firehose policy's S3 wildcard ARN (`ACCOUNT-ENVIRONMENT-SUFFIX-*`) already
-  covers any region's bucket by construction, and each region creates its own
-  task role and Aurora cluster.
+  IAM naming patterns cover the region's application/audit and config buckets,
+  and each region creates its own task role and Aurora cluster.
 
 ## Private DNS and certificate ownership
 
@@ -117,79 +127,69 @@ cutover run auto-applied unexpectedly.
 
 ### Workspace summary
 
-| Workspace | Working directory | Account | Auto-apply | Declares as source / state consumer |
-|---|---|---|---|---|
-| `rosa-trusted-actions-global` | `components/trusted-actions/terraform/global` | stage `150100906299` | `true` | `remote_state_consumer_workspaces = ["…-stage", "…-stage-us-west-2"]` |
-| `rosa-trusted-actions-stage` | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-east-1`) | `true` | `source_workspaces = ["…-global"]`, reads stage global via `global_workspace_name = "rosa-trusted-actions-global"` (default) |
-| `rosa-trusted-actions-stage-us-west-2` | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-west-2`) | `true` | `source_workspaces = ["…-global"]`, same default `global_workspace_name` |
-| `rosa-trusted-actions-prod-global` | `components/trusted-actions/terraform/global` | prod `514903006123` (`us-east-1`) | `false` (gated until DNS/credentials confirmed) | `remote_state_consumer_workspaces = ["…-prod-us-east-1"]`, DNS `rosav1.devshift.net` / `rosa-trusted-actions.rosav1.devshift.net` |
-| `rosa-trusted-actions-prod-us-east-1` | `components/trusted-actions/terraform/regional` | prod `514903006123` (`us-east-1`) | `false` (same gate) | `source_workspaces = ["…-prod-global"]`, `global_workspace_name = "rosa-trusted-actions-prod-global"` |
+| Workspace                              | Working directory                               | Account                            | Auto-apply                                      | Declares as source / state consumer                                                                                               |
+|----------------------------------------|-------------------------------------------------|------------------------------------|-------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| `rosa-trusted-actions-global`          | `components/trusted-actions/terraform/global`   | stage `150100906299`               | `true`                                          | `remote_state_consumer_workspaces = ["…-stage", "…-stage-us-west-2"]`                                                             |
+| `rosa-trusted-actions-stage`           | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-east-1`) | `true`                                          | `source_workspaces = ["…-global"]`, reads stage global via `global_workspace_name = "rosa-trusted-actions-global"` (default)      |
+| `rosa-trusted-actions-stage-us-west-2` | `components/trusted-actions/terraform/regional` | stage `150100906299` (`us-west-2`) | `true`                                          | `source_workspaces = ["…-global"]`, same default `global_workspace_name`                                                          |
+| `rosa-trusted-actions-prod-global`     | `components/trusted-actions/terraform/global`   | prod `514903006123` (`us-east-1`)  | `false` (gated until DNS/credentials confirmed) | `remote_state_consumer_workspaces` includes both prod regional workspaces                                                        |
+| `rosa-trusted-actions-prod-us-east-1`  | `components/trusted-actions/terraform/regional` | prod `514903006123` (`us-east-1`) | `false` (same gate)                             | `source_workspaces = ["…-prod-global"]`, `global_workspace_name = "rosa-trusted-actions-prod-global"`                             |
+| `rosa-trusted-actions-prod-us-west-2`  | `components/trusted-actions/terraform/regional` | prod `514903006123` (`us-west-2`) | `false` (same gate)                             | `source_workspaces = ["…-prod-global"]`, shares prod global state and Boundary prod west network                                  |
 
-Gated prod entries use the prod variable set
-`rosa-trusted-actions-rosa-boundary-prod-rosa-trusted-actions-aws-dynamic-creds`
-and reuse Boundary's prod VPC `vpc-0f7b78f35f6edd98b`. The stage stack
+Both gated prod regional workspaces use the prod variable set
+`rosa-trusted-actions-rosa-boundary-prod-rosa-trusted-actions-aws-dynamic-creds`.
+They reuse Boundary's production VPCs: `vpc-0f7b78f35f6edd98b` in
+`us-east-1` and `vpc-0090f03fd69c0d808` in `us-west-2`. The stage stack
 uses `rosa-trusted-actions-rosa-boundary-stage-…` and the two stage VPCs
-documented in the HCP workspace definitions.
+declared in the HCP workspace definitions.
 
 ### Apply order (per account)
 
-```
-rosa-trusted-actions-global   (creates IAM, Secrets, optional CNAME)
-        │
-        └─ run trigger fires automatically (if effective auto_apply_run_trigger = true)
-                 ↓
-rosa-trusted-actions-stage    (reads global outputs via remote state)
+Apply the matching global workspace once per AWS account/environment, then its
+regional workspace(s):
 
-— same shape in prod:
-rosa-trusted-actions-prod-global → rosa-trusted-actions-prod-us-east-1
 ```
+stage: rosa-trusted-actions-global → rosa-trusted-actions-stage
+prod:  rosa-trusted-actions-prod-global → rosa-trusted-actions-prod-us-east-1
+       rosa-trusted-actions-prod-global → rosa-trusted-actions-prod-us-west-2
 
-`source_workspaces` queues a regional run after a successful global
-apply. Whether that queued run applies automatically depends on the
-current `auto_apply_run_trigger` setting and effective HCP configuration.
-The global workspace permits its regionals to read remote state via
-`remote_state_consumer_workspaces`. Review global and regional plans
-separately; the meta plan alone does not establish whether AWS resources
-will change.
+The matching `source_workspaces` setting queues regional runs after a
+successful global apply. Whether each queued run applies automatically
+depends on its current `auto_apply_run_trigger` setting and effective HCP
+configuration. The global workspace permits its regional workspaces to read
+remote state via `remote_state_consumer_workspaces`. Review the global and
+each regional plan separately; the meta plan alone does not establish whether
+AWS resources will change.
+For a new prod `us-west-2` Aurora deployment, the first regional apply must
+set `db_bootstrap_enabled = true` and use a digest verified in that region's
+ECR repository. Keep the existing manual apply gate. After bootstrap succeeds,
+set the flag to `false` in a separate reviewed change and apply.
 
 ### Workspace variables
 
 The [workspace definitions](../../../hcp-terraform/rosa-trusted-actions/main.tf)
-are the source of truth for Git-managed variables, **stage and prod**.
-In particular, each regional workspace supplies the complete `app_config` file
-rather than only individual Backplane/OCM settings. Every workspace has an AWS
-dynamic-credential attachment; each account's global workspace shares state
-with its own regionals (stage global → stage regionals, prod-global →
-`rosa-trusted-actions-prod-us-east-1` via
-`global_workspace_name = "rosa-trusted-actions-prod-global"`). Keep
-sensitive credentials in approved sensitive variables/variable sets; never
-commit them or edit the Git-managed workspace variables directly in HCP.
-Regional IAM ARNs and the Secrets Manager ARN come from global remote state;
-the regional workspace owns its own S3 bucket. Stage enables Aurora
-(`enable_aurora = true`) and must pin `db_bootstrap_lambda_image` as a
-digest-pinned ECR URI on **every** workspace that owns the orchestrator —
-see [`#database-aurora-iam-authentication`](#database-aurora--iam-authentication) —
-including `rosa-trusted-actions-global` which owns the Lambda ECR source
-repository (`components/trusted-actions/terraform/global/ecr-lambda.tf`);
-prod intentionally leaves `db_bootstrap_lambda_image = ""` while
-`enable_aurora = false` (SQLite, `terraform/regional/rds.tf` gated off).
+are the source of truth for Git-managed regional variables. Stage and
+production supply the complete `app_config` file rather than only individual
+Backplane/OCM settings. Both have AWS dynamic credential attachments; each
+regional workspace reads IAM ARNs and the Secrets Manager ARN from its own
+account's global state. Keep sensitive credentials in approved sensitive
+variables/variable sets; never commit them or edit Git-managed workspace
+variables directly in HCP. Each region owns an application/audit bucket and a separate config bucket; the config bucket never uses Object Lock.
 
-Stage and prod use **separate OCM service accounts and Backplane clients**. The
-meta root declares only the non-secret client IDs, one pair per environment —
-`ocm_client_id_stage`/`backplane_client_id_stage` and the `_prod` equivalents —
-because each regional workspace's committed `app_config` embeds them. They have
-no defaults, so a plan fails rather than reusing the other environment's
-identity. Supply them at plan/apply time as `TF_VAR_<name>` environment
-variables or with a var-file stored outside the repository.
+Stage and prod use **separate OCM service accounts and Backplane clients**.
+The meta root declares only the non-secret client IDs, one pair per
+environment — `ocm_client_id_stage`/`backplane_client_id_stage` and the `_prod`
+equivalents — because each regional workspace's committed `app_config` embeds
+them. They have no defaults, so a plan fails rather than reusing the other
+environment's identity. Supply them at plan/apply time as
+`TF_VAR_<name>` environment variables or with a var-file stored outside the
+repository.
 
-The client **secrets** are not meta-root inputs at all. They are set as
-sensitive workspace variables directly on the `*-global` workspaces, which
-write them to the account's Secrets Manager secret; regional ECS task
-definitions consume that secret by ARN and declare no secret variables. This
-keeps the secrets out of the meta root's Terraform state as well as out of the
-repository. Never put either in `terraform.auto.tfvars`, which is committed and
-auto-loaded (`hcp-terraform/rosa-trusted-actions/secrets*.tfvars` is gitignored
-even in that form).
+The client **secrets** are set as sensitive workspace variables directly on
+the `*-global` workspaces, which write them to Secrets Manager; regional ECS
+task definitions consume the secret by ARN and declare no secret variables.
+This keeps secrets out of the meta root's Terraform state and repository.
+Never put them in committed `terraform.auto.tfvars`.
 
 ---
 
@@ -207,7 +207,7 @@ the RDS CA bundle baked into the image at `/etc/ssl/certs/rds-global-bundle.pem`
 
 | Principal | What it holds |
 |---|---|
-| `APP_NAME-task-REGION` (regional task role) | Runtime grants (S3, CloudWatch, ECS Exec) plus an inline `rds-db:connect` policy scoped to `dbuser:<this cluster's resource ID>/trusted_actions_app` only — structural cross-region isolation |
+| `APP_NAME-task-REGION` (regional task role) | Runtime grants (application/audit S3 data, read-only access to the regional config object, CloudWatch, ECS Exec) plus an inline `rds-db:connect` policy scoped to `dbuser:<this cluster's resource ID>/trusted_actions_app` only — structural cross-region isolation |
 | `APP_NAME-db-bootstrap-orchestrator-REGION` (Lambda role) | Runtime grants (logs, VPC networking) plus the sole read of this cluster's exact master-secret ARN and the bootstrap lock table; nothing else |
 | `trusted_actions` (Aurora master user) | Password fully RDS-managed (`manage_master_user_password = true`): RDS creates the secret, rotates it every 7 days, and deletes it with the cluster. Reserved for bootstrap and break-glass |
 | `trusted_actions_app` (application user) | Created by the bootstrap; owns the database and schema, holds `rds_iam` and `CREATEDB` |
@@ -246,38 +246,61 @@ is deliberately **no `db_password` variable**.
 
 ### `db_bootstrap_enabled` and the bootstrap gate
 
+For a new PostgreSQL region or an SQLite-to-PostgreSQL cutover, set
+`enable_aurora = true`, pin `db_engine_version` and `db_instance_class`, and
+provide `db_bootstrap_lambda_image` from that account and region's ECR
+repository. Production should also set `db_deletion_protection = true` and
+`db_skip_final_snapshot = false`. Set `hcp_apply_role_arn` to the regional
+workspace's dynamic-credential apply role so HCP can invoke the bootstrap
+Lambda. Keep `db_bootstrap_desired_count` at the steady-state service count
+(currently 2) unless intentionally holding a new service at zero.
+
+The **first apply must have `db_bootstrap_enabled = true`**: it creates the
+application database role and transfers schema ownership before the service
+starts. Keep the gate enabled until that invocation succeeds; disabling it is
+a separate follow-up change and apply. Then set it to `false` so the
+one-shot invocation is removed while the Lambda, lock table, and database
+remain. The bootstrap SQL is idempotent, so a deliberate rerun is safe.
+
+An Aurora enablement is not a SQLite data migration. The regional root removes
+the EC2/EBS SQLite resources and creates a new Aurora cluster; Terraform does
+not copy SQLite records. Review the regional plan and arrange any required
+data export/import and service cutover before applying.
+
 ### Lambda image delivery: quay → ECR
 
-AWS Lambda pulls container images from **ECR in the function's own account
-and region only** — it cannot pull from quay. The Konflux pipeline
-(`.tekton/rosa-trusted-actions-lambda-push.yaml`) publishes the image to
-`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`;
-an approved Konflux release (ReleasePlanAdmission
-`rosa-trusted-actions-lambda-ecr` in konflux-release-data) pushes it into
-the account's ECR:
+AWS Lambda can pull container images only from ECR in the function's own
+account and region. The Konflux pipeline
+(`.tekton/rosa-trusted-actions-lambda-push.yaml`) publishes to
+`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`; an
+approved release pushes the image into the account's ECR:
 
-- **us-east-1:** the release pushes directly to
-  `150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda`
-  (repository created by `terraform/global/ecr-lambda.tf`).
-- **us-west-2:** there is no release destination in this region; the image
-  arrives via ECR cross-region replication configured in the Boundary
-  account root (`deploy/account/ecr-lambda.tf`). The repository and the
-  replication rule must exist before the first release — replication is
-  asynchronous and does not backfill.
+- **us-east-1:** stage release destination is
+  `150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda`;
+  production uses the corresponding repository in account `514903006123`.
+- **Other regions:** images arrive through ECR cross-region replication. The
+  regional repository and replication rule must exist before the release;
+  replication is asynchronous and does not backfill earlier images.
 
-The release pushes the same digest the Konflux build attested, so the
-pinned digest stays verifiable against the build's attestation. After a
-release, pin the digest in `db_bootstrap_lambda_image` through a PR on
-`hcp-terraform/rosa-trusted-actions/main.tf`, verifying the image landed
-in both regions first:
+Pin `db_bootstrap_lambda_image` to an ECR image by its immutable `@sha256`
+digest. Do not use a tag, a Quay URI, or a temporary pull-request image.
+Verify the exact digest in the function's account and region before planning:
 
 ```bash
-aws ecr describe-images --repository-name rosa-trusted-actions/rosa-trusted-actions-lambda \
-  --image-ids imageDigest=sha256:<digest> --region us-east-1   # and us-west-2
+aws ecr describe-images \
+  --repository-name rosa-trusted-actions/rosa-trusted-actions-lambda \
+  --image-ids imageDigest=sha256:<digest> \
+  --region <region>
 ```
 
-The regional root's variable validation rejects any non-ECR image URI at
-plan time — a quay reference fails the apply before reaching AWS.
+Konflux pull-request images are configured to expire after **5 days**
+(`image-expires-after: 5d` in
+`.tekton/rosa-trusted-actions-lambda-pull-request.yaml`). Do not build a
+production apply around an `on-pr-*` image. Treat any supplied time-limited
+ECR image as urgent: merge and apply promptly; if it expires, use a newly
+approved release and update the Git-managed pin before applying. ECR's
+repository lifecycle policy retains a bounded number of tagged images; it is
+not a guarantee that a particular time-limited tag will remain available.
 
 The bootstrap (`terraform/regional/bootstrap.tf`) applies the idempotent
 bootstrap SQL directly from the **db-bootstrap-orchestrator Lambda**
@@ -340,22 +363,16 @@ Lambda remain — they are inert without an invocation) and the service
 returns to `service_desired_count`. The database keeps whatever the last
 successful bootstrap applied; there is nothing to undo, the SQL is
 idempotent. Rolling back the orchestrator code means setting
-`db_bootstrap_lambda_image` back to the previous digest reference.
+`db_bootstrap_lambda_image` back to the previous immutable ECR reference.
 
-**HCP Terraform.** The Git-managed workspace definition
-(`hcp-terraform/rosa-trusted-actions/main.tf`) supplies
-`db_bootstrap_enabled`, `db_bootstrap_lambda_image`, and
-`db_bootstrap_desired_count` as stage workspace variables — change them
-through a PR, never the HCP UI. `db_bootstrap_lambda_image` is required in
-**every** apply, not just the bootstrap one: Terraform manages the
-orchestrator function even with the gate off, and an unset image fails the
-apply. When the apply runs from HCP, the
-workspace's dynamic-credential role needs `lambda:InvokeFunction` on the
-orchestrator; set `hcp_apply_role_arn` (regional variable) to that role's
-ARN and Terraform grants exactly that permission via a resource-based
-Lambda policy. Review the effective `auto_apply` settings before rolling
-out: with auto-apply on, flipping `db_bootstrap_enabled` in a PR runs the
-bootstrap unattended on merge.
+**HCP Terraform.** Git-managed `db_bootstrap_enabled`,
+`db_bootstrap_lambda_image`, and `db_bootstrap_desired_count` are set on each
+regional workspace through a PR, never the HCP UI. The image is required in
+every apply while `enable_aurora = true`, even when the gate is off, because
+Terraform always manages the Lambda function. HCP applies need
+`lambda:InvokeFunction` permission; set `hcp_apply_role_arn` to that regional
+workspace's dynamic-credential role. Keep the first PostgreSQL apply gated on
+the bootstrap, then make disabling it a separate follow-up after success.
 
 ### Break-glass runbook
 
@@ -591,12 +608,14 @@ aws cloudwatch list-metrics \
 #   ActionRequests          (Count, one per POST /{action}/run)
 #   ActionRequestDuration   (Seconds; percentiles available)
 # Dimension Environment — read from the database every 15s, so values can lag
-# by up to one interval. Every task reports the same database-wide value: use
-# the Maximum statistic, never Sum or SampleCount. Counts are only emitted after
-# a successful refresh, so missing datapoints mean the counts are stale:
+# by up to one interval. Every task reports the same database-wide value: read
+# the values with the Maximum statistic, never Sum. Counts are only emitted after
+# a successful refresh, so missing datapoints mean the counts are stale, and the
+# SampleCount of ExecutionQueueDepth counts successful refreshes across tasks:
 #   ExecutionQueueDepth            (Count)
 #   ExecutionsRunning              (Count; includes rows stranded by a killed task)
 #   ExecutionCountRefreshFailures  (Count, one per failed refresh)
+# Grafana: "ROSA Trusted Actions — operations" (dashboards/rosa-trusted-actions.json)
 
 # Container logs
 aws logs filter-log-events \
@@ -613,32 +632,53 @@ Run inside the associated stage VPC (for example through an approved bastion, SS
 
 For a read-only pod list, send `resource=pods`, `namespace=openshift-monitoring`, and `version=v1`. The CLI supplies `v1` for core resources for `get`, `patch`, and `delete`; raw HTTP clients must send the version explicitly. A named API group needs its actual version. OCM can resolve the target by internal ID, external ID, or display name; prefer the internal ID to identify the intended cluster unambiguously.
 
-## Adding a New Region
+1. Reuse the global workspace for the same AWS account/environment. Use
+   `rosa-trusted-actions-global` for stage and
+   `rosa-trusted-actions-prod-global` for production. Never let a regional
+   workspace read another environment's global state.
 
-1. Reuse the existing global workspace and review its output/state sharing;
-   its IAM policy covers regional buckets by name. Do not create a duplicate
-   global stack for each region.
+2. Add a regional workspace in
+   `hcp-terraform/rosa-trusted-actions/main.tf`, following the existing
+   regional block. Set its working directory to
+   `components/trusted-actions/terraform/regional`, the correct account,
+   region, VPC/subnets, private FQDN, and complete `app_config`. Pin
+   `container_image` to an approved PostgreSQL-capable application image.
 
-2. Create a new HCP Terraform workspace entry in
-   `hcp-terraform/rosa-trusted-actions/main.tf` following the
-   `rosa-trusted-actions-stage` block. Set `working_directory =
-   "components/trusted-actions/terraform/regional"` and provide the
-   region-specific variables, including `app_config`.
+3. Grant the new regional workspace access to the matching global state by
+   adding its exact workspace name to the global workspace's
+   `remote_state_consumer_workspaces`; set the regional `source_workspaces`
+   to that same global workspace.
 
-3. Add the new workspace name to the global definition's
-   `remote_state_consumer_workspaces` so it can read global remote state.
+4. For PostgreSQL, set `enable_aurora = true`, a region-supported pinned
+   `db_engine_version`, `db_instance_class`, and an ECR digest in
+   `db_bootstrap_lambda_image` using `@sha256:<digest>` syntax. Set
+   `hcp_apply_role_arn` to the HCP dynamic-credential role for that workspace.
+   Set the bootstrap gate to `true` for its first apply and disable it only in
+   a later PR after the invocation succeeds. For production, also enable
+   deletion protection and require a final snapshot.
 
-4. Set the new workspace's `source_workspaces` to the global workspace.
+5. Lambda ECR images must be present in the **same account and region** as
+   the function. For a non-source region, set
+   `lambda_ecr_destination_source_region = "us-east-1"` and ensure the
+   account's replication rule includes that destination before releasing the
+   image. The regional root creates or adopts the destination repository;
+   replication is asynchronous and does not backfill, so repeat the release
+   if it ran before the destination was ready. Pin the image from the target
+   Pull-request images expire after five days; do not use an `on-pr-*` image.
+   Coordinate release and apply within five days of image availability; if
+   that window passes, pin a fresh approved ECR image.
 
-5. Review the resulting HCP plans and effective apply settings with the
-   deployment owners before applying. `terraform_remote_state` then reads
-   the global outputs.
+6. Review deletion approvals for the target workspace state, check that they
+   are unexpired, and inspect the regional plan for the EC2/EBS-to-Fargate/
+   Aurora replacement and data-retention impact. Terraform does not migrate
+   SQLite records into Aurora. Confirm HCP apply settings with deployment
+   owners; production workspaces should retain the manual apply gate until
+   their plan and image are approved.
 
 For local testing of the new region, follow the [Local Testing](#local-testing)
-steps with the appropriate `aws_region`, `vpc_id`, and subnet variables for
-that region. The same `local_override.tf` file works unchanged — it points to
-the shared `terraform/global/terraform.tfstate` regardless of which region is
-being tested.
+steps with that region's `aws_region`, `vpc_id`, and subnet variables. The
+same `local_override.tf` works unchanged because it points to the shared
+global state file.
 
 A deployment can also be confined to the clusters of particular regions,
 through `actions.allowed_cluster_regions` in `app_config` (or

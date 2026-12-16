@@ -229,7 +229,7 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 		"config":        map[string]any{"init": nil, "list-profiles": nil, "use-profile": nil, "get": nil, "sync-profiles": nil},
 		"investigation": map[string]any{"create": nil, "list": nil, "close": nil},
 		"session": map[string]any{
-			"create": nil, "list": nil, "join": nil, "upload": nil, "close": nil,
+			"create": nil, "list": nil, "join": nil, "exec": nil, "upload": nil, "close": nil,
 			"credentials": map[string]any{
 				"configure": map[string]any{"ocm": nil},
 				"clear":     map[string]any{"ocm": nil},
@@ -245,6 +245,8 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 		{"session", "create", "cluster", "--session-timeout", "-1s"},
 		{"session", "create", "cluster", "--session-timeout", "8h1s"},
 		{"session", "create", "cluster", "--with-credentials", "bogus"},
+		{"session", "exec"},
+		{"session", "exec", "session-id"},
 		{"session", "upload"},
 		{"session", "upload", "task-1"},
 		{"session", "upload", "task-1", "file", "bad\npath"},

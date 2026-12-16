@@ -116,7 +116,7 @@ RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py oc \
         --version "${OC_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)" --validate-installed
 
 # renovate: datasource=github-tags depName=aws/aws-cli
-ARG AWSCLI_VERSION="2.43.3"
+ARG AWSCLI_VERSION="2.43.5"
 RUN python3 /usr/local/share/sre-tools/sre_tools.py aws \
         --version "${AWSCLI_VERSION}" --arch "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)"
 RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py aws \
@@ -130,7 +130,7 @@ RUN python3 /usr/local/share/sre-tools/verify_sre_tools.py combine /opt/inventor
 FROM tools-base AS claude-builder
 
 # renovate: datasource=github-releases depName=anthropics/claude-code
-ENV CLAUDE_CODE_VERSION="2.1.337"
+ENV CLAUDE_CODE_VERSION="2.1.340"
 ENV CLAUDE_CODE_URL_SLUG="anthropics/claude-code"
 ENV CLAUDE_CODE_URL="https://api.github.com/repos/${CLAUDE_CODE_URL_SLUG}/releases/tags/v${CLAUDE_CODE_VERSION}"
 ENV CLAUDE_CODE_CHECKSUM_FILE="SHASUMS256.txt"
@@ -160,7 +160,7 @@ RUN mkdir --parents /opt/claude \
 FROM tools-base AS opencode-builder
 
 # renovate: datasource=github-releases depName=anomalyco/opencode
-ENV OPENCODE_VERSION="2.4.5"
+ENV OPENCODE_VERSION="2.5.0"
 ENV OPENCODE_URL_SLUG="anomalyco/opencode"
 ENV OPENCODE_URL="https://api.github.com/repos/${OPENCODE_URL_SLUG}/releases/tags/v${OPENCODE_VERSION}"
 ENV OPENCODE_CHECKSUM_FILE="SHA256SUMS"
@@ -355,7 +355,7 @@ RUN curl --silent --location --fail \
 # Build only the CLI from the nested module in this exact source context.
 # The compiler, source and module cache never enter the final image.
 # Go version and multi-arch manifest digest checked 2026-11-19.
-FROM registry.access.redhat.com/hi/go:1.27.5@sha256:f7b3333555059fbaa09219283fcd91deffc958d8c249916f7e00c2b309f2c731 AS rta-builder
+FROM registry.access.redhat.com/hi/go:1.27.5@sha256:9f9c851d302bc17aeb5e270cb2e8553b2a65a42aafa016083d84d05c0da9a3f4 AS rta-builder
 
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/trusted-actions

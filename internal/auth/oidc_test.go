@@ -15,6 +15,67 @@ import (
 	"time"
 )
 
+func TestTokenCacheDoesNotFollowExternalLink(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", base)
+	dir := filepath.Join(base, "rosa-boundary")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "other")
+	if err := os.WriteFile(target, []byte("unchanged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, tokenCacheFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CachedToken(); err == nil {
+		t.Fatal("cache read followed an external link")
+	}
+	token := testJWT(t, time.Now().Add(time.Hour))
+	if err := SaveToken(token); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := CachedToken(); err != nil || got != token {
+		t.Fatal("replacement cache not readable", err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "unchanged" {
+		t.Fatal("cache write modified the link target", err)
+	}
+}
+
+func TestTokenCacheCleansUpAfterFailedReplacement(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", base)
+	dir := filepath.Join(base, "rosa-boundary")
+	dst := filepath.Join(dir, tokenCacheFile)
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	err := SaveToken(testJWT(t, time.Now().Add(time.Hour)))
+	var renameErr *os.LinkError
+	if !errors.As(err, &renameErr) || renameErr.Op != "rename" || renameErr.New != dst {
+		t.Fatalf("SaveToken error = %v, want replacement failure", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != tokenCacheFile || !entries[0].IsDir() {
+		t.Fatalf("cache directory after failed replacement = %v, want only original entry", entries)
+	}
+}
+
+func TestOpenBrowserRejectsNonWebURLs(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, raw := range []string{"--help", "file:///tmp/test", "//example.test/login", "https:///login"} {
+		if err := OpenBrowser(t.Context(), raw); err == nil || err.Error() != "browser URL must be an absolute HTTP or HTTPS URL" {
+			t.Errorf("OpenBrowser(%q) = %v, want validation error", raw, err)
+		}
+	}
+}
+
 func TestInvalidIDTokenRejectsWithoutCaching(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	cfg := PKCEConfig{KeycloakURL: "https://example.test", Realm: "test", ClientID: "boundary"}

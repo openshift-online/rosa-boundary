@@ -45,6 +45,21 @@ func TestResolveEnvironmentRejectsUnapprovedDestinations(t *testing.T) {
 	}
 }
 
+func TestResolveEnvironmentRejectsExternalConfigLink(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", home)
+	external := t.TempDir()
+	if err := os.WriteFile(filepath.Join(external, "ocm.json"), []byte(`{"url":"https://api.stage.openshift.com"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, filepath.Join(home, "ocm")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveEnvironment(""); err == nil {
+		t.Fatal("accepted config from outside XDG_CONFIG_HOME")
+	}
+}
+
 func TestResolveEnvironmentReadsOnlyLocalURL(t *testing.T) {
 	configHome := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configHome)

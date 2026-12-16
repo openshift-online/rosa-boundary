@@ -13,6 +13,18 @@ repos:
         language: system
         files: ^(lambda/|Makefile$|\.pre-commit-config\.yaml$)
         pass_filenames: false
+      - id: boundary-cli-sast
+        name: Boundary CLI source scan (gosec)
+        entry: make scan-cli-sast
+        language: system
+        files: &boundary_cli_scan_files ^(cmd/rosa-boundary/|internal/|go\.(mod|sum)$|Makefile$|\.pre-commit-config\.yaml$|\.github/workflows/release-on-version-bump\.yml$)
+        pass_filenames: false
+      - id: boundary-cli-sca
+        name: Boundary CLI dependency scan (govulncheck)
+        entry: make scan-cli-sca
+        language: system
+        files: *boundary_cli_scan_files
+        pass_filenames: false
       - id: dashboard-manifest
         name: dashboard manifest matches source JSON
         entry: python3 scripts/generate_dashboard_manifest.py --check

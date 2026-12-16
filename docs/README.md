@@ -7,6 +7,7 @@ reference and source evidence, use [OpenWiki](../openwiki/quickstart.md).
 ## Architecture Documentation
 
 - [**Domain taxonomy**](architecture/domain-taxonomy.md) - How investigations, sessions and shells relate in Boundary, and how catalogs, actions and runs relate in Trusted Actions
+- [**Ontology grounding**](grounding/README.md) - Cited, source-derived record of actors, entities, state machines, assertions and evidence at a pinned commit, for building an ontology
 - [**System Overview**](architecture/overview.md) - High-level architecture with diagrams
 - [**CLI Authentication**](architecture/cli-authentication.md) - How the CLI exchanges an OIDC token for temporary AWS credentials
 - [**Configuration discovery decision**](architecture/config-discovery.md) - What `get_config` discloses and who can invoke it
@@ -30,6 +31,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**Published content IAM policies**](configuration/aws-iam-policies.md) - Publisher, runtime read, and replication grants
 - [**Local Go coverage**](testing.md#local-go-coverage) - Coverage reports without CI credentials
 - [**Account trust and UUID allowlist changes**](../deploy/account/README.md#oidc-trust-and-uuid-allowlist-changes) - Account-owned role trust, approval, and workspace changes
+- [**Lambda Powertools**](configuration/lambda-powertools.md) - Utility decisions, test dependencies, layer verification and rollback gates
 - [**Operations Metrics and Dashboard**](configuration/operations-metrics.md) - Lifecycle and close metrics, actor log queries, Bedrock usage, native estimated charges, direct CloudWatch queries and validation
 
 ## Testing

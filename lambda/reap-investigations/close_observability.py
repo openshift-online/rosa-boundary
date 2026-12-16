@@ -33,7 +33,8 @@ def _label(value, allowed):
 
 def _age(stamp):
     try:
-        return max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()))  # ty: ignore[unsupported-operator]
+        parsed: datetime = datetime.fromisoformat(stamp)
+        return max(0, int((datetime.now(timezone.utc) - parsed).total_seconds()))
     except (ValueError, TypeError, OverflowError):
         return None
 

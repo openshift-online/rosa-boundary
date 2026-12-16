@@ -238,9 +238,9 @@ def _reap(context: records.RemainingTimeContext) -> dict[str, int]:
             try:
                 # Missing CreatedAt identifies a retired legacy investigation.
                 stamp = tags.get('CreatedAt')
-                created = datetime.fromisoformat(stamp.replace('Z', '+00:00')) if stamp else None
-                expired = created is None or now - created >= timedelta(hours=EXPIRY_HOURS)  # ty: ignore[unsupported-operator]
-                if not expired and now - created < IDLE_WINDOW:  # ty: ignore[unsupported-operator]
+                created: datetime | None = datetime.fromisoformat(stamp.replace('Z', '+00:00')) if stamp else None
+                expired = created is None or now - created >= timedelta(hours=EXPIRY_HOURS)
+                if not expired and now - created < IDLE_WINDOW:
                     skipped += 1
                     continue
                 reap_success = reap_investigation(cluster_id, investigation_id, ap_id, context,

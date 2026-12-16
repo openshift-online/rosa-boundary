@@ -68,9 +68,10 @@ def observe(event: TaskEvent, ecs, cluster: str) -> dict[str, int]:
     metrics: dict[str, int | float] = {'TaskLifecycleEvents': 1}
     if state == 'STOPPED':
         try:
-            seconds = (datetime.fromisoformat(detail['stoppedAt'].replace('Z', '+00:00'))
-                       - datetime.fromisoformat(detail['startedAt'].replace('Z', '+00:00'))  # ty: ignore[unsupported-operator]
-                       ).total_seconds()
+            stopped = datetime.fromisoformat(detail['stoppedAt'].replace('Z', '+00:00'))
+            # Widen the parsed type for ty 1.3's timezone-specific subtraction overloads.
+            started: datetime = datetime.fromisoformat(detail['startedAt'].replace('Z', '+00:00'))
+            seconds = (stopped - started).total_seconds()
             if seconds >= 0:
                 metrics['TaskRuntimeSeconds'] = seconds
         except (KeyError, ValueError, TypeError, AttributeError, OverflowError):

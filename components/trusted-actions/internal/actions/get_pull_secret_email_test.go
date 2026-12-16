@@ -14,8 +14,10 @@ import (
 
 func newPullSecretFakeClient(objects ...runtime.Object) *dynamicfake.FakeDynamicClient {
 	scheme := runtime.NewScheme()
+	target := NewGetPullSecretEmailAction().FixedTarget()
+	gvr := schema.GroupVersionResource{Group: target.Group, Version: target.Version, Resource: target.Resource}
 	gvrToListKind := map[schema.GroupVersionResource]string{
-		secretsGVR: "SecretList",
+		gvr: "SecretList",
 	}
 	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, gvrToListKind, objects...)
 }

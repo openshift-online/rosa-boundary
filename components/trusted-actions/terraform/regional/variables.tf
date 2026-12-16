@@ -125,7 +125,7 @@ variable "alb_certificate_arn" {
 # ── Application config ────────────────────────────────────────────────────────
 
 variable "app_config" {
-  description = "Complete application configuration file (YAML), uploaded to S3 as config.yaml. Covers everything the config-file schema supports: workers, actions allowlists (namespaces, secrets, AWS regions/operations), aws/backplane proxy settings, and roles. Settings here must NOT also be set as environment variables in the task definition — env overrides the file silently. Credentials never belong here: they stay in Secrets Manager."
+  description = "Complete application configuration file (YAML), uploaded to S3 as config.yaml. Covers everything the config-file schema supports: workers, action namespace/Secret read-write policies, AWS regions/operations, aws/backplane proxy settings, and roles. Settings here must NOT also be set as environment variables in the task definition — env overrides the file silently. Credentials never belong here: they stay in Secrets Manager."
   type        = string
 
   # Structure check only — the full schema is validated by the Go loader at
@@ -153,7 +153,8 @@ variable "app_config" {
   default = <<-YAML
     actions:
       allowed_namespaces: []
-      allowed_secrets: []
+      read_secrets: []
+      write_secrets: []
     roles:
       - id: SREP
         amsResource: BackplaneOsdSrepResource
@@ -214,8 +215,14 @@ variable "allowed_namespaces" {
   default     = null
 }
 
-variable "allowed_secrets" {
-  description = "DEPRECATED: use app_config (actions.allowed_secrets). Still applied as ROSA_TA_ALLOWED_SECRETS when set, overriding the file."
+variable "read_secrets" {
+  description = "DEPRECATED: use app_config (actions.read_secrets). Still applied as ROSA_TA_READ_SECRETS when set, overriding the file."
+  type        = string
+  default     = null
+}
+
+variable "write_secrets" {
+  description = "DEPRECATED: use app_config (actions.write_secrets). Still applied as ROSA_TA_WRITE_SECRETS when set, overriding the file."
   type        = string
   default     = null
 }

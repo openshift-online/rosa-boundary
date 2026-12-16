@@ -343,7 +343,7 @@ func TestAWSScope_DoesNotClaimKubeActions(t *testing.T) {
 func TestKubeScope_DoesNotClaimAWSActions(t *testing.T) {
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	scope := NewKubeScope(authorization.New(logger, nil, nil), &fakeClientProvider{})
+	scope := NewKubeScope(authorization.New(logger, nil, nil, nil), &fakeClientProvider{})
 
 	if scope.Supports(actions.NewAWSGetAction()) {
 		t.Error("Kubernetes scope must not claim aws-get")

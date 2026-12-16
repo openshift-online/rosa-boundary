@@ -3,7 +3,7 @@ package authorization
 import "github.com/sirupsen/logrus"
 
 // AWSRequest is what an AWS action is asking to do. It is deliberately
-// separate from Request: the Kubernetes rules (namespaces, secret allowlist)
+// separate from Request: Kubernetes namespace and Secret read/write policies
 // have no meaning for AWS, and sharing one type would let an AWS request be
 // silently judged by them.
 type AWSRequest struct {

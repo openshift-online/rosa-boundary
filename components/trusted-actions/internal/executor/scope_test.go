@@ -24,7 +24,7 @@ func TestScopes_CoverEveryRegisteredAction(t *testing.T) {
 		logger,
 		audit.NewMockLogger(logger),
 		nil, nil,
-		NewKubeScope(authorization.New(logger, nil, nil), &fakeClientProvider{}),
+		NewKubeScope(authorization.New(logger, nil, nil, nil), &fakeClientProvider{}),
 		NewAWSScope(authorization.NewAWS(logger, authorization.AWSPolicy{}), &fakeAWSProvider{}),
 	)
 

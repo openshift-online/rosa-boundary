@@ -74,13 +74,48 @@ func (s *KubeScope) Authorize(req Request) authorization.Result {
 			Reason:  fmt.Sprintf("target %T is not a Kubernetes resource target", req.Target),
 		}
 	}
+	action, ok := req.Action.(actions.KubeAction)
+	if !ok {
+		return authorization.Result{
+			Allowed: false,
+			Reason:  fmt.Sprintf("action %q is not a Kubernetes action", req.Action.Name()),
+		}
+	}
+
+	var secretAccesses []authorization.SecretAccess
+	for _, rule := range action.RequiredRBAC(target) {
+		if !rbacRuleMayAccessSecrets(rule) {
+			continue
+		}
+		secretAccesses = append(secretAccesses, authorization.SecretAccess{
+			Namespace:     rule.Namespace,
+			ResourceNames: rule.ResourceNames,
+			Verbs:         rule.Verbs,
+		})
+	}
 
 	return s.authorizer.Authorize(authorization.Request{
-		Namespace:     target.Namespace,
-		ResourceType:  target.Resource,
-		ResourceName:  target.Name,
-		ClusterScoped: target.ClusterScoped,
+		Namespace:      target.Namespace,
+		APIGroup:       target.Group,
+		ResourceType:   target.Resource,
+		ResourceName:   target.Name,
+		ClusterScoped:  target.ClusterScoped,
+		SecretAccesses: secretAccesses,
 	})
+}
+
+func rbacRuleMayAccessSecrets(rule backplane.RBACRule) bool {
+	return rbacRuleIncludes(rule.APIGroups, "") &&
+		rbacRuleIncludes(rule.Resources, "secrets")
+}
+
+func rbacRuleIncludes(values []string, value string) bool {
+	for _, candidate := range values {
+		if candidate == value || candidate == "*" {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *KubeScope) Run(ctx context.Context, req Request) (*actions.ActionResult, error) {

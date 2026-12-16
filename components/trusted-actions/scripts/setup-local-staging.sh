@@ -57,7 +57,8 @@ _rta_setup_staging() {
     unset VAULT_ADDR VAULT_TOKEN
 
     export ROSA_TA_ALLOWED_NAMESPACES="openshift-logging,openshift-monitoring,openshift-operators,openshift-config"
-    export ROSA_TA_ALLOWED_SECRETS="openshift-config/pull-secret"
+    export ROSA_TA_READ_SECRETS="openshift-config/pull-secret"
+    unset ROSA_TA_WRITE_SECRETS
 
     echo "Staging OCM credentials loaded."
     if [ -z "$ROSA_TA_BACKPLANE_URL" ]; then

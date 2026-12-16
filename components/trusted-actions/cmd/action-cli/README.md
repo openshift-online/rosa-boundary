@@ -36,7 +36,8 @@ action-cli run [flags]
 | `--caller-id` | `cli-user` | Caller identity for audit records |
 | `--cluster-version` | *(empty)* | Cluster OpenShift version |
 | `--allowed-namespaces` | *(--namespace)* | Comma-separated namespace allowlist |
-| `--allowed-secrets` | *(empty)* | Comma-separated secret allowlist (`namespace/name`) |
+| `--read-secrets` | *(empty)* | Exact Secret read permissions (`namespace/name`; `get`, `list`, `watch`) |
+| `--write-secrets` | *(empty)* | Exact Secret update/patch/delete permissions (`namespace/name`) |
 
 ## Examples
 
@@ -105,9 +106,12 @@ action-cli run \
   --cluster-scoped
 ```
 
-### Get an allowed secret
+### Get a readable secret
 
-Secrets are denied by default. Use `--allowed-secrets` to allowlist specific ones:
+Secrets are denied by default. Use `--read-secrets` for `get`, `list`, and
+`watch`; `--write-secrets` covers `update`, `patch`, and `delete`. Exact-name
+policy denies `create` and `deletecollection`; wildcard verbs are denied too.
+Generic `get` returns the full Secret data.
 
 ```bash
 action-cli run \
@@ -116,7 +120,7 @@ action-cli run \
   --namespace openshift-monitoring \
   --resource secrets \
   --name my-secret \
-  --allowed-secrets "openshift-monitoring/my-secret"
+  --read-secrets "openshift-monitoring/my-secret"
 ```
 
 ## Authorization
@@ -125,6 +129,10 @@ The CLI enforces the same authorization rules as the server:
 
 - **Namespace scoping**: Only namespaces in the allowlist are permitted. If `--allowed-namespaces` is not set, it defaults to the value of `--namespace`.
 - **Cluster-scoped resources**: Pass `--cluster-scoped` to target cluster-scoped resources (e.g. `namespaces`, `nodes`, `clusterroles`). Omitting both `--namespace` and `--cluster-scoped` is rejected.
-- **Secret deny-by-default**: Access to `secrets` is denied unless the specific `namespace/name` pair appears in `--allowed-secrets`.
+- **Secret policy**: Exact core Secret RBAC rules need matching `namespace/name`
+  in `--read-secrets` (`get/list/watch`) or `--write-secrets`
+  (`update/patch/delete`). `create`, `deletecollection`, and wildcard verbs are
+  denied. A read grant lets generic `get` return the full Secret and remains
+  enforced without a namespace allowlist.
 
 Denied requests are logged via the audit logger and the CLI exits with an error.

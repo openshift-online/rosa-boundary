@@ -251,7 +251,7 @@ func runServer(cmd *cobra.Command, args []string) error {
 	// package from the cmd/action-cli era, pre-HTTP-server) and were never
 	// merged into one persisted trail.
 	// -------------------------------------------------------------------------
-	actionAuthorizer := authorization.New(logger, cfg.AllowedNamespaces, cfg.AllowedSecrets)
+	actionAuthorizer := authorization.New(logger, cfg.AllowedNamespaces, cfg.ReadSecrets, cfg.WriteSecrets)
 	actionAuditor := audit.NewMockLogger(logger)
 
 	var bp backplane.ClientProvider

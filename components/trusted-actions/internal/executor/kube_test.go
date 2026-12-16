@@ -113,12 +113,13 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 	logger.SetOutput(io.Discard)
 
 	tests := []struct {
-		name        string
-		action      actions.Action
-		params      map[string]string
-		namespaces  []string
-		secrets     []string
-		wantAllowed bool
+		name         string
+		action       actions.Action
+		params       map[string]string
+		namespaces   []string
+		readSecrets  []string
+		writeSecrets []string
+		wantAllowed  bool
 	}{
 		{
 			name:        "generic action without a namespace is denied",
@@ -160,7 +161,7 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 				"resource": "pods", "namespace": "kube-system", "name": "prometheus-k8s",
 			},
 			namespaces:  []string{"openshift-config"},
-			secrets:     []string{"openshift-config/pull-secret"},
+			readSecrets: []string{"openshift-config/pull-secret"},
 			wantAllowed: true,
 		},
 		{
@@ -173,7 +174,7 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			scope := NewKubeScope(authorization.New(logger, tt.namespaces, tt.secrets), nil)
+			scope := NewKubeScope(authorization.New(logger, tt.namespaces, tt.readSecrets, tt.writeSecrets), nil)
 			req := Request{Action: tt.action, Params: tt.params}
 			target, err := scope.DeriveTarget(context.Background(), req)
 			if err != nil {
@@ -187,5 +188,192 @@ func TestKubeScope_DeriveTarget_Authorization(t *testing.T) {
 					got.Allowed, got.Reason, tt.wantAllowed)
 			}
 		})
+	}
+}
+
+type secretAccessKubeAction struct{}
+
+func (secretAccessKubeAction) Name() string { return "secret-access" }
+func (secretAccessKubeAction) UsesPodExec() bool {
+	return false
+}
+func (secretAccessKubeAction) RequiredRBAC(actions.ResourceTarget) []backplane.RBACRule {
+	return []backplane.RBACRule{{
+		Namespace:     "openshift-config",
+		APIGroups:     []string{""},
+		Resources:     []string{"secrets"},
+		ResourceNames: []string{"pull-secret"},
+		Verbs:         []string{"get"},
+	}}
+}
+func (secretAccessKubeAction) Execute(context.Context, actions.KubeClients, actions.KubeActionRequest) (*actions.ActionResult, error) {
+	return nil, nil
+}
+
+func TestKubeScope_AuthorizeSecretPermissions(t *testing.T) {
+	const key = "openshift-config/pull-secret"
+	tests := []struct {
+		name         string
+		action       actions.Action
+		params       map[string]string
+		namespaces   []string
+		readSecrets  []string
+		writeSecrets []string
+		wantAllowed  bool
+	}{
+		{
+			name:   "generic get can read the full Secret with read permission",
+			action: actions.NewGetAction(),
+			params: map[string]string{
+				"resource": "secrets", "namespace": "openshift-config", "name": "pull-secret",
+			},
+			namespaces:  []string{"openshift-config"},
+			readSecrets: []string{key},
+			wantAllowed: true,
+		},
+		{
+			name:   "read permission does not authorize patch",
+			action: actions.NewPatchAction(),
+			params: map[string]string{
+				"resource": "secrets", "namespace": "openshift-config", "name": "pull-secret",
+			},
+			namespaces:  []string{"openshift-config"},
+			readSecrets: []string{key},
+		},
+		{
+			name:   "write permission authorizes patch",
+			action: actions.NewPatchAction(),
+			params: map[string]string{
+				"resource": "secrets", "namespace": "openshift-config", "name": "pull-secret",
+			},
+			namespaces:   []string{"openshift-config"},
+			writeSecrets: []string{key},
+			wantAllowed:  true,
+		},
+		{
+			name:   "write permission authorizes delete",
+			action: actions.NewDeleteAction(),
+			params: map[string]string{
+				"resource": "secrets", "namespace": "openshift-config", "name": "pull-secret",
+			},
+			namespaces:   []string{"openshift-config"},
+			writeSecrets: []string{key},
+			wantAllowed:  true,
+		},
+		{
+			name:   "write permission does not authorize get",
+			action: actions.NewGetAction(),
+			params: map[string]string{
+				"resource": "secrets", "namespace": "openshift-config", "name": "pull-secret",
+			},
+			namespaces:   []string{"openshift-config"},
+			writeSecrets: []string{key},
+		},
+		{
+			name:   "generic Secret list is denied without exact RBAC resource names",
+			action: actions.NewGetAction(),
+			params: map[string]string{
+				"resource": "secrets", "namespace": "openshift-config",
+			},
+			namespaces:  []string{"openshift-config"},
+			readSecrets: []string{key},
+		},
+		{
+			name:   "read permission still applies without a namespace allowlist",
+			action: actions.NewGetAction(),
+			params: map[string]string{
+				"resource": "secrets", "namespace": "openshift-config", "name": "pull-secret",
+			},
+			readSecrets: []string{key},
+			wantAllowed: true,
+		},
+		{
+			name:   "secret RBAC outside the action target requires a read permission",
+			action: secretAccessKubeAction{},
+			params: map[string]string{
+				"resource": "configmaps", "namespace": "openshift-monitoring", "name": "cluster-config",
+			},
+			namespaces:  []string{"openshift-config", "openshift-monitoring"},
+			readSecrets: []string{key},
+			wantAllowed: true,
+		},
+		{
+			name:   "secret RBAC outside the action target is checked",
+			action: secretAccessKubeAction{},
+			params: map[string]string{
+				"resource": "configmaps", "namespace": "openshift-monitoring", "name": "cluster-config",
+			},
+			namespaces: []string{"openshift-config", "openshift-monitoring"},
+		},
+		{
+			name:   "secret RBAC still respects the namespace allowlist",
+			action: secretAccessKubeAction{},
+			params: map[string]string{
+				"resource": "configmaps", "namespace": "openshift-monitoring", "name": "cluster-config",
+			},
+			namespaces:  []string{"openshift-monitoring"},
+			readSecrets: []string{key},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logger := logrus.New()
+			logger.SetOutput(io.Discard)
+			authz := authorization.New(logger, tt.namespaces, tt.readSecrets, tt.writeSecrets)
+			scope := NewKubeScope(authz, nil)
+			req := Request{Action: tt.action, Params: tt.params}
+			target, err := scope.DeriveTarget(context.Background(), req)
+			if err != nil {
+				t.Fatalf("DeriveTarget() error = %v", err)
+			}
+			req.Target = target
+
+			got := scope.Authorize(req)
+			if got.Allowed != tt.wantAllowed {
+				t.Errorf("Authorize() allowed = %v (%s), want %v", got.Allowed, got.Reason, tt.wantAllowed)
+			}
+		})
+	}
+}
+
+type wildcardSecretRBACAction struct{}
+
+func (wildcardSecretRBACAction) Name() string { return "wildcard-secret-rbac" }
+func (wildcardSecretRBACAction) UsesPodExec() bool {
+	return false
+}
+func (wildcardSecretRBACAction) RequiredRBAC(target actions.ResourceTarget) []backplane.RBACRule {
+	return []backplane.RBACRule{{
+		Namespace:     target.Namespace,
+		APIGroups:     []string{"*"},
+		Resources:     []string{"*"},
+		ResourceNames: []string{target.Name},
+		Verbs:         []string{"get"},
+	}}
+}
+func (wildcardSecretRBACAction) Execute(context.Context, actions.KubeClients, actions.KubeActionRequest) (*actions.ActionResult, error) {
+	return nil, nil
+}
+
+func TestKubeScope_AuthorizeWildcardRBACThatIncludesSecrets(t *testing.T) {
+	logger := logrus.New()
+	logger.SetOutput(io.Discard)
+	scope := NewKubeScope(authorization.New(logger, []string{"openshift-config"}, nil, nil), nil)
+	req := Request{
+		Action: wildcardSecretRBACAction{},
+		Params: map[string]string{
+			"resource": "configmaps", "namespace": "openshift-config", "name": "pull-secret",
+		},
+	}
+	target, err := scope.DeriveTarget(context.Background(), req)
+	if err != nil {
+		t.Fatalf("DeriveTarget() error = %v", err)
+	}
+	req.Target = target
+
+	got := scope.Authorize(req)
+	if got.Allowed {
+		t.Fatal("expected a wildcard rule that includes Secrets to require Secret read permission")
 	}
 }

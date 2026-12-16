@@ -44,7 +44,7 @@ Both the server's worker pool and `cmd/action-cli` run actions through the same
 `internal/executor.Executor`:
 
 ```
-request → authorize (namespace/secret allowlist) → backplane session (scoped to RequiredRBAC)
+request → authorize (namespace and Secret read/write policy) → backplane session (scoped to RequiredRBAC)
         → Action.Execute → audit record
 ```
 
@@ -221,14 +221,16 @@ Authorization runs **before** the action executes
   `actions.allowed_namespaces`) in the relevant environments, or the action will
   be denied in production. (With no allowlist configured the authorizer runs in
   permissive mode — local/dev only.)
-- **Secret allowlist** — access to `secrets` is denied unless the exact
-  `namespace/name` is in `ROSA_TA_ALLOWED_SECRETS` / `actions.allowed_secrets`.
-  An action that reads a secret must have that secret allowlisted. This is
-  necessary but not sufficient on its own: the check validates the
-  caller-supplied target, not the resources `RequiredRBAC` actually grants, and
-  it is skipped entirely in permissive mode (no namespace allowlist
-  configured). An action whose `RequiredRBAC` can reach a secret other than its
-  declared target bypasses this check.
+- **Secret permissions** — every core Secret RBAC rule declared by an action's
+  `RequiredRBAC` is checked by verb. `get`, `list`, and `watch` require the exact
+  `namespace/name` in `ROSA_TA_READ_SECRETS` / `actions.read_secrets`;
+  `update`, `patch`, and `delete` require it in `ROSA_TA_WRITE_SECRETS` /
+  `actions.write_secrets`. `create` and `deletecollection` are denied because
+  [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources) cannot scope them to an exact resource name.
+  Secret RBAC rules without an exact namespace/name or with wildcard verbs are
+  denied. These checks still apply without a namespace allowlist. A read grant
+  permits generic `get` to return the full Secret; it is not limited to a
+  particular action's output.
 - **Cluster-scoped targets** — claimed executions are always treated as
   namespaced (`ClusterScoped` is never derived from a missing namespace; see the
   comment in `internal/executor/kube.go`). Keep this in mind for actions whose
@@ -313,9 +315,9 @@ and executor). Once your PR merges and a new image is built and rolled out:
 
 1. The action appears in `GET /` (catalog) and `GET /{action}` automatically.
 2. Ensure any new **namespaces** or **secrets** the action targets are present
-   in the deployed `ROSA_TA_ALLOWED_NAMESPACES` / `ROSA_TA_ALLOWED_SECRETS` (or
-   the config file) for each environment — otherwise the authorizer denies it in
-   production.
+   in the deployed `ROSA_TA_ALLOWED_NAMESPACES`, `ROSA_TA_READ_SECRETS`, and
+   `ROSA_TA_WRITE_SECRETS` (or the config file) for each environment — otherwise
+   the authorizer denies it in production.
 3. Confirm the caller roles in `AllowedRoles` match how the action is meant to
    be used.
 

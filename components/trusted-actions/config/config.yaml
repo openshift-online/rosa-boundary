@@ -21,7 +21,8 @@ roles:
 
 # actions:
 #   allowed_namespaces: []
-#   allowed_secrets: []
+#   read_secrets: []
+#   write_secrets: []
 #   # Which regions' clusters any action may act on, judged against the target
 #   # cluster's own region in OCM and applied to Kubernetes and AWS actions
 #   # alike. Left out, the deployment may act on clusters in every region; name

@@ -119,8 +119,8 @@ type NamespacedDefaultAction interface {
 }
 
 // FixedTargetAction marks a KubeAction that always acts on the same
-// Kubernetes object. DeriveTarget returns that target for authorization so the
-// secret allowlist is enforced against the real resource, not an empty one.
+// Kubernetes object. The executor derives that target from the action for
+// authorization, execution, and audit instead of trusting caller input.
 type FixedTargetAction interface {
 	KubeAction
 	FixedTarget() ResourceTarget

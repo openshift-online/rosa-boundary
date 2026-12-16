@@ -287,12 +287,12 @@ func createMockSessionExpectError(t *testing.T, clusterID string, rbacRules []ba
 }
 
 // newTestExecutor builds an executor wired to the mock backplane.
-func newTestExecutor(t *testing.T, allowedNS []string, allowedSecrets []string) (*executor.Executor, *audit.MockLogger) {
+func newTestExecutor(t *testing.T, allowedNS []string, readSecrets []string) (*executor.Executor, *audit.MockLogger) {
 	t.Helper()
 	requireMock(t)
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	authorizer := authorization.New(logger, allowedNS, allowedSecrets)
+	authorizer := authorization.New(logger, allowedNS, readSecrets, nil)
 	auditor := audit.NewMockLogger(logger)
 	provider := newMockBackplaneProvider(t)
 	return executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authorizer, provider)), auditor
@@ -528,12 +528,12 @@ func (p *proxyBackplaneProvider) GetPodExecutor(_ context.Context, _, _ string, 
 	return nil, fmt.Errorf("proxy backplane does not support pod execution")
 }
 
-func newTestExecutorWithProxy(t *testing.T, allowedNS []string, allowedSecrets []string) (*executor.Executor, *audit.MockLogger) {
+func newTestExecutorWithProxy(t *testing.T, allowedNS []string, readSecrets []string) (*executor.Executor, *audit.MockLogger) {
 	t.Helper()
 	requireProxy(t)
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	authorizer := authorization.New(logger, allowedNS, allowedSecrets)
+	authorizer := authorization.New(logger, allowedNS, readSecrets, nil)
 	auditor := audit.NewMockLogger(logger)
 	provider := newProxyBackplaneProvider(t)
 	return executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authorizer, provider)), auditor

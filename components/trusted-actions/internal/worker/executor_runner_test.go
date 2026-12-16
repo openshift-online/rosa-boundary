@@ -57,7 +57,7 @@ func newConfigMap(namespace, name string) *unstructured.Unstructured {
 func newTestRunner(namespaces []string, bp backplane.ClientProvider) *ExecutorRunner {
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	authz := authorization.New(logger, namespaces, nil)
+	authz := authorization.New(logger, namespaces, nil, nil)
 	auditor := audit.NewMockLogger(logger)
 	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp))
 	return NewExecutorRunner(logger, exec, 5*time.Second)
@@ -249,7 +249,7 @@ func (s *slowClientProvider) GetPodExecutor(_ context.Context, _, _ string, _ []
 func TestExecutorRunner_Run_RespectsExecutionTimeout(t *testing.T) {
 	logger := logrus.New()
 	logger.SetOutput(io.Discard)
-	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
+	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil, nil)
 	auditor := audit.NewMockLogger(logger)
 	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, &slowClientProvider{}))
 	runner := NewExecutorRunner(logger, exec, 20*time.Millisecond)

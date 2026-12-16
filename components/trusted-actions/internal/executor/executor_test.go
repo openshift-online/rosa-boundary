@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -58,10 +59,10 @@ func (f *fakeRegionResolver) DefaultRegion(context.Context, string) (string, err
 	return f.region, nil
 }
 
-func newTestExecutor(namespaces, secrets []string, bp backplane.ClientProvider) (*Executor, *audit.MockLogger) {
+func newTestExecutor(namespaces, readSecrets []string, bp backplane.ClientProvider) (*Executor, *audit.MockLogger) {
 	logger := logrus.New()
 	auditor := audit.NewMockLogger(logger)
-	authz := authorization.New(logger, namespaces, secrets)
+	authz := authorization.New(logger, namespaces, readSecrets, nil)
 	return New(logger, auditor, nil, nil, NewKubeScope(authz, bp)), auditor
 }
 
@@ -192,6 +193,7 @@ func TestExecutor_AllowedSecret(t *testing.T) {
 				"namespace": "openshift-monitoring",
 				"name":      "alertmanager-config",
 			},
+			"data": map[string]interface{}{"token": "secret-value"},
 		},
 	}
 	bp := &fakeClientProvider{client: newFakeClient(secret)}
@@ -221,6 +223,13 @@ func TestExecutor_AllowedSecret(t *testing.T) {
 	}
 	if result.Error != nil {
 		t.Errorf("unexpected error: %v", result.Error)
+	}
+	if result.Output == nil || len(result.Output.Resources) != 1 {
+		t.Fatalf("expected full Secret output, got %+v", result.Output)
+	}
+	secretData, ok := result.Output.Resources[0]["data"].(map[string]interface{})
+	if !ok || secretData["token"] != "secret-value" {
+		t.Errorf("generic get output data = %v, want the full Secret data", result.Output.Resources[0]["data"])
 	}
 	if len(auditor.Records) != 1 {
 		t.Fatalf("expected 1 audit record, got %d", len(auditor.Records))
@@ -376,7 +385,7 @@ func TestExecutor_RegionAllowlist_UnsetAllowsEveryRegion(t *testing.T) {
 	bp := &fakeClientProvider{client: newFakeClient(cm)}
 	logger := logrus.New()
 	auditor := audit.NewMockLogger(logger)
-	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
+	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil, nil)
 	exec := New(logger, auditor, nil, &fakeRegionResolver{t: t}, NewKubeScope(authz, bp))
 
 	result := exec.Execute(context.Background(), Request{
@@ -403,7 +412,7 @@ func TestExecutor_RegionAllowlist_RegionInList(t *testing.T) {
 	bp := &fakeClientProvider{client: newFakeClient(cm)}
 	logger := logrus.New()
 	auditor := audit.NewMockLogger(logger)
-	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
+	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil, nil)
 	allowed := []string{"eu-west-1", "eu-central-1", testClusterRegion}
 	exec := New(logger, auditor, allowed, &fakeRegionResolver{region: testClusterRegion}, NewKubeScope(authz, bp))
 
@@ -431,7 +440,7 @@ var otherRegions = []string{"eu-west-1", "eu-central-1"}
 func TestExecutor_RegionAllowlist_RegionNotInList_Kube(t *testing.T) {
 	logger := logrus.New()
 	auditor := audit.NewMockLogger(logger)
-	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
+	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil, nil)
 	exec := New(logger, auditor, otherRegions, &fakeRegionResolver{region: testClusterRegion},
 		NewKubeScope(authz, &panicOnCallClientProvider{t: t}))
 
@@ -490,7 +499,7 @@ func TestExecutor_RegionAllowlist_RegionNotInList_AWS(t *testing.T) {
 func TestExecutor_RegionAllowlist_ResolverError(t *testing.T) {
 	logger := logrus.New()
 	auditor := audit.NewMockLogger(logger)
-	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
+	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil, nil)
 	cause := errors.New("OCM unavailable")
 	exec := New(logger, auditor, otherRegions, &fakeRegionResolver{err: cause},
 		NewKubeScope(authz, &panicOnCallClientProvider{t: t}))
@@ -516,5 +525,60 @@ func TestExecutor_RegionAllowlist_ResolverError(t *testing.T) {
 	}
 	if rec.Decision == audit.DecisionDenied {
 		t.Error("expected no denial to be recorded: the region check never concluded")
+	}
+}
+
+func TestExecutor_PullSecretEmailUsesReadPermissionAndFixedTarget(t *testing.T) {
+	target := actions.ResourceTarget{
+		Version: "v1", Resource: "secrets", Namespace: "openshift-config", Name: "pull-secret",
+	}
+	const email = "operator@example.com"
+	secret := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata":   map[string]interface{}{"namespace": target.Namespace, "name": target.Name},
+		"data": map[string]interface{}{
+			".dockerconfigjson": base64.StdEncoding.EncodeToString(
+				[]byte(`{"auths":{"cloud.openshift.com":{"email":"` + email + `"}}}`),
+			),
+		},
+	}}
+
+	tests := []struct {
+		name        string
+		readSecrets []string
+		wantAllowed bool
+	}{
+		{name: "denied without read permission"},
+		{name: "allowed with exact read permission", readSecrets: []string{"openshift-config/pull-secret"}, wantAllowed: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bp := &fakeClientProvider{client: newFakeClient(secret)}
+			exec, auditor := newTestExecutor([]string{"openshift-config"}, tt.readSecrets, bp)
+			result := exec.Execute(context.Background(), Request{
+				CallerID:  "test-user",
+				ClusterID: "cluster-123",
+				Action:    actions.NewGetPullSecretEmailAction(),
+				Target:    testTarget,
+			})
+
+			if result.Allowed != tt.wantAllowed || result.Error != nil {
+				t.Fatalf("result = %+v, want allowed=%v and no execution error", result, tt.wantAllowed)
+			}
+			if len(auditor.Records) != 1 {
+				t.Fatalf("expected one audit record, got %d", len(auditor.Records))
+			}
+			if got, ok := auditor.Records[0].Target.(actions.ResourceTarget); !ok || got != target {
+				t.Errorf("audited target = %+v, want fixed target %+v", auditor.Records[0].Target, target)
+			}
+			if tt.wantAllowed {
+				if result.Output == nil || len(result.Output.Resources) != 1 ||
+					len(result.Output.Resources[0]) != 1 || result.Output.Resources[0]["email"] != email {
+					t.Errorf("output = %+v, want only the email", result.Output)
+				}
+			}
+		})
 	}
 }

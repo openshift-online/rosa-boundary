@@ -316,7 +316,8 @@ func clearLoadEnv(t *testing.T) {
 		"ROSA_TA_BACKPLANE_CLIENT_SECRET",
 		"ROSA_TA_KUBECONFIG",
 		"ROSA_TA_ALLOWED_NAMESPACES",
-		"ROSA_TA_ALLOWED_SECRETS",
+		"ROSA_TA_READ_SECRETS",
+		"ROSA_TA_WRITE_SECRETS",
 		"ROSA_TA_AWS_ALLOWED_OPERATIONS",
 		"ROSA_TA_ALLOWED_CLUSTER_REGIONS",
 		"ROSA_TA_AWS_ENDPOINT_URL",
@@ -927,5 +928,53 @@ func TestAWSAllowedOperationNamesMatchTheActions(t *testing.T) {
 		if !declared[operation] {
 			t.Errorf("configured operation %q is not one any action declares", operation)
 		}
+	}
+}
+
+func TestLoad_SecretPermissionsFromFile(t *testing.T) {
+	clearLoadEnv(t)
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	content := `actions:
+  read_secrets: [openshift-config/pull-secret]
+  write_secrets: [openshift-monitoring/alertmanager-config]
+`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !slices.Equal(cfg.ReadSecrets, []string{"openshift-config/pull-secret"}) {
+		t.Errorf("ReadSecrets = %v, want exact read Secret list", cfg.ReadSecrets)
+	}
+	if !slices.Equal(cfg.WriteSecrets, []string{"openshift-monitoring/alertmanager-config"}) {
+		t.Errorf("WriteSecrets = %v, want exact write Secret list", cfg.WriteSecrets)
+	}
+}
+
+func TestLoad_SecretPermissionsEnvOverridesFile(t *testing.T) {
+	clearLoadEnv(t)
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	content := `actions:
+  read_secrets: [file-ns/file-secret]
+  write_secrets: [file-ns/file-secret]
+`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	t.Setenv("ROSA_TA_READ_SECRETS", "env-ns/read-secret")
+	t.Setenv("ROSA_TA_WRITE_SECRETS", "env-ns/write-secret")
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !slices.Equal(cfg.ReadSecrets, []string{"env-ns/read-secret"}) {
+		t.Errorf("ReadSecrets = %v, want environment value", cfg.ReadSecrets)
+	}
+	if !slices.Equal(cfg.WriteSecrets, []string{"env-ns/write-secret"}) {
+		t.Errorf("WriteSecrets = %v, want environment value", cfg.WriteSecrets)
 	}
 }

@@ -20,8 +20,8 @@ type Request struct {
 	ClusterID      string
 	ClusterVersion string
 	Action         actions.Action
-	// Target is what the action acts upon. When nil, the resolved Scope
-	// derives it from Params.
+	// Target is what the action acts upon. When nil, the resolved Scope derives
+	// it from Params; FixedTargetAction always resolves it from the action.
 	Target actions.Target
 	Params map[string]string
 }
@@ -155,7 +155,9 @@ func (e *Executor) Execute(ctx context.Context, req Request) (result *Result) {
 		}
 	}
 
-	if req.Target == nil {
+	// Fixed targets must match for authorization, execution, and audit, even
+	// when an in-process caller supplied a different target.
+	if _, fixed := req.Action.(actions.FixedTargetAction); req.Target == nil || fixed {
 		target, err := scope.DeriveTarget(ctx, req)
 		if err != nil {
 			// Not a denial: authorization never got to run, because there was

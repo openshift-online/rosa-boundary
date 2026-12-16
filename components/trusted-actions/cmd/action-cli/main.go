@@ -40,7 +40,8 @@ func main() {
 		callerID       string
 		clusterVersion string
 		allowedNS      string
-		allowedSecrets string
+		readSecrets    string
+		writeSecrets   string
 		clusterScoped  bool
 		severity       string
 		alertState     string
@@ -144,7 +145,7 @@ func main() {
 				if len(nsList) == 0 && namespace != "" {
 					nsList = []string{namespace}
 				}
-				authz := authorization.New(logger, nsList, splitCSV(allowedSecrets))
+				authz := authorization.New(logger, nsList, splitCSV(readSecrets), splitCSV(writeSecrets))
 				bp := backplane.NewKubeconfigProvider(logger, kubeconfig)
 				exec = executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp))
 
@@ -213,7 +214,8 @@ func main() {
 	runCmd.Flags().StringVar(&callerID, "caller-id", "cli-user", "caller identity for audit")
 	runCmd.Flags().StringVar(&clusterVersion, "cluster-version", "", "cluster OpenShift version")
 	runCmd.Flags().StringVar(&allowedNS, "allowed-namespaces", "", "comma-separated namespace allowlist (defaults to --namespace)")
-	runCmd.Flags().StringVar(&allowedSecrets, "allowed-secrets", "", "comma-separated secret allowlist (namespace/name)")
+	runCmd.Flags().StringVar(&readSecrets, "read-secrets", "", "comma-separated exact Secret read allowlist (namespace/name)")
+	runCmd.Flags().StringVar(&writeSecrets, "write-secrets", "", "comma-separated exact Secret write allowlist (namespace/name)")
 	runCmd.Flags().BoolVar(&clusterScoped, "cluster-scoped", false, "target a cluster-scoped resource (e.g. nodes, namespaces, clusterroles)")
 	runCmd.Flags().StringVar(&severity, "severity", "", "alert severity filter: critical, warning (list-alerts)")
 	runCmd.Flags().StringVar(&alertState, "alert-state", "", "alert state: firing, pending, all (list-alerts)")

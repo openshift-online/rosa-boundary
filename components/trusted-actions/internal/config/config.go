@@ -119,9 +119,9 @@ type Config struct {
 	// Kubernetes Configuration (local testing only)
 	Kubeconfig string
 
-	// Actions Configuration
 	AllowedNamespaces []string
-	AllowedSecrets    []string
+	ReadSecrets       []string
+	WriteSecrets      []string
 	// AllowedClusterRegions names the regions whose clusters any action may
 	// act on, judged against the target cluster's own OCM region and applied
 	// to both Kubernetes and AWS actions. Empty — the default — draws no
@@ -153,7 +153,8 @@ type configFile struct {
 
 	Actions struct {
 		AllowedNamespaces     []string `yaml:"allowed_namespaces"`
-		AllowedSecrets        []string `yaml:"allowed_secrets"`
+		ReadSecrets           []string `yaml:"read_secrets"`
+		WriteSecrets          []string `yaml:"write_secrets"`
 		AllowedClusterRegions []string `yaml:"allowed_cluster_regions"`
 		AWSAllowedOperations  []string `yaml:"aws_allowed_operations"`
 	} `yaml:"actions"`
@@ -311,9 +312,9 @@ func Load(configFilePath string) (*Config, error) {
 		// Kubernetes Configuration (local testing only)
 		Kubeconfig: getEnv("ROSA_TA_KUBECONFIG", ""),
 
-		// Actions Configuration
 		AllowedNamespaces: getStringSliceEnv("ROSA_TA_ALLOWED_NAMESPACES", configFile.Actions.AllowedNamespaces),
-		AllowedSecrets:    getStringSliceEnv("ROSA_TA_ALLOWED_SECRETS", configFile.Actions.AllowedSecrets),
+		ReadSecrets:       getStringSliceEnv("ROSA_TA_READ_SECRETS", configFile.Actions.ReadSecrets),
+		WriteSecrets:      getStringSliceEnv("ROSA_TA_WRITE_SECRETS", configFile.Actions.WriteSecrets),
 		// Unset means every region's clusters stay reachable, which is what a
 		// deployment that has not been told to confine itself should do. See
 		// AllowedClusterRegions.

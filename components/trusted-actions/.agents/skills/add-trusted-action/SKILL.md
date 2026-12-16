@@ -85,11 +85,14 @@ These are enforced in `internal/authorization/authorization.go` **before** the
 action runs — code review catches missing allowlist entries, so check these up front:
 - **New namespace?** Add it to `ROSA_TA_ALLOWED_NAMESPACES` /
   `actions.allowed_namespaces` for the relevant environments.
-- **Reads a secret?** Add the exact `namespace/name` to `ROSA_TA_ALLOWED_SECRETS` /
-  `actions.allowed_secrets`. This checks the caller-supplied target, not what
-  `RequiredRBAC` actually grants, and is skipped entirely in permissive mode
-  (no namespace allowlist configured) — it's not sufficient on its own if the
-  action's RBAC can reach a different resource than the target it was given.
+- **Reads a Secret?** Add its exact `namespace/name` to
+  `ROSA_TA_READ_SECRETS` / `actions.read_secrets`; `update`, `patch`, and
+  `delete` require `ROSA_TA_WRITE_SECRETS` / `actions.write_secrets`. `create`
+  and `deletecollection` are denied because Kubernetes RBAC cannot scope them
+  by name; wildcard verbs and rules without exact Secret names are denied.
+  Policy follows every core Secret verb in `RequiredRBAC`, even without a
+  namespace allowlist. Read grants let generic `get` expose the full Secret;
+  review caller roles as well as the action's output.
 - **Cluster-scoped target?** Remember claimed executions are always treated as
   namespaced by the worker.
 - If a new required namespace/secret is introduced, update the Configuration
@@ -164,8 +167,8 @@ Prometheus/Alertmanager fixtures it sets up for `list-alerts`.
 - CI (lint, tests, build, coverage, pre-commit/gitleaks) must be green —
   never bypass with `--no-verify` or `SKIP=`.
 - After merge/deploy: confirm the action appears in `GET /` and `GET /{action}`,
-  and that any new namespace/secret allowlist entries are present in each
-  target environment.
+  and that any new namespace or Secret `read_secrets`/`write_secrets` entries are
+  present in the relevant target environment.
 
 ## Guardrails (from this repo's AGENTS.md, apply throughout)
 - Minimal diffs — don't reformat or refactor unrelated code.

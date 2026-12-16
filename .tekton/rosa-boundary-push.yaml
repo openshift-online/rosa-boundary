@@ -13,8 +13,12 @@ metadata:
     # .containerignore    - build context filter
     # build/              - multi-arch helper (platform_convert) and GitHub download helper
     # skel/               - skeleton user config (bashrc.d, .claude/, .local/bin/)
-    # components/trusted-actions/ - bundled CLI source, dependencies and version
+    # utils/              - helper scripts installed into the image
+    # components/trusted-actions/ - bundled CLI source only (cmd/rta, internal/rta,
+    #                     internal/openapi); server-only packages never enter the image
     # .tekton/rosa-boundary-* - Boundary image pipeline definitions
+    # Keep in sync with build/test_rta_build.py: it derives image inputs from
+    # Containerfile COPY lines and rta imports and fails when this list drifts.
     pipelinesascode.tekton.dev/on-cel-expression: |
       event == "push" && target_branch == "main"
       && files.all.exists(x,
@@ -23,8 +27,8 @@ metadata:
         || x.matches('^\\.containerignore$')
         || x.matches('^build/')
         || x.matches('^skel/')
-        || x.matches('^utils/(neighbors|rosa-boundary-credential-helper|rosa-boundary-skill-sync\\.sh|rosa-boundary-agent-defaults\\.py)$')
-        || x.matches('^components/trusted-actions/(cmd/rta/|internal/|go\\.(mod|sum)$|VERSION$)')
+        || x.matches('^utils/(neighbors|rosa-boundary-credential-helper|rosa-boundary-backplane-expiry\\.sh|rosa-boundary-skill-sync\\.sh|rosa-boundary-agent-defaults\\.py)$')
+        || x.matches('^components/trusted-actions/(cmd/rta/|internal/(rta|openapi)/|go\\.(mod|sum)$|VERSION$)')
         || x.matches('^\\.tekton/rosa-boundary-')
       )
   labels:

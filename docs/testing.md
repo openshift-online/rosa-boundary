@@ -427,6 +427,10 @@ entrypoint, and does not test investigation or audit behavior.
 The Boundary image builds `rta` from the nested TA module, not a released
 binary or the TA server image. `make test-github-dl` also collects its build,
 pipeline/provenance and final-image verifier contracts under `build/`.
+The [build-helper workflow](../.github/workflows/build-helper-tests.yml) runs
+the same target on every pull request, so a new `cmd/rta` dependency or a
+`utils/` COPY without a matching `.tekton/rosa-boundary-*` trigger fails CI
+instead of shipping a stale image.
 Run the separate module's focused CLI tests with:
 
 ```bash

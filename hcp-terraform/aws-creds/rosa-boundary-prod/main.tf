@@ -57,6 +57,7 @@ module "aws_dynamic_creds" {
           workspace_names = [
             "rosa-trusted-actions-prod-global",
             "rosa-trusted-actions-prod-us-east-1",
+            "rosa-trusted-actions-prod-us-west-2",
           ]
         }
       }

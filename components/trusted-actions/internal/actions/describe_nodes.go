@@ -40,8 +40,8 @@ func NewDescribeNodesAction() *DescribeNodesAction {
 	return &DescribeNodesAction{}
 }
 
-func (d *DescribeNodesAction) Name() string      { return "describe-nodes" }
-func (d *DescribeNodesAction) UsesPodExec() bool { return false }
+func (d *DescribeNodesAction) Name() string          { return "describe-nodes" }
+func (d *DescribeNodesAction) UsesPodExec() bool     { return false }
 func (d *DescribeNodesAction) IsClusterScoped() bool { return true }
 
 func (d *DescribeNodesAction) RequiredRBAC(target ResourceTarget) []backplane.RBACRule {

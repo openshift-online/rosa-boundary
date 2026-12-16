@@ -45,15 +45,11 @@ func runListSessions(cmd *cobra.Command, args []string) error {
 	}
 
 	var tasks []awsclient.TaskSummary
-	progress := progressFor(cmd.Context())
-
 	if desiredStatus == "ALL" {
-		progress.phase(1, "Listing active sessions")
 		running, listErr := ecsClient.ListRunningTasks(cmd.Context(), "RUNNING")
 		if listErr != nil {
 			return fmt.Errorf("cannot list sessions; verify the selected profile's account, region, ECS cluster and access permissions: %w", listErr)
 		}
-		progress.phase(3, "Listing stopped sessions")
 		stopped, listErr := ecsClient.ListRunningTasks(cmd.Context(), "STOPPED")
 		if listErr != nil {
 			return fmt.Errorf("cannot list sessions; verify the selected profile's account, region, ECS cluster and access permissions: %w", listErr)
@@ -61,14 +57,12 @@ func runListSessions(cmd *cobra.Command, args []string) error {
 		tasks = append(running, stopped...)
 	} else {
 		var listErr error
-		progress.phase(2, "Listing sessions")
 		tasks, listErr = ecsClient.ListRunningTasks(cmd.Context(), desiredStatus)
 		if listErr != nil {
 			return fmt.Errorf("cannot list sessions; verify the selected profile's account, region, ECS cluster and access permissions: %w", listErr)
 		}
 	}
 
-	progress.pause()
 	if listOutputFormat == "json" {
 		rows := make([]map[string]any, 0, len(tasks))
 		for _, task := range tasks {

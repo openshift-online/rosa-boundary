@@ -1,0 +1,29 @@
+version: 2
+project_name: rosa-boundary
+
+builds:
+  - main: ./cmd/rosa-boundary
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -mod=readonly
+      - -trimpath
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/openshift-online/rosa-boundary/internal/cmd.Version={{ .Version }}
+
+archives:
+  - files:
+      - none*
+
+checksum:
+  name_template: sha256sum.txt
+
+# Do not turn the entire monorepo history into first-release notes.
+changelog:
+  disable: true

@@ -244,16 +244,17 @@ def described_handover_task(arn, runtime='runtime-123', subject='previous-sub', 
 
 
 class TestInvestigationCreationMetrics:
-    def test_new_workspace_counts_even_if_readiness_check_fails(self, capsys, monkeypatch):
+    @pytest.mark.parametrize('username', ['alice', {'private': 'identity data'}])
+    def test_new_workspace_counts_even_if_readiness_check_fails(self, capsys, monkeypatch, username):
         monkeypatch.setattr(handler, 'ECS_CLUSTER', 'boundary-test')
         with patch.object(handler, 'efs') as efs, \
                 patch.object(investigation_store, 'find_existing_access_point', side_effect=RuntimeError('not ready')):
             efs.create_access_point.return_value = {'AccessPointId': 'fsap-new'}
             with pytest.raises(RuntimeError):
-                handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', 'alice')
+                handler.provision_workspace('fs-1', 'cluster-1', 'inv-1', 'sub', username)
         event = json.loads(capsys.readouterr().out)
         assert event['InvestigationCreations'] == 1
-        assert event['ActorUsername'] == 'alice'
+        assert event.get('ActorUsername') == ('alice' if username == 'alice' else None)
         assert event['_aws']['CloudWatchMetrics'][0]['Dimensions'] == [['ECSCluster']]
 
     def test_existing_concurrent_workspace_does_not_count(self, capsys):
@@ -348,8 +349,7 @@ class TestTaskCreationMetrics:
     ])
     def test_creation_outcome(self, metric_event, capsys, error, status, outcome):
         handler.create_investigation_task.side_effect = error
-        with patch('handler.time.time_ns', return_value=1_800_000_000_123_000_000):
-            result = handler.lambda_handler(metric_event, None)
+        result = handler.lambda_handler(metric_event, None)
 
         assert result['statusCode'] == status
         # Actor UUID is a log property; all metric dimensions remain bounded.
@@ -361,13 +361,14 @@ class TestTaskCreationMetrics:
         assert metric['ECSCluster'] == 'boundary-test'
         assert metric['Outcome'] == outcome
         assert metric['TaskCreationRequests'] == 1
+        assert isinstance(metric['_aws']['Timestamp'], int)
         assert metric['_aws'] == {
-            'Timestamp': 1_800_000_000_123,
+            'Timestamp': metric['_aws']['Timestamp'],
             'CloudWatchMetrics': [{
                 'Namespace': 'ROSABoundary',
                 'Dimensions': [['ECSCluster', 'Outcome']],
                 'Metrics': [{
-                    'Name': 'TaskCreationRequests', 'Unit': 'Count', 'StorageResolution': 60,
+                    'Name': 'TaskCreationRequests', 'Unit': 'Count',
                 }],
             }],
         }
@@ -444,13 +445,22 @@ class TestTaskCreationMetrics:
     def test_metric_write_failure_preserves_response(self, metric_event, creation_fails):
         if creation_fails:
             handler.create_investigation_task.side_effect = RuntimeError('creation failed')
-        with patch('handler.print', create=True, side_effect=OSError('log write failed')):
+        with patch('builtins.print', side_effect=OSError('log write failed')):
             result = handler.lambda_handler(metric_event, None)
         assert result['statusCode'] == (500 if creation_fails else 200)
         if creation_fails:
             assert json.loads(result['body']) == {'error': 'Internal server error'}
         else:
             assert json.loads(result['body'])['task_arn'] == 'private-task-arn'
+
+    def test_authorized_context_does_not_leak_to_config_discovery(self, metric_event):
+        assert handler.lambda_handler(metric_event, Mock(aws_request_id='first'))['statusCode'] == 200
+        first = handler.logger.get_current_keys()
+        assert first['investigation_id'] == json.loads(metric_event['body'])['investigation_id']
+        handler.lambda_handler({'body': '{"action":"get_config"}'}, Mock(aws_request_id='second'))
+        second = handler.logger.get_current_keys()
+        assert second['function_request_id'] == 'second'
+        assert not {'cluster_id', 'investigation_id', 'action'}.intersection(second)
 
     def test_outcome_does_not_leak_between_warm_invocations(self, metric_event, capsys):
         handler.create_investigation_task.side_effect = RuntimeError('failed')
@@ -502,93 +512,17 @@ class TestInputValidation:
         assert handler.validate_identifier("a" * 64, "test_field") is True  # maximum length
 
 
-class TestHeaderRedaction:
-    """Test that sensitive headers are redacted in logs."""
-
-    @patch('handler.logger')
-    def test_authorization_header_redacted(self, mock_logger):
-        """Test that Authorization header is redacted in event logging."""
-        event = {
-            'headers': {
-                'authorization': 'Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...',
-                'content-type': 'application/json'
-            },
-            'body': json.dumps({
-                'cluster_id': 'test-cluster',
-                'investigation_id': 'inv-123'
-            })
-        }
-        context = Mock()
-
-        # Mock all the dependencies to get to the logging code
-        with patch('handler.validate_oidc_token', return_value=None):
-            handler.lambda_handler(event, context)
-
-        # Check that logger.info was called with redacted headers
-        calls = [str(call) for call in mock_logger.info.call_args_list]
-        headers_logged = [call for call in calls if 'Headers:' in call]
-
-        assert len(headers_logged) > 0, "Headers should be logged"
-
-        # Verify the actual token is NOT in the logs
-        for call in headers_logged:
-            assert 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9' not in call, \
-                "Token should not appear in logs"
-            assert 'REDACTED' in call or 'authorization' not in call.lower(), \
-                "Authorization should be redacted"
-
-    @patch('handler.logger')
-    def test_x_oidc_token_header_redacted(self, mock_logger):
-        """Test that X-OIDC-Token header is redacted in event logging."""
-        event = {
-            'headers': {
-                'x-oidc-token': 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...',
-                'content-type': 'application/json'
-            },
-            'body': json.dumps({
-                'cluster_id': 'test-cluster',
-                'investigation_id': 'inv-123'
-            })
-        }
-        context = Mock()
-
-        with patch('handler.validate_oidc_token', return_value=None):
-            handler.lambda_handler(event, context)
-
-        calls = [str(call) for call in mock_logger.info.call_args_list]
-        headers_logged = [call for call in calls if 'Headers:' in call]
-
-        assert len(headers_logged) > 0, "Headers should be logged"
-        for call in headers_logged:
-            assert 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9' not in call, \
-                "OIDC token should not appear in logs"
-
-    @patch('handler.logger')
-    def test_other_headers_not_redacted(self, mock_logger):
-        """Test that non-sensitive headers are still logged."""
-        event = {
-            'headers': {
-                'authorization': 'Bearer secret-token',
-                'content-type': 'application/json',
-                'user-agent': 'test-client/1.0'
-            },
-            'body': json.dumps({
-                'cluster_id': 'test',
-                'investigation_id': 'inv-123'
-            })
-        }
-        context = Mock()
-
-        with patch('handler.validate_oidc_token', return_value=None):
-            handler.lambda_handler(event, context)
-
-        # Check that content-type is logged (not redacted)
-        calls = [str(call) for call in mock_logger.info.call_args_list]
-        headers_logged = [call for call in calls if 'Headers:' in call]
-
-        # At least one log should contain content-type
-        assert any('application/json' in call for call in headers_logged), \
-            "Non-sensitive headers should be logged"
+def test_headers_body_and_event_keys_are_not_logged(caplog):
+    caplog.set_level('INFO')
+    event = {
+        'private-key': True,
+        'headers': {'authorization': 'Bearer private-token', 'cookie': 'private-cookie',
+                    'x-oidc-token': 'private-oidc'},
+        'body': json.dumps({'action': 'get_config', 'extra': 'private-body'}),
+    }
+    handler.lambda_handler(event, None)
+    assert 'Returning CLI configuration' in caplog.text
+    assert 'private-' not in caplog.text
 
 
 class TestErrorSanitization:
@@ -648,8 +582,7 @@ class TestErrorSanitization:
         'SHARED_ROLE_ARN': 'arn:aws:iam::123:role/test-sre-shared',
         'REQUIRED_GROUPS': 'sre-team'
     })
-    def test_exception_logged_but_not_returned(self):
-        """Test that exceptions are logged server-side but not returned to client."""
+    def test_unexpected_error_does_not_disclose_dependency_message(self):
         import importlib
         importlib.reload(handler)
 
@@ -664,10 +597,8 @@ class TestErrorSanitization:
             with patch('handler.validate_oidc_token', side_effect=Exception(error_message)):
                 response = handler.lambda_handler(event, context)
 
-            # Error should be logged
-            error_calls = [str(call) for call in mock_logger.error.call_args_list]
-            assert any(error_message in call for call in error_calls), \
-                "Exception should be logged server-side"
+            mock_logger.error.assert_called_once_with('Unexpected error')
+            assert error_message not in str(mock_logger.mock_calls)
 
         # But not returned to client
         body = json.loads(response['body'])

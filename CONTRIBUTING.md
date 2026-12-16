@@ -46,6 +46,19 @@ before merging. Local Terraform validation is not a substitute for these plans.
 See the [staging delivery workflow](docs/staging-deployment.md#how-a-code-change-becomes-live)
 for plan, review, and apply behavior.
 
+## Release the Boundary CLI
+
+Open a PR updating the root [VERSION](VERSION) file to the next
+`MAJOR.MINOR.PATCH`. When it merges into `main`, the
+[release workflow](.github/workflows/release-on-version-bump.yml) tags that
+commit as `v<version>` and publishes Linux and macOS archives for amd64 and
+arm64, plus `sha256sum.txt`, on [GitHub Releases](https://github.com/openshift-online/rosa-boundary/releases).
+This does not release Trusted Actions or deploy Boundary.
+
+If publication fails, re-run the original workflow. It reuses the tag only if
+it points to the same commit. If a partial release already exists, inspect it
+and remove the incomplete release (not its tag) before retrying.
+
 ## Further reading
 
 - [Personal-dev bootstrap](docs/runbooks/personal-dev-bootstrap.md): fresh-account

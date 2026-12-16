@@ -63,13 +63,18 @@ Prow/Tide behavior on real PRs rather than inferring merge permissions from
 the files alone. Root pre-commit hooks cover both components; the imported
 TA `.pre-commit-config.yaml` is not the repository-root hook configuration.
 
-The **existing** `rosa-trusted-actions-global` and
-`rosa-trusted-actions-stage` HCP workspaces use this repository and the
-component's `terraform/global` and `terraform/regional` directories. The
-meta-workspace reads `hcp-terraform/rosa-trusted-actions/`. Stage reads global
-remote state and is triggered after successful global applies. Do not create
-a duplicate TA stack under Boundary's Terraform roots or edit Git-managed
-workspace variables directly in HCP.
+The repository now declares **five** HCP workspaces across two AWS
+accounts — `rosa-trusted-actions-global`, `rosa-trusted-actions-stage`
+and `rosa-trusted-actions-stage-us-west-2` (stage, account
+`150100906299`), and `rosa-trusted-actions-prod-global` and
+`rosa-trusted-actions-prod-us-east-1` (prod, account `514903006123`).
+The **stage** `rosa-trusted-actions-global` / `rosa-trusted-actions-stage`
+pair above describes its state **at migration time only**. The
+meta-workspace reads `hcp-terraform/rosa-trusted-actions/`. Each regional
+workspace reads IAM ARNs + the Secrets Manager ARN from its account's
+global via `terraform_remote_state` and is triggered after that global
+applies. Do not create a duplicate TA stack under Boundary's Terraform
+roots or edit Git-managed workspace variables directly in HCP.
 
 Global/stage `auto_apply` and `auto_apply_run_trigger` were temporarily
 disabled for the cutover, then [restored](https://github.com/openshift-online/rosa-boundary/pull/517)

@@ -56,8 +56,8 @@ there must still be installed separately. In particular, check that you have:
 
 - `uv` available for dependency installation; Python is managed by mise.
 - Podman for LocalStack and container builds.
-- `staticcheck` and `golangci-lint` for the full quality gates.
-  `jq` and `shfmt` are already included in the mise tool list.
+- `golangci-lint` for the full Go lint checks. Staticcheck, `jq`, and `shfmt`
+  are included in the mise tool list.
 - GNU coreutils and GNU sed for the Linux-oriented shell tests. On macOS,
   `make test-shell` expects their Homebrew installations and sets their PATH only
   for the test process:
@@ -73,10 +73,8 @@ The commands above show macOS (Homebrew). On Linux:
   your shell startup file (`eval "$(~/.local/bin/mise activate bash)"` or `zsh`).
   Open a new shell. Until you run `mise deps` once, each new prompt prints
   `mise WARN deps: ... run mise deps`.
-- Install `staticcheck` and `golangci-lint` with Go, for example
-  `go install honnef.co/go/tools/cmd/staticcheck@latest` and the
-  [golangci-lint installer](https://golangci-lint.run/docs/welcome/install/),
-  and add `$(go env GOPATH)/bin` (usually `~/go/bin`) to your `PATH`.
+- Install `golangci-lint` using its [installer](https://golangci-lint.run/docs/welcome/install/)
+  and add its install location to your `PATH`.
 - Coding agents may not inherit your shell's mise activation. If a tool appears
   missing only in the agent's shell, put the mise-managed tools on its `PATH`
   (for example `eval "$(mise env -s bash)"`) or restart the agent from an

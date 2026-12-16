@@ -9,6 +9,13 @@ This is the contributor checklist for changing Boundary's image, shell runtime, 
 - The staging delivery path is Git/PR → HCP Terraform, **not** the dev Makefile. Follow [staging deployment](staging-deployment.md) and check `hcp-terraform/rosa-boundary/main.tf` for the current regional variable list and apply settings. Do not mutate HCP-managed regional workspace variables outside Git.
 - Keep environment-specific values in approved configuration. For local dev, check the root `.env` for variables lacking defaults in `deploy/regional/variables.tf`, then ask for missing inputs; never expose or commit secrets. Do not copy local values into staging code.
 
+## Python Lambda checklist
+
+- Default to Powertools Logger and `utilities.typing.LambdaContext` for new or changed service handlers. See the [PagerDuty creator](../lambda/pagerduty-create-investigation/handler.py): obtain a shared service logger at import, call `bind_invocation(logger, context)` before dispatch, and bind only validated identifiers. Use `scoped` for one batch record. Keep cold-start and request IDs in logs, never dimensions.
+- Use fixed diagnostics or bounded reason codes. Never log raw events, headers, bodies, JWTs, claims, credentials or unfiltered exception text, even at debug level. Prefer excluding fields to masking them. Review explicit EMF metadata and Logger `extra` separately: the helper's context allowlist does not sanitize these arguments or message text.
+- Use the shared `emit` for bounded operational metrics. Treat emission as best effort. Audit evidence, access checks, replay protection and lifecycle state must remain authoritative without telemetry. Add a serializer/consumer test before changing any searchable property or dimension.
+- Use Validation for small closed input schemas and Batch Processing for partial failure reporting, not as substitutes for domain checks. See the [utility decisions and layer qualification checklist](configuration/lambda-powertools.md) before adding dependencies, tracing or middleware.
+
 ## Image and shell changes
 
 Apply these requirements to new and changed code in [Containerfile](../Containerfile), [entrypoint.sh](../entrypoint.sh), `build/`, `skel/sre/`, and shell utilities:

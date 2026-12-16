@@ -7,7 +7,7 @@ at eight hours of session age, even an attached shell is eligible.
 """
 
 import os
-import logging
+import boundary_observability as observability
 from typing import TYPE_CHECKING, Dict, Any, List, cast
 
 from datetime import datetime, timedelta, timezone
@@ -20,8 +20,7 @@ from botocore.exceptions import (
 )
 
 # Configure logging
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+logger = observability.get_logger('boundary-reap-tasks')
 
 # AWS clients
 # LOCALSTACK_ENDPOINT is set in LocalStack test environments; absent in production.
@@ -43,6 +42,7 @@ ECS_CLUSTER = os.environ.get('ECS_CLUSTER')
 
 
 if TYPE_CHECKING:
+    from aws_lambda_powertools.utilities.typing import LambdaContext
     from task_observability import TaskEvent
 
 
@@ -130,11 +130,11 @@ def reap_reason(task, now):
             if now >= deadline:
                 return f'Task deadline exceeded (deadline: {value})', False
         except (ValueError, AttributeError):
-            logger.warning("Invalid deadline for task %s: %r", task['taskArn'], value)
+            logger.warning("Invalid deadline for task %s", task['taskArn'])
     return None, False
 
 
-def lambda_handler(event: "TaskEvent", context: object) -> dict[str, int]:
+def lambda_handler(event: "TaskEvent", context: "LambdaContext") -> dict[str, int]:
     """
     Main Lambda handler for reaping expired ECS tasks.
 
@@ -151,15 +151,24 @@ def lambda_handler(event: "TaskEvent", context: object) -> dict[str, int]:
         or repeated uniform SSM dependency failures. Inconclusive task
         metadata is local: leave the task running for the next scheduled check.
     """
+    observability.bind_invocation(logger, context)
     if not ECS_CLUSTER:
         raise RuntimeError("ECS_CLUSTER not set")
 
+    try:
+        return _reap(event, ECS_CLUSTER)
+    except Exception:
+        # Lambda logs uncaught exception text; keep its native failure signal, not SDK payloads.
+        raise RuntimeError("Task reaper failed") from None
+
+
+def _reap(event: "TaskEvent", cluster: str) -> dict[str, int]:
     if event.get('detail-type') == 'ECS Task State Change':
         import task_observability
-        return task_observability.observe(event, ecs, ECS_CLUSTER)
+        return task_observability.observe(event, ecs, cluster)
 
     now = datetime.now(timezone.utc)
-    task_arns = list_running_tasks(ECS_CLUSTER)
+    task_arns = list_running_tasks(cluster)
     logger.info("Found %d running tasks", len(task_arns))
 
     checked = stopped = skipped = protected = errors = 0
@@ -173,12 +182,12 @@ def lambda_handler(event: "TaskEvent", context: object) -> dict[str, int]:
     for i in range(0, len(task_arns), batch_size):
         batch = task_arns[i:i + batch_size]
         try:
-            response = ecs.describe_tasks(cluster=ECS_CLUSTER, tasks=batch, include=['TAGS'])
+            response = ecs.describe_tasks(cluster=cluster, tasks=batch, include=['TAGS'])
         except (ClientError, BotoCoreError, ConnectionError) as e:
             describe_failure = e
             if _deployment_failure('DescribeTasks', e):
                 deployment_failure = e
-            logger.exception("Failed to describe tasks batch starting at offset %d", i)
+            logger.error("Failed to describe tasks batch starting at offset %d", i)
             errors += len(batch)
             continue
 
@@ -198,7 +207,7 @@ def lambda_handler(event: "TaskEvent", context: object) -> dict[str, int]:
                 # Fail closed - if session state cannot be determined, skip
                 # reaping so a potentially active session is not interrupted.
                 try:
-                    active = has_active_ssm_session(ECS_CLUSTER, task_id, task)
+                    active = has_active_ssm_session(cluster, task_id, task)
                     if task.get('enableExecuteCommand') is True:
                         session_check_succeeded = True
                     if active:
@@ -219,13 +228,13 @@ def lambda_handler(event: "TaskEvent", context: object) -> dict[str, int]:
                     errors += 1
                     logger.error(
                         "Could not verify ECS Exec session state for task %s; "
-                        "skipping reap (fail-closed): %s", task_id, e
+                        "skipping reap (fail-closed)", task_id
                     )
                     continue
 
             try:
                 ecs.stop_task(
-                    cluster=ECS_CLUSTER,
+                    cluster=cluster,
                     task=task_arn,
                     reason=reason
                 )
@@ -235,13 +244,13 @@ def lambda_handler(event: "TaskEvent", context: object) -> dict[str, int]:
             except (ClientError, BotoCoreError, ConnectionError) as e:
                 if _deployment_failure('StopTask', e):
                     deployment_failure = e
-                logger.error("Failed to stop task %s: %s", task_id, e, exc_info=True)
+                logger.error("Failed to stop task %s", task_id)
                 errors += 1
 
-        for failure in response.get('failures', []):
-            logger.warning("Could not describe task %s: %s (%s)",
-                           failure.get('arn'), failure.get('reason'), failure.get('detail', ''))
-            errors += 1
+        failures = len(response.get('failures', []))
+        if failures:
+            logger.warning("Could not describe %d tasks", failures)
+            errors += failures
 
     logger.info(
         f"Reaper summary: checked={checked}, stopped={stopped}, "
@@ -296,8 +305,8 @@ def list_running_tasks(cluster: str) -> List[str]:
             if not next_token:
                 break
 
-        except (ClientError, BotoCoreError) as e:
-            logger.error("Failed to list tasks: %s", e, exc_info=True)
+        except (ClientError, BotoCoreError):
+            logger.error("Failed to list tasks")
             raise
 
     return task_arns

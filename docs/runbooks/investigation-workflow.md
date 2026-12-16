@@ -74,14 +74,17 @@ to handle approval prompts while the command runs.
 
 ### Measure session startup
 
-In an interactive terminal, longer CLI operations show a temporary status line
+In a supported interactive terminal, multi-step workflows show a temporary status line
 with elapsed time, a crab, and a blue wave that moves right to left. The crab
-marks completed steps, not an ETA. Sign-in instructions and other messages
-appear above the line, including during OCM setup and Backplane login. The line
-clears for typed confirmations, interactive shells, and final results. When
+marks completed steps, not an ETA. `login`, listings, `config init`,
+`session join`, `session close`, and status-only polling don't show the
+animation. Sign-in instructions and other messages appear above the line,
+including during OCM setup and Backplane login. The line clears for typed
+confirmations, interactive shells, and final results. When
 `session create` opens a shell, a `Session ready!` banner appears after ECS
 Exec is initialized.
-`--no-wait` skips the ECS wait.
+`--no-wait` skips the ECS wait and uses plain progress, as does
+`--no-connect --with-credentials none`.
 
 For an approved dev baseline, run `./bin/rosa-boundary --profile "$PROFILE" --verbose session create "$CLUSTER_ID" --with-credentials none --no-connect -o json` without `--no-wait`. Save `task_arn` and `startup_timings`, then close the session and investigation as usual. In verbose mode, the CLI reports:
 
@@ -91,7 +94,7 @@ For an approved dev baseline, run `./bin/rosa-boundary --profile "$PROFILE" --ve
 
 In verbose mode, `--no-wait` reports only the Lambda round trip. Startup timings also appear on stderr as debug messages before credential injection or interactive connection. Without `--verbose`, timings are absent from both stderr and JSON.
 
-For the server-side duration, use the authorized operator/audit-reader identity in the same region. In CloudWatch Logs Insights, select `/aws/lambda/<create-investigation-function>` and a narrow launch window. Find the invocation that logged the exact task ARN, returning only `@requestId` and `@logStream` (not the log message). Then filter that stream to the same request ID and `@type = "REPORT"`, and select `@duration` and, when present, `@initDuration` (milliseconds). Keep cold-start initialization separate from runtime duration; don't substitute a function-wide metric for this invocation. If correlation is unavailable, record the runtime duration as unknown.
+For the server-side duration, use the authorized operator/audit-reader identity in the same region. In CloudWatch Logs Insights, select `/aws/lambda/<create-investigation-function>` and a narrow launch window. Filter on the structured `message` field (`filter message = "Launched ECS task: <exact task ARN>"`), returning only `function_request_id` and `@logStream`. Then filter that stream to the runtime `@requestId` equal to the returned `function_request_id` and `@type = "REPORT"`, and select `@duration` and, when present, `@initDuration` (milliseconds). Keep cold-start initialization separate from runtime duration; don't substitute a function-wide metric for this invocation. If correlation is unavailable, record the runtime duration as unknown.
 
 Before deciding between SOCI and image slimming, repeat on fresh tasks and record the actual container `imageDigest` (from `DescribeTasks`), task architecture/platform version, and cold-start status alongside the phase times. If pull time consistently dominates, compare candidate images or SOCI against the same baseline. For SOCI, also measure time to a usable ECS Exec shell and first representative tool invocation: lazy loading can shift I/O past `RUNNING` rather than remove it. Recheck the existing image/tool acceptance gates before adopting either approach.
 
@@ -271,7 +274,15 @@ Use an **operator/audit-reader AWS identity** with CloudWatch Logs and S3 read
 permissions in the correct account and region. The Boundary SRE role and the task
 role do not provide general audit-read access.
 
-For role setup and retrieval commands, see [Audit log access](audit-log-access.md).
+For routine review after close, run `rosa-boundary audit artifacts` with the
+region, cluster, investigation and private output directory. By default it
+retrieves the reaper’s close status, receipt, source manifest, and verification
+record as available. No manual manifest is required. The reaper’s manifest
+records the workspace at close, not when an earlier task uploaded. The CLI
+retrieves the reaper’s evidence; it does not re-read the close backup bytes.
+For role setup and retrieval commands, see [Audit log access](audit-log-access.md#audit-cli).
+
+Use the task-specific procedure below when investigating a particular task upload.
 
 If you already have audit reader access, obtain the deployed log group names and
 audit bucket from the operator (or regional Terraform outputs); do not guess them
@@ -300,9 +311,10 @@ Find its `audit_sync` start and terminal events and record the investigation,
 task, attempt UUID and exact destination (an explicit escrow base can differ
 from the default task prefix). Under `attempts/<uuid>/`, `workspace/` holds
 data and `report.json` records the transfer. A matching `transfer_rc: 0` means
-the CLI reported success, **not** that a concurrent writer was quiescent. A
-failed or missing report leaves that task attempt unverified, even if every
-expected object appears to exist. Never substitute a previous task's report.
+the upload command reported success, **not** that the copy was complete or
+that concurrent writers were quiescent. A failed or missing report is a gap in
+transfer evidence, separate from any byte comparison. Never substitute a
+previous task's report.
 
 Compare the exact set of relative keys, lengths and SHA-256 digests with an
 independent manifest from the agreed write cut-off. Exclude credential mounts
@@ -312,12 +324,33 @@ restricted audit storage; do not attach paths, file contents or raw transcripts
 to tickets. A mutable workspace without an independent cut-off cannot establish
 what a historical session contained.
 
-For a task attempt, `scripts/verify_workspace.py` performs this comparison with
-read-only S3 calls. Prepare a private UTF-8 JSON array from the independent
-cut-off manifest; each entry has `key` (eligible relative path), `length`
-(bytes), and `sha256` (lowercase hex). Use the audit-reader identity and a
-private directory outside the sync tree. Supply the exact `workspace/` URI
-from the task's attempt (including its trailing slash):
+An authorized operator or trusted verifier prepares the manifest from the
+**source workspace**, after stopping or quiescing writers and before the source
+changes or is removed. Make a private UTF-8 JSON array with `key` (eligible
+relative path), `length` (bytes), and `sha256` (lowercase hex) for each file.
+Record the attempt identity and cutoff alongside it, outside the workspace and
+its audit upload. Do not use the S3 copy, `report.json`, or downloaded files to
+build the manifest. Leave historical attempts without an independent manifest
+`not_checked`.
+
+With the audit-reader identity, download and compare one attempt:
+
+```bash
+rosa-boundary audit artifacts --task-escrow --region "$REGION" \
+  --cluster-id "$CLUSTER_ID" --investigation-id "$INVESTIGATION_ID" \
+  --task-id "$TASK_ID" --attempt-id "$ATTEMPT" \
+  --manifest "$PRIVATE_DIR/cutoff.json" --out "$PRIVATE_DIR"
+```
+
+Read `verification` in JSON output (`matched`, `mismatch`, or `not_checked`)
+separately from download and report status. The CLI writes missing, extra, and
+changed workspace keys and any version IDs returned by S3 to the private
+`workspace-comparison.json` in the download directory. The comparison covers
+the bytes read, not an atomic S3 snapshot or formal closure. Keep file names,
+evidence, and manifests out of public tickets and PRs.
+
+Alternatively, `scripts/verify_workspace.py` compares directly with read-only
+S3 calls. Supply the exact `workspace/` URI (including its trailing slash):
 
 ```bash
 uv run --group localstack python scripts/verify_workspace.py \

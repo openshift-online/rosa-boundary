@@ -154,6 +154,14 @@ for (const [lines, expected] of [
 // Only oc may pass without a timestamp; known timestamps still honor the delay.
 const baseConfig = { ...config, minimumReleaseAgeBehaviour: 'timestamp-required' };
 const toolConfig = { ...baseConfig, manager: 'custom.regex', packageFile: 'Containerfile' };
+const pythonConfig = { ...baseConfig, manager: 'pep621', packageFile: 'pyproject.toml' };
+const python = await applyPackageRules({ ...pythonConfig,
+  packageName: 'python', datasource: 'python-version', depType: 'requires-python' });
+assert.equal(python.enabled, false);
+const boto3 = await applyPackageRules({ ...pythonConfig,
+  packageName: 'boto3', datasource: 'pypi', depType: 'dependency-groups', updateType: 'patch' });
+assert.notEqual(boto3.enabled, false);
+assert.equal(boto3.groupName, 'python dependencies');
 const fresh = new Date(Date.now() - 6 * 86400000).toISOString();
 const old = new Date(Date.now() - 8 * 86400000).toISOString();
 const go = await applyPackageRules({ ...baseConfig, manager: 'gomod',

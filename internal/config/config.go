@@ -36,7 +36,7 @@ func ConfigDir() (string, error) {
 		base = filepath.Join(home, ".config")
 	}
 	dir := filepath.Join(base, "rosa-boundary")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil { // #nosec G703 -- XDG_CONFIG_HOME is a local user-selected base; the suffix is fixed.
 		return "", fmt.Errorf("cannot create config directory %s: %w", dir, err)
 	}
 	return dir, nil
@@ -54,7 +54,7 @@ func CacheDir() (string, error) {
 		base = filepath.Join(home, ".cache")
 	}
 	dir := filepath.Join(base, "rosa-boundary")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil { // #nosec G703 -- XDG_CACHE_HOME is a local user-selected base; the suffix is fixed.
 		return "", fmt.Errorf("cannot create cache directory %s: %w", dir, err)
 	}
 	return dir, nil

@@ -100,7 +100,7 @@ required_groups = ["ai-sd-sre"]
 # prod_keycloak_issuer_url = "https://sso.redhat.com/auth/realms/EmployeeIDP"
 # prod_oidc_client_id      = "rosa-boundary-sre"
 
-# Required for create-investigation: set the approved layer revision for this region.
+# Required for all Python 3.14 service Lambdas: set the approved layer revision for this region.
 # powertools_layer_revision = 44  # Example only; confirm approval before use.
 
 # Optional CloudWatch read grant for an external metrics collector.

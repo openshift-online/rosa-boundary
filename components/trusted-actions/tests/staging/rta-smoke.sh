@@ -12,7 +12,10 @@
 set -uo pipefail
 
 : "${RTA_SERVER:?not set — this Boundary deployment has no rta_server_url configured}"
-[[ $# -ge 1 ]] || { echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [audit-reference]" >&2; exit 2; }
+[[ $# -ge 1 ]] || {
+    echo "usage: $0 <classic-cluster-id> [hcp-cluster-id] [audit-reference]" >&2
+    exit 2
+}
 classic=$1
 hcp=${2:-}
 audit_reference=${3:-ROSAENG-76793}
@@ -24,14 +27,15 @@ TMP_ERR=$(mktemp)
 TMP_OUT=$(mktemp)
 trap 'rm -f "$TMP_ERR" "$TMP_OUT"' EXIT
 fail=0
-CURRENT=""   # cluster the run helpers target; set before each block
-ID=""        # last value extracted by run_id
+CURRENT="" # cluster the run helpers target; set before each block
+ID=""      # last value extracted by run_id
 
 # run <name> <rta args...> — run to completion against $CURRENT; print one
 # line. On failure the server's Reason: line (from the execution summary on
 # stdout) and the CLI's error line are the detail.
 run() {
-    local name=$1; shift
+    local name=$1
+    shift
     local reason
     if rta action run "$@" --cluster "$CURRENT" --audit-reference-link "$audit_reference" >"$TMP_OUT" 2>"$TMP_ERR"; then
         echo "ok: $name"
@@ -50,7 +54,8 @@ run() {
 # values extracted by the jq filter, so a passing step shows real data from
 # the cluster instead of just an exit code.
 show() {
-    local name=$1 count=$2 sample=$3; shift 3
+    local name=$1 count=$2 sample=$3
+    shift 3
     local out status n s
     if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --audit-reference-link "$audit_reference" 2>"$TMP_ERR"); then
         echo "FAIL: $name ($(tail -n 2 "$TMP_ERR" | tr '\n' ' '))"
@@ -73,7 +78,8 @@ show() {
 # command or the execution fails; a succeeded-but-empty listing is ok and
 # leaves $ID empty, which skips (visibly) the dependent read.
 run_id() {
-    local name=$1 filter=$2; shift 2
+    local name=$1 filter=$2
+    shift 2
     local out status
     ID=""
     if ! out=$(rta action run -o json "$@" --cluster "$CURRENT" --audit-reference-link "$audit_reference" 2>/dev/null); then
@@ -101,7 +107,7 @@ run_id() {
 aws_get_all() { # every aws-get resource for $CURRENT, incl. id-chained ones
     local r zone tg
     for r in ec2-vpcs ec2-subnets ec2-route-tables ec2-security-groups ec2-dhcp-options \
-             load-balancers load-balancers-classic cloudtrail-events; do
+        load-balancers load-balancers-classic cloudtrail-events; do
         run "aws-get/$r" aws-get --param "resource=$r"
     done
     show aws-get/ec2-instances '.output.resources | length' \
@@ -128,8 +134,18 @@ aws_get_all() { # every aws-get resource for $CURRENT, incl. id-chained ones
     fi
 }
 
-curl -fsS "$RTA_SERVER/health" >/dev/null && echo "ok: health" || { echo "FAIL: health"; fail=1; }
-rta action list >/dev/null && echo "ok: catalog" || { echo "FAIL: catalog"; fail=$((fail + 1)); }
+if curl -fsS "$RTA_SERVER/health" >/dev/null; then
+    echo "ok: health"
+else
+    echo "FAIL: health"
+    fail=$((fail + 1))
+fi
+if rta action list >/dev/null; then
+    echo "ok: catalog"
+else
+    echo "FAIL: catalog"
+    fail=$((fail + 1))
+fi
 
 echo "== kube reads (cluster $classic)"
 CURRENT=$classic
@@ -153,9 +169,15 @@ fi
 
 # negative: a param the resource rejects must fail, not return a wider result
 if rta action run aws-get --cluster "$classic" --audit-reference-link "$audit_reference" --param resource=route53-hosted-zones --param filters=x >/dev/null 2>&1; then
-    echo "FAIL: rejected param succeeded"; fail=$((fail + 1))
+    echo "FAIL: rejected param succeeded"
+    fail=$((fail + 1))
 else
     echo "ok: rejected param"
 fi
 
-echo; (( fail == 0 )) && echo "ALL PASSED" || { echo "$fail FAILED"; exit 1; }
+echo
+if ((fail != 0)); then
+    echo "$fail FAILED"
+    exit 1
+fi
+echo "ALL PASSED"

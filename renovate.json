@@ -201,6 +201,13 @@
       "automerge": false
     },
     {
+      "description": "Keep Python runtime requirements under manual control so they match mise and Lambda",
+      "matchManagers": ["pep621"],
+      "matchDatasources": ["python-version"],
+      "matchDepTypes": ["requires-python"],
+      "enabled": false
+    },
+    {
       "description": "Group non-major Python dependency updates for the uv-locked Lambda",
       "matchManagers": [
         "pep621"

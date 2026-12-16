@@ -333,7 +333,7 @@ class TestReaperLambda(unittest.TestCase):
             {'taskArns': ['first'], 'nextToken': 'next'},
             ClientError({'Error': {'Code': 'AccessDeniedException'}}, 'ListTasks'),
         ]
-        with self.assertRaises(ClientError):
+        with self.assertRaisesRegex(RuntimeError, '^Task reaper failed$'):
             handler.lambda_handler({}, None)
         self.mock_ecs.list_tasks.assert_called_with(
             cluster='test-cluster', desiredStatus='RUNNING', nextToken='next')
@@ -341,7 +341,7 @@ class TestReaperLambda(unittest.TestCase):
 
     def test_first_listing_failure(self):
         self.mock_ecs.list_tasks.side_effect = ConnectionError('offline')
-        with self.assertRaises(ConnectionError):
+        with self.assertRaisesRegex(RuntimeError, '^Task reaper failed$'):
             handler.lambda_handler({}, None)
         self.mock_ecs.describe_tasks.assert_not_called()
 
@@ -351,7 +351,7 @@ class TestReaperLambda(unittest.TestCase):
         cause = ConnectionError('offline')
         self.mock_ecs.describe_tasks.side_effect = cause
         with self.assertRaises(ConnectionError) as caught:
-            handler.lambda_handler({}, None)
+            handler._reap({}, 'test-cluster')
         self.assertIs(caught.exception, cause)
         self.assertEqual(self.mock_ecs.describe_tasks.call_count, 2)
         self.mock_ecs.stop_task.assert_not_called()
@@ -386,7 +386,7 @@ class TestReaperLambda(unittest.TestCase):
                 self.mock_ecs.describe_tasks.side_effect = [cause, missing]
                 if code == 'ClusterNotFoundException':
                     with self.assertRaises(ClientError) as caught:
-                        handler.lambda_handler({}, None)
+                        handler._reap({}, 'test-cluster')
                     self.assertIs(caught.exception, cause)
                 else:
                     self.assertEqual(handler.lambda_handler({}, None)['errors'], 101)
@@ -415,7 +415,7 @@ class TestReaperLambda(unittest.TestCase):
                 self.mock_ecs.stop_task.reset_mock()
                 if systemic:
                     with self.assertRaises(ClientError) as caught:
-                        handler.lambda_handler({}, None)
+                        handler._reap({}, 'test-cluster')
                     self.assertIs(caught.exception, responses[0])
                 else:
                     result = handler.lambda_handler({}, None)
@@ -435,7 +435,7 @@ class TestReaperLambda(unittest.TestCase):
                 self.mock_ecs.stop_task.side_effect = cause
                 if code == 'ClusterNotFoundException':
                     with self.assertRaises(ClientError) as caught:
-                        handler.lambda_handler({}, None)
+                        handler._reap({}, 'test-cluster')
                     self.assertIs(caught.exception, cause)
                 else:
                     result = handler.lambda_handler({}, None)

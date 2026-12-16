@@ -47,14 +47,11 @@ func runListInvestigations(cmd *cobra.Command, args []string) error {
 	credProvider := awsclient.StaticCredentialsProvider(authRes.Credentials)
 	efsClient := awsclient.NewEFSClient(authRes.Config.AWSRegion, authRes.Config.EFSFilesystemID, credProvider)
 
-	progress := progressFor(cmd.Context())
-	progress.phase(2, "Listing investigation workspaces")
 	investigations, err := efsClient.ListInvestigations(cmd.Context(), listInvClusterID)
 	if err != nil {
 		return fmt.Errorf("failed to list investigations; verify the selected profile's account, region, EFS filesystem and access permissions: %w", err)
 	}
 
-	progress.pause()
 	if listInvOutputFormat == "json" {
 		type jsonRow struct {
 			InvestigationID string `json:"investigation_id"`

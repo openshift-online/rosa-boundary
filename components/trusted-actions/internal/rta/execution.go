@@ -10,12 +10,13 @@ import (
 func (g *commandGroup) executionCommands() *cobra.Command {
 	execution := parent("execution", "View and track action executions",
 		"List, inspect, and retrieve output from trusted action executions.",
-		"  rta execution list\n  rta execution get <id>\n  rta execution output <id>")
+		"  rta execution list\n  rta execution get <id>\n  rta execution output <id>\n  rta execution tail --cluster <id>")
 
 	execution.AddCommand(
 		g.executionListCommand(),
 		g.executionGetCommand(),
 		g.executionOutputCommand(),
+		g.executionTailCommand(),
 	)
 	return execution
 }

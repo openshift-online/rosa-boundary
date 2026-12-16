@@ -141,6 +141,9 @@ func TestProfilesRejectMalformedAndSymlink(t *testing.T) {
 			t.Fatalf("accepted malformed YAML: %q", data)
 		}
 	}
+	if err := os.WriteFile(path, []byte("profiles: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	link := filepath.Join(t.TempDir(), "link.yaml")
 	if err := os.Symlink(path, link); err != nil {
 		t.Fatal(err)

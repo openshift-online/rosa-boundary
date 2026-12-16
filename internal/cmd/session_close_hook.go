@@ -3,7 +3,9 @@ package cmd
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -155,18 +157,92 @@ func promptForClose(target sessionCloseTarget) bool {
 		return false
 	}
 	defer func() { _ = tty.Close() }()
-	if !term.IsTerminal(int(tty.Fd())) {
+	fd := int(tty.Fd())
+	if !terminalIsTerminal(fd) {
 		return false
 	}
-	if _, err := fmt.Fprintf(tty, "\nYou disconnected. Close investigation %s/%s? This lets Boundary stop this session, but not other sessions. [y/N]: ",
-		target.ClusterID, target.InvestigationID); err != nil {
+	answer, err := readCloseAnswer(fd, tty, closePromptText(target))
+	if err != nil {
+		// No answer means no close, but a prompt that broke is worth saying:
+		// otherwise it looks exactly like an SRE who answered No.
+		if !errors.Is(err, io.EOF) {
+			output.Warning("the close prompt for %s/%s could not be answered: %v",
+				target.ClusterID, target.InvestigationID, err)
+		}
 		return false
 	}
-	scanner := bufio.NewScanner(tty)
-	if !scanner.Scan() {
-		return false
+	return closeAnswerRequestsClose(answer)
+}
+
+// closePromptText is the single question asked after a disconnect. It carries
+// no leading newline: the caller writes the separating line in the form the
+// terminal mode needs.
+func closePromptText(target sessionCloseTarget) string {
+	return fmt.Sprintf("You disconnected. Close investigation %s/%s? This lets Boundary stop this session, but not other sessions. [y/N]: ",
+		target.ClusterID, target.InvestigationID)
+}
+
+// readCloseAnswer asks the question and reads the answer with line editing.
+// Reading the line as the kernel delivers it would turn "N", Backspace, "y"
+// into "N\x7fy" and silently leave the investigation open against the SRE's
+// correction, so this drives term.Terminal in raw mode and applies the editing
+// keys itself.
+//
+// This does not duplicate the restore around the interactive session: that
+// restore can be skipped or fail, and the prompt also runs for sessions that
+// never reached the plugin, so the close decision does not depend on the state
+// the terminal was left in.
+func readCloseAnswer(fd int, tty io.ReadWriter, prompt string) (string, error) {
+	state, err := terminalMakeRaw(fd)
+	if err != nil {
+		// Raw mode is what line editing needs. Without it, still ask, and read
+		// the line as the terminal delivers it.
+		output.Warning("the close prompt has no line editing: %v", err)
+		return readPlainLine(tty, "\n"+prompt)
 	}
-	return strings.EqualFold(strings.TrimSpace(scanner.Text()), "y")
+	restore := restoreTerminalFunc(fd, state)
+	defer restore()
+	// A raw terminal does not translate LF to CRLF, and term.Terminal tracks
+	// the cursor column itself, so the separating line is written before the
+	// prompt the terminal owns.
+	if _, err := io.WriteString(tty, "\r\n"); err != nil {
+		return "", err
+	}
+	// A size that cannot be read comes back as 0x0, which leaves term.Terminal
+	// on its own default.
+	width, height, _ := term.GetSize(fd)
+	return readEditedLine(tty, prompt, width, height)
+}
+
+// readEditedLine reads one line through term.Terminal, which applies Backspace
+// and cursor movement to the line instead of passing them through as input.
+//
+// term.Terminal wraps its own output at the size it believes in, defaulting to
+// 80x24. The close question is longer than that, so the real size is given to
+// it when it is known; a zero width or height means it is not.
+func readEditedLine(tty io.ReadWriter, prompt string, width, height int) (string, error) {
+	terminal := term.NewTerminal(tty, prompt)
+	if width > 0 && height > 0 {
+		if err := terminal.SetSize(width, height); err != nil {
+			output.Warning("could not fit the close prompt to the terminal: %v", err)
+		}
+	}
+	return terminal.ReadLine()
+}
+
+// readPlainLine reads one line without line editing, for a terminal that
+// cannot be put into raw mode.
+func readPlainLine(tty io.ReadWriter, prompt string) (string, error) {
+	if _, err := io.WriteString(tty, prompt); err != nil {
+		return "", err
+	}
+	return scanLine(bufio.NewScanner(tty))
+}
+
+// closeAnswerRequestsClose keeps the default on No: only an explicit "y"
+// requests a close, and every other answer leaves the investigation open.
+func closeAnswerRequestsClose(answer string) bool {
+	return strings.EqualFold(strings.TrimSpace(answer), "y")
 }
 
 // sessionCloseOutcome reports what the hook did, for the command's result.

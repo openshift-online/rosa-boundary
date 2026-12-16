@@ -134,9 +134,7 @@ func TestAuthorize_ListSecretsDenied(t *testing.T) {
 
 // TestAuthorize_EmptyAllowlists verifies the permissive-mode contract:
 // when ROSA_TA_ALLOWED_NAMESPACES is not configured (empty slice) the
-// authorizer allows all requests so that local-dev / CI environments work
-// without a namespace allowlist. Production deployments MUST set the env var
-// to enforce access restrictions.
+// authorizer does not restrict namespaces. The Secret policy still applies.
 func TestAuthorize_EmptyAllowlists(t *testing.T) {
 	authz := newTestAuthorizer(nil, nil)
 

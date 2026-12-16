@@ -90,6 +90,30 @@ func TestConfigInitManualPersistsExplicitYAMLBoolean(t *testing.T) {
 	}
 }
 
+func TestConfigInitNormalizesEnvironmentAliases(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	args := func(name, environment string) []string {
+		return []string{"config", "init", "--name", name, "--auto-discover=false",
+			"--account-id", "123456789012", "--region", "us-east-1", "--environment", environment,
+			"--keycloak-url", "https://auth.example.test", "--lambda-function-name", "create",
+			"--invoker-role-arn", "arn:aws:iam::123456789012:role/invoker",
+			"--sre-role-arn", "arn:aws:iam::123456789012:role/sre", "--ecs-cluster", "ecs", "--efs-filesystem-id", "fs-example"}
+	}
+	if _, err := runTestCLI(t, args("prod", "production")...); err != nil {
+		t.Fatal(err)
+	}
+	got, err := runTestCLI(t, "--profile", "prod", "config", "get", "environment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got = strings.TrimSpace(got); got != "prod" {
+		t.Fatalf("saved environment = %q, want prod", got)
+	}
+	if _, err := runTestCLI(t, args("bad", "integration")...); err == nil || !strings.Contains(err.Error(), "unsupported environment") {
+		t.Fatalf("unknown environment error = %v", err)
+	}
+}
+
 func TestNewTerminalPromptHandlesBackspace(t *testing.T) {
 	terminalInput := strings.NewReader("1928912\x7f\x7f\r")
 	terminalOutput := &bytes.Buffer{}

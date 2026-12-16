@@ -33,8 +33,8 @@ func NewListAlertsAction() *ListAlertsAction {
 	return &ListAlertsAction{}
 }
 
-func (l *ListAlertsAction) Name() string      { return "list-alerts" }
-func (l *ListAlertsAction) UsesPodExec() bool { return true }
+func (l *ListAlertsAction) Name() string             { return "list-alerts" }
+func (l *ListAlertsAction) UsesPodExec() bool        { return true }
 func (l *ListAlertsAction) DefaultNamespace() string { return defaultMonitoringNamespace }
 
 func (l *ListAlertsAction) RequiredRBAC(target ResourceTarget) []backplane.RBACRule {

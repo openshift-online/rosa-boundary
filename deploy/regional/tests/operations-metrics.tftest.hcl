@@ -21,6 +21,8 @@ mock_provider "aws" {
 }
 
 variables {
+  powertools_layer_revision = 7 # Mock pin only.
+
   aws_account_id       = "123456789012"
   aws_region           = "us-east-1"
   legacy_policy_region = "us-east-1"
@@ -54,11 +56,13 @@ run "task_event_source_and_invoke_permission_are_scoped" {
   assert {
     condition = (
       { for entry in data.archive_file.reap_tasks_lambda.source : entry.filename => entry.content } == {
-        "handler.py"            = file("${path.module}/../../lambda/reap-tasks/handler.py")
-        "task_observability.py" = file("${path.module}/../../lambda/reap-tasks/task_observability.py")
+        "handler.py"                = file("${path.module}/../../lambda/reap-tasks/handler.py")
+        "boundary_observability.py" = file("${path.module}/../../lambda/common/boundary_observability.py")
+        "task_observability.py"     = file("${path.module}/../../lambda/reap-tasks/task_observability.py")
       } &&
+      one(aws_lambda_function.reap_tasks.layers) == "arn:aws:lambda:us-east-1:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:7" &&
       aws_lambda_function.reap_tasks.source_code_hash == filebase64sha256(data.archive_file.reap_tasks_lambda.output_path)
     )
-    error_message = "The deployed reaper hash must match the ZIP built from the two runtime modules."
+    error_message = "The deployed reaper hash must match the ZIP built from the runtime modules."
   }
 }

@@ -97,6 +97,24 @@ variables {
   db_bootstrap_lambda_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
 }
 
+# The production workspace keeps the deployed log retention and service tag.
+run "production_cloudwatch_log_group_settings" {
+  command = plan
+
+  variables {
+    environment                 = "prod"
+    cloudwatch_log_retention_days = 90
+  }
+
+  assert {
+    condition = (
+      aws_cloudwatch_log_group.app.retention_in_days == 90 &&
+      aws_cloudwatch_log_group.app.tags["service-name"] == "rosa-infra"
+    )
+    error_message = "Production log group plans must retain 90 days and the rosa-infra service tag."
+  }
+}
+
 # ── Gate off (steady state, and the default for existing deployments) ───────
 
 run "disabled_means_no_invocation" {
@@ -110,6 +128,55 @@ run "disabled_means_no_invocation" {
   assert {
     condition     = aws_ecs_service.app.desired_count == 2
     error_message = "With the gate off, the service uses the steady-state count."
+  }
+}
+
+# The config object remains outside the application/audit bucket even when
+# production WORM retention is enabled on that bucket.
+run "configuration_bucket_is_separate_and_never_object_locked" {
+  command = apply
+
+  variables {
+    enable_worm = true
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket.app.bucket != aws_s3_bucket.config.bucket &&
+      aws_s3_object.workspace_config.bucket == aws_s3_bucket.config.bucket
+    )
+    error_message = "The workspace config object must live in its separate regional config bucket."
+  }
+
+  assert {
+    condition     = aws_s3_bucket.config.object_lock_enabled == false
+    error_message = "The config bucket must never enable S3 Object Lock, even when application/audit WORM is enabled."
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket.app.object_lock_enabled &&
+      length(aws_s3_bucket_object_lock_configuration.app) == 1
+    )
+    error_message = "enable_worm must continue to apply retention to the application/audit bucket only."
+  }
+
+  assert {
+    condition = anytrue([
+      for statement in jsondecode(aws_iam_role_policy.task_app[0].policy).Statement :
+      statement.Action == ["s3:GetObject"] &&
+      statement.Resource == [aws_s3_object.workspace_config.arn]
+    ])
+    error_message = "The regional task role must read only the config object from the dedicated config bucket."
+  }
+
+  assert {
+    condition = !anytrue([
+      for statement in jsondecode(aws_iam_role_policy.task_app[0].policy).Statement :
+      contains(statement.Action, "s3:PutObject") &&
+      contains(statement.Resource, aws_s3_object.workspace_config.arn)
+    ])
+    error_message = "The regional task role must not write to the config object."
   }
 }
 

@@ -26,5 +26,6 @@ func MarshalAttachmentRequest(accessToken string, environment Environment, gener
 	if environment.URL != ProductionURL && environment.URL != StagingURL && environment.URL != IntegrationURL {
 		return nil, errors.New("OCM environment is not approved")
 	}
+	// #nosec G117 -- Required by the helper protocol; callers send this only over the no-echo credential stream.
 	return json.Marshal(Request{AccessToken: accessToken, URL: environment.URL, Generation: generation, ExpectedGeneration: expected})
 }

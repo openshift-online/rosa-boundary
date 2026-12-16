@@ -47,7 +47,7 @@ func buildRootCommand() *cobra.Command {
 			commandCancel = nil
 		}
 	}
-	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
+	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), buildAuditCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
 		return err
 	}})
@@ -56,7 +56,7 @@ func buildRootCommand() *cobra.Command {
 
 // commandPreRun runs only after Cobra validates arguments and flags. Offline
 // config operations never resolve environment values or request credentials.
-func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
+func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 	output.Verbose = verbose
 	if cmd.HasAvailableSubCommands() || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
 		return nil
@@ -84,7 +84,10 @@ func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 		commandCancel = cancel
 		cmd.SetContext(ctx)
 	}
-	progress := newOperationProgress(format)
+	var progress *operationProgress
+	if usesOperationProgress(cmd, args) {
+		progress = newOperationProgress(format)
+	}
 	if progress != nil {
 		cmd.SetContext(context.WithValue(cmd.Context(), operationProgressKey{}, progress))
 		defer func() {
@@ -93,7 +96,7 @@ func commandPreRun(cmd *cobra.Command, _ []string) (resultErr error) {
 			}
 		}()
 	}
-	if cmd.Parent() != nil && cmd.Parent().Name() == "config" || cmd.Name() == "login" {
+	if cmd.Parent() != nil && cmd.Parent().Name() == "config" || cmd.Name() == "login" || isAuditCommand(cmd) {
 		return nil
 	}
 	flags := map[string]string{}
@@ -464,6 +467,11 @@ func buildSessionCommand() *cobra.Command {
 	join.Flags().String("ocm-auth-flow", "", "OCM-only sign-in override: auth-code or device (requires --renew-ocm)")
 	addAutoCloseFlags(join)
 	deploymentFlags(join, true, false)
+	upload := commandLeaf("upload <session-id> <local-file> [remote-path]", "Upload a file to a running session", validateSessionUploadArgs, runSessionUpload)
+	upload.Long = "Stream one regular local file as raw bytes through a single ECS Exec/Session Manager session. The receiver verifies the byte count and SHA-256 before installing the file."
+	upload.Example = `  rosa-boundary session upload task-123 ./bundle.tar.gz /tmp/bundle.tar.gz`
+	upload.Flags().Bool("overwrite", false, "Replace an existing remote file after verifying the upload")
+	deploymentFlags(upload, true, false)
 	stop := commandLeaf("close [session-id]", "Close a session without closing its investigation", cobra.ArbitraryArgs, func(cmd *cobra.Command, args []string) error {
 		stopReason, stopWait, stopYes = flagString(cmd, "reason"), flagBool(cmd, "wait"), flagBool(cmd, "yes")
 		if flagBool(cmd, "all") {
@@ -539,7 +547,8 @@ credentials or stop the session. The refresh grant stays on this workstation.`
 	configure.AddCommand(configureOCM)
 	clear.AddCommand(clearOCM)
 	credentials.AddCommand(configure, clear)
-	group.AddCommand(start, list, join, stop, credentials)
+	exec := buildExecCommand()
+	group.AddCommand(start, list, join, exec, upload, stop, credentials)
 	return group
 }
 

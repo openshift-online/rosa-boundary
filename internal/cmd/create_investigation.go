@@ -44,8 +44,6 @@ func runCreateInvestigation(cmd *cobra.Command, args []string) (resultErr error)
 
 	invokerCredProvider := awsclient.StaticCredentialsProvider(authRes.Credentials)
 	lambdaClient := lambda.New(cfg.LambdaFunctionName, cfg.AWSRegion, invokerCredProvider)
-	progress := progressFor(cmd.Context())
-	progress.phase(2, "Creating investigation workspace")
 	lambdaResp, err := lambdaClient.CreateInvestigationOnly(cmd.Context(), authRes.IDToken, lambda.InvestigationRequest{
 		ClusterID:       clusterID,
 		InvestigationID: investigationID,
@@ -59,7 +57,6 @@ func runCreateInvestigation(cmd *cobra.Command, args []string) (resultErr error)
 		}
 	}()
 
-	progress.pause()
 	return printCreateInvestigationResult(clusterID, investigationID, lambdaResp.AccessPointID, cfg.AWSRegion, createOutputFormat)
 }
 

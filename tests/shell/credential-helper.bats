@@ -7,6 +7,7 @@ setup() {
     OCM_DIR="${TEST_ROOT}/ocm"
     KUBE_DIR="${TEST_ROOT}/kube"
     STUBS="${TEST_ROOT}/bin"
+    login_pid=""
     mkdir --parents "${OCM_DIR}" "${KUBE_DIR}" "${STUBS}"
 
     cat >"${STUBS}/stty" <<'STUB'
@@ -483,6 +484,55 @@ STUB
     [ "$(cat "${OCM_DIR}/.rosa-boundary-credential-clear-epoch")" != "${first}" ]
 }
 
+# Keep the login in its own session so TERM targets its process group on both
+# Linux and macOS, without depending on the Linux setsid executable.
+start_interruptible_login() {
+    command -v python3 >/dev/null || { echo 'Termination tests require python3 on PATH' >&2; return 1; }
+    printf '{}' >"${OCM_DIR}/ocm.json"
+    state="${TEST_ROOT}/state"
+    mkdir -p "${state}"
+    PATH="${STUBS}:${PATH}" STUB_STATE="${state}" STUB_KUBE_DIR="${KUBE_DIR}" \
+        python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' bash -c '
+            source "$1"
+            OCM_CONFIG_DIR="$2"
+            KUBECONFIG_DIR="$3"
+            login_backplane 2abc
+        ' bash "${HELPER}" "${OCM_DIR}" "${KUBE_DIR}" >"${state}/login.log" 2>&1 3>&- &
+    login_pid=$!
+}
+
+wait_for_login_marker() {
+    local marker="$1"
+    for _ in $(seq 1 100); do
+        [[ -e "${state}/${marker}" ]] && return 0
+        kill -0 "${login_pid}" 2>/dev/null || break
+        sleep 0.1
+    done
+    echo "Login did not reach ${marker}; launcher output:" >&2
+    cat "${state}/login.log" >&2
+    return 1
+}
+
+terminate_login() {
+    local rc=0
+    kill -TERM -- "-${login_pid}"
+    # GNU timeout may put the stub in a separate group. Let the stub exit
+    # after TERM is sent so Bash can finish the substitution and run its trap.
+    : >"${state}/finish"
+    wait "${login_pid}" || rc=$?
+    unset login_pid
+    [ "${rc}" -eq 143 ]
+}
+
+teardown() {
+    if [[ -n "${login_pid:-}" ]]; then
+        kill -TERM -- "-${login_pid}" 2>/dev/null || kill -TERM "${login_pid}" 2>/dev/null || true
+        : >"${state}/go"
+        : >"${state}/finish"
+        wait "${login_pid}" 2>/dev/null || true
+    fi
+}
+
 @test "terminated backplane login removes a kubeconfig written after a clear" {
     cat >"${STUBS}/ocm" <<'STUB'
 #!/bin/bash
@@ -490,29 +540,17 @@ STUB
 while [[ ! -e "${STUB_STATE}/go" ]]; do sleep 0.1; done
 printf 'late' >"${STUB_KUBE_DIR}/config"
 : >"${STUB_STATE}/written"
-sleep 30
+while [[ ! -e "${STUB_STATE}/finish" ]]; do sleep 0.1; done
 STUB
     chmod 0755 "${STUBS}/ocm"
-    printf '{}' >"${OCM_DIR}/ocm.json"
-    state="${TEST_ROOT}/state"
-    mkdir -p "${state}"
-    PATH="${STUBS}:${PATH}" STUB_STATE="${state}" STUB_KUBE_DIR="${KUBE_DIR}" setsid bash -c '
-        source "$1"
-        OCM_CONFIG_DIR="$2"
-        KUBECONFIG_DIR="$3"
-        login_backplane 2abc
-    ' bash "${HELPER}" "${OCM_DIR}" "${KUBE_DIR}" >/dev/null 2>&1 &
-    pid=$!
-    for _ in $(seq 1 100); do [[ -e "${state}/started" ]] && break; sleep 0.1; done
-    [ -e "${state}/started" ]
+    start_interruptible_login
+    wait_for_login_marker started
     run_clear
     [ "${status}" -eq 0 ]
     : >"${state}/go"
-    for _ in $(seq 1 100); do [[ -e "${state}/written" ]] && break; sleep 0.1; done
-    [ -e "${state}/written" ]
+    wait_for_login_marker written
     [ -e "${KUBE_DIR}/config" ]
-    kill -TERM -- "-${pid}"
-    wait "${pid}" || true
+    terminate_login
     [ ! -e "${KUBE_DIR}/config" ]
 }
 
@@ -521,24 +559,13 @@ STUB
 #!/bin/bash
 printf 'partial' >"${STUB_KUBE_DIR}/config"
 : >"${STUB_STATE}/written"
-sleep 30
+while [[ ! -e "${STUB_STATE}/finish" ]]; do sleep 0.1; done
 STUB
     chmod 0755 "${STUBS}/ocm"
-    printf '{}' >"${OCM_DIR}/ocm.json"
-    state="${TEST_ROOT}/state-noclear"
-    mkdir -p "${state}"
-    PATH="${STUBS}:${PATH}" STUB_STATE="${state}" STUB_KUBE_DIR="${KUBE_DIR}" setsid bash -c '
-        source "$1"
-        OCM_CONFIG_DIR="$2"
-        KUBECONFIG_DIR="$3"
-        login_backplane 2abc
-    ' bash "${HELPER}" "${OCM_DIR}" "${KUBE_DIR}" >/dev/null 2>&1 &
-    pid=$!
-    for _ in $(seq 1 100); do [[ -e "${state}/written" ]] && break; sleep 0.1; done
-    [ -e "${state}/written" ]
+    start_interruptible_login
+    wait_for_login_marker written
     [ -e "${KUBE_DIR}/config" ]
-    kill -TERM -- "-${pid}"
-    wait "${pid}" || true
+    terminate_login
     [ ! -e "${KUBE_DIR}/config" ]
 }
 

@@ -37,7 +37,7 @@ func buildConfigCommand() *cobra.Command {
 	init := commandLeaf("init", "Add a deployment profile", cobra.NoArgs, runConfigInit)
 	for _, flag := range []struct{ name, help string }{
 		{"name", "Profile name (required without a terminal)"}, {"account-id", "AWS account containing Boundary"}, {"region", "Boundary deployment region"},
-		{"project", "Deployment project (default rosa-boundary)"}, {"environment", "Deployment environment (default prod)"},
+		{"project", "Deployment project (default rosa-boundary)"}, {"environment", "Deployment environment: dev, stage, prod, or an alias (production/prd, staging/stg; default prod)"},
 		{"keycloak-url", "OIDC provider base URL"}, {"realm", "OIDC realm (default EmployeeIDP)"}, {"client-id", "OIDC client ID (default rosa-boundary-sre)"},
 		{"lambda-function-name", "Create-investigation Lambda"}, {"invoker-role-arn", "Lambda invoker role ARN"}, {"sre-role-arn", "SRE role ARN"},
 		{"ocm-url", "OCM environment or approved canonical URL (optional)"},
@@ -150,6 +150,11 @@ func runConfigInit(cmd *cobra.Command, _ []string) error {
 	if !regexp.MustCompile(`^[0-9]{12}$`).MatchString(values["account-id"]) {
 		return inputError(cmd, fmt.Errorf("--account-id must be a 12-digit AWS account ID"))
 	}
+	environment, err := config.NormalizeEnvironment(values["environment"])
+	if err != nil {
+		return inputError(cmd, fmt.Errorf("--environment: %w", err))
+	}
+	values["environment"] = environment
 	// Persist only an explicitly selected, approved destination, never local tokens.
 	if values["ocm-url"] != "" {
 		environment, err := ocmcredentials.ResolveEnvironment(values["ocm-url"])
@@ -159,25 +164,21 @@ func runConfigInit(cmd *cobra.Command, _ []string) error {
 		values["ocm-url"] = environment.URL
 	}
 	devicePreference := configureDeviceCode(cmd)
-	progress := progressFor(cmd.Context())
 	profile := config.Profile{OCMURL: values["ocm-url"], AccountID: values["account-id"], AWSRegion: values["region"], Project: values["project"], Environment: values["environment"], KeycloakURL: values["keycloak-url"], KeycloakRealm: values["realm"], OIDCClientID: values["client-id"], OIDCUseDeviceCode: &devicePreference, LambdaFunctionName: values["lambda-function-name"], InvokerRoleARN: values["invoker-role-arn"], SRERoleARN: values["sre-role-arn"], ClusterName: values["ecs-cluster"], EFSFilesystemID: values["efs-filesystem-id"]}
 	if auto {
 		pkce := auth.PKCEConfig{KeycloakURL: profile.KeycloakURL, Realm: profile.KeycloakRealm, ClientID: profile.OIDCClientID}
 		if _, err := commandOutput(cmd); err != nil {
 			return err
 		}
-		progress.phase(0, "Authenticating for discovery")
 		idToken, err := auth.GetTokenWithOptions(cmd.Context(), pkce, true, auth.Options{UseDeviceCode: devicePreference})
 		if err != nil {
 			return fmt.Errorf("OIDC discovery authentication failed; check the issuer/client and complete the selected sign-in flow, or use --auto-discover=false with operator-confirmed settings: %w", err)
 		}
 		role := DeriveInvokerRoleARN(profile.AccountID, profile.Project, profile.Environment)
-		progress.phase(1, "Assuming discovery role")
 		creds, err := assumeWebIdentity(cmd.Context(), profile.AWSRegion, role, idToken, "rosa-boundary-config-init", invokerSTSDurationSeconds)
 		if err != nil {
 			return fmt.Errorf("discovery role assumption failed; verify the account ID, project, environment, and invoker role trust for this deployment: %w", err)
 		}
-		progress.phase(2, "Discovering Boundary deployment")
 		response, err := lambda.New(DeriveLambdaFunctionName(profile.Project, profile.Environment), profile.AWSRegion, awsclient.StaticCredentialsProvider(creds)).GetConfig(cmd.Context())
 		if err != nil {
 			return fmt.Errorf("deployment discovery failed; verify the account/region and the derived create-investigation Lambda, or use --auto-discover=false with operator-confirmed settings: %w", err)
@@ -225,13 +226,9 @@ func runConfigInit(cmd *cobra.Command, _ []string) error {
 	if err := file.AddProfile(name, profile, flagBool(cmd, "overwrite"), flagBool(cmd, "use")); err != nil {
 		return err
 	}
-	if auto {
-		progress.phase(3, "Saving discovered profile")
-	}
 	if err := config.SaveProfiles(file); err != nil {
 		return err
 	}
-	progress.pause()
 	if format, _ := commandOutput(cmd); format == "json" {
 		output.Status("Saved profile %s", name)
 		return output.JSONTo(cmd.OutOrStdout(), map[string]any{"profile": name, "active": file.ActiveProfile == name, "discovered": auto})
@@ -342,17 +339,18 @@ func runLogin(cmd *cobra.Command) error {
 	if err := config.RequireSettings(cfg, "keycloak_url"); err != nil {
 		return err
 	}
-	if _, err := commandOutput(cmd); err != nil {
+	format, err := commandOutput(cmd)
+	if err != nil {
 		return err
 	}
-	progress := progressFor(cmd.Context())
-	progress.phase(0, "Signing in to Boundary")
+	if format == "text" && term.IsTerminal(int(os.Stderr.Fd())) {
+		output.Status("Signing in to Boundary...")
+	}
 	_, err = auth.GetTokenWithOptions(cmd.Context(), auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}, flagBool(cmd, "force"), auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
 	if err != nil {
 		return fmt.Errorf("authentication failed: %w", err)
 	}
-	progress.pause()
-	if format, _ := commandOutput(cmd); format == "json" {
+	if format == "json" {
 		return output.JSONTo(cmd.OutOrStdout(), map[string]any{"profile": selectedProfile, "authenticated": true})
 	}
 	return nil

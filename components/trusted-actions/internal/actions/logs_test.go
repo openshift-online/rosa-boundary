@@ -290,10 +290,15 @@ func TestLogsAction_Execute_NilReader(t *testing.T) {
 }
 
 func TestLogsAction_Execute_StreamError(t *testing.T) {
-	reader := &fakePodLogReader{err: errors.New("a container name must be specified")}
+	// StreamLogs already wraps with pod context and the container list; the
+	// action must pass it through, not wrap it again (ROSAENG-77550).
+	reader := &fakePodLogReader{err: errors.New("failed to stream logs for pod openshift-monitoring/prometheus-k8s-0: a container name must be specified, choose one of: [config-reloader prometheus thanos-sidecar]")}
 	_, err := NewLogsAction().Execute(context.Background(), KubeClients{PodLogs: reader}, logsRequest(nil))
 	if err == nil || !strings.Contains(err.Error(), "a container name must be specified") {
 		t.Fatalf("Execute() error = %v, want the API error passed through", err)
+	}
+	if strings.Contains(err.Error(), "failed to get logs") {
+		t.Fatalf("Execute() error = %v, must not re-wrap the stream error (ROSAENG-77550)", err)
 	}
 }
 

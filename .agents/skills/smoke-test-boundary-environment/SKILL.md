@@ -29,11 +29,17 @@ Do not modify CLI profiles, provision or repair deployments, or touch resources 
 
 Keep the target cluster untouched: do not log in to it or submit a Trusted Action, including a dry run. If a check fails, report what was observed and follow the runbook’s cleanup guidance. Treat any proposed fix as a separate task requiring explicit approval.
 
+## Run multiple targets serially
+
+- Run the read-only preflight for each requested environment/region pair; preflight may be batched. Then run the live steps **one target at a time**, from login through cleanup and the single close-status check (or a documented cleanup blocker). Record pending closures and move on without waiting for the reaper.
+- Do not run the same live step across profiles in parallel or delegate targets to concurrent sessions on the same workstation. Browser sign-in shares the local callback port `127.0.0.1:8400` across profiles. Later CLI commands can initiate sign-in again even after `login` succeeds, so serializing only explicit logins is not enough.
+- If a callback reports `address already in use` or `state mismatch`, record the exact authentication error separately from any deployment finding. Do not proceed while another sign-in is active. If it happened during a create, reconcile and clean up that target as below instead of replaying the create.
+
 ## Execute the runbook, not an automated smoke-test wrapper
 
-- Run `bash <skill-directory>/scripts/generate-cluster-id.sh` once and retain its output as the synthetic cluster ID for both investigations; do not discover a real cluster through OCM. OCM authentication for TA discovery is still required.
+- Run `bash <skill-directory>/scripts/generate-cluster-id.sh` once per target and retain its output as the synthetic cluster ID for both investigations on that target; do not discover a real cluster through OCM. OCM authentication for TA discovery is still required.
 - Interpret “TA catalog” as `rta action list` and `rta action describe get`, never `rta catalog` or `rta action run get`. No expected-action question is needed.
-- Keep a ledger of the selected CLI/profile, cluster, and A/B investigation, session and access-point IDs as they are returned. Shell variables do not persist across separate tool calls; explicitly supply saved values without guessing IDs.
+- Keep a separate ledger per target of the selected CLI/profile, cluster, and A/B investigation, session and access-point IDs as they are returned. Shell variables do not persist across separate tool calls; explicitly supply saved values without guessing IDs.
 - Run the actual CLI steps individually and interpret their results. Capture exit status before parsing JSON; use `set -o pipefail` for pipelines and do not interpret failed authentication as empty data. Handle the deliberate duplicate's expected nonzero exit explicitly.
 - Use the bounded PTY helper below for the runbook's join/in-session commands from a headless shell; do not infer attachment failure from the workstation's TTY state.
 - On failure or unknown create outcome, stop new creates, reconcile exact run resources using lists, and perform scoped cleanup. Never retry an uncertain create, close unrelated resources, edit verification tags, or force cleanup.

@@ -7,14 +7,9 @@ setup() {
     mkdir -p "${TEST_HOME}"
 }
 
-@test "image ships the shared instructions at Claude Code's managed path" {
-    grep -Fx 'COPY --chmod=644 skel/sre/AGENTS.md /etc/claude-code/CLAUDE.md' "${REPO_ROOT}/Containerfile"
-}
-
 @test "skeleton ships one shared instruction file with global compatibility links" {
     [ -s "${SKELETON}/AGENTS.md" ]
-    [ ! -e "${SKELETON}/.claude/CLAUDE.md" ]
-    [ ! -L "${SKELETON}/.claude/CLAUDE.md" ]
+    [ "$(readlink "${SKELETON}/.claude/CLAUDE.md")" = "../AGENTS.md" ]
     [ "$(readlink "${SKELETON}/.codex/AGENTS.md")" = "../AGENTS.md" ]
     [ "$(readlink "${SKELETON}/.config/opencode/AGENTS.md")" = "../../AGENTS.md" ]
 }
@@ -22,7 +17,7 @@ setup() {
 @test "entrypoint-style copy preserves working instruction links in a fresh home" {
     cp -rn "${SKELETON}/." "${TEST_HOME}/"
 
-    for path in .codex/AGENTS.md .config/opencode/AGENTS.md; do
+    for path in .claude/CLAUDE.md .codex/AGENTS.md .config/opencode/AGENTS.md; do
         [ -L "${TEST_HOME}/${path}" ]
         [[ "${TEST_HOME}/${path}" -ef "${TEST_HOME}/AGENTS.md" ]]
         cmp "${TEST_HOME}/AGENTS.md" "${TEST_HOME}/${path}"

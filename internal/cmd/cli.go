@@ -160,7 +160,7 @@ func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 	}
 	pkce := auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}
 	progress.phase(0, "Authenticating to Boundary")
-	idToken, creds, err := assumeRoleWithRetryOptions(cmd.Context(), pkce, cfg.AWSRegion, role, session, durationSeconds, false, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
+	idToken, creds, err := assumeRoleWithRetryOptions(cmd.Context(), pkce, cfg.AWSRegion, role, session, durationSeconds, false, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode, ClientSecret: os.Getenv(oidcClientSecretEnv)})
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,15 @@ Use the actual realm and client IDs when configuring Boundary.
   browser flow. Do not use a wildcard redirect.
 - Leave implicit flow and direct access grants disabled. Enable the OAuth 2.0
   Device Authorization Grant only if this deployment uses the CLI's device flow.
+- To test the `client_credentials` flow locally, enable **Client
+  authentication** and **Service accounts** on a second client (or temporarily
+  on the main one). The CLI reads the secret from
+  `ROSA_BOUNDARY_OIDC_CLIENT_SECRET`; see
+  [CLI authentication](../architecture/cli-authentication.md). A service
+  account has no user identity: add an audience mapper (ID token) and, for the
+  full STS/Lambda path, map a synthetic group/role and principal tag per the
+  claims table below, since service accounts do not inherit user group
+  membership.
 
 If your development instance is operator-managed, you can use the equivalent
 settings in a `KeycloakRealmImport` for a new realm. Keep the import manifest

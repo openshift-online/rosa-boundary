@@ -160,7 +160,7 @@ func runConfigInit(cmd *cobra.Command, _ []string) error {
 		if _, err := commandOutput(cmd); err != nil {
 			return err
 		}
-		idToken, err := auth.GetTokenWithOptions(cmd.Context(), pkce, true, auth.Options{UseDeviceCode: devicePreference})
+		idToken, err := auth.GetTokenWithOptions(cmd.Context(), pkce, true, auth.Options{UseDeviceCode: devicePreference, ClientSecret: os.Getenv(oidcClientSecretEnv)})
 		if err != nil {
 			return fmt.Errorf("OIDC discovery authentication failed; check the issuer/client and complete the selected sign-in flow, or use --auto-discover=false with operator-confirmed settings: %w", err)
 		}
@@ -336,7 +336,7 @@ func runLogin(cmd *cobra.Command) error {
 	if format == "text" && term.IsTerminal(int(os.Stderr.Fd())) {
 		output.Status("Signing in to Boundary...")
 	}
-	_, err = auth.GetTokenWithOptions(cmd.Context(), auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}, flagBool(cmd, "force"), auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
+	_, err = auth.GetTokenWithOptions(cmd.Context(), auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}, flagBool(cmd, "force"), auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode, ClientSecret: os.Getenv(oidcClientSecretEnv)})
 	if err != nil {
 		return fmt.Errorf("authentication failed: %w", err)
 	}

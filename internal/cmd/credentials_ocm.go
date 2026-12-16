@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 	"unicode"
@@ -202,7 +203,7 @@ func maintainOCMForSession(ctx context.Context, ecs *awsclient.ECSClient, authRe
 		grant.Release()
 		return err
 	}
-	authorization := newRenewalAWS(cfg, authResult.Credentials, cfg.SRERoleARN, "rosa-boundary-session", authResult.IDToken, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
+	authorization := newRenewalAWS(cfg, authResult.Credentials, cfg.SRERoleARN, "rosa-boundary-session", authResult.IDToken, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode, ClientSecret: os.Getenv(oidcClientSecretEnv)})
 	progress.phase(3, "Installing OCM credentials")
 	renewal, err := installAttachmentOCM(ctx, ecs, cfg.AWSRegion, authResult.Credentials, cfg.ClusterName, sessionID, setup, token, grant, a, authorization)
 	if err != nil {

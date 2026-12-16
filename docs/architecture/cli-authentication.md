@@ -54,6 +54,15 @@ AWS documents a fixed 20-minute ECS Exec idle timeout.
 
 For ordinary authenticated commands, explicit `--use-device-code=true|false` (bare flag means true) overrides `ROSA_BOUNDARY_OIDC_USE_DEVICE_CODE`, then the selected profile's saved `oidc_use_device_code`, then default `false`. Invalid booleans fail. The `config init` bootstrap exception is described above. This flag selects a flow, not an issuer or an unattended credential.
 
+`ROSA_BOUNDARY_OIDC_CLIENT_SECRET`, when set, takes precedence over all of the
+above: every command mints its Boundary ID token with the OIDC
+`client_credentials` grant (Basic authentication to the realm token endpoint)
+whenever the cache is empty, including the automatic fresh-login retry after an
+STS rejection. This is the supported unattended path for CI and other
+service-account callers; it requires a confidential client with
+service-account role mappers approved by the deployment operator. The secret is
+never written to the token cache, URLs, or command output.
+
 Boundary uses an OIDC **ID token** for STS and Lambda. `session create` configures a **fresh OCM access token** by default (equivalent to `--with-credentials ocm`); `--with-credentials none` opts out. `session credentials configure ocm` retries configuration on a running task. After OCM is configured, `session create` also runs `ocm backplane login <cluster-id>` in the task before connecting; failure warns with retry and cleanup commands (JSON `backplane_login: false`) and is skipped with `--with-credentials none`, `--no-wait`, or an OCM failure. OCM tokens are injected into task-scoped, audit-excluded storage rather than EFS home or the Boundary token cache. OCM follows the same device preference by default; `--ocm-auth-flow auth-code|device` on create and `--auth-flow auth-code|device` on configure override **OCM only**. Explicit `auth-code` requires a browser callback even if Boundary uses device mode. One create command may need two separate human approvals; a cached Boundary ID token cannot replace OCM approval. `session create --no-wait` skips injection and warns with a follow-up command; explicitly combining `--no-wait` and `--with-credentials ocm` is rejected.
 
 An attached `session create` schedules OCM renewal only after a confirmed initial

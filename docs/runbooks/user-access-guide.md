@@ -189,6 +189,25 @@ join a task. The profile selects the deployment, not the target ROSA cluster.
 Follow your identity provider’s MFA and password policy, lock the workstation
 when unattended, and never share cached tokens.
 
+### Unattended authentication with a client secret
+
+When the OIDC client is a confidential service account (configured by the
+deployment operator with Keycloak service-account role mappers), a client
+secret makes every command non-interactive:
+
+```bash
+export ROSA_BOUNDARY_OIDC_CLIENT_SECRET="$(cat /secrets/boundary-ci/client-secret)"
+rosa-boundary --profile stage session create <cluster-id> --investigation-id ci-123 --with-credentials none
+```
+
+With the variable set, a fresh Boundary ID token is minted through the
+`client_credentials` grant whenever the cache is empty — during `login`, before
+any session command, and on the automatic retry after an STS rejection — and
+cached like any other token. No browser opens and no device code is issued; the
+secret takes precedence over the `--use-device-code` preference and the browser
+default. The secret is sent as HTTP Basic authentication to the realm's token
+endpoint only; it never appears in command output, URLs, or the token cache.
+
 ### Script-driven, human-approved login
 
 Automation can surface approval challenges, but **cannot issue user credentials

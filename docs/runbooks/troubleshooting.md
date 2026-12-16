@@ -129,6 +129,22 @@ flowchart TD
 
 Refresh the token for the selected profile: `./bin/rosa-boundary login --force`.
 
+#### "Client credentials token endpoint returned HTTP 401"
+
+**Symptoms:**
+- `ROSA_BOUNDARY_OIDC_CLIENT_SECRET` is set and every command fails with a
+  `client_credentials` grant error; no browser or device prompt appears.
+
+**Solutions:**
+
+1. Verify the secret matches the client ID in the profile
+   (`rosa-boundary config get oidc_client_id`) and that the client is a
+   confidential client with service accounts enabled in the realm.
+2. Check the realm's client credentials are not expired or rotated; the
+   deployment operator can reissue the secret.
+3. The secret must reach the CLI as an environment variable — a secret
+   mounted only as a file is not read automatically.
+
 ### 3. Lambda Function Issues
 
 #### "AccessDenied" when invoking Lambda

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/openshift-online/rosa-boundary/internal/auth"
 	"github.com/openshift-online/rosa-boundary/internal/config"
@@ -33,11 +34,18 @@ func commandOutput(cmd *cobra.Command) (string, error) {
 	return value, nil
 }
 
+// oidcClientSecretEnv names the environment variable carrying the OIDC client
+// secret for unattended use. When set, every command mints its Boundary ID
+// token with the client_credentials grant: no browser, no device approval.
+// The secret never enters the process environment of a session container; it
+// is used only by the local CLI process and sent as HTTP Basic auth.
+const oidcClientSecretEnv = "ROSA_BOUNDARY_OIDC_CLIENT_SECRET"
+
 func tokenOptions(cmd *cobra.Command, cfg *config.Config) (auth.Options, error) {
 	if _, err := commandOutput(cmd); err != nil {
 		return auth.Options{}, err
 	}
-	return auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode}, nil
+	return auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode, ClientSecret: os.Getenv(oidcClientSecretEnv)}, nil
 }
 
 // configure never inherits an existing file or environment for the flow it

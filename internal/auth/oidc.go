@@ -45,6 +45,11 @@ type oidcDependencies struct {
 // Options selects the fresh ID-token flow and the invocation's challenge stream.
 type Options struct {
 	UseDeviceCode bool
+	// ClientSecret selects the client_credentials grant when non-empty,
+	// overriding browser and device flows: an unattended caller that holds a
+	// client secret mints a fresh token instead of waiting for human approval.
+	// The secret is sent as HTTP Basic authentication and never logged.
+	ClientSecret string
 	// challengeWriter is injectable for tests; production writes to stderr.
 	challengeWriter io.Writer
 	// httpClient and wait are injectable only from auth tests; production uses
@@ -82,9 +87,12 @@ func getTokenWithOptionsAndDeps(ctx context.Context, cfg PKCEConfig, force bool,
 	}
 	var token string
 	var err error
-	if opts.UseDeviceCode {
+	switch {
+	case opts.ClientSecret != "":
+		token, err = acquireClientCredentialsToken(ctx, cfg, opts)
+	case opts.UseDeviceCode:
 		token, err = acquireDeviceToken(ctx, cfg, opts)
-	} else {
+	default:
 		token, err = acquireBrowserToken(ctx, cfg, deps)
 	}
 	if err != nil {

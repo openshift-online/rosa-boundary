@@ -153,8 +153,7 @@ variable "app_config" {
   default = <<-YAML
     actions:
       allowed_namespaces: []
-      read_secrets: []
-      write_secrets: []
+      allowed_secrets: []
     roles:
       - id: SREP
         amsResource: BackplaneOsdSrepResource
@@ -169,18 +168,16 @@ variable "app_config" {
   YAML
 }
 
-# ── Deprecated per-setting variables (remove after one release) ───────────────
+# ── Deprecated per-setting variables ──────────────────────────────────────────
 #
-# app_config replaced these. They are re-added for one commit so existing
-# tfvars/HCP workspace configurations keep working: when one of these is set,
-# its value is applied as an environment variable on the task definition —
-# env overrides the config file in the Go loader, so the old variable wins,
-# which is the behaviour callers had before the migration. A non-empty old
-# variable together with the same key in app_config produces a validation
-# error rather than a silent override.
+# app_config replaces these variables. They remain available so existing
+# Terraform workspaces can migrate without breaking deployments: when set,
+# values are applied as task environment overrides. The legacy allowed_secrets
+# input is retained for compatibility and grants both Secret read and write
+# access until its values are migrated to the split settings.
 #
-# New deployments should set app_config only. These variables and their env
-# entries in ecs.tf are removed in the next change.
+# New deployments should set app_config only. Remove deprecated workspace
+# variables after their values have been migrated.
 
 variable "worker_concurrency" {
   description = "DEPRECATED: use app_config (workers.concurrency). Still applied as ROSA_TA_WORKER_CONCURRENCY when set, overriding the file."
@@ -211,6 +208,12 @@ variable "roles" {
 
 variable "allowed_namespaces" {
   description = "DEPRECATED: use app_config (actions.allowed_namespaces). Still applied as ROSA_TA_ALLOWED_NAMESPACES when set, overriding the file."
+  type        = string
+  default     = null
+}
+
+variable "allowed_secrets" {
+  description = "DEPRECATED: use app_config (actions.read_secrets and actions.write_secrets). Still applied as ROSA_TA_ALLOWED_SECRETS, granting both Secret access classes."
   type        = string
   default     = null
 }

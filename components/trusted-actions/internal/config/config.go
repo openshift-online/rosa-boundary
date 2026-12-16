@@ -152,7 +152,9 @@ type configFile struct {
 	} `yaml:"workers"`
 
 	Actions struct {
-		AllowedNamespaces     []string `yaml:"allowed_namespaces"`
+		AllowedNamespaces []string `yaml:"allowed_namespaces"`
+		// Deprecated: use read_secrets and write_secrets. This legacy grant populates both.
+		AllowedSecrets        []string `yaml:"allowed_secrets"`
 		ReadSecrets           []string `yaml:"read_secrets"`
 		WriteSecrets          []string `yaml:"write_secrets"`
 		AllowedClusterRegions []string `yaml:"allowed_cluster_regions"`
@@ -247,6 +249,10 @@ func Load(configFilePath string) (*Config, error) {
 	if raw := os.Getenv("ROSA_TA_ALLOWED_CLUSTER_REGIONS"); raw != "" && len(allowedClusterRegions) == 0 && len(configFile.Actions.AllowedClusterRegions) > 0 {
 		return nil, fmt.Errorf("ROSA_TA_ALLOWED_CLUSTER_REGIONS is set but contains no region names, which would discard the config file's allowed_cluster_regions: %q", raw)
 	}
+	legacyAllowedSecrets := getStringSliceEnv("ROSA_TA_ALLOWED_SECRETS", configFile.Actions.AllowedSecrets)
+	if len(legacyAllowedSecrets) > 0 {
+		fmt.Fprintln(os.Stderr, "WARNING: actions.allowed_secrets / ROSA_TA_ALLOWED_SECRETS is deprecated; migrate entries to actions.read_secrets and actions.write_secrets")
+	}
 
 	return &Config{
 		// Server config (set via CLI flags, defaults here for reference)
@@ -313,8 +319,14 @@ func Load(configFilePath string) (*Config, error) {
 		Kubeconfig: getEnv("ROSA_TA_KUBECONFIG", ""),
 
 		AllowedNamespaces: getStringSliceEnv("ROSA_TA_ALLOWED_NAMESPACES", configFile.Actions.AllowedNamespaces),
-		ReadSecrets:       getStringSliceEnv("ROSA_TA_READ_SECRETS", configFile.Actions.ReadSecrets),
-		WriteSecrets:      getStringSliceEnv("ROSA_TA_WRITE_SECRETS", configFile.Actions.WriteSecrets),
+		ReadSecrets: mergeStringSlices(
+			getStringSliceEnv("ROSA_TA_READ_SECRETS", configFile.Actions.ReadSecrets),
+			legacyAllowedSecrets,
+		),
+		WriteSecrets: mergeStringSlices(
+			getStringSliceEnv("ROSA_TA_WRITE_SECRETS", configFile.Actions.WriteSecrets),
+			legacyAllowedSecrets,
+		),
 		// Unset means every region's clusters stay reachable, which is what a
 		// deployment that has not been told to confine itself should do. See
 		// AllowedClusterRegions.
@@ -418,4 +430,27 @@ func getStringSliceEnv(key string, defaultValue []string) []string {
 		}
 	}
 	return result
+}
+
+// mergeStringSlices returns the primary entries followed by legacy entries not
+// already present. A legacy Secret grant remains effective for both access
+// classes during migration to separate read and write policies.
+func mergeStringSlices(primary, legacy []string) []string {
+	if len(legacy) == 0 {
+		return primary
+	}
+
+	merged := append([]string(nil), primary...)
+	seen := make(map[string]struct{}, len(merged)+len(legacy))
+	for _, value := range merged {
+		seen[value] = struct{}{}
+	}
+	for _, value := range legacy {
+		if _, exists := seen[value]; exists {
+			continue
+		}
+		merged = append(merged, value)
+		seen[value] = struct{}{}
+	}
+	return merged
 }

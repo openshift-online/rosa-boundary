@@ -288,9 +288,8 @@ module "rosa_trusted_actions" {
                 - openshift-validation-webhook
                 - openshift-velero
                 - openshift-vsphere-infra
-              read_secrets:
+              allowed_secrets:
                 - openshift-config/pull-secret
-              write_secrets: []
             ocm:
               base_url: https://api.stage.openshift.com
               client_id: ${var.ocm_client_id_stage}
@@ -555,9 +554,8 @@ module "rosa_trusted_actions" {
                 - openshift-validation-webhook
                 - openshift-velero
                 - openshift-vsphere-infra
-              read_secrets:
+              allowed_secrets:
                 - openshift-config/pull-secret
-              write_secrets: []
             ocm:
               base_url: https://api.stage.openshift.com
               client_id: ${var.ocm_client_id_stage}
@@ -889,9 +887,8 @@ module "rosa_trusted_actions" {
                 - openshift-validation-webhook
                 - openshift-velero
                 - openshift-vsphere-infra
-              read_secrets:
+              allowed_secrets:
                 - openshift-config/pull-secret
-              write_secrets: []
             ocm:
               base_url: https://api.openshift.com
               client_id: ${var.ocm_client_id_prod}

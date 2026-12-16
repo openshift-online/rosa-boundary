@@ -65,6 +65,7 @@ locals {
     ROSA_TA_WORKER_POLL_INTERVAL     = var.worker_poll_interval != null ? var.worker_poll_interval : try(local.config_decoded.workers.poll_interval, "")
     ROSA_TA_WORKER_EXECUTION_TIMEOUT = var.worker_execution_timeout != null ? var.worker_execution_timeout : try(local.config_decoded.workers.execution_timeout, "")
     ROSA_TA_ALLOWED_NAMESPACES       = var.allowed_namespaces != null ? var.allowed_namespaces : try(join(",", local.config_decoded.actions.allowed_namespaces), "")
+    ROSA_TA_ALLOWED_SECRETS          = var.allowed_secrets != null ? var.allowed_secrets : try(join(",", local.config_decoded.actions.allowed_secrets), "")
     ROSA_TA_READ_SECRETS             = var.read_secrets != null ? var.read_secrets : try(join(",", local.config_decoded.actions.read_secrets), "")
     ROSA_TA_WRITE_SECRETS            = var.write_secrets != null ? var.write_secrets : try(join(",", local.config_decoded.actions.write_secrets), "")
     ROSA_TA_OCM_BASE_URL             = var.ocm_base_url != null ? var.ocm_base_url : try(local.config_decoded.ocm.base_url, "")

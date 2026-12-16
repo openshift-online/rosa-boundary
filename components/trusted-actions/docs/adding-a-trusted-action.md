@@ -231,6 +231,11 @@ Authorization runs **before** the action executes
   denied. These checks still apply without a namespace allowlist. A read grant
   permits generic `get` to return the full Secret; it is not limited to a
   particular action's output.
+  For migration, legacy `actions.allowed_secrets` and `ROSA_TA_ALLOWED_SECRETS`
+  are still accepted and populate both read and write grants. The regional
+  Terraform `allowed_secrets` input is also retained. These interfaces are
+  deprecated; remove them after migrating their entries to the split settings.
+  If legacy and split settings coexist, their grants are combined.
 - **Cluster-scoped targets** — claimed executions are always treated as
   namespaced (`ClusterScoped` is never derived from a missing namespace; see the
   comment in `internal/executor/kube.go`). Keep this in mind for actions whose

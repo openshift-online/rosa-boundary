@@ -167,9 +167,12 @@ the manual session is the right shape.
 - Known stage findings (2026-12, reasons surfaced by the smoke output):
   `describe-nodes` fails because the kube executor deliberately treats every
   target as namespaced and nodes are cluster-scoped; `get-pull-secret-email`
-  needs `openshift-config/pull-secret` in `actions.read_secrets` (stage enables
-  it); `actions.write_secrets` stays empty. That read permission also allows
-  generic `get` to return the full Secret for callers allowed to invoke it.
+  needs `openshift-config/pull-secret` in `actions.allowed_secrets` for now.
+  Stage keeps this legacy key until an image that understands split keys has
+  been deployed; it grants both read and write access classes. After rollout,
+  migrate to `actions.read_secrets: [openshift-config/pull-secret]` and
+  `actions.write_secrets: []`. Under split policy, read permission also lets
+  generic `get` return the full Secret for callers allowed to invoke it.
   `list-alerts` defaults to `openshift-monitoring`, which the stage
   namespace allowlist does not include (only `openshift-customer-monitoring`).
   These are Trusted Actions server findings, not smoke-test bugs — the

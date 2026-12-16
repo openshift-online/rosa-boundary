@@ -22,6 +22,8 @@ roles:
 # actions:
 #   allowed_namespaces: []
 #   read_secrets: []
+#   # DEPRECATED: this legacy key populates both read_secrets and write_secrets.
+#   allowed_secrets: []
 #   write_secrets: []
 #   # Which regions' clusters any action may act on, judged against the target
 #   # cluster's own region in OCM and applied to Kubernetes and AWS actions

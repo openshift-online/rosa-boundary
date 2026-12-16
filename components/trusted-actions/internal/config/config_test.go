@@ -316,6 +316,7 @@ func clearLoadEnv(t *testing.T) {
 		"ROSA_TA_BACKPLANE_CLIENT_SECRET",
 		"ROSA_TA_KUBECONFIG",
 		"ROSA_TA_ALLOWED_NAMESPACES",
+		"ROSA_TA_ALLOWED_SECRETS",
 		"ROSA_TA_READ_SECRETS",
 		"ROSA_TA_WRITE_SECRETS",
 		"ROSA_TA_AWS_ALLOWED_OPERATIONS",
@@ -976,5 +977,53 @@ func TestLoad_SecretPermissionsEnvOverridesFile(t *testing.T) {
 	}
 	if !slices.Equal(cfg.WriteSecrets, []string{"env-ns/write-secret"}) {
 		t.Errorf("WriteSecrets = %v, want environment value", cfg.WriteSecrets)
+	}
+}
+
+func TestLoad_LegacyAllowedSecretsFromFile(t *testing.T) {
+	clearLoadEnv(t)
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	content := `actions:
+  allowed_secrets: [legacy/secret, shared/secret]
+  read_secrets: [read/secret, shared/secret]
+  write_secrets: [write/secret]
+`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if want := []string{"read/secret", "shared/secret", "legacy/secret"}; !slices.Equal(cfg.ReadSecrets, want) {
+		t.Errorf("ReadSecrets = %v, want %v", cfg.ReadSecrets, want)
+	}
+	if want := []string{"write/secret", "legacy/secret", "shared/secret"}; !slices.Equal(cfg.WriteSecrets, want) {
+		t.Errorf("WriteSecrets = %v, want %v", cfg.WriteSecrets, want)
+	}
+}
+
+func TestLoad_LegacyAllowedSecretsEnvOverridesFile(t *testing.T) {
+	clearLoadEnv(t)
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	content := `actions:
+  allowed_secrets: [file/secret]
+`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	t.Setenv("ROSA_TA_ALLOWED_SECRETS", "env/secret")
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	want := []string{"env/secret"}
+	if !slices.Equal(cfg.ReadSecrets, want) {
+		t.Errorf("ReadSecrets = %v, want %v", cfg.ReadSecrets, want)
+	}
+	if !slices.Equal(cfg.WriteSecrets, want) {
+		t.Errorf("WriteSecrets = %v, want %v", cfg.WriteSecrets, want)
 	}
 }

@@ -38,6 +38,13 @@ SOP and skill rather than relying on a generic troubleshooting recipe.
 
 - Confirm the authorized cluster, AWS account, and target region before accessing
   resources. Do not infer the target from the container's deployment region.
+- **Resolve values before asking.** Before asking the operator to clarify or
+  re-supply a cluster ID, account, region, audit reference, or ticket ID, check
+  task environment variables (for example, `printenv CLUSTER_ID`), the active
+  OCM or Kubernetes context, mounted metadata, and prior tool output as relevant.
+  Use read-only lookups. Treat `$VAR` as a candidate environment variable
+  reference, not invalid input. Ask only if the value is still missing or
+  ambiguous.
 - **Validate the target cluster and OCM API environment before every operation.**
   Confirm the active Backplane/Kubernetes context, cluster ID, identity, and OCM
   API endpoint match the authorized investigation. Production, staging, and

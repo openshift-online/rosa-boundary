@@ -240,6 +240,13 @@
       "groupName": "trusted-actions gomod dependencies"
     },
     {
+      "description": "Keep Trusted Actions on JWT v4 while the OCM SDK exposes v4 token types",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["components/trusted-actions/go.mod"],
+      "matchDepNames": ["github.com/golang-jwt/jwt/v4"],
+      "allowedVersions": "<5.0.0"
+    },
+    {
       "description": "Do not update Trusted Actions' pinned go-yit dependency",
       "matchManagers": ["gomod"],
       "matchFileNames": ["components/trusted-actions/go.mod"],

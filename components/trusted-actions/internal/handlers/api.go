@@ -90,7 +90,8 @@ func (h *APIHandler) Describe(w http.ResponseWriter, r *http.Request, action str
 func (h *APIHandler) CreateExecution(w http.ResponseWriter, r *http.Request, action string) {
 	h.logger.WithField("action", action).Info("Creating execution for trusted action")
 
-	if _, ok := h.catalog.Get(action); !ok {
+	def, ok := h.catalog.Get(action)
+	if !ok {
 		h.respondError(w, r, http.StatusNotFound, "Unknown action", fmt.Errorf("action %q not found in catalog", action))
 		return
 	}
@@ -98,6 +99,11 @@ func (h *APIHandler) CreateExecution(w http.ResponseWriter, r *http.Request, act
 	var req openapi.ExecutionRequest
 	if err := render.DecodeJSON(r.Body, &req); err != nil {
 		h.respondError(w, r, http.StatusBadRequest, "Invalid request body", err)
+		return
+	}
+	// The worker doesn't implement previews. Never enqueue a write as a dry run.
+	if def.Type == openapi.Write && req.DryRun != nil && *req.DryRun {
+		h.respondError(w, r, http.StatusBadRequest, "write action does not support dry run", nil)
 		return
 	}
 	if strings.TrimSpace(req.AuditReferenceLink) == "" {

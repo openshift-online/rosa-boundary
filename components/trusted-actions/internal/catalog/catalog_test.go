@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -113,6 +114,15 @@ func TestActionDefinition_ToOpenAPISummary(t *testing.T) {
 	}
 	if summary.Description != "does a thing" {
 		t.Errorf("Description = %q, want %q", summary.Description, "does a thing")
+	}
+}
+
+func TestActionDefinition_RequiresExplicitParam(t *testing.T) {
+	def := ActionDefinition{Params: []ParamDefinition{{Name: "required", Required: true}, {Name: "defaulted", Required: true, Default: "v1"}, {Name: "optional"}}}
+	for param, want := range map[string]bool{"required": true, "defaulted": false, "optional": false, "absent": false} {
+		if got := def.RequiresExplicitParam(param); got != want {
+			t.Errorf("RequiresExplicitParam(%q) = %v, want %v", param, got, want)
+		}
 	}
 }
 
@@ -308,6 +318,18 @@ func TestCatalog_AWSWritesAreTypedAsWrites(t *testing.T) {
 // Terminating an instance cannot be undone, so it is reachable by fewer
 // callers than everything else. This is the one place that distinction is
 // recorded, which makes it the one place it can be lost.
+func TestCatalog_RolloutRestartMatchesDeleteRoles(t *testing.T) {
+	c := New()
+	restart, okRestart := c.GetAction("rollout-restart")
+	deleteAction, okDelete := c.GetAction("delete")
+	if !okRestart || !okDelete {
+		t.Fatal("rollout-restart and delete must both be registered")
+	}
+	if !slices.Equal(restart.AllowedRoles, deleteAction.AllowedRoles) {
+		t.Errorf("rollout-restart roles %v differ from delete roles %v", restart.AllowedRoles, deleteAction.AllowedRoles)
+	}
+}
+
 func TestCatalog_TerminateIsRestrictedToSREP(t *testing.T) {
 	c := New()
 

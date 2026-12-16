@@ -32,6 +32,15 @@ type ActionDefinition struct {
 	FixedSecretRead *actions.ResourceTarget
 }
 
+func (a *ActionDefinition) RequiresExplicitParam(name string) bool {
+	for _, param := range a.Params {
+		if param.Name == name {
+			return param.Required && param.Default == ""
+		}
+	}
+	return false
+}
+
 type Catalog struct {
 	actions map[string]*ActionDefinition
 	order   []string
@@ -72,6 +81,18 @@ func New() *Catalog {
 			{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
 			{Name: "name", Description: "Resource name", Required: true},
 			{Name: "patch", Description: "JSON merge patch body", Required: true},
+		},
+	})
+
+	c.register(&ActionDefinition{
+		Name:        "rollout-restart",
+		Description: "Request a rollout restart of one named workload; does not wait for pods to become ready",
+		Type:        openapi.Write, Scope: openapi.KubeApi,
+		AllowedRoles: allRoles,
+		Params: []ParamDefinition{
+			{Name: "resource", Description: "Workload type: deployments, statefulsets or daemonsets", Default: "deployments"},
+			{Name: "namespace", Description: "Target workload namespace", Required: true},
+			{Name: "name", Description: "Target workload name", Required: true},
 		},
 	})
 

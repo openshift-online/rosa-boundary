@@ -11,7 +11,7 @@ get:
     - name: action
       in: path
       required: true
-      description: Trusted Action name (e.g. get_pods, rollout_restart)
+      description: Trusted Action name (e.g. get, rollout-restart)
       schema:
         type: string
   responses:

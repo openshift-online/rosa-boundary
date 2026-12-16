@@ -468,6 +468,9 @@ RUN useradd --create-home --shell /bin/bash sre \
 # Skeleton config copied to /home/sre at runtime by the entrypoint
 COPY skel/sre/ /etc/skel-sre/
 
+# Claude Code loads the image's guidance even when EFS has an older copy.
+COPY --chmod=644 skel/sre/AGENTS.md /etc/claude-code/CLAUDE.md
+
 # The credential helper accepts only fixed OCM configure/clear operations and
 # writes exclusively to task-scoped mounts overlaid below the EFS-backed home.
 COPY --chmod=755 utils/rosa-boundary-credential-helper utils/neighbors /usr/local/bin/

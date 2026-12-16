@@ -13,16 +13,19 @@ Edit `sre/AGENTS.md` as the single source of investigation guidance. It becomes
 | pi | `/home/sre/AGENTS.md` | Ancestor of workspaces under the SRE home |
 | OpenCode | `/home/sre/.config/opencode/AGENTS.md` | Global symlink to `../../AGENTS.md` |
 | Codex | `/home/sre/.codex/AGENTS.md` | Global symlink to `../AGENTS.md` |
-| Claude Code | `/home/sre/.claude/CLAUDE.md` | User-level compatibility symlink to `../AGENTS.md` |
+| Claude Code | `/etc/claude-code/CLAUDE.md` | Image-managed copy of `sre/AGENTS.md` |
 
-Global links keep the container guidance available inside cloned repositories,
-even when project instruction discovery stops at the repository root. pi walks
-ancestors beyond the repository root; launch it under `/home/sre` to inherit the
-guidance. Custom config/home directories or disabled instruction loading can
-bypass these defaults. This layout does not install additional agents.
+The global links and Claude Code's managed file keep guidance available
+inside cloned repositories. Claude Code gets the current image's guidance
+even if an investigation has an older `/home/sre/AGENTS.md`.
+pi walks ancestors beyond the repository root; launch it
+under `/home/sre` to inherit the guidance. Custom config/home directories or
+disabled instruction loading can bypass these defaults. This layout does not
+install additional agents.
 
-Existing investigations retain their files: startup adds missing paths but does
-not replace an existing `.claude/CLAUDE.md` or other customized instructions.
-To adopt the shared file in an existing home, review/back up those instructions
-and replace the old file with the corresponding relative symlink. No automatic
-overwrite of persistent workspace files is performed.
+Existing investigations retain their files: startup adds missing paths but
+does not replace instructions. Claude Code can still load existing personal
+instructions alongside the managed file. If an older investigation has the
+legacy `.claude/CLAUDE.md` symlink to `../AGENTS.md`, remove that symlink to
+avoid loading stale guidance alongside the current copy. Keep customized
+instructions.

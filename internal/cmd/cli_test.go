@@ -236,7 +236,7 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 			},
 		},
 		"audit": map[string]any{"artifacts": nil, "logs": nil, "metrics": nil},
-		"login": nil, "version": nil,
+		"login": nil, "skill": nil, "version": nil,
 	})
 	for _, args := range [][]string{
 		{"session", "create"},

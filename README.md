@@ -62,7 +62,13 @@ $ rta action run <action>
 ## Reference
 
 Use `rosa-boundary --help` and command-specific `--help` for the syntax supported
-by your installed CLI. Use the [docs index](docs/README.md) for maintained
+by your installed CLI. Root help tells AI agents when to run
+`rosa-boundary skill` and read the reusable instructions into context. The
+command prints a standalone Markdown skill with YAML frontmatter to stdout.
+It works without authentication or a deployment profile and does not install
+the skill, write files, or change agent configuration.
+
+Use the [docs index](docs/README.md) for maintained
 procedures and [OpenWiki](openwiki/quickstart.md) for an implementation guide
 that links back to current source and tests.
 

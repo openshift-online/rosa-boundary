@@ -39,7 +39,12 @@ func buildRootCommand() *cobra.Command {
 	cobra.AddTemplateFunc("normalBoolHelp", func(usage string) string {
 		return strings.ReplaceAll(usage, "[=true|false]", strings.Repeat(" ", len("[=true|false]")))
 	})
-	root.SetHelpTemplate(strings.Replace(root.HelpTemplate(), "{{.UsageString}}", "{{.UsageString | normalBoolHelp}}", 1))
+	root.SetHelpTemplate(strings.Replace(root.HelpTemplate(), "{{.UsageString}}", "{{.UsageString | normalBoolHelp}}", 1) + `{{if not .HasParent}}
+For AI agents:
+  If the user asks for help using or troubleshooting the Boundary CLI, or for
+  work on a Boundary investigation or session, run 'rosa-boundary skill' and
+  read its output before proceeding. Skip this if the skill is already in context.
+{{end}}`)
 	root.PersistentPreRunE = commandPreRun
 	root.PersistentPostRun = func(*cobra.Command, []string) {
 		if commandCancel != nil {
@@ -47,7 +52,7 @@ func buildRootCommand() *cobra.Command {
 			commandCancel = nil
 		}
 	}
-	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), buildAuditCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
+	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), buildAuditCommand(), buildSkillCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
 		return err
 	}})
@@ -58,7 +63,7 @@ func buildRootCommand() *cobra.Command {
 // config operations never resolve environment values or request credentials.
 func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 	output.Verbose = verbose
-	if cmd.HasAvailableSubCommands() || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
+	if cmd.HasAvailableSubCommands() || cmd.Name() == "skill" || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
 		return nil
 	}
 	format, err := commandOutput(cmd)

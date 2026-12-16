@@ -1186,7 +1186,8 @@ module "rosa_trusted_actions" {
                 - openshift-validation-webhook
                 - openshift-velero
                 - openshift-vsphere-infra
-              allowed_secrets: []
+              allowed_secrets:
+                - openshift-config/pull-secret
             ocm:
               base_url: https://api.openshift.com
               client_id: ${var.ocm_client_id_prod}

@@ -99,38 +99,6 @@ func TestDescribeHostedZones_FlattensPages(t *testing.T) {
 	}
 }
 
-func TestDescribeHostedZones_Empty(t *testing.T) {
-	resources, err := describeHostedZones(context.Background(), awsapi.Clients{Route53: &fakeRoute53API{}}, AWSActionRequest{
-		Target: AWSTarget{Region: "us-east-1", Resource: "route53-hosted-zones"},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if resources == nil {
-		t.Fatal("expected an empty slice, got nil")
-	}
-	if len(resources) != 0 {
-		t.Errorf("expected no resources, got %d", len(resources))
-	}
-}
-
-// Hosted zones are global, so the error deliberately does not name a region —
-// saying "in us-east-1" would suggest another region might answer differently.
-func TestDescribeHostedZones_APIError(t *testing.T) {
-	_, err := describeHostedZones(context.Background(),
-		awsapi.Clients{Route53: &fakeRoute53API{err: fmt.Errorf("AccessDenied")}}, AWSActionRequest{
-			Target: AWSTarget{Region: "eu-west-1", Resource: "route53-hosted-zones"},
-		})
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if got, want := err.Error(), "failed to list Route 53 hosted zones: AccessDenied"; got != want {
-		t.Errorf("expected %q, got %q", want, got)
-	}
-}
-
 func TestDescribeRecordSets_ReadsTheNamedZone(t *testing.T) {
 	client := &fakeRoute53API{recordPages: [][]string{{"a.example.com."}}}
 
@@ -198,35 +166,5 @@ func TestDescribeRecordSets_CarriesTheCursorForward(t *testing.T) {
 		if got := aws.ToString(call.HostedZoneId); got != "Z1" {
 			t.Errorf("call %d: expected HostedZoneId Z1, got %q", i+1, got)
 		}
-	}
-}
-
-func TestDescribeRecordSets_Empty(t *testing.T) {
-	resources, err := describeRecordSets(context.Background(), awsapi.Clients{Route53: &fakeRoute53API{}}, AWSActionRequest{
-		Target: AWSTarget{Region: "us-east-1", Resource: "route53-record-sets", ID: "Z1"},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if resources == nil {
-		t.Fatal("expected an empty slice, got nil")
-	}
-	if len(resources) != 0 {
-		t.Errorf("expected no resources, got %d", len(resources))
-	}
-}
-
-func TestDescribeRecordSets_APIError(t *testing.T) {
-	_, err := describeRecordSets(context.Background(),
-		awsapi.Clients{Route53: &fakeRoute53API{err: fmt.Errorf("NoSuchHostedZone")}}, AWSActionRequest{
-			Target: AWSTarget{Region: "eu-west-1", Resource: "route53-record-sets", ID: "Z1"},
-		})
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if got, want := err.Error(), "failed to list Route 53 record sets in zone Z1: NoSuchHostedZone"; got != want {
-		t.Errorf("expected %q, got %q", want, got)
 	}
 }

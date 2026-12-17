@@ -382,7 +382,9 @@ var ec2ResourceCases = []struct {
 			c.securityGroups.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			return recordCalls(c.securityGroups.calls, func(in *ec2.DescribeSecurityGroupsInput) recordedEC2Call { return recordedEC2Call{in.GroupIds, in.Filters} })
+			return recordCalls(c.securityGroups.calls, func(in *ec2.DescribeSecurityGroupsInput) recordedEC2Call {
+				return recordedEC2Call{in.GroupIds, in.Filters}
+			})
 		},
 		idKey:       "GroupId",
 		errorPrefix: "failed to describe EC2 security groups in",
@@ -406,7 +408,9 @@ var ec2ResourceCases = []struct {
 			c.routeTables.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			return recordCalls(c.routeTables.calls, func(in *ec2.DescribeRouteTablesInput) recordedEC2Call { return recordedEC2Call{in.RouteTableIds, in.Filters} })
+			return recordCalls(c.routeTables.calls, func(in *ec2.DescribeRouteTablesInput) recordedEC2Call {
+				return recordedEC2Call{in.RouteTableIds, in.Filters}
+			})
 		},
 		idKey:       "RouteTableId",
 		errorPrefix: "failed to describe EC2 route tables in",
@@ -430,7 +434,9 @@ var ec2ResourceCases = []struct {
 			c.dhcpOptions.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			return recordCalls(c.dhcpOptions.calls, func(in *ec2.DescribeDhcpOptionsInput) recordedEC2Call { return recordedEC2Call{in.DhcpOptionsIds, in.Filters} })
+			return recordCalls(c.dhcpOptions.calls, func(in *ec2.DescribeDhcpOptionsInput) recordedEC2Call {
+				return recordedEC2Call{in.DhcpOptionsIds, in.Filters}
+			})
 		},
 		idKey:       "DhcpOptionsId",
 		errorPrefix: "failed to describe EC2 DHCP options in",

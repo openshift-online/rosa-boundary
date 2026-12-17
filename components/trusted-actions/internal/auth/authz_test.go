@@ -72,7 +72,7 @@ func TestActionAuthz(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := setupActionAuthzTest(t, newTestCatalog())
-			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 			if tc.role != "" {
 				req = req.WithContext(SetRoleInContext(req.Context(), tc.role))
 			}
@@ -108,7 +108,7 @@ func TestRoleAuthzMiddleware_Grants(t *testing.T) {
 				capturedRole = GetRoleFromContext(r.Context())
 				w.WriteHeader(http.StatusOK)
 			}))
-			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 			req = req.WithContext(SetCallerIdentityContext(req.Context(), &CallerIdentity{Username: tc.user}))
 			rr := httptest.NewRecorder()
 			handler.ServeHTTP(rr, req)

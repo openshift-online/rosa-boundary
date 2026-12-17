@@ -97,5 +97,10 @@ type Store interface {
 	CreateAuditEntry(ctx context.Context, entry *models.AuditEntry) error
 	ListAuditEntries(ctx context.Context, filter AuditFilter) (*AuditListResult, error)
 
+	// CreateExecutionAudit persists one executor audit record (per-action
+	// authorization decision and outcome) -- the durable counterpart of the
+	// previously log-only internal/audit.Record trail.
+	CreateExecutionAudit(ctx context.Context, rec *models.ExecutionAudit) error
+
 	Close() error
 }

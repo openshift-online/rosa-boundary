@@ -240,19 +240,17 @@ func runServer(cmd *cobra.Command, args []string) error {
 	// Execution pipeline — authorization, audit, and cluster access used to
 	// actually run a claimed action. Mirrors cmd/action-cli/main.go.
 	//
-	// audit.NewMockLogger only logs; there is no persistent audit backend for
-	// executed actions yet (separate from the request-level audit log written
-	// via middleware.NewAuditLogger).
-	//
-	// TODO: unify internal/audit.Logger (per-action decision/outcome, e.g.
-	// authorization denials and RBAC-scoped execution results) with the
-	// request-level audit log in internal/middleware+store (persisted
-	// AuditEntry rows queryable via GET /audit). These predate the DB (audit
-	// package from the cmd/action-cli era, pre-HTTP-server) and were never
-	// merged into one persisted trail.
+	// audit.NewStoreLogger persists each executor audit record (per-action
+	// authorization decision and outcome) to the execution_audit table AND emits
+	// the structured "audit record" log line, so the record is both durable in
+	// the database and still delivered to the CloudWatch -> Firehose -> S3 audit
+	// trail. This is the per-action trail, distinct from the request-level
+	// AuditEntry rows written by middleware.NewAuditLogger (GET /audit); both now
+	// persist to the same store. Making execution fail-closed on an audit-write
+	// failure is tracked separately (ROSAENG-78370 / T6).
 	// -------------------------------------------------------------------------
 	actionAuthorizer := authorization.New(logger, cfg.AllowedNamespaces, cfg.AllowedSecrets)
-	actionAuditor := audit.NewMockLogger(logger)
+	actionAuditor := audit.NewStoreLogger(dataStore, logger)
 
 	var bp backplane.ClientProvider
 	if cfg.Kubeconfig != "" {

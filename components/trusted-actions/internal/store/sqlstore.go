@@ -408,6 +408,23 @@ func (s *sqlStore[E, O, A]) CreateAuditEntry(ctx context.Context, entry *models.
 	return nil
 }
 
+func (s *sqlStore[E, O, A]) CreateExecutionAudit(ctx context.Context, rec *models.ExecutionAudit) error {
+	q := s.dialect.rebind(`
+		INSERT INTO execution_audit (
+			id, timestamp, caller_id, action, target,
+			cluster_id, cluster_region, decision, deny_reason, outcome, error
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+
+	_, err := s.db.ExecContext(ctx, q,
+		rec.ID.String(), s.dialect.encodeTime(rec.Timestamp), rec.CallerID, rec.Action, rec.Target,
+		rec.ClusterID, rec.ClusterRegion, rec.Decision, rec.DenyReason, rec.Outcome, rec.Error,
+	)
+	if err != nil {
+		return fmt.Errorf("inserting execution audit: %w", err)
+	}
+	return nil
+}
+
 func (s *sqlStore[E, O, A]) ListAuditEntries(ctx context.Context, filter AuditFilter) (*AuditListResult, error) {
 	where, args := buildAuditWhere(filter)
 	if filter.Since != nil {

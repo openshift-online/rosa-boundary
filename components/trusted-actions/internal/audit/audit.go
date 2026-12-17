@@ -3,6 +3,8 @@ package audit
 import (
 	"time"
 
+	"github.com/sirupsen/logrus"
+
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
 )
 
@@ -42,4 +44,21 @@ type Record struct {
 
 type Logger interface {
 	Log(record Record)
+}
+
+// logRecord emits the structured "audit record" log line shared by every Logger
+// implementation, so the record reaches the container log stream and, from
+// there, the CloudWatch -> Firehose -> S3 audit pipeline.
+func logRecord(logger *logrus.Logger, record Record) {
+	logger.WithFields(logrus.Fields{
+		"caller":         record.CallerID,
+		"action":         record.Action,
+		"target":         record.Target,
+		"cluster_id":     record.ClusterID,
+		"cluster_region": record.ClusterRegion,
+		"decision":       string(record.Decision),
+		"deny_reason":    record.DenyReason,
+		"outcome":        string(record.Outcome),
+		"error":          record.Error,
+	}).Info("audit record")
 }

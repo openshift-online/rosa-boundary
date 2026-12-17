@@ -3,8 +3,12 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
+
+	"github.com/openshift-online/rosa-trusted-actions/internal/models"
 )
 
 func newTestSQLiteStore(t *testing.T) *SQLiteStore {
@@ -48,11 +52,42 @@ func TestSQLiteStore_RollbackLastMigration(t *testing.T) {
 	}
 
 	var count int
-	if err := s.db.Get(&count, "SELECT COUNT(*) FROM schema_migrations WHERE version = '002_execution_reason'"); err != nil {
+	if err := s.db.Get(&count, "SELECT COUNT(*) FROM schema_migrations WHERE version = '004_execution_audit'"); err != nil {
 		t.Fatalf("querying schema_migrations: %v", err)
 	}
 	if count != 0 {
-		t.Errorf("expected 002_execution_reason to be removed from schema_migrations after rollback, got count %d", count)
+		t.Errorf("expected 004_execution_audit to be removed from schema_migrations after rollback, got count %d", count)
+	}
+}
+
+// TestSQLiteStore_CreateExecutionAudit verifies the execution_audit table from
+// migration 004 exists and that a record persists through the shared store.
+func TestSQLiteStore_CreateExecutionAudit(t *testing.T) {
+	s := newTestSQLiteStore(t)
+	ctx := context.Background()
+
+	target := `{"resource":"pods","namespace":"openshift-monitoring"}`
+	rec := &models.ExecutionAudit{
+		ID:            uuid.New(),
+		Timestamp:     time.Now().UTC(),
+		CallerID:      "alice",
+		Action:        "get",
+		Target:        &target,
+		ClusterID:     "cluster-123",
+		ClusterRegion: "us-east-1",
+		Decision:      "allowed",
+		Outcome:       "success",
+	}
+	if err := s.CreateExecutionAudit(ctx, rec); err != nil {
+		t.Fatalf("CreateExecutionAudit failed: %v", err)
+	}
+
+	var count int
+	if err := s.db.Get(&count, "SELECT COUNT(*) FROM execution_audit WHERE caller_id = 'alice' AND action = 'get'"); err != nil {
+		t.Fatalf("querying execution_audit: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("expected 1 execution_audit row, got %d", count)
 	}
 }
 

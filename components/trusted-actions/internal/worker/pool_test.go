@@ -62,6 +62,10 @@ func (f *fakeStore) ListExecutions(ctx context.Context, filter store.ExecutionFi
 
 func (f *fakeStore) CreateAuditEntry(ctx context.Context, entry *models.AuditEntry) error { return nil }
 
+func (f *fakeStore) CreateExecutionAudit(ctx context.Context, rec *models.ExecutionAudit) error {
+	return nil
+}
+
 func (f *fakeStore) ListAuditEntries(ctx context.Context, filter store.AuditFilter) (*store.AuditListResult, error) {
 	return &store.AuditListResult{}, nil
 }

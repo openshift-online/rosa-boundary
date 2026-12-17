@@ -77,7 +77,7 @@ func (g *commandGroup) scriptCommands() *cobra.Command {
 			if err != nil {
 				return reportScriptError(cmd, err)
 			}
-			client, err := g.newClient(cmd, true)
+			client, err := g.newClient(cmd)
 			if err != nil {
 				return reportScriptError(cmd, err)
 			}

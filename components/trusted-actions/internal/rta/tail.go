@@ -59,7 +59,7 @@ func (g *commandGroup) executionTailCommand() *cobra.Command {
 			if noFollow && lines == 0 {
 				return nil
 			}
-			client, err := g.newClient(cmd, true)
+			client, err := g.newClient(cmd)
 			if err != nil {
 				return err
 			}

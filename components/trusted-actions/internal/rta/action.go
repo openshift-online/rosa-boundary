@@ -35,34 +35,23 @@ func (g *commandGroup) actionListCommand() *cobra.Command {
 		Example: "  rta action list\n  rta action list -o json",
 		Args:    rejectUnknownArgsAndSuggestSimilar,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := validateFormat(cmd); err != nil {
-				return err
-			}
+			return g.withClient(cmd, func(ctx context.Context, client *Client) error {
+				catalog, err := client.Catalog(ctx)
+				if err != nil {
+					return err
+				}
 
-			client, err := g.newClient(cmd, true)
-			if err != nil {
-				return err
-			}
-			defer client.Close()
+				if done, err := handleJSONOutputAndEmptyLists(cmd, catalog.Items, len(catalog.Items), "actions", nil); done {
+					return err
+				}
 
-			ctx, cancel := g.requestContext(cmd)
-			defer cancel()
-
-			catalog, err := client.Catalog(ctx)
-			if err != nil {
-				return err
-			}
-
-			if done, err := handleJSONOutputAndEmptyLists(cmd, catalog.Items, len(catalog.Items), "actions", nil); done {
-				return err
-			}
-
-			headers := []string{"NAME", "SCOPE", "TYPE", "DESCRIPTION"}
-			rows := make([][]string, len(catalog.Items))
-			for i, a := range catalog.Items {
-				rows[i] = []string{a.Name, string(a.Scope), string(a.Type), a.Description}
-			}
-			return writeTable(cmd.OutOrStdout(), headers, rows)
+				headers := []string{"NAME", "SCOPE", "TYPE", "DESCRIPTION"}
+				rows := make([][]string, len(catalog.Items))
+				for i, a := range catalog.Items {
+					rows[i] = []string{a.Name, string(a.Scope), string(a.Type), a.Description}
+				}
+				return writeTable(cmd.OutOrStdout(), headers, rows)
+			})
 		},
 	}
 	addOutputFormatFlag(cmd)
@@ -76,60 +65,49 @@ func (g *commandGroup) actionDescribeCommand() *cobra.Command {
 		Example: "  rta action describe get\n  rta action describe get -o json",
 		Args:    requiredArgs("action name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := validateFormat(cmd); err != nil {
-				return err
-			}
-
-			client, err := g.newClient(cmd, true)
-			if err != nil {
-				return err
-			}
-			defer client.Close()
-
-			ctx, cancel := g.requestContext(cmd)
-			defer cancel()
-
-			action, err := client.Describe(ctx, args[0])
-			if err != nil {
-				return err
-			}
-
-			if isJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), action)
-			}
-
-			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "Name:        %s\n", action.Name)
-			fmt.Fprintf(w, "Scope:       %s\n", action.Scope)
-			fmt.Fprintf(w, "Type:        %s\n", action.Type)
-			fmt.Fprintf(w, "Description: %s\n", action.Description)
-
-			if action.Params != nil && len(*action.Params) > 0 {
-				fmt.Fprintln(w)
-				fmt.Fprintln(w, "Parameters:")
-				headers := []string{"  NAME", "REQUIRED", "DEFAULT", "DESCRIPTION"}
-				rows := make([][]string, len(*action.Params))
-				for i, p := range *action.Params {
-					required := "no"
-					if p.Required != nil && *p.Required {
-						required = "yes"
-					}
-					def := ""
-					if p.Default != nil {
-						def = *p.Default
-					}
-					desc := ""
-					if p.Description != nil {
-						desc = *p.Description
-					}
-					rows[i] = []string{"  " + p.Name, required, def, desc}
-				}
-				if err := writeTable(w, headers, rows); err != nil {
+			return g.withClient(cmd, func(ctx context.Context, client *Client) error {
+				action, err := client.Describe(ctx, args[0])
+				if err != nil {
 					return err
 				}
-			}
 
-			return nil
+				if isJSON(cmd) {
+					return writeJSON(cmd.OutOrStdout(), action)
+				}
+
+				w := cmd.OutOrStdout()
+				fmt.Fprintf(w, "Name:        %s\n", action.Name)
+				fmt.Fprintf(w, "Scope:       %s\n", action.Scope)
+				fmt.Fprintf(w, "Type:        %s\n", action.Type)
+				fmt.Fprintf(w, "Description: %s\n", action.Description)
+
+				if action.Params != nil && len(*action.Params) > 0 {
+					fmt.Fprintln(w)
+					fmt.Fprintln(w, "Parameters:")
+					headers := []string{"  NAME", "REQUIRED", "DEFAULT", "DESCRIPTION"}
+					rows := make([][]string, len(*action.Params))
+					for i, p := range *action.Params {
+						required := "no"
+						if p.Required != nil && *p.Required {
+							required = "yes"
+						}
+						def := ""
+						if p.Default != nil {
+							def = *p.Default
+						}
+						desc := ""
+						if p.Description != nil {
+							desc = *p.Description
+						}
+						rows[i] = []string{"  " + p.Name, required, def, desc}
+					}
+					if err := writeTable(w, headers, rows); err != nil {
+						return err
+					}
+				}
+
+				return nil
+			})
 		},
 	}
 	addOutputFormatFlag(cmd)
@@ -162,7 +140,7 @@ set version explicitly.`,
 				return err
 			}
 
-			client, err := g.newClient(cmd, true)
+			client, err := g.newClient(cmd)
 			if err != nil {
 				return err
 			}

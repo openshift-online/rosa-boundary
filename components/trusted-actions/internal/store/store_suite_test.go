@@ -287,42 +287,17 @@ func testCountExecutions(t *testing.T, s Store) {
 
 func testUpdateExecutionStatus(t *testing.T, s Store) {
 	t.Helper()
-	ctx := context.Background()
-
-	exec := testExecution("cluster-info", "cluster-1")
-	if err := s.CreateExecution(ctx, exec); err != nil {
-		t.Fatalf("CreateExecution failed: %v", err)
-	}
-
-	completedAt := time.Now().UTC().Truncate(time.Microsecond)
-	if err := s.UpdateExecutionWithResult(ctx, exec.ID, "succeeded", "", &completedAt, nil); err != nil {
-		t.Fatalf("UpdateExecutionWithResult failed: %v", err)
-	}
-
-	got, err := s.GetExecution(ctx, exec.ID)
-	if err != nil {
-		t.Fatalf("GetExecution failed: %v", err)
-	}
-	if got.Status != "succeeded" {
-		t.Errorf("Status: got %s, want succeeded", got.Status)
-	}
-	if got.Reason != "" {
-		t.Errorf("Reason: got %v, want empty", got.Reason)
-	}
-	if got.CompletedAt == nil {
-		t.Fatal("CompletedAt: got nil, want non-nil")
-	}
-
-	out, err := s.GetExecutionOutput(ctx, exec.ID)
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("GetExecutionOutput: expected ErrNotFound, got %v", err)
-	}
-	if out != nil {
-		t.Errorf("ExecutionOutput: got %v, want nil", out)
-	}
+	checkTerminalStatusWithoutOutput(t, s, "succeeded", "")
 }
 
 func testUpdateExecutionWithFailedStatus(t *testing.T, s Store) {
+	t.Helper()
+	checkTerminalStatusWithoutOutput(t, s, "failed", "execution failed")
+}
+
+// checkTerminalStatusWithoutOutput records a terminal status with no output
+// and checks it reads back with a completion time and no output row.
+func checkTerminalStatusWithoutOutput(t *testing.T, s Store, status, reason string) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -332,7 +307,7 @@ func testUpdateExecutionWithFailedStatus(t *testing.T, s Store) {
 	}
 
 	completedAt := time.Now().UTC().Truncate(time.Microsecond)
-	if err := s.UpdateExecutionWithResult(ctx, exec.ID, "failed", "execution failed", &completedAt, nil); err != nil {
+	if err := s.UpdateExecutionWithResult(ctx, exec.ID, status, reason, &completedAt, nil); err != nil {
 		t.Fatalf("UpdateExecutionWithResult failed: %v", err)
 	}
 
@@ -340,11 +315,11 @@ func testUpdateExecutionWithFailedStatus(t *testing.T, s Store) {
 	if err != nil {
 		t.Fatalf("GetExecution failed: %v", err)
 	}
-	if got.Status != "failed" {
-		t.Errorf("Status: got %s, want failed", got.Status)
+	if got.Status != status {
+		t.Errorf("Status: got %s, want %s", got.Status, status)
 	}
-	if got.Reason != "execution failed" {
-		t.Errorf("Reason: got %v, want 'execution failed'", got.Reason)
+	if got.Reason != reason {
+		t.Errorf("Reason: got %q, want %q", got.Reason, reason)
 	}
 	if got.CompletedAt == nil {
 		t.Fatal("CompletedAt: got nil, want non-nil")

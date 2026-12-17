@@ -276,9 +276,10 @@ locals {
           category = "terraform"
         },
         {
-          key      = "retention_days"
-          value    = "90"
-          category = "terraform"
+          key         = "retention_days"
+          value       = "365"
+          category    = "terraform"
+          description = "Audit S3 Object Lock (COMPLIANCE) retention = 12 months for PCI DSS 10.3.2 / 10.5.1 (ROSAENG-78368). The online/hot window stays on CloudWatch (cloudwatch_log_retention_days); this is the 365d+ archived-immutability target from ROSAENG-77804."
         },
         {
           key         = "cloudwatch_log_retention_days"
@@ -575,9 +576,10 @@ locals {
           category = "terraform"
         },
         {
-          key      = "retention_days"
-          value    = "90"
-          category = "terraform"
+          key         = "retention_days"
+          value       = "365"
+          category    = "terraform"
+          description = "Audit S3 Object Lock (COMPLIANCE) retention = 12 months for PCI DSS 10.3.2 / 10.5.1 (ROSAENG-78368). The online/hot window stays on CloudWatch (cloudwatch_log_retention_days); this is the 365d+ archived-immutability target from ROSAENG-77804."
         },
         {
           key      = "default_tags"

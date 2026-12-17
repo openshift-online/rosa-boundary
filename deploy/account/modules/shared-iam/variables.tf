@@ -123,3 +123,9 @@ variable "metrics_read_trusted_principal_arns" {
     error_message = "metrics_read_trusted_principal_arns must not repeat a caller."
   }
 }
+
+variable "enable_ec2_session_pool_roles" {
+  description = "Create the ECS-on-EC2 session pool identities (node, fleet controller, canary task). Off by default; a regional workspace cannot enable its pool until these exist."
+  type        = bool
+  default     = false
+}

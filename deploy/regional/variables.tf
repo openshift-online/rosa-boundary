@@ -592,3 +592,192 @@ variable "task_ephemeral_storage_gib" {
     error_message = "task_ephemeral_storage_gib must be an integer from 21 through 200."
   }
 }
+
+
+variable "enable_ec2_session_pool" {
+  description = "Provision the private ECS-on-EC2 session pool (launch template, autoscaling group, fleet controller, AMI canary). Off by default. Enabling the pool does NOT move sessions onto it: session_backend selects the backend, and EC2 session launches are refused until host admission is implemented."
+  type        = bool
+  default     = false
+}
+
+variable "session_backend" {
+  description = "Backend for NEW investigation sessions. 'FARGATE' is the default and the only backend that currently launches sessions. 'EC2' is rejected by create-investigation because fail-closed one-session-per-host admission is not implemented; it is accepted here only so the selector can be reviewed and plumbed ahead of that work."
+  type        = string
+  default     = "FARGATE"
+
+  validation {
+    condition     = contains(["FARGATE", "EC2"], var.session_backend)
+    error_message = "session_backend must be FARGATE or EC2."
+  }
+
+  validation {
+    condition     = var.session_backend == "FARGATE" || var.enable_ec2_session_pool
+    error_message = "session_backend = \"EC2\" requires enable_ec2_session_pool = true."
+  }
+}
+
+variable "ec2_pool_instance_type" {
+  description = "Instance type for session pool hosts. Must be x86_64 to match the published session image, which .tekton/rosa-boundary-push.yaml builds for linux/x86_64 only. Changing this requires re-deriving ec2_session_task_cpu and ec2_session_task_memory_mib."
+  type        = string
+  default     = "m7i.large"
+
+  validation {
+    condition     = !can(regex("^[a-z]+[0-9]+g[a-z]*\\.", var.ec2_pool_instance_type))
+    error_message = "ec2_pool_instance_type must be an x86_64 family: the published session image is built for linux/x86_64 only, so a Graviton (arm64) instance cannot run it."
+  }
+}
+
+variable "ec2_pool_min_size" {
+  description = "Minimum number of hosts when the pool is enabled."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.ec2_pool_min_size >= 0
+    error_message = "ec2_pool_min_size must not be negative."
+  }
+}
+
+variable "ec2_pool_max_size" {
+  description = "Maximum number of hosts. Bounds both cost and the blast radius of a scale-out loop."
+  type        = number
+  default     = 4
+
+  validation {
+    condition     = var.ec2_pool_max_size >= 1
+    error_message = "ec2_pool_max_size must be at least 1."
+  }
+
+  validation {
+    condition     = var.ec2_pool_max_size >= var.ec2_pool_min_size
+    error_message = "ec2_pool_max_size must be greater than or equal to ec2_pool_min_size."
+  }
+}
+
+variable "ec2_pool_ready_floor" {
+  description = "Target number of ready, unused hosts the fleet controller keeps available for session starts."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.ec2_pool_ready_floor >= 0
+    error_message = "ec2_pool_ready_floor must not be negative."
+  }
+}
+
+variable "ec2_pool_cpu_target" {
+  description = "Average CPU utilisation target for the CPU scale-out policy."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.ec2_pool_cpu_target > 0 && var.ec2_pool_cpu_target < 100
+    error_message = "ec2_pool_cpu_target must be between 1 and 99."
+  }
+}
+
+variable "ec2_pool_memory_target" {
+  description = "Average mem_used_percent target for the memory scale-out policy. Requires the CloudWatch agent configured by the bootstrap template."
+  type        = number
+  default     = 70
+
+  validation {
+    condition     = var.ec2_pool_memory_target > 0 && var.ec2_pool_memory_target < 100
+    error_message = "ec2_pool_memory_target must be between 1 and 99."
+  }
+}
+
+variable "ec2_pool_warmup_seconds" {
+  description = "Instance warm-up for both target tracking policies. Should exceed boot plus ECS agent registration."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.ec2_pool_warmup_seconds >= 60
+    error_message = "ec2_pool_warmup_seconds must be at least 60."
+  }
+}
+
+variable "ec2_pool_root_volume_gib" {
+  description = "Encrypted, delete-on-termination root volume size. Must hold the session image plus task scratch; ephemeral_storage is a Fargate-only setting and does not apply on EC2."
+  type        = number
+  default     = 100
+
+  validation {
+    condition     = var.ec2_pool_root_volume_gib >= 30 && var.ec2_pool_root_volume_gib <= 1000
+    error_message = "ec2_pool_root_volume_gib must be between 30 and 1000."
+  }
+}
+
+variable "ec2_pool_ebs_kms_key_arn" {
+  description = "Customer managed KMS key for host root volumes. Empty uses the AWS managed aws/ebs key. The exec-session key in kms.tf is not suitable: its policy grants logs and ecs-tasks, not EC2/EBS."
+  type        = string
+  default     = ""
+}
+
+variable "ec2_session_task_cpu" {
+  description = "Task-level CPU units for the EC2 base task definition. Sized to the whole instance so ECS cannot pack a second task onto a host. Re-derive when ec2_pool_instance_type changes."
+  type        = number
+  default     = 2048
+
+  validation {
+    condition     = var.ec2_session_task_cpu >= 1024
+    error_message = "ec2_session_task_cpu must be at least 1024 to hold the session container and sidecar."
+  }
+}
+
+variable "ec2_session_task_memory_mib" {
+  description = "Task-level hard memory limit for the EC2 base task definition, in MiB. Set below the instance's ECS-registered memory so the task can be placed, but high enough that a second task cannot fit. Re-derive when ec2_pool_instance_type changes."
+  type        = number
+  default     = 7168
+
+  validation {
+    condition     = var.ec2_session_task_memory_mib >= 2048
+    error_message = "ec2_session_task_memory_mib must be at least 2048 to match the Fargate session footprint."
+  }
+}
+
+variable "ec2_ami_refresh_schedule" {
+  description = "EventBridge Scheduler expression for the AL2023 ECS-optimized AMI check."
+  type        = string
+  default     = "rate(6 hours)"
+}
+
+variable "ec2_canary_baseline_schedule" {
+  description = "EventBridge Scheduler expression for the unattended S3 Files baseline canary. Alarm thresholds assume an hourly baseline."
+  type        = string
+  default     = "rate(1 hour)"
+}
+
+variable "ec2_canary_max_retries" {
+  description = "Bounded retries for a candidate canary run before promotion is abandoned and an alarm is raised."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.ec2_canary_max_retries >= 1 && var.ec2_canary_max_retries <= 10
+    error_message = "ec2_canary_max_retries must be between 1 and 10."
+  }
+}
+
+variable "ec2_pool_rollout_batch" {
+  description = "Maximum hosts retired concurrently during an AMI rollout. Replacement capacity launches before retirement begins."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.ec2_pool_rollout_batch >= 1
+    error_message = "ec2_pool_rollout_batch must be at least 1."
+  }
+}
+
+variable "ec2_pool_max_host_age_days" {
+  description = "Maximum tolerated host age before the fleet controller reports the host as overdue for patching."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.ec2_pool_max_host_age_days >= 1
+    error_message = "ec2_pool_max_host_age_days must be at least 1."
+  }
+}

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Rendered by Terraform (deploy/regional/ecs-ec2.tf) into the launch template
+# user data. Terraform interpolations are $${...}-escaped where a literal shell
+# expansion is intended, so read this file as a template, not as a script.
+#
+# This bootstrap is deliberately reproducible and AMI-independent: it only
+# configures the AWS-published ECS-optimized AL2023 AMI. Nothing here bakes an
+# image, installs a session tool, or grants access to customer resources.
+set -euo pipefail
+
+# ECS_AWSVPC_BLOCK_IMDS stops tasks on awsvpc ENIs from reaching instance
+# metadata, so a session container cannot read the host's credentials. The
+# node role carries no investigation permissions either, so this is defence in
+# depth rather than the only control.
+#
+# The pool attribute is what keeps foreign workloads off these hosts: session
+# and canary task definitions carry a matching placement constraint.
+{
+  echo "ECS_CLUSTER=${cluster_name}"
+  # Sessions and the canary use awsvpc (private per-task ENIs). On EC2 the agent
+  # only provisions task ENIs when this is set; without it awsvpc tasks fail
+  # with "Timeout waiting for network interface provisioning to complete".
+  echo "ECS_ENABLE_TASK_ENI=true"
+  echo "ECS_AWSVPC_BLOCK_IMDS=true"
+  echo "ECS_ENABLE_TASK_IAM_ROLE=true"
+  echo "ECS_ENABLE_TASK_IAM_ROLE_NETWORK_HOST=false"
+  echo "ECS_DISABLE_PRIVILEGED=true"
+  echo "ECS_ENABLE_SPOT_INSTANCE_DRAINING=false"
+  echo 'ECS_INSTANCE_ATTRIBUTES={"${pool_attribute_key}":"${pool_attribute_value}"}'
+} >>/etc/ecs/ecs.config
+
+# The memory scale-out policy tracks mem_used_percent rolled up by
+# AutoScalingGroupName, which EC2 itself does not publish. Without this agent
+# that policy has no metric and its alarm treats missing data as breaching.
+dnf install -y amazon-cloudwatch-agent
+
+cat >/opt/aws/amazon-cloudwatch-agent/etc/boundary-session-pool.json <<'CWAGENT_CONFIG'
+{
+  "agent": {
+    "metrics_collection_interval": 60,
+    "omit_hostname": true
+  },
+  "metrics": {
+    "namespace": "${cwagent_namespace}",
+    "append_dimensions": {
+      "AutoScalingGroupName": "$${aws:AutoScalingGroupName}",
+      "InstanceId": "$${aws:InstanceId}"
+    },
+    "aggregation_dimensions": [
+      [
+        "AutoScalingGroupName"
+      ]
+    ],
+    "metrics_collected": {
+      "mem": {
+        "measurement": [
+          "mem_used_percent"
+        ],
+        "metrics_collection_interval": 60
+      }
+    }
+  }
+}
+CWAGENT_CONFIG
+
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+    -a fetch-config \
+    -m ec2 \
+    -s \
+    -c file:/opt/aws/amazon-cloudwatch-agent/etc/boundary-session-pool.json
+
+systemctl enable --now amazon-cloudwatch-agent
+
+# Do NOT start/stop/restart ecs.service from here. On the ECS-optimized AL2023
+# AMI ecs.service is enabled and ordered After=cloud-final.service, so it starts
+# on its own AFTER this user-data has written /etc/ecs/ecs.config and reads the
+# settings above. Issuing `systemctl restart/start ecs` during cloud-init races
+# systemd's own boot-time job for the unit: the job is reported "canceled", the
+# agent never starts, and the host never registers until a reboot (observed as
+# canary host_launch timeouts and failed pool scale-out). Writing the config is
+# sufficient; the normal ordered start applies it on first boot.

@@ -348,7 +348,7 @@ run "output_contract_is_complete_and_stable" {
   # The pre-existing shared identity contract keeps its shape: the content
   # identities are published separately, not folded into it.
   assert {
-    condition     = length(output.roles) == 10 && output.roles.s3_replication == null
+    condition     = length(output.roles) == 15 && output.roles.s3_replication == null && output.roles.ec2_node == null
     error_message = "The shared_roles contract must not change shape when content identities are added."
   }
 }

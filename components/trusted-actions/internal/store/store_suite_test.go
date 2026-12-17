@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -109,8 +108,8 @@ func testCreateExecution(t *testing.T, s Store) {
 	}
 
 	out, err := s.GetExecutionOutput(ctx, exec.ID)
-	if err == nil {
-		t.Errorf("GetExecutionOutput: expected error (no output), got nil")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("GetExecutionOutput: expected ErrNotFound (no output), got %v", err)
 	}
 	if out != nil {
 		t.Errorf("GetExecutionOutput: got %v, want nil", out)
@@ -315,8 +314,8 @@ func testUpdateExecutionStatus(t *testing.T, s Store) {
 	}
 
 	out, err := s.GetExecutionOutput(ctx, exec.ID)
-	if err == nil {
-		t.Errorf("GetExecutionOutput: expected error, got nil")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("GetExecutionOutput: expected ErrNotFound, got %v", err)
 	}
 	if out != nil {
 		t.Errorf("ExecutionOutput: got %v, want nil", out)
@@ -352,8 +351,8 @@ func testUpdateExecutionWithFailedStatus(t *testing.T, s Store) {
 	}
 
 	out, err := s.GetExecutionOutput(ctx, exec.ID)
-	if err == nil {
-		t.Errorf("GetExecutionOutput: expected error, got nil")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("GetExecutionOutput: expected ErrNotFound, got %v", err)
 	}
 	if out != nil {
 		t.Errorf("ExecutionOutput: got %v, want nil", out)
@@ -392,8 +391,8 @@ func testUpdateExecutionStatusAndOutput(t *testing.T, s Store) {
 func testUpdateExecutionStatusNotFound(t *testing.T, s Store) {
 	t.Helper()
 	err := s.UpdateExecutionWithResult(context.Background(), uuid.New(), "succeeded", "", nil, nil)
-	if !strings.Contains(err.Error(), ErrNotFound.Error()) {
-		t.Errorf("expected ErrNotFound in error chain, got %v", err)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("expected ErrNotFound, got %v", err)
 	}
 }
 

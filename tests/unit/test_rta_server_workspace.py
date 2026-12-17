@@ -4,7 +4,11 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / "hcp-terraform/rosa-boundary/main.tf").read_text()
-TA_SOURCE = (ROOT / "hcp-terraform/rosa-trusted-actions/main.tf").read_text()
+TA_MAIN = (ROOT / "hcp-terraform/rosa-trusted-actions/main.tf").read_text()
+TA_SOURCE = (
+    (ROOT / "hcp-terraform/rosa-trusted-actions/stage.tf").read_text()
+    + (ROOT / "hcp-terraform/rosa-trusted-actions/prod.tf").read_text()
+)
 # terraform fmt keeps workspace declarations/closing braces at four spaces.
 WORKSPACE_BLOCK = re.compile(r"^    ([\w-]+) = \{\n(.*?)^    \}", re.M | re.S)
 WORKSPACES = dict(WORKSPACE_BLOCK.findall(SOURCE))
@@ -50,6 +54,14 @@ def test_each_origin_matches_the_declared_ta_hostname():
     for environment, hostnames in ta_origins.items():
         assert len(hostnames) == 1, (environment, hostnames)
         assert ORIGINS[environment] == "https://" + next(iter(hostnames)), environment
+
+
+def test_module_is_wired_to_both_stage_and_prod_workspaces():
+    merge_call = re.search(r"workspaces\s*=\s*merge\(([^)]*)\)", TA_MAIN)
+    assert merge_call, "workspaces = merge(...) not found in rosa-trusted-actions/main.tf"
+    args = merge_call.group(1)
+    assert "local.stage_workspaces" in args, args
+    assert "local.prod_workspaces" in args, args
 
 
 def test_no_credential_or_timeout_overrides_are_added():

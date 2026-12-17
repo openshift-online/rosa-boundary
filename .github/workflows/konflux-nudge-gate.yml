@@ -28,7 +28,7 @@ name: Konflux nudge gate
 on:
   pull_request:
     paths:
-      - hcp-terraform/rosa-trusted-actions/main.tf
+      - hcp-terraform/rosa-trusted-actions/stage.tf
       - scripts/konflux-nudge-gate.py
       - .github/workflows/konflux-nudge-gate.yml
 

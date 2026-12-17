@@ -107,6 +107,20 @@ func TestAPIHandler_Describe(t *testing.T) {
 	}
 }
 
+func TestWriteActionsRejectDryRun(t *testing.T) {
+	for _, action := range []string{"rollout-restart", "delete", "aws-reboot"} {
+		t.Run(action, func(t *testing.T) {
+			handler := newTestHandler(t)
+			req := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(`{"audit_reference_link":"test", "dry_run":true}`))
+			w := httptest.NewRecorder()
+			handler.CreateExecution(w, req, action)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "does not support dry run") {
+				t.Fatalf("unexpected response: %d %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
 func TestAPIHandler_CreateExecution(t *testing.T) {
 	handler := newTestHandler(t)
 	const incidentURL = "https://example.pagerduty.com/incidents/PABC123"

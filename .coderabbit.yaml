@@ -24,6 +24,9 @@ reviews:
     - "!**/go.sum"
     - "!**/.gitignore"
   path_instructions:
+    - path: "**/*.{go,py,sh,ts,js}"
+      instructions: |
+        - Flag magic primitives that select behavior or policy (for example, a handler branching on a literal action name) as unacceptable. Use the declared contract, typed capability, or catalog policy instead. Moving the literal to a constant does not fix a misplaced special case.
     - path: "cmd/**/*.go"
       instructions: |
         - Review CLI interface and user experience (Cobra commands)

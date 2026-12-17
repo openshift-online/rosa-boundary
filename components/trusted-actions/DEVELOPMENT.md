@@ -67,6 +67,39 @@ go run ./cmd/server --listen-addr=127.0.0.1:8080
 
 Mock auth grants a development identity without checking caller credentials. Never expose this mode or point it at real clusters or AWS. It does not exercise OCM or Backplane. In another shell, check `curl -fsS http://127.0.0.1:8080/health`, then use the [CLI quickstart](README.md#quick-start) against `http://127.0.0.1:8080` with `--token local` and `--cluster local` for a read-only `get`. With no database URL or IAM database settings, the server uses a local SQLite file; don't rely on it surviving an ephemeral environment.
 
+### Try an action from a PR
+
+Run **both the server and `rta` from the PR checkout**. A newly built CLI pointed at a deployed server can only run actions that server already knows. To keep a docs branch separate, for example:
+
+```bash
+# From the repository root; substitute the PR number you want to test.
+git fetch origin pull/993/head
+git worktree add --detach ../ta-pr-test FETCH_HEAD
+cd ../ta-pr-test/components/trusted-actions
+go test ./internal/actions ./internal/catalog ./internal/handlers
+```
+
+Choose what you want to prove:
+
+- **Action behavior only:** use [Running locally](#running-locally). `make itest-up` supplies `integration/.kind-kubeconfig`; use its absolute path for `ROSA_TA_KUBECONFIG`. The kubeconfig, not `--cluster`, determines which cluster receives the request. Use only disposable fixtures. For AWS actions, point `ROSA_TA_AWS_ENDPOINT_URL` at the local emulator and set `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to its test values (`AWS_SESSION_TOKEN` if required). Every cluster ID then uses the same emulator account. This does not test per-cluster credentials.
+- **Real stage authorization and cluster access:** use [integrated OCM and Backplane development](#integrated-ocm-and-backplane-development) below. Leave `ROSA_TA_KUBECONFIG` and `ROSA_TA_AWS_ENDPOINT_URL` unset. For AWS actions this selects short-lived, cluster-specific Backplane credentials, not your shell's static AWS credentials. If a proxy is required, set `ROSA_TA_BACKPLANE_PROXY_URL`; AWS uses it unless `ROSA_TA_AWS_PROXY_URL` is set. AWS writes are denied unless explicitly allowed by `ROSA_TA_AWS_ALLOWED_OPERATIONS`; leave it empty for reads.
+
+Once the integrated server is running, open a second shell in the same PR component directory. For example, for PR #993, first discover the action without changing anything:
+
+```bash
+export RTA_SERVER=http://127.0.0.1:8080
+go run ./cmd/rta action describe rollout-restart
+```
+
+For a live restart, confirm the stage cluster ID, an approved disposable Deployment in an allowed namespace, and the audit reference **before** running this once as a caller authorized for `rollout-restart`:
+
+```bash
+go run ./cmd/rta action run rollout-restart --cluster "${CLUSTER_ID:?}" \
+  --audit-reference-link "${AUDIT_REF:?}" --param namespace="${NAMESPACE:?}" --param name="${DEPLOYMENT:?}"
+```
+
+Success means the pod template was patched, not that the rollout finished. Run the read-only `get` printed in the result against the same server. Match the restart timestamp, then wait for `status.observedGeneration` to match `metadata.generation` and updated, total and available replicas to match the desired count. Repeat the read, not the restart. Stop the local server afterward; if you started the kind/emulator stack, run `make itest-down` from the same checkout before removing the worktree.
+
 ### Integrated OCM and Backplane development
 
 Use `ocm login --use-auth-code --url https://api.stage.openshift.com` and run an authorized local [Backplane API checkout](https://gitlab.cee.redhat.com/service/backplane-api). `ocmconfig` uses your OCM configuration for calls to OCM and Backplane, but still validates incoming JWTs using JWKS. An ordinary developer credential cannot call the deployed Backplane `trustedactions` endpoint. In the local Backplane checkout, use the same OCM identity (local OCM config, with `self_access_review` rather than privileged `access_review`), allow your test role and OCM username in `trustedActionsAllowedRoles` and `trustedActionsAllowedUsernames`, then follow Backplane's `make dev-certs` and `make run-local` instructions. Keep any local token material out of version control.
@@ -76,6 +109,14 @@ ROSA_TA_AUTH=ocmconfig \
 ROSA_TA_BACKPLANE_URL=https://localhost:8001 \
 go run ./cmd/server --config-file=config/config.yaml --listen-addr=127.0.0.1:8080 --log-level=debug
 ```
+
+Verify `ocm config get url` reports `https://api.stage.openshift.com` and `ocm get /api/clusters_mgmt/v1/clusters/"${CLUSTER_ID:?}"` identifies the intended ready cluster. Use `ROSA_TA_JWK_CERT_URL` for the trusted signing keys of the caller's token issuer if the default does not match. A successful OCM lookup is not proof of Backplane authorization.
+
+You do not need to run Backplane locally if you have access to the deployed stage Trusted Actions endpoint. Set `ROSA_TA_BACKPLANE_URL=https://api.stage.backplane.openshift.com` (the API destination). If your network requires a forward proxy, set `ROSA_TA_BACKPLANE_PROXY_URL` to the approved **proxy** address, not the Backplane API address. `ocm backplane config get url` and `ocm backplane config get proxy-url` show the corresponding CLI settings; the TA server has its own configuration. Verify connectivity and authorization with `rta action run get` on the intended workload before requesting a restart: `/health` alone does not contact Backplane.
+
+If your environment uses `HTTPS_PROXY`, export it in the shell that starts the **server**; setting it only for `rta` does not route the worker's Backplane request. With `ROSA_TA_BACKPLANE_PROXY_URL` unset, the default HTTP transport uses the environment proxy. A worker error `backplane returned status 403` is different from a connection timeout: check the caller's permission to use the stage Trusted Actions endpoint before attempting a write.
+
+For approved stage **service clients**, use `ROSA_TA_AUTH=enabled` with the roles config, stage `ROSA_TA_OCM_BASE_URL` and approved HTTPS `ROSA_TA_BACKPLANE_URL`. Supply `ROSA_TA_OCM_CLIENT_ID` / `ROSA_TA_OCM_CLIENT_SECRET` and `ROSA_TA_BACKPLANE_CLIENT_ID` / `ROSA_TA_BACKPLANE_CLIENT_SECRET` through your secret manager, not the repo. These authenticate the server's outbound requests; the CLI still needs the caller's valid token. See [`.env.example`](.env.example) for variable names, not stage credentials.
 
 Check health as above, then use a valid OCM token and an approved test cluster with the CLI quickstart. `ROSA_TA_AUTH` overrides are for local development or CI only. See [server configuration](ARCHITECTURE.md#configuration-file) and `go run ./cmd/server --help`.
 

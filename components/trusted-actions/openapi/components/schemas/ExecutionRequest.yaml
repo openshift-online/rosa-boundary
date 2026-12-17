@@ -29,4 +29,4 @@ properties:
   dry_run:
     type: boolean
     default: false
-    description: Execute the TA's dry_run_action instead (preview)
+    description: Write actions do not support dry runs. Setting dry_run to true for a write action returns HTTP 400.

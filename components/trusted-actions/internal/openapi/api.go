@@ -465,7 +465,7 @@ type ExecutionRequest struct {
 	// Example: https://example.pagerduty.com/incidents/PABC123
 	AuditReferenceLink string `json:"audit_reference_link"`
 
-	// DryRun Execute the TA's dry_run_action instead (preview)
+	// DryRun Write actions do not support dry runs. Setting dry_run to true for a write action returns HTTP 400.
 	DryRun *bool `json:"dry_run,omitempty"`
 
 	// Force Bypass write cooldown and max-concurrent limits
@@ -515,7 +515,7 @@ type TrustedAction struct {
 	// Example: List pods with status, restarts, age, and node placement
 	Description string `json:"description"`
 
-	// DryRunAction Name of a read TA to execute when dry_run is set
+	// DryRunAction Optional name of a related read action. The server does not invoke it automatically.
 	//
 	// Example:
 	DryRunAction *string `json:"dry_run_action,omitempty"`

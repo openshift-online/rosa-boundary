@@ -2,6 +2,8 @@
 
 This document describes the testing strategy, conventions, and tools for the ROSA Trusted Actions Server.
 
+To exercise an unmerged action through `rta`, see [Try an action from a PR](DEVELOPMENT.md#try-an-action-from-a-pr) for the disposable kubeconfig/emulator path and the authenticated OCM stage/Backplane path.
+
 ## Running Tests
 
 ```bash
@@ -128,6 +130,54 @@ make test-integration
 ```
 
 The integration test script (`scripts/test-api.sh`) sends HTTP requests to the running server and validates responses.
+
+### Manual rollout restart on kind (Podman)
+
+Use this smoke test to run the branch's API and CLI against a real Kubernetes Deployment without OCM, Backplane, or AWS. On macOS with Podman, kind, and kubectl installed, set up a disposable cluster once:
+
+```bash
+podman machine init --rootful kind
+podman machine start kind
+KIND_EXPERIMENTAL_PROVIDER=podman kind create cluster
+kubectl cluster-info --context kind-kind
+```
+
+If `kind-kind` already exists, skip creation and run only the `cluster-info` check. From `components/trusted-actions/`, run the following in Bash. The mock-auth server must stay on loopback: its kubeconfig selects the actual target, **not** the CLI's `--cluster local` label.
+
+```bash
+(
+  set -eu
+  umask 077
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  go build -o "$tmp/" ./cmd/server ./cmd/rta
+  cd "$tmp"
+  kubectl config view --context kind-kind --minify --flatten --raw > kubeconfig
+  k() { kubectl --kubeconfig "$PWD/kubeconfig" --context kind-kind "$@"; }
+  ns=ta-restart-smoke-$(date +%s)
+  k create namespace "$ns"
+  trap 'k delete namespace "$ns"; rm -rf "$tmp"' EXIT
+  env -i PATH="$PATH" HOME="$PWD" ROSA_TA_AUTH=disabled \
+    ROSA_TA_KUBECONFIG="$PWD/kubeconfig" ROSA_TA_AWS_ENDPOINT_URL=http://127.0.0.1:1 \
+    ./server --listen-addr=127.0.0.1:38671 >server.log 2>&1 &
+  pid=$!
+  trap 'kill "$pid" 2>/dev/null || :; k delete namespace "$ns"; rm -rf "$tmp"' EXIT
+  rta() { ./rta --server http://127.0.0.1:38671 --token local action run "$@"; }
+
+  k -n "$ns" create deployment probe --image=registry.k8s.io/pause:3.10
+  k -n "$ns" rollout status deployment/probe --timeout=90s
+  k -n "$ns" get pods
+  curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:38671/health
+  kill -0 "$pid" || { tail server.log; exit 1; }
+  rta rollout-restart --cluster local -l kind-smoke --param namespace="$ns" --param name=probe
+  k -n "$ns" rollout status deployment/probe --timeout=90s
+  k -n "$ns" get pods
+  rta get --cluster local -l kind-smoke --param group=apps --param version=v1 \
+    --param resource=deployments --param namespace="$ns" --param name=probe
+)
+```
+
+Check that the restart succeeded, the pod name changed, and the replacement is Ready. In the final `get`, the template's `kubectl.kubernetes.io/restartedAt` must match the action result, the observed generation must match the Deployment generation, and updated and available replicas must both be 1. The test removes its namespace and local server files but leaves the cluster and Podman machine running for reuse.
 
 ## CI Integration
 

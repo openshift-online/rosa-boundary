@@ -19,7 +19,7 @@ allOf:
         example: 0
       dry_run_action:
         type: string
-        description: Name of a read TA to execute when dry_run is set
+        description: Optional name of a related read action. The server does not invoke it automatically.
         example: ''
       params:
         type: array

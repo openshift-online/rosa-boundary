@@ -35,6 +35,20 @@ This is **best-effort polling**, not a lossless event feed or a live stdout stre
 
 To run the server locally, follow [Running locally](DEVELOPMENT.md#running-locally). For deployed environments, see the [Trusted Actions deployment guide](docs/deployment.md).
 
+## Restart a workload
+
+The same roles that can request `delete` can request a restart of one Deployment in an allowed namespace:
+
+```sh
+rta action run rollout-restart --cluster <id> --audit-reference-link <ticket> --param namespace=<namespace> --param name=<name>
+```
+
+Use `--param resource=statefulsets` or `--param resource=daemonsets` for those controllers. Success means the pod template was patched, not that the rollout finished. Use the read-only `rta action run get` command printed in the result with the same cluster and audit reference. Repeat the read, not the restart. No kubeconfig is needed.
+
+Match the pod template's `kubectl.kubernetes.io/restartedAt` annotation to the timestamp in the restart result. Wait for `status.observedGeneration` to catch up to `metadata.generation` before interpreting the counters. For a Deployment, the rollout is complete when `status.updatedReplicas`, `status.replicas`, and `status.availableReplicas` all equal `spec.replicas`. A `Progressing=False` condition with reason `ProgressDeadlineExceeded` means it stalled. A different restart timestamp means another change superseded this request.
+
+DaemonSets report `updatedNumberScheduled` and `numberAvailable` against `desiredNumberScheduled`; StatefulSets report revision and replica counts. A paused Deployment, a partitioned StatefulSet, or an OnDelete strategy can intentionally leave pods unchanged.
+
 ## Develop and operate
 
 - [Architecture and design constraints](ARCHITECTURE.md) · [Generated architecture reference](../../openwiki/architecture/trusted-actions-overview.md)

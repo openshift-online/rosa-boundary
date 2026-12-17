@@ -58,6 +58,11 @@ locals {
     PROD_OIDC_CLIENT_ID       = var.prod_keycloak_issuer_url != "" ? var.prod_oidc_client_id : ""
 
     INVESTIGATION_EXPIRY_HOURS = tostring(var.investigation_grace_period_hours)
+
+    SESSION_BACKEND = var.session_backend
+    TASK_DEFINITION_EC2 = (
+      var.enable_ec2_session_pool ? aws_ecs_task_definition.rosa_boundary_ec2[0].family : ""
+    )
   }
 
 }

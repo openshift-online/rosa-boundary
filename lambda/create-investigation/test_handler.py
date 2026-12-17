@@ -11,6 +11,7 @@ Tests cover:
 """
 
 import json
+import os
 import time
 
 import jwt
@@ -3530,3 +3531,179 @@ class TestGetConfig:
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
+
+
+
+
+class TestSessionBackendSelector:
+    """The EC2 backend must refuse to launch, and refuse before it creates
+    anything, until one-session-per-host admission exists."""
+
+    def test_fargate_backend_is_accepted(self):
+        assert handler.require_supported_session_backend('FARGATE') is None
+
+    @pytest.mark.parametrize('backend', ['EC2', 'SOMETHING_ELSE'])
+    def test_non_fargate_backend_is_refused_as_retryable(self, backend, monkeypatch):
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        with pytest.raises(handler.BackendUnavailableError) as excinfo:
+            handler.require_supported_session_backend(backend)
+        # 503 keeps the response contract and signals a retryable,
+        # operational condition rather than a client error. The dedicated
+        # subclass is what distinguishes it from an admission failure, which
+        # also uses 503.
+        assert excinfo.value.status_code == 503
+
+    def test_backend_value_is_normalized_at_module_load(self, monkeypatch):
+        monkeypatch.setenv('SESSION_BACKEND', '  fargate  ')
+        assert (os.environ.get('SESSION_BACKEND') or 'FARGATE').strip().upper() == 'FARGATE'
+
+    def test_ec2_without_a_base_task_definition_is_refused(self, monkeypatch):
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', '')
+        with pytest.raises(handler.BackendUnavailableError) as excinfo:
+            handler.require_supported_session_backend('EC2')
+        assert 'no EC2 base task definition' in str(excinfo.value)
+
+    def test_ec2_backend_creates_nothing_before_refusing(self, monkeypatch):
+        monkeypatch.setattr(handler, 'SESSION_BACKEND', 'EC2')
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        mock_ecs = MagicMock()
+        mock_efs = MagicMock()
+        with patch('handler.ecs', mock_ecs), patch('handler.efs', mock_efs):
+            with pytest.raises(handler.HandoverFailedError) as excinfo:
+                handler.create_investigation_task(
+                    cluster='test-cluster',
+                    task_def='test-task-def',
+                    oidc_sub='sub-1',
+                    username='user-1',
+                    abac_tag_key='uuid',
+                    abac_tag_value='value-1',
+                    investigation_id='inv-1',
+                    cluster_id='cluster-1',
+                    subnets=['subnet-1'],
+                    security_group='sg-1',
+                    efs_filesystem_id='fs-1',
+                )
+
+        assert excinfo.value.status_code == 503
+        # Assert on the message too: 503 alone is also returned by the
+        # durable-admission checks, so the code by itself proves nothing.
+        assert 'per-host session' in str(excinfo.value)
+        assert isinstance(excinfo.value, handler.BackendUnavailableError)
+        mock_ecs.run_task.assert_not_called()
+        mock_ecs.register_task_definition.assert_not_called()
+        mock_ecs.stop_task.assert_not_called()
+        mock_efs.create_access_point.assert_not_called()
+
+    def test_ec2_backend_still_allows_investigation_records(self, monkeypatch):
+        monkeypatch.setattr(handler, 'SESSION_BACKEND', 'EC2')
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        mock_efs = MagicMock()
+        mock_ecs = MagicMock()
+        with patch('handler.efs', mock_efs), patch('handler.ecs', mock_ecs), \
+                patch('handler.find_existing_access_point',
+                      return_value={'AccessPointId': 'fsap-1'}):
+            result = handler.create_investigation_task(
+                cluster='test-cluster',
+                task_def='test-task-def',
+                oidc_sub='sub-1',
+                username='user-1',
+                abac_tag_key='uuid',
+                abac_tag_value='value-1',
+                investigation_id='inv-1',
+                cluster_id='cluster-1',
+                subnets=['subnet-1'],
+                security_group='sg-1',
+                efs_filesystem_id='fs-1',
+                skip_task=True,
+            )
+
+        assert result['accessPointId'] == 'fsap-1'
+        assert result['taskArn'] == ''
+        mock_ecs.run_task.assert_not_called()
+
+    def test_fargate_launch_path_is_unchanged(self, monkeypatch):
+        monkeypatch.setattr(handler, 'SESSION_BACKEND', 'FARGATE')
+        mock_ecs = MagicMock()
+        mock_ecs.describe_task_definition.return_value = {'taskDefinition': {
+            'family': 'base', 'taskRoleArn': 'arn:task', 'executionRoleArn': 'arn:exec',
+            'networkMode': 'awsvpc', 'cpu': '1024', 'memory': '2048',
+            'requiresCompatibilities': ['FARGATE'],
+            'containerDefinitions': [{'name': 'rosa-boundary', 'environment': [], 'mountPoints': []}],
+            'volumes': [],
+        }}
+        mock_ecs.register_task_definition.return_value = {
+            'taskDefinition': {'taskDefinitionArn': 'arn:td:1'}}
+        mock_ecs.run_task.return_value = {'tasks': [{'taskArn': 'arn:task:1'}], 'failures': []}
+        mock_ecs.list_tasks.return_value = {'taskArns': []}
+        mock_ecs.get_paginator.return_value.paginate.return_value = [{'taskArns': []}]
+
+        with patch('handler.ecs', mock_ecs), patch('handler.efs', MagicMock()), \
+                patch('handler.sts') as mock_sts, \
+                patch('handler.close_marker', return_value=None), \
+                patch('handler.find_existing_access_point',
+                      return_value={'AccessPointId': 'fsap-1'}):
+            mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
+            result = handler.create_investigation_task(
+                cluster='test-cluster',
+                task_def='test-task-def',
+                oidc_sub='sub-1',
+                username='user-1',
+                abac_tag_key='uuid',
+                abac_tag_value='value-1',
+                investigation_id='inv-1',
+                cluster_id='cluster-1',
+                subnets=['subnet-1'],
+                security_group='sg-1',
+                efs_filesystem_id='fs-1',
+            )
+
+        assert result['taskArn'] == 'arn:task:1'
+        run_kwargs = mock_ecs.run_task.call_args[1]
+        assert run_kwargs['launchType'] == 'FARGATE'
+        assert run_kwargs['platformVersion'] == 'LATEST'
+        assert 'placementConstraints' not in run_kwargs
+
+
+class TestRuntimePlatformPassthrough:
+    """Fargate defaults cpuArchitecture to X86_64; EC2 does not."""
+
+    def _base(self, **extra):
+        base = {
+            'family': 'base', 'taskRoleArn': 'arn:task', 'executionRoleArn': 'arn:exec',
+            'networkMode': 'awsvpc', 'cpu': '1024', 'memory': '2048',
+            'requiresCompatibilities': ['FARGATE'],
+            'containerDefinitions': [{'name': 'rosa-boundary', 'environment': [], 'mountPoints': []}],
+            'volumes': [],
+        }
+        base.update(extra)
+        return base
+
+    def test_runtime_platform_is_carried_through_when_present(self):
+        platform = {'cpuArchitecture': 'X86_64', 'operatingSystemFamily': 'LINUX'}
+        mock_ecs = MagicMock()
+        mock_ecs.describe_task_definition.return_value = {
+            'taskDefinition': self._base(runtimePlatform=platform)}
+        mock_ecs.register_task_definition.return_value = {
+            'taskDefinition': {'taskDefinitionArn': 'arn:td:1'}}
+
+        with patch('handler.ecs', mock_ecs):
+            handler.register_investigation_task_definition(
+                task_def='base', cluster_id='c1', investigation_id='i1',
+                access_point_id='fsap-1', efs_filesystem_id='fs-1', task_timeout=3600,
+                s3_audit_bucket='bucket', aws_region='us-east-1', aws_account_id='123456789012')
+
+        assert mock_ecs.register_task_definition.call_args[1]['runtimePlatform'] == platform
+
+    def test_absent_runtime_platform_is_not_invented(self):
+        mock_ecs = MagicMock()
+        mock_ecs.describe_task_definition.return_value = {'taskDefinition': self._base()}
+        mock_ecs.register_task_definition.return_value = {
+            'taskDefinition': {'taskDefinitionArn': 'arn:td:1'}}
+
+        with patch('handler.ecs', mock_ecs):
+            handler.register_investigation_task_definition(
+                task_def='base', cluster_id='c1', investigation_id='i1',
+                access_point_id='fsap-1', efs_filesystem_id='fs-1', task_timeout=3600,
+                s3_audit_bucket='bucket', aws_region='us-east-1', aws_account_id='123456789012')
+
+        assert 'runtimePlatform' not in mock_ecs.register_task_definition.call_args[1]

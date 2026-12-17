@@ -83,6 +83,11 @@ ECS_CLUSTER = os.environ.get('ECS_CLUSTER')
 TASK_DEFINITION = os.environ.get('TASK_DEFINITION')
 SUBNETS = os.environ.get('SUBNETS', '').split(',')
 SECURITY_GROUP = os.environ.get('SECURITY_GROUP')
+# ROSAENG-77370: regional backend selector for new sessions. FARGATE is the
+# default and currently the only backend that may launch a session; see
+# require_supported_session_backend below.
+SESSION_BACKEND = (os.environ.get('SESSION_BACKEND') or 'FARGATE').strip().upper()
+TASK_DEFINITION_EC2 = os.environ.get('TASK_DEFINITION_EC2', '')
 EFS_FILESYSTEM_ID = os.environ.get('EFS_FILESYSTEM_ID')
 SHARED_ROLE_ARN = os.environ.get('SHARED_ROLE_ARN')
 REQUIRED_GROUPS = [g.strip() for g in os.environ.get('REQUIRED_GROUPS', '').split(',') if g.strip()]
@@ -330,6 +335,10 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
     except HandoverFailedError as e:
         if task_creation_outcome is not None and e.status_code == 409:
             task_creation_outcome = 'blocked'
+        elif task_creation_outcome is not None and isinstance(e, BackendUnavailableError):
+            # A configuration refusal, not a failed launch. Counting it as a
+            # failure would make a correctly-behaving deployment look broken.
+            task_creation_outcome = 'refused'
         logger.error(f"Investigation handover failed: {str(e)}")
         body = {'error': str(e), 'failed_tasks': e.failed_tasks}
         if e.existing_session_id:
@@ -550,6 +559,71 @@ def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_su
         {'oidc_sub': oidc_sub, 'username': username}, on_created=on_created)
 
 
+class BackendUnavailableError(HandoverFailedError):
+    """The configured session backend cannot launch sessions.
+
+    A deliberate configuration refusal, distinct from a launch failure, so
+    the task-creation metric does not report an operational error for a
+    deployment that is simply pointed at an unfinished backend.
+    """
+
+
+def require_supported_session_backend(backend: str) -> None:
+    """Refuse to launch a session on a backend whose isolation is unproven.
+
+    ROSAENG-77370 provisions an ECS-on-EC2 session pool, but routing sessions
+    onto it needs a guarantee Fargate gives for free: one investigation per
+    host, and no second investigation on a host that has already carried one.
+
+    On EC2 that guarantee has to be built, and the obvious building blocks do
+    not supply it:
+
+      * Sizing a task to the whole instance stops ECS placing a *concurrent*
+        second task, but the reservation is released the moment the task
+        reaches STOPPED. The host is immediately placeable again, while
+        retirement is asynchronous - so a stopped session leaves a reusable
+        host behind for an unbounded window if the controller is throttled,
+        failing or simply not due to run.
+      * ECS container-instance attributes and EC2 tags have no documented
+        compare-and-set or read-after-write semantics, so a claim written
+        into them cannot be shown to be applied exactly once under
+        concurrent launches, retries or stale reads.
+      * Terminating a host after STOPPED is a liveness property. It cannot
+        deliver a safety property, because a host that is never terminated
+        must still never be reused.
+
+    Until a mechanism exists that is fail-closed across concurrency, retries,
+    task stop, and stale or missed events, this refuses rather than launching
+    a session whose isolation cannot be demonstrated. 503 is deliberate: the
+    condition is operational and the caller may retry once the deployment is
+    reconfigured, and it keeps the response contract unchanged.
+
+    Listing, joining, reaping and closing existing sessions are unaffected,
+    on either backend.
+    """
+    if backend == 'FARGATE':
+        return
+
+    if backend == 'EC2' and not TASK_DEFINITION_EC2:
+        logger.error('SESSION_BACKEND is EC2 but no EC2 base task definition is configured')
+        raise BackendUnavailableError(
+            'The EC2 session backend is selected but no EC2 base task definition is '
+            'configured for this deployment.',
+            status_code=503,
+        )
+
+    logger.error(
+        'Refusing to launch a session on the %s backend: one-session-per-host '
+        'admission is not implemented', backend,
+    )
+    raise BackendUnavailableError(
+        'Sessions cannot be launched on the EC2 backend yet: per-host session '
+        'isolation is not implemented. Set session_backend to FARGATE for this '
+        'deployment.',
+        status_code=503,
+    )
+
+
 def register_investigation_task_definition(
     task_def: str,
     cluster_id: str,
@@ -713,6 +787,15 @@ def register_investigation_task_definition(
         'memory': base_td['memory'],
     }
 
+    # Fargate implicitly defaults cpuArchitecture to X86_64; EC2 does not,
+    # because the instance decides. Carrying the base definition's
+    # runtimePlatform through keeps every per-investigation definition pinned
+    # to the architecture the published session image is actually built for -
+    # .tekton/rosa-boundary-push.yaml builds linux/x86_64 only, and the
+    # kube-proxy sidecar reuses the same image.
+    if base_td.get('runtimePlatform'):
+        register_kwargs['runtimePlatform'] = base_td['runtimePlatform']
+
     reg_response = ecs.register_task_definition(**register_kwargs)
     task_def_arn = reg_response['taskDefinition']['taskDefinitionArn']
     logger.info(f"Registered per-investigation task definition: {task_def_arn}")
@@ -817,6 +900,14 @@ def create_investigation_task(
     Returns:
         Dictionary with task ARN and access point ID
     """
+    # Fail closed before anything is created. Refusing here means no EFS
+    # access point, no per-investigation task definition and no task are
+    # produced for a backend that cannot yet isolate a session, so there is
+    # nothing to leak or clean up. skip_task launches nothing, so creating an
+    # investigation record stays available on either backend.
+    if not skip_task:
+        require_supported_session_backend(SESSION_BACKEND)
+
     admission_client = boto3.client('s3')
 
     def check_admission():

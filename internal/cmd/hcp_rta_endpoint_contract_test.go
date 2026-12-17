@@ -29,7 +29,11 @@ var (
 
 func TestContractBoundaryRTAEndpointMatchesTrustedActions(t *testing.T) {
 	boundary := readTerraformFile(t, "hcp-terraform", "rosa-boundary", "main.tf")
-	trustedActions := readTerraformFile(t, "hcp-terraform", "rosa-trusted-actions", "main.tf")
+	trustedActions := strings.Join([]string{
+		readTerraformFile(t, "hcp-terraform", "rosa-trusted-actions", "main.tf"),
+		readTerraformFile(t, "hcp-terraform", "rosa-trusted-actions", "stage.tf"),
+		readTerraformFile(t, "hcp-terraform", "rosa-trusted-actions", "prod.tf"),
+	}, "\n")
 
 	// TA publishes one private FQDN per environment. Both regional entries in
 	// an environment must agree with its global entry; the regional root

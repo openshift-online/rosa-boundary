@@ -110,18 +110,23 @@ See [generated deployment reference](../../../openwiki/infrastructure/trusted-ac
 ## HCP Terraform (CI/CD)
 
 The workspace definitions live in the Boundary repository's
-[`hcp-terraform/rosa-trusted-actions/main.tf`](../../../hcp-terraform/rosa-trusted-actions/main.tf).
-That file declares **five** workspaces in two AWS accounts (see
-[Workspace summary](#workspace-summary)). The stage HCP workspaces were
-rebound in place from the archived Trusted Actions repository; the prod
-workspaces were added later (`76971e8`). Inspect the current Git-managed
-settings **and live HCP runs/settings** before planning or approving
-changes: the original cutover temporarily set `auto_apply` and
+[`hcp-terraform/rosa-trusted-actions/`](../../../hcp-terraform/rosa-trusted-actions/):
+[`main.tf`](../../../hcp-terraform/rosa-trusted-actions/main.tf) declares the `rosa_trusted_actions` module and merges the
+per-environment workspace maps from
+[`stage.tf`](../../../hcp-terraform/rosa-trusted-actions/stage.tf) and
+[`prod.tf`](../../../hcp-terraform/rosa-trusted-actions/prod.tf), which hold
+the actual workspace entries (split so the Konflux nudge gate can scope to
+the stage image pins alone). Together they declare **six** workspaces in two
+AWS accounts (see [Workspace summary](#workspace-summary)). The stage HCP
+workspaces were rebound in place from the archived Trusted Actions
+repository; the prod workspaces were added later (`76971e8`). Inspect the
+current Git-managed settings **and live HCP runs/settings** before planning
+or approving changes: the original cutover temporarily set `auto_apply` and
 `auto_apply_run_trigger` to `false`, then
 [restored both to `true`](https://github.com/openshift-online/rosa-boundary/pull/517)
 for stage after successful workspace runs — prod intentionally stays on
 `auto_apply = false` / `auto_apply_run_trigger = false` until its DNS and
-credentials are confirmed (`hcp-terraform/rosa-trusted-actions/main.tf:656-657,727-728`).
+credentials are confirmed (`hcp-terraform/rosa-trusted-actions/prod.tf:14-15,86-87,379-380`).
 Do not assume an old runbook describes today's apply gate; the first meta
 cutover run auto-applied unexpectedly.
 
@@ -167,7 +172,9 @@ set the flag to `false` in a separate reviewed change and apply.
 
 ### Workspace variables
 
-The [workspace definitions](../../../hcp-terraform/rosa-trusted-actions/main.tf)
+The workspace definitions in
+[`stage.tf`](../../../hcp-terraform/rosa-trusted-actions/stage.tf) and
+[`prod.tf`](../../../hcp-terraform/rosa-trusted-actions/prod.tf)
 are the source of truth for Git-managed regional variables. Stage and
 production supply the complete `app_config` file rather than only individual
 Backplane/OCM settings. Both have AWS dynamic credential attachments; each
@@ -419,7 +426,7 @@ Terraform remote backend by default — and, for prod, to a different global
 workspace name (`components/trusted-actions/terraform/regional/variables.tf:6-10`
 defines `global_workspace_name`, default `rosa-trusted-actions-global`; prod
 sets it to `rosa-trusted-actions-prod-global` and the prod regional passes
-that name at `hcp-terraform/rosa-trusted-actions/main.tf:753-757`). Terraform's
+that name at `hcp-terraform/rosa-trusted-actions/prod.tf:112-116`). Terraform's
 **override file** feature solves both without touching any source file: a
 gitignored `local_override.tf` placed in `terraform/regional/` replaces the
 remote backend with a local one that reads from the global state file on disk.
@@ -638,8 +645,9 @@ For a read-only pod list, send `resource=pods`, `namespace=openshift-monitoring`
    workspace read another environment's global state.
 
 2. Add a regional workspace in
-   `hcp-terraform/rosa-trusted-actions/main.tf`, following the existing
-   regional block. Set its working directory to
+   `hcp-terraform/rosa-trusted-actions/stage.tf` or `prod.tf` (matching the
+   target environment), following the existing regional block. Set its
+   working directory to
    `components/trusted-actions/terraform/regional`, the correct account,
    region, VPC/subnets, private FQDN, and complete `app_config`. Pin
    `container_image` to an approved PostgreSQL-capable application image.

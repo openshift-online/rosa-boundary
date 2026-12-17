@@ -80,7 +80,9 @@ Global/stage `auto_apply` and `auto_apply_run_trigger` were temporarily
 disabled for the cutover, then [restored](https://github.com/openshift-online/rosa-boundary/pull/517)
 to `true` on 2026-11-11 after successful workspace runs. The first meta run
 after rebind auto-applied unexpectedly. For subsequent runs, check
-[the workspace definitions](../hcp-terraform/rosa-trusted-actions/main.tf)
+the workspace definitions in
+[`stage.tf`](../hcp-terraform/rosa-trusted-actions/stage.tf) and
+[`prod.tf`](../hcp-terraform/rosa-trusted-actions/prod.tf)
 and live HCP settings, and review global and stage AWS plans separately;
 a meta plan alone does not show downstream resource changes.
 

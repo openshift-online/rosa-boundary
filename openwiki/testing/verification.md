@@ -5,7 +5,7 @@ description: Guide to choosing among ROSA Boundary's Go unit tests, Lambda Pytho
 tags: [testing, terraform, tftest, localstack, go, bats, ci, mock-provider, lambda]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-09T19:57:27.384Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-7afccf6bb50a66b861c2b750
     resource: repo://deploy/account/Makefile
@@ -41,8 +41,6 @@ sources:
     resource: repo://deploy/regional/tests/ecr-lambda-destination.tftest.hcl
   - id: openwiki-source-1599d372a558b44029d5589b
     resource: repo://deploy/regional/tests/iam-ownership.tftest.hcl
-  - id: openwiki-source-e0d1dba87aa9213350b1234a
-    resource: repo://docs/ci-cd.md
   - id: openwiki-source-bf27fb010957bd7d3b81f9b1
     resource: repo://docs/testing.md
   - id: openwiki-source-ded3d190842e36f33354f2a1
@@ -55,11 +53,13 @@ sources:
     resource: repo://lambda/reap-investigations/test_close_finalization.py
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
+  - id: openwiki-source-38fbf433aefe6645b985c0ac
+    resource: repo://tests/localstack/ci-run.sh
   - id: openwiki-source-cc51d0899e030946c3f99112
     resource: repo://tests/localstack/conftest.py
   - id: openwiki-source-1c1c2de527c4db3ccc0cb677
     resource: repo://tests/localstack/init-aws.sh
-generated: { by: "pi", at: "2026-12-09T19:57:27.384Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # Testing and verification
@@ -73,7 +73,7 @@ to CI:
 | Suite | Framework | Scope | Touches real AWS? |
 | --- | --- | --- | --- |
 | Go unit tests | `go test` (standard library `testing`) | CLI commands, Lambda invocation client, config derivation, AWS endpoint plumbing | No |
-| Lambda type checks and unit tests | Python 3.14: `ty`, pytest and `unittest` | Production source and four Lambda unit suites with mocked AWS clients | No |
+| Lambda type checks and unit tests | `ty`, pytest and `unittest`; Python 3.14, except intake on 3.11 | Production source and five Lambda unit suites with mocked AWS clients | No |
 | Terraform `.tftest.hcl` suites | `terraform test` with `mock_provider "aws"` | `deploy/account` and `deploy/regional` root configuration shape: IAM ownership, S3/content storage, ECR/Lambda wiring, input-variable guards | No (mocked plan/apply only) |
 | LocalStack integration tests | pytest (`tests/localstack/integration/`) | AWS service interactions against LocalStack Pro's emulated APIs | No (emulated AWS) |
 | Shell/Bats suites | Bats (`tests/shell/`, plus `tests/localstack/ci-run.bats`/`compose.bats`) | Credential helper, entrypoint watchdog, agent-instructions/skill-sync tooling, mocked Podman socket discovery | No |
@@ -185,8 +185,9 @@ builds. `scripts/test_all.py` runs it explicitly with `-run
 
 Close-finalization unit tests cover an existing empty workspace (an empty evidence manifest) and a never-mounted workspace (explicitly `workspace_present=false` with no entries). The receipt test checks `observed-quiescence`, the request token, attempt-specific manifest and verification references, and a limitation noting that later writes are not excluded. A separate attached-session test expects `WAITING_FOR_TASKS` and verifies no seal or task stop occurs. These tests use a temporary workspace, a fake S3 store, and mocked ECS/EFS/SSM clients; they do not prove live Fargate/IAM behavior or exclude later workspace writes.
 
-The root `make test-lambda` gate runs production type checks and all four
-Lambda unit suites under Python 3.14. It does not use Prow's separate
+The root `make test-lambda` gate runs production type checks and five Lambda
+unit suites. PagerDuty intake uses Python 3.11; the other suites use Python
+3.14. It does not use Prow's separate
 [LocalStack integration runner](../../docs/ci-cd.md#prow-localstack).
 
 Run the whole gate or an individual target:
@@ -196,7 +197,8 @@ make test-lambda-create-investigation   # pytest (via uv), uses moto + unittest.
 make test-lambda-reap-tasks             # unittest (via uv), mocked boto3 clients
 make test-lambda-reap-investigations    # unittest (via uv), mocked boto3 clients
 make test-lambda-pagerduty-create-investigation  # pytest (via uv)
-make test-lambda                        # type checks and all four suites
+make test-lambda-pagerduty-intake        # Python 3.11
+make test-lambda                        # type checks and all five suites
 ```
 
 `create-investigation`'s suite uses pytest with `moto` for AWS mocking and
@@ -370,8 +372,8 @@ immutability, `force_delete`, `AES256` encryption, scan-on-push, and a 90-day
 tagged-image expiration lifecycle policy (`countType = sinceImagePushed`,
 `countUnit = days`, `countNumber = 90`) — the same retention window asserted
 for the account root's source repository in `ecr-lambda.tftest.hcl`. The
-suite rejects a destination in the source Region and checks that the reapers
-do not require create-investigation layer approval. It does **not** assert a
+suite rejects a destination in the source Region and checks that both reapers
+reject deployment without a qualified Powertools layer. It does **not** assert a
 Quay pull-through cache rule.
 
 **`create-investigation-package.tftest.hcl`** separately checks the source ZIP

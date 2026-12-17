@@ -1,24 +1,24 @@
 ---
 type: infrastructure
 title: Trusted Actions deployment and infrastructure
-description: Explains Trusted Actions' two-tier Terraform deployment (global account-wide IAM/secrets/ACM-validation vs. regional VPC/ALB/ECS/DNS), its ECS+ALB runtime co-located in the rosa-boundary AWS account, its three-way IAM-token-Postgres/legacy-Postgres/SQLite store selection, its LocalStack-backed local development path for exercising RDS IAM auth, its private per-region DNS model, the container_environment compatibility shim for in-flight image upgrades, and how the repository declares HCP Terraform workspaces for those roots.
+description: Describes the Trusted Actions Terraform roots, HCP workspace topology, ECS and Aurora deployment with IAM database authentication, and local database options.
 tags: [trusted-actions, terraform, aws, ecs, alb, hcp-terraform, dns, postgres, sqlite, rds, iam-auth, localstack]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:48:28.535Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-1907132ec84c53dc704aba84
     resource: repo://components/trusted-actions/ARCHITECTURE.md
   - id: openwiki-source-126b6b80f89e0dac5839d3bb
     resource: repo://components/trusted-actions/cmd/server/bootstrap.go
-  - id: openwiki-source-11418ec52755ac005ca19730
-    resource: repo://components/trusted-actions/cmd/server/main.go
   - id: openwiki-source-3171b915c13566ad7c807787
     resource: repo://components/trusted-actions/compose.localstack-db.yml
   - id: openwiki-source-5fa124f7889680ae07631610
     resource: repo://components/trusted-actions/DEVELOPMENT.md
   - id: openwiki-source-3f647b0ca633eceee749d813
     resource: repo://components/trusted-actions/docs/deployment.md
+  - id: openwiki-source-25960f1da7fae36f9a10e870
+    resource: repo://components/trusted-actions/internal/config/config.go
   - id: openwiki-source-c8e29df261edf0edc34c92f3
     resource: repo://components/trusted-actions/internal/store/bootstrap.go
   - id: openwiki-source-291900d792f9d852cf898b49
@@ -45,10 +45,16 @@ sources:
     resource: repo://components/trusted-actions/terraform/regional/alb.tf
   - id: openwiki-source-822962ecabbb3b7359bc985b
     resource: repo://components/trusted-actions/terraform/regional/audit_logs.tf
+  - id: openwiki-source-5680ca1d9f88011959763d26
+    resource: repo://components/trusted-actions/terraform/regional/bootstrap.tf
   - id: openwiki-source-31f6d8566115551c535d1670
     resource: repo://components/trusted-actions/terraform/regional/ebs.tf
   - id: openwiki-source-6955d983b4d48fea403e850a
     resource: repo://components/trusted-actions/terraform/regional/ecs.tf
+  - id: openwiki-source-f4020ef961b48b587432c48b
+    resource: repo://components/trusted-actions/terraform/regional/iam.tf
+  - id: openwiki-source-763f03fcdf77809834ee8b59
+    resource: repo://components/trusted-actions/terraform/regional/rds.tf
   - id: openwiki-source-fe59bcb205c8f9c33cce4a08
     resource: repo://components/trusted-actions/terraform/regional/remote_state.tf
   - id: openwiki-source-37c034ed1bbf598459a84987
@@ -61,7 +67,7 @@ sources:
     resource: repo://docs/trusted-actions-monorepo-migration.md
   - id: openwiki-source-37ce5ca787d481a0d0fc0453
     resource: repo://hcp-terraform/rosa-trusted-actions/main.tf
-generated: { by: "pi", at: "2026-12-02T17:32:27.088Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 ## Overview
@@ -76,7 +82,7 @@ must be applied in order:
 | Root | Path | Scope | Apply cadence |
 |---|---|---|---|
 | **global** | `terraform/global/` | Account-wide: IAM roles/policies, Secrets Manager secret, ACM DNS-01 validation CNAME | Once per AWS account |
-| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, internal ALB, ECS cluster + EC2 host + EBS volume, task definition/service, per-region S3 bucket, CloudWatch→Firehose audit pipeline, private hosted zone + regional ACM certificate | Once per region |
+| **regional** | `terraform/regional/` | One deployment per AWS region: VPC, internal ALB, ECS with Fargate/Aurora or EC2/SQLite, task definition/service, per-region S3 bucket, CloudWatch→Firehose audit pipeline, private hosted zone + regional ACM certificate | Once per region |
 
 The regional root never receives global's ARNs as hand-copied variables. It
 reads them directly from the global workspace's state via
@@ -101,7 +107,7 @@ flowchart LR
     subgraph R1["terraform/regional - region 1"]
         NET1["VPC, subnets, security groups"]
         ALB1["Internal ALB plus target group"]
-        ECS1["ECS cluster, EC2 host plus EBS,\ntask definition, service"]
+        ECS1["ECS service: Fargate/Aurora or EC2/SQLite"]
         S31["Per-region S3 bucket"]
         AUDIT1["CloudWatch log group to Firehose to S3"]
         DNS1["Private Hosted Zone plus\nregional ACM certificate"]
@@ -110,7 +116,7 @@ flowchart LR
     subgraph R2["terraform/regional - region N"]
         NET2["VPC, subnets, security groups"]
         ALB2["Internal ALB plus target group"]
-        ECS2["ECS cluster, EC2 host plus EBS,\ntask definition, service"]
+        ECS2["ECS service: Fargate/Aurora or EC2/SQLite"]
         S32["Per-region S3 bucket"]
         AUDIT2["CloudWatch log group to Firehose to S3"]
         DNS2["Private Hosted Zone plus\nregional ACM certificate"]
@@ -153,13 +159,7 @@ independently-applied regional stacks.*
 
 **Regional** (`terraform/regional/`):
 
-- A VPC (or an existing one, if `vpc_id` is supplied), an internal-only ALB,
-  an ECS cluster running on a single EC2 host (`launch_type = "EC2"`, bridge
-  networking, binpack placement), and a dedicated encrypted `gp3` EBS volume
-  attached to that host for SQLite storage
-  ([`terraform/regional/ecs.tf`](../../components/trusted-actions/terraform/regional/ecs.tf),
-  [`ec2.tf`](../../components/trusted-actions/terraform/regional/ec2.tf),
-  [`ebs.tf`](../../components/trusted-actions/terraform/regional/ebs.tf)).
+- A VPC (or an existing one if `vpc_id` is supplied), an internal ALB, and ECS. With `enable_aurora`, ECS uses Fargate, IP targets, and Aurora PostgreSQL; without it, ECS uses an EC2 host, instance targets, and an encrypted EBS volume for SQLite.
 - A per-region S3 bucket (`ACCOUNT-ENVIRONMENT-SUFFIX-REGION`), object-lock
   enabled at creation, versioned, TLS-only, and optionally WORM-enforced via
   COMPLIANCE-mode object lock for audit retention
@@ -176,24 +176,9 @@ independently-applied regional stacks.*
   workspaces: global's IAM wildcard ARN is built from that suffix, and the
   regional bucket name embeds the same suffix, so a mismatch silently breaks
   the task role's S3 access rather than failing Terraform validation.
-- Two "Phase 2" resources are already created (but not yet wired to
-  anything): an `ecs_task` security group sized for a future Fargate task
-  and an `aurora` security group allowing inbound Postgres (`5432`) from
-  that `ecs_task` group
-  ([`terraform/regional/security_groups.tf`](../../components/trusted-actions/terraform/regional/security_groups.tf)).
-  The `aurora` security group's own comment says it is "referenced in
-  aurora.tf", but no `aurora.tf` file — and no `aws_rds_cluster`/Aurora
-  resource of any kind — exists in the regional root yet; see
-  [Data store](#data-store-iam-token-postgres-legacy-postgres-or-sqlite) below.
+### The ECS task definition: config-init and the `compat_env` compatibility shim
 
-### The ECS task definition: config-init, SQLite, and the `compat_env` compatibility shim
-
-The task definition runs a non-essential `config-init` container that copies
-a rendered `config.yaml` (the full application config — `roles` catalog,
-worker tuning, allowlists, OCM/Backplane settings) from S3 into a shared
-`config-data` volume before the main `rosa-trusted-actions` container
-starts, and the main container mounts the SQLite EBS volume at `/data` and
-the same `config-data` volume read-only at `/config`, invoked with
+The non-essential `config-init` container copies the rendered `config.yaml` from S3 into the shared `config-data` volume before the main container starts. The main container mounts it read-only at `/config` and runs with
 `--config-file /config/config.yaml`
 ([`terraform/regional/ecs.tf`](../../components/trusted-actions/terraform/regional/ecs.tf)).
 Sensitive environment variables (`ROSA_TA_OCM_CLIENT_SECRET`,
@@ -212,8 +197,7 @@ are to be removed in the next change. The mechanism works as follows:
 
 - `locals.container_environment` in `ecs.tf` concatenates a fixed list of
   always-present environment variables (listen address, log settings,
-  `DATABASE_URL`, S3 bucket/prefix, JWK URL, allowed accounts, AWS region)
-  with the entries of `locals.compat_env`, filtering out any `compat_env`
+  S3 bucket/prefix, JWK URL, allowed accounts, AWS region), the database settings selected by `enable_aurora`, and the entries of `locals.compat_env`, filtering out any `compat_env`
   entry whose value is an empty string.
 - `locals.compat_env` computes one environment value per deprecated setting
   (`ROSA_TA_WORKER_CONCURRENCY`, `ROSA_TA_WORKER_POLL_INTERVAL`,
@@ -258,10 +242,9 @@ see [Regional AWS runtime infrastructure](regional-runtime.md)). This is
 co-location only, not shared ownership: TA's `terraform/global` and
 `terraform/regional` are independently applied, independently state-owned
 Terraform roots with their own IAM roles, their own S3 buckets, and their own
-HCP Terraform workspaces. Nothing in TA's Terraform reads or writes Boundary's
-`deploy/*` state, and nothing in Boundary's Terraform references TA's
-resources. The two stacks happen to share an AWS account boundary the way two
-unrelated tenants can share a building. TA's own `container_image` variable
+HCP Terraform workspaces. Some regional entries reuse Boundary VPCs through
+explicit network inputs; TA's regional remote-state lookup targets TA global,
+not Boundary. TA's own `container_image` variable
 is a digest-pinned image built by its own Tekton/Konflux pipeline (see
 [Monorepo components: Boundary and Trusted Actions](../architecture/monorepo-and-trusted-actions.md));
 that image and its ECS runtime are unrelated to the Fargate container build
@@ -272,7 +255,7 @@ which documents Boundary's own image.
 flowchart TB
     subgraph ACCOUNT["rosa-boundary AWS account"]
         subgraph TA_STACK["Trusted Actions — own Terraform state"]
-            TAALB["Internal ALB"] --> TAECS["ECS cluster\n(EC2 host)"]
+            TAALB["Internal ALB"] --> TAECS["ECS service"]
         end
         subgraph BOUNDARY_STACK["Boundary — own Terraform state (deploy/regional)"]
             BECS["ECS cluster\n(Fargate)"]
@@ -339,34 +322,18 @@ flowchart TD
 
 ## HCP Terraform workspace topology
 
-The Git configuration in [`hcp-terraform/rosa-trusted-actions/main.tf`](../../hcp-terraform/rosa-trusted-actions/main.tf) declares a separate `rosa-trusted-actions` project and three HCP workspace entries in one `terraform-tfe-workspaces` module call: global, `us-east-1` stage, and `us-west-2` stage. This map is separate from Boundary's `rosa_boundary` map; repository declarations do not prove live HCP workspaces, state permissions, VCS bindings, or run status. For project structure, AWS dynamic-credential role groups, variable sets, and deletion-protection declarations, see [HCP Terraform workspaces](hcp-terraform-workspaces.md#trusted-actions-has-a-separate-meta-workspace-configuration). This section summarizes configuration for the global and regional component Terraform roots, not live deployment state.
+The [Git workspace map](../../hcp-terraform/rosa-trusted-actions/main.tf) declares a separate `rosa-trusted-actions` project. All six entries point to `openshift-online/rosa-boundary`; global workspaces use `components/trusted-actions/terraform/global`, and regional workspaces use `components/trusted-actions/terraform/regional`.
 
-| Workspace entry | Working directory | Declared region and dependency |
-|---|---|---|
-| `rosa-trusted-actions-global` | `components/trusted-actions/terraform/global` | Account-wide root; declares both regional entries as state consumers |
-| `rosa-trusted-actions-stage` | `components/trusted-actions/terraform/regional` | `us-east-1`; declares global as remote-state source |
-| `rosa-trusted-actions-stage-us-west-2` | `components/trusted-actions/terraform/regional` | `us-west-2`; declares global as remote-state source |
+| Environment | Global workspace | Regional workspaces | Git auto-apply (VCS and run triggers) |
+|---|---|---|---|
+| Stage | `rosa-trusted-actions-global` | `rosa-trusted-actions-stage` (east), `rosa-trusted-actions-stage-us-west-2` | Enabled |
+| Production | `rosa-trusted-actions-prod-global` | `rosa-trusted-actions-prod-us-east-1`, `rosa-trusted-actions-prod-us-west-2` | Disabled |
 
-All three entries declare `github_repo_org = "openshift-online"` and `github_repo_name = "rosa-boundary"`; the global root points to `components/trusted-actions/terraform/global`, and both regional entries point to `components/trusted-actions/terraform/regional`. This Git map is not proof that live HCP VCS bindings, working directories, or runs have reconciled. The monorepo migration record describes the prior in-place rebind from `openshift-online/rosa-trusted-actions`; it states that Trusted Actions AWS workload state was not moved into Boundary's Terraform roots. Verify current HCP bindings and run history before relying on either repository configuration or historical migration notes. See [Monorepo components: Boundary and Trusted Actions](../architecture/monorepo-and-trusted-actions.md#hcp-terraform-workspace-declarations-and-live-state).
-
-All three entries set `auto_apply = true` and `auto_apply_run_trigger = true` in Git. Each regional entry separately declares `source_workspaces = ["rosa-trusted-actions-global"]`, while the global entry lists both regional names in `remote_state_consumer_workspaces`. These are distinct desired settings for run ordering and remote-state access; they do not establish that HCP has reconciled the trigger or state-sharing permissions, or that any run applied. Confirm live settings, state-sharing configuration, and run history, and review global and regional AWS plans separately before operation. The component deployment guide records a historical migration cutover in which apply settings changed; use it as history, not as evidence of current effective HCP settings.
-
-```mermaid
-flowchart LR
-    CHANGE["Git change to TA Terraform roots"] -. "VCS run if live binding matches" .-> GLOBAL["rosa-trusted-actions-global\nGit: auto_apply=true"]
-    GLOBAL -. "declared source_workspaces trigger" .-> EAST["rosa-trusted-actions-stage\nus-east-1"]
-    GLOBAL -. "declared source_workspaces trigger" .-> WEST["rosa-trusted-actions-stage-us-west-2\nus-west-2"]
-    GLOBAL -. "declared remote-state consumers" .-> EAST
-    GLOBAL -. "declared remote-state consumers" .-> WEST
-```
-
-*The diagram summarizes Git declarations, not live runs, state permissions, or applies; verify effective HCP settings before relying on it operationally.*
-
-The Git map currently declares `us-east-1` and `us-west-2` regional entries. For an additional region, follow the documented [Adding a New Region](../../components/trusted-actions/docs/deployment.md#adding-a-new-region) procedure and update the regional workspace entry, source-workspace trigger, and global remote-state consumer list together. Verify workspace settings, AWS account/Region inputs, and plans before any apply; this page is not deployment approval.
+Each region declares its environment's global workspace in `source_workspaces`; each global entry lists its two regions as remote-state consumers. The [migration record](../../docs/trusted-actions-monorepo-migration.md) describes the in-place rebind, not a transfer of AWS workload state into Boundary's Terraform roots. Neither Git nor the migration record proves effective live permissions, triggers, or applies. See [HCP Terraform workspaces](hcp-terraform-workspaces.md) for credential and workspace ownership.
 
 ## Data store: IAM-token Postgres, legacy Postgres, or SQLite
 
-The regional task definition currently selects SQLite. This describes the checked-in configuration, not a live inspection of the running service.
+The Git workspace map enables Aurora in both staging and both production regions. That is declared configuration, not a live inspection of the running service.
 
 The server abstracts persistence behind a `Store` interface
 (`CreateExecution`, `GetExecution`, `ListExecutions`,
@@ -413,9 +380,7 @@ RDS IAM authentication token from ambient AWS credentials via
 token in the password slot, and connects — a `database/sql` `Connector`
 mints a new token per dial rather than caching one
 ([`internal/store/postgres_iam.go`](../../components/trusted-actions/internal/store/postgres_iam.go#L34-L93)).
-The pool's `ConnMaxLifetime` is capped at 10 minutes regardless of
-configuration so a pooled connection can never outlive its minting token's
-15-minute validity. `SSLMode` defaults to `verify-full`. Once established,
+The server defaults the pool's connection lifetime to five minutes, and the store caps a configured positive lifetime at ten minutes. IAM token expiry governs authentication at connection time. `SSLMode` defaults to `verify-full`. Once established,
 `newIAMPostgresStore` returns the same `*PostgresStore` type as the legacy
 path and runs the identical `internal/store/migrations/postgres/*.sql`
 migration set via `runMigrations(ctx, db, "postgres")` — the two Postgres
@@ -425,41 +390,10 @@ query code. `SQLiteStore` runs its own separate migration set under
 the freshly opened connection and aborts startup rather than running
 against a partially-migrated schema.
 
-**Current regional Terraform deploys SQLite, not either Postgres path.** The
-ECS task definition hardcodes `DATABASE_URL = "/data/trusted_actions.db"`
-against the file-backed EBS volume attached to the single EC2 host
-([`terraform/regional/ecs.tf`](../../components/trusted-actions/terraform/regional/ecs.tf),
-[`ebs.tf`](../../components/trusted-actions/terraform/regional/ebs.tf)); it
-sets none of the `ROSA_TA_DB_*` variables today. An RDS/Aurora Postgres store
-is architecturally anticipated and partially scaffolded ahead of time, but
-not yet wired into the regional Terraform:
+With `enable_aurora = true`, the regional root provisions an Aurora PostgreSQL cluster with IAM database authentication. The Fargate task uses a regional task role and gets connection coordinates and `verify-full` TLS settings, not a database password. With the flag off, the task uses `DATABASE_URL=/data/trusted_actions.db` on EC2/EBS. Enabling Aurora replaces the SQLite infrastructure; Terraform does not copy SQLite records.
 
-- The service's own architecture diagram shows an `Aurora` datastore, and
-  `terraform/regional/variables.tf` carries placeholder `db_username` /
-  `db_name` "Phase 2" variables.
-- `terraform/regional/security_groups.tf` already creates two **live
-  (uncommented)** Phase-2 security groups — an `ecs_task` group sized for a
-  future Fargate task and an `aurora` group permitting inbound Postgres
-  (`5432`) only from that `ecs_task` group — but neither is referenced by
-  any other resource yet. The `aurora` security group's comment claims it is
-  "referenced in aurora.tf", but no `aurora.tf` file, and no
-  `aws_rds_cluster` or other Aurora/RDS resource of any kind, exists in the
-  regional root today.
-- The ALB target group is still `target_type = "instance"` for the single
-  EC2 host ([`terraform/regional/alb.tf`](../../components/trusted-actions/terraform/regional/alb.tf)),
-  not the `"ip"` target type Fargate `awsvpc` networking would require.
-
-Treat the IAM-token and legacy Postgres code paths in
-`internal/store/postgres_iam.go` and `internal/store/postgres.go` as
-implemented and ready, and the Aurora/RDS Terraform resources as
-not-yet-created — the two live security groups are pre-provisioned
-scaffolding for that future work, not evidence that an RDS/Aurora instance
-is wired up. When that Terraform work lands, the expected production
-mechanism is the same IAM-token code path described above and in
-[Local development: LocalStack RDS with IAM auth](#local-development-localstack-rds-with-iam-auth)
-below, pointed at a real AWS RDS or Aurora Postgres instance and a real
-ambient AWS identity (e.g. an ECS task role) instead of the legacy
-`DATABASE_URL` password path.
+<!-- openwiki: broken internal link [../../components/trusted-actions/docs/deployment.md#database-aurora--iam-authentication] heading anchor "database-aurora--iam-authentication" does not exist in "../../components/trusted-actions/docs/deployment.md". Fix the href or restore the target, then delete this comment. -->
+For a new or rebuilt cluster, enabling `db_bootstrap_enabled` makes Terraform wait for the bootstrap Lambda invocation before updating the ECS service. The Lambda uses the RDS-managed master secret to bootstrap the database; the server authenticates as the separate application role. See the [database deployment runbook](../../components/trusted-actions/docs/deployment.md#database-aurora--iam-authentication) before changing those settings.
 
 ```mermaid
 flowchart LR
@@ -471,10 +405,9 @@ flowchart LR
     LEGACYPG --> MIGP
     SQ --> MIGS["migrations/sqlite/*.sql"]
     PARTIAL["Partial ROSA_TA_DB_* contract\n(one set, another missing)"] -.->|"fails loudly,\nno fallback"| IAMPG
-    DEPLOY["Current regional Terraform"] -.->|"sets DATABASE_URL to\n/data/trusted_actions.db on EBS"| SQ
 ```
 
-*`store.NewWithIAM` tries the IAM-token Postgres contract first, then the legacy `DATABASE_URL` scheme, then falls back to SQLite; a partially set IAM contract errors instead of silently falling through. Today's deployed Terraform exercises only the SQLite path.*
+*`store.NewWithIAM` tries the IAM-token Postgres contract first, then the legacy `DATABASE_URL` scheme, then falls back to SQLite; a partially set IAM contract errors instead of silently falling through.*
 
 ### Local development: LocalStack RDS with IAM auth
 
@@ -512,8 +445,8 @@ emulated RDS.
   file.
 - The `bootstrap` server subcommand
   ([`cmd/server/bootstrap.go`](../../components/trusted-actions/cmd/server/bootstrap.go))
-  takes master credentials via `--dsn` or the `ROSA_TA_DB_MASTER_DSN`
-  environment variable (the flag wins if both are set; neither set is an
+  takes master credentials via `--dsn`, `ROSA_TA_DB_MASTER_DSN`, or
+  `ROSA_TA_DB_MASTER_SECRET` with database connection coordinates (the flag wins if both are set; neither set is an
   error) and calls `store.BootstrapDatabase`
   ([`internal/store/bootstrap.go`](../../components/trusted-actions/internal/store/bootstrap.go)),
   which applies **idempotent** bootstrap SQL over that one master-credentials

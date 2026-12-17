@@ -5,7 +5,7 @@ description: Traces workspace creation, task launch and handover, shell admissio
 tags: [investigations, lifecycle, ecs, efs, workflow, garbage-collection, lambda, container-build, audit-escrow]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-09T19:38:18.773Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-84177eee21b0f3eb77df526a
     resource: repo://deploy/regional/iam.tf
@@ -13,8 +13,8 @@ sources:
     resource: repo://deploy/regional/lambda-create-investigation.tf
   - id: openwiki-source-81b84da9542934c33f2e42d7
     resource: repo://deploy/regional/lambda-reap-investigations.tf
-  - id: openwiki-source-e9906b078522ed0a08c64ff1
-    resource: repo://entrypoint.sh
+  - id: openwiki-source-bca37fde2cd6492bb6d52d13
+    resource: repo://docs/runbooks/investigation-workflow.md
   - id: openwiki-source-d2f66eb6a0ccf1ed7a35e866
     resource: repo://internal/cmd/cli.go
   - id: openwiki-source-78c6a361289e7be036940168
@@ -43,7 +43,7 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-09T19:38:18.773Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # Investigation lifecycle
@@ -138,7 +138,7 @@ and reports cleanup.
 
 ## The create-investigation Lambda deployment artifact
 
-For create and session operations, the CLI invokes `create-investigation` directly through the Lambda SDK with invoker-role SigV4 credentials and an OIDC token that the handler validates independently. It does not use the separately retained Function URL, which regional Terraform protects with AWS IAM authorization. The read-only `get_config` action is an intentional exception: it requires IAM invocation permission but no application token, and returns allowlisted deployment settings including the shared SRE role ARN. The handler and Go client contract tests cover these boundaries; see [identity and access](../architecture/identity-and-access.md#two-stage-assumption-for-session-create), [config discovery](../../docs/architecture/config-discovery.md), and the [Lambda contributor entry point](../../lambda/create-investigation/README.md). The Lambda's own deployment artifact is independent of the [Fargate task image](../runtime/container-image.md) it launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf) is ZIP-only: `aws_lambda_function.create_investigation` runs on managed Python 3.14/x86_64. Terraform archives `handler.py`, `close_requests.py`, and the shared `investigation_store.py` at the ZIP root and attaches an explicitly pinned regional Powertools layer. No local dependency build is required.
+For create and session operations, the CLI invokes `create-investigation` directly through the Lambda SDK with invoker-role SigV4 credentials and an OIDC token that the handler validates independently. It does not use the separately retained Function URL, which regional Terraform protects with AWS IAM authorization. The read-only `get_config` action is an intentional exception: it requires IAM invocation permission but no application token, and returns allowlisted deployment settings including the shared SRE role ARN. The handler and Go client contract tests cover these boundaries; see [identity and access](../architecture/identity-and-access.md#two-stage-assumption-for-session-create), [config discovery](../../docs/architecture/config-discovery.md), and the [Lambda contributor entry point](../../lambda/create-investigation/README.md). The Lambda's own deployment artifact is independent of the [Fargate task image](../runtime/container-image.md) it launches. The [regional Lambda Terraform](../../deploy/regional/lambda-create-investigation.tf) is ZIP-only: `aws_lambda_function.create_investigation` runs on managed Python 3.14/x86_64. Terraform archives `handler.py`, `close_requests.py`, and the shared `investigation_store.py` and `boundary_observability.py` at the ZIP root and attaches an explicitly pinned regional Powertools layer. No local dependency build is required.
 
 Use the [ZIP cutover runbook](../../docs/runbooks/create-investigation-zip-cutover.md) to qualify the exact ZIP, runtime, and layer. Rollback to an image requires a prior image-capable revision and the retained regional image digest; there is no current package selector.
 

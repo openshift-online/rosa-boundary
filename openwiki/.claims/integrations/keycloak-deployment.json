@@ -1,32 +1,36 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:8ae5eea5fb2989cc6a2dd0971fd070930ddc310cca7dcf238f88cbb4955ae907",
+  "pageVersion": "sha256:48d16bf062390c4964332d453dcabd0c1d358dbf9aa1d75ed44db65fe24084ca",
   "claims": [
     {
       "id": "claim_9c25b28042004bb4a794fb98fb6e8f33",
-      "statement": "Account Terraform creates up to three OIDC providers (dev keycloak, optional stage_keycloak, optional prod_keycloak), with the stage and prod providers gated by count on their issuer URL and failing their plan via lifecycle.precondition if their matching client ID or thumbprint is left blank while enabled; the investigation Lambda routes tokens to configured issuer JWKS endpoints and verifies signature, expiration and audience.",
+      "statement": "Account Terraform creates up to three OIDC providers (dev Keycloak and optional stage and prod providers). Enabled stage and prod providers require a client ID and thumbprint; the Lambda configures RS256 verification with issuer-specific JWKS and audiences.",
       "evidence": [
         {
           "resource": "repo://deploy/account/oidc.tf#L1-L51",
           "version": "repo-lines-v1:sha256:e6e94d6fedf53417fae87c255f5383c417f9a8cdd4116b19d9586bce52d7cc8e:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNzI4NDkzMzJkODc2MjEzZGFhNTM2ZGI2NWQwN2NlMjNkZjEzOGI3NTVkYWIxN2UwNDQ2OGI1M2M2OGU0NDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L472-L508",
-          "version": "repo-lines-v1:sha256:90112a555d520284f410a74d0a440c7c1049c69d615e36593ce4a1c2262dfb2e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmOTRjYzY3NGQ0ZWJhMjhiNjQ1ZmVmYTVlMTVlMGQ3NGJhNDJjMDQ0YmYzMzkyNWYyMGZhNDBkOTg5ODRiYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyZTI2MTQyYjA3N2MwMjE2NWY1MThhYmZkZWNlNWE4ODFkYjdlNTA4ZjFjZWUyYzc5YjQyODYwZWIyOTdkYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlNzU3NWMzYjc3NzZjZjJmOWMyYmZiY2E0NGYyMTQ4MTNhNzgyN2VhYTljMzg0NTRjNzAzYjY4OWE3NDQzODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczM2U4NDg3Yzg1ZGZkY2Y5ZmE3YjkzYzc0NmM5NDYyNWFlNDdlMTIwYzc5N2U3OTFlNzM3ZjllZDdmZmM3M2QifQ"
+          "resource": "repo://lambda/create-investigation/handler.py#L464-L489",
+          "version": "repo-lines-v1:sha256:47404423d73f4420dbf7bb27c6d326acf785a2fb92bece4d7324308672fdf4f5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkNmYxOWY4ZTlkMGU5YmQwYjI5MDkxNzU0Mzc5OGZhMTUwNzhmMDY5OWEyYTk5NGUzNDY5NjUwYjZmODk5NTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlN2M5NTdiY2I0NGZiNjczYzk4YjAwNTBhNzVkMzgwODJkYjgxZDkxOGRlMzEzYTNmMDdjMTIzNTMwNmQ3ZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlNzU3NWMzYjc3NzZjZjJmOWMyYmZiY2E0NGYyMTQ4MTNhNzgyN2VhYTljMzg0NTRjNzAzYjY4OWE3NDQzODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwOGZiYWU4NGJmODQ5OTQ2OTliNzRjNzMzOGViNjA5OGYwZWI2MTBlZmZjODJlODJmYzdmZjcwMjFhODk1M2MifQ"
         }
       ]
     },
     {
       "id": "claim_9c130e21f3cf4ec584ba96eda428e65b",
-      "statement": "The Lambda dispatches its get_config action before extracting or validating any OIDC token, and the CLI's corresponding GetConfig call invokes the Lambda via the AWS SDK without attaching an OIDC token, relying solely on the invoker role's IAM/SigV4-authorized invocation permission, so CLI configuration discovery works before OIDC login completes.",
+      "statement": "The Lambda dispatches get_config before extracting or validating OIDC tokens, and the SDK client does not attach an application token to GetConfig; AWS IAM gates invocation.",
       "evidence": [
         {
-          "resource": "repo://internal/lambda/client.go",
-          "version": "repo-file-v1:sha256:ceab2177442b0b8b0a042296a9e7505f3e0d22ad0c520d6bb2632b5ce6657765"
+          "resource": "repo://deploy/regional/iam.tf#L288-L292",
+          "version": "repo-lines-v1:sha256:c698c0e8294386d3289d705731235aaa7c50ee56258c07ca2114ca6534ca80b3:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQ4NTVhMTliYWU5YzI0Zjg0NTE3NmIwOWY4ODMxN2ZmNzY4N2QzMWUxNWY3YWY1MzM0M2U1NjJkODE1ZDg5YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjIzNTI1ODljMzRkM2M2MDY4NTkzMWI2ZWNjNGQ1MDk5MWE3YzU2YzhmYmEyODk0MTE0NjU3NjkwMjcyY2FjMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWQ2M2RjMTFmNTQxYWIyYjlmY2UwYzhmMTMwMDgxMmIwNjE3Nzg1MzYwMGVmYmNiODk5M2M5NDU5YWFjNjhjNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTBlNTY1NmQzNjExODVjY2M4YjI2ZWQ1NGNjZjI4NTA1ZDdhMjY1OGFlOWMwOTMyNWUxMjc0NDMwZjcxOWNhYSJ9"
         },
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L83-L126",
-          "version": "repo-lines-v1:sha256:f22385af5e6fe53213d092f2a16cc8d36712de568aea500536a969ee236c34a6:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExZmJkZjk2NzBmMzk3Nzc1NTExNTQ0N2VmNTJjODhmZjYyOGQ3NWM1OTEyOWIxYTlmNWMzN2Y5YzBiYTFkZjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzOWRhM2Q5ZTM3MmY1ZTBlZTA2Mzg5Y2U1NzFiMzA5YzMwYzY5MDRkZmZiYzlkOTQwZDkwMzMzY2I0MGFjMGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNhMjI0NzEyYTFkNzNiMzQ0ZGY4YWRmMWNjM2FiM2FiMjJiMTU5MTA1MTcyMGFmZWJhYTRjZTQ0M2U3ZGRhZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIxOTQyZWEwMGVmYWY0N2QwODI3MWM5Y2I4NzBkMTI1NWI0ZTY4YTYyZTUzYmJmOTY4MTU2NzU0ZDRhNzcxYzQifQ"
+          "resource": "repo://internal/lambda/client.go#L420-L438",
+          "version": "repo-lines-v1:sha256:2cd3f300b9a76c4ea7ad8546f360a675c67691680c454ec6b240ebb27f961a4a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE0MTY1ZWIyMjg4ZWU4OTBmZTNlMTdmNGQyMTQyNjMwOGEyZTgxNmVmMTUwY2EyZTBmODM5YWU5NDJlN2JmZTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1MDQxMzgxN2EyY2NlZDM0ZjEzNDRhNzBlNGI2MjhiNGQxODY3Y2ExMzRiMWU0MjE2YmFiYjhjYjhiNDk1MmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/handler.py#L112-L137",
+          "version": "repo-lines-v1:sha256:7588f6aac62f4667433a8d037584c472475e6d17e46df4e00ab5e5a5cc4cf097:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1NjljYjA5MjgwZWUwNzgxOTQ1ZTQ4ZDQwNDFiZDJkZmFhZTY5MWFkMmVhYmY1ZDNjYmEwODQ2YzcyMTZjYWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBkMWI4ZGY2ZjQ5ZjQ1ZTk2YjJlYTc5N2RhYjEzNGUwYzExZmNiOTZjNjE3ODY5MmI2Mzk2OGY1NTg5MzhmYTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmOGRkY2FhMmI5MDJjYjRhMWVjMDAzYWEwYTdiYzhjYjZjMTk2NmY2M2Y2MmIzYjViNDM2OThhYTY1ZmM3ZGQifQ"
         }
       ]
     },
@@ -82,21 +86,29 @@
     },
     {
       "id": "claim_7cbbacaf96e24f5a9466144acefde8e6",
-      "statement": "The create-investigation Lambda requires the validated token's groups claim (or, when absent, realm_access.roles) to intersect its configured REQUIRED_GROUPS before authorizing investigation creation, rejecting non-matching tokens with a 403 response.",
+      "statement": "The Lambda requires a group or role matching REQUIRED_GROUPS and rejects a non-match with 403. It uses realm_access.roles when groups is not a non-empty list.",
       "evidence": [
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L196-L241",
-          "version": "repo-lines-v1:sha256:b61238d7b7d2156a7c24ad9d8f48a8d3cd7a755bda42097acb39c90646ce7265:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhZGIzMTBmNTdjYmQwMGZkY2FlYjQwM2ViZGVjMzIyNTc3ZjNhZGE5OTEwNTQyOTVkYTgxN2I5ZWIzZjU1MDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmNjA3ODI4ZDQxZDU5YjhjM2Y0YmZmOWQ0ZWQyZDRkODYyMzRlOGZmOGE4M2U5OTQ4OGYyMjhjNWQzMzMzZWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFkYzIxZDU1MDFlYTIyNGMwZjg0OTUyNGRhYTUzOTg5MTI2ZTQwYzVjYzA0NWQ0MTkxZTRhMjY4N2JhNDAyNzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhNWIyMDdkMGVmMzk2Y2NmMzEyMzEzZjFlYzFiNWNiZGNhMzJlNGM3Y2U1OTRhMzIwZmY5ZWQ1MjZlZjg1MjYifQ"
+          "resource": "repo://lambda/create-investigation/handler.py#L210-L217",
+          "version": "repo-lines-v1:sha256:72745756d7bb2584091bee66b83a643f7b9632000fe4f6b7c4e310c291053d7c:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDQ4MjdhZTUzNWU0ZWE2NjVkZTc5ZThkNmE3OTRiOWI1NTVlYjM4OTM5MDcyNWE0YTNjZTgyODliYWZjZWY4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTY0NDFlMzYxYmUyYTkyNWZiZDI5NWEwMzQ1ZDIzYzcxYmJiMDI1NjU4NzFlN2FmMTQ3NGM3ZTQwZGJjMDQ0OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjIyMTc1ZWU4Mjk1ZmM3ZmU5ZjdkZGRiNjk3YmIyNDcwODRhNmUwMmNjM2FkMzE0M2E1YjFjZjIxNjU5NGQ0YiJ9"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/handler.py#L244-L252",
+          "version": "repo-lines-v1:sha256:0e26fedd01e78ab551e2cf95def269dfe41195e6861005c2ee05828611cfa934:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmZmMzQ3YmNiY2JjZDRiMmE3MWYyMTMxM2Y2MWQ3NzE4MDY1Nzc3NjBiMTU3Mzc3ZjU1OGI3YjYwYzMyMTUyNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWY1MDE3M2JhM2RhMjYyYjhlYjY0ZjYwOGRlM2RmNjlkMTdmNTA2MDkxZDdmYzhiMTJhMjlhOWU1NWI1M2VmNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjJlNWQ2ODIzODlhNWNlYjVjMmY1Y2ZkOWQxM2JlMTBiMjg0MzA5ODczOTFkYTE1OThhZjg3NTZmYzg0YWMzOSJ9"
         }
       ]
     },
     {
       "id": "claim_dc4661a009924ac8849b9e103608ce56",
-      "statement": "The Lambda extracts its ABAC session-tag value from the token's https://aws.amazon.com/tags principal_tags claim at a configurable key (ABAC_TAG_KEY); it falls back to the preferred_username claim only when the configured key is the default 'username', and otherwise returns 403 if that principal tag is absent rather than silently substituting a different identity.",
+      "statement": "The Lambda expects one non-blank value for the configured ABAC principal tag. It falls back to the handler's username only when the configured key is username and the tag is absent; a missing custom tag or malformed supplied tag fails with 403.",
       "evidence": [
         {
-          "resource": "repo://lambda/create-investigation/handler.py#L205-L230",
-          "version": "repo-lines-v1:sha256:5b79147007a3f218fafc6801098d0b69cc5aa68d139754c288aeb871066cafbb:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwNDc1ZTZiYjAxMjc4NjQ0ZmNmMTE4Njk4NjNjMDBkMTc4MWRlMTQ0MmVlMDRjNWVhZGJmYjBjOGU3MmYyNWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1MDk3ZDliZjU3OThlMzlhOTg3MzI3YzBiMWJlNzdiN2U1ZTc0OTliOGQ2MDgxNThkNWZmOTFjODcxZjFiYzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjExMDQ4MjYxNDA3MGM3OTg1NDU2OTQ4YWQ4NmIzNTM3MjNiNjgxNzNmMDNmYWI5OGRhZGVjMGQ1OThhMmI2YmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxM2M0MmJjZTQzMzRjZmMzYjM2MWVhZTAxMzYwNTgzNjc5ZDIyMzBiMzI1ZjMzM2EwOGQ1ZmZmYTY0MGI3Y2EifQ"
+          "resource": "repo://lambda/create-investigation/handler.py#L203-L208",
+          "version": "repo-lines-v1:sha256:58855c2eae7d7bda41b39b560dea754098ef08232aefcf9b414b4263fce0d23b:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjEwYTA4ZWQ5N2YzZmJmNDU4ZjBhY2E5ZWNhYzQwZTk0MjcyMDNiZGQwNWYxZDdiNWQ0ZTkzNDI0ZGQzYWE1OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzhmMWY5ZDAwYmYzZTRhMmI4YmE3OWQ0MDI3ZjYzNWVkZDJiYzZmOTA4ODJmNzE0ZTE1YjhiZTNkZDI1NWZhNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2VjNDZhNzZiMmE0NmYzYTI4ZGExZTEwNWQ3YTM2N2FmN2EwYzg1Y2E2ZDEzNTA4YzgxZDk0MjVmMGQwZGU3ZiJ9"
+        },
+        {
+          "resource": "repo://lambda/create-investigation/handler.py#L219-L241",
+          "version": "repo-lines-v1:sha256:f8f0bdf059710cef50ad1293530d573831696fccaa64606290e471f3f78ecf81:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhYWEyMzY5MDg5MzM2OTQ4ZWJmZWNiMDEzZDFjNTJjNDJkZTRhNGNjMzliY2JkYTE5MzI1NDIzYWU1MDI5Y2YiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU4MjE1ZDU3Yjg5NDI3YjZlNGI3MzAzZWU0MzZjM2IwMTRhNGJhMGNjNWJkY2E0YTBjMzE5ZGEwNWMzZDdkM2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjYjk3MDNjMGJiNDg3MTM0YmIwMWUzODM5N2JkZmI3NzYwNDMxOGFmZTJhYzA2NGRjYzQyNmFlZTAyNzcxMjUifQ"
         }
       ]
     },
@@ -123,6 +135,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T00:39:02.440Z"
+    "at": "2026-12-16T23:24:53.626Z"
   }
 }

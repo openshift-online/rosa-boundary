@@ -5,7 +5,7 @@ description: Explains external identity-provider ownership, AWS role trust, requ
 tags: [keycloak, oidc, aws-iam, terraform, kubernetes, kustomize, abac]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:39:02.440Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-7abd92951c465f5a76e176f4
     resource: repo://deploy/account/main.tf
@@ -19,13 +19,15 @@ sources:
     resource: repo://deploy/account/oidc.tf
   - id: openwiki-source-03f3d05fc1af60a151214ce7
     resource: repo://deploy/account/variables.tf
+  - id: openwiki-source-84177eee21b0f3eb77df526a
+    resource: repo://deploy/regional/iam.tf
   - id: openwiki-source-ccf4876ba24e136ca2d3bf1e
     resource: repo://docs/configuration/keycloak-realm-setup.md
   - id: openwiki-source-a6037a5955153e01dc60d90b
     resource: repo://internal/lambda/client.go
   - id: openwiki-source-253b57ec87256e726a724093
     resource: repo://lambda/create-investigation/handler.py
-generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # Keycloak and OIDC provider integration
@@ -87,7 +89,7 @@ Configure a public client on the existing instance for S256 PKCE and the exact l
 The CLI and the `create-investigation` Lambda are this deployment's two direct OIDC consumers:
 
 - **CLI**: configures a Keycloak base URL, realm, and OIDC client ID, then authenticates against that realm's `/protocol/openid-connect/auth` and `/protocol/openid-connect/token` endpoints using either a browser-based PKCE authorization-code flow or an OAuth device-code flow. Both flows require the Keycloak client to be public (no client secret) with PKCE and standard-flow support enabled, and a registered redirect URI matching the CLI's local callback (`http://localhost:8400/callback`). The detailed flow mechanics, token caching, and the subsequent two-stage AWS role assumption are covered in [Identity and Access Architecture](../architecture/identity-and-access.md); this page is only concerned with what the identity-provider side must expose for that flow to work.
-- **Lambda**: the `create-investigation` Lambda receives issuer/realm/client settings as environment variables per configured environment (primary, and optional stage/prod). It routes an incoming token by its unverified `iss` claim to the matching issuer's JWKS endpoint and verifies RS256 signature, expiry, and audience before trusting any identity/group/session-tag claims; stage and production issuers are accepted only when their environment variables are configured. After validation it checks that the token's `groups` claim (or, if absent, `realm_access.roles`) contains at least one of the Lambda's configured `REQUIRED_GROUPS`, and extracts the configured ABAC tag (`ABAC_TAG_KEY`, default `username`) from the token's `https://aws.amazon.com/tags` → `principal_tags` claim — falling back to `preferred_username` only when the configured key is the default `username`, and otherwise failing closed with a 403 if that tag is missing.
+- **Lambda**: the `create-investigation` Lambda receives issuer/realm/client settings as environment variables per configured environment (primary, and optional stage/prod). It routes an incoming token by its unverified `iss` claim to the matching issuer's JWKS endpoint and verifies RS256 signature, expiry, and audience before trusting any identity/group/session-tag claims; stage and production issuers are accepted only when their environment variables are configured. After validation it checks that the token's `groups` claim (or `realm_access.roles` when there is no non-empty list of groups) contains at least one of the Lambda's configured `REQUIRED_GROUPS`, and extracts the configured ABAC tag (`ABAC_TAG_KEY`, default `username`) from the token's `https://aws.amazon.com/tags` → `principal_tags` claim — requiring exactly one non-blank value. Only an absent `username` tag when `username` is configured permits fallback to `preferred_username` (or the handler’s email fallback); a missing custom tag or a malformed supplied tag produces a 403.
 - **`get_config` bootstrap path**: the Lambda's `get_config` action is dispatched before any OIDC token extraction or validation runs, so it is reachable without a valid ID token at all. It returns a fixed allowlist of deployment metadata (function name, invoker/SRE role ARNs, EFS filesystem ID, ECS cluster name, AWS region, and the Keycloak URL/realm/client ID) read from Lambda environment variables; AWS IAM authorizes the invocation itself (the CLI's `GetConfig` calls the Lambda via the SDK without attaching an OIDC token, relying on the invoker-role session's SigV4 credentials), and any principal with `lambda:InvokeFunction` on the function can read this metadata. This lets `rosa-boundary config init` discover realm/issuer settings for a profile before the operator has completed OIDC login.
 
 See the [configuration discovery decision](../../docs/architecture/config-discovery.md) for the distinction between STS authentication and the absence of an application token in the `get_config` request.

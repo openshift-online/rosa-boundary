@@ -5,10 +5,16 @@ description: Documents only ROSA Boundary repository-owned image pipelines, loca
 tags: [ci, cd, prow, konflux, github, pre-commit, testing]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-09T19:42:01.686Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
+  - id: openwiki-source-0be545df0f188de5c251d7bd
+    resource: repo://.github/workflows/build-helper-tests.yml
+  - id: openwiki-source-a457ba44777c1d0dcc650a73
+    resource: repo://.github/workflows/konflux-nudge-gate.yml
   - id: openwiki-source-ae5593482b4a82dcf59c4964
     resource: repo://.github/workflows/pr-lifecycle.yml
+  - id: openwiki-source-9629f2ad4ea74886404ff689
+    resource: repo://.github/workflows/release-on-version-bump.yml
   - id: openwiki-source-4d1645cb6317345817452838
     resource: repo://.pre-commit-config.yaml
   - id: openwiki-source-b3cacc865e62dc31f0a55b4a
@@ -33,8 +39,6 @@ sources:
     resource: repo://components/trusted-actions/Makefile
   - id: openwiki-source-3a13739b5848ad6b59fbe22d
     resource: repo://components/trusted-actions/scripts/localstack-db.sh
-  - id: openwiki-source-e0d1dba87aa9213350b1234a
-    resource: repo://docs/ci-cd.md
   - id: openwiki-source-527b127f4d59725c0085dfbf
     resource: repo://docs/staging-deployment.md
   - id: openwiki-source-81722021d767635aca673ab8
@@ -49,7 +53,7 @@ sources:
     resource: repo://scripts/test_all.py
   - id: openwiki-source-38fbf433aefe6645b985c0ac
     resource: repo://tests/localstack/ci-run.sh
-generated: { by: "pi", at: "2026-12-09T19:42:01.686Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # Repository CI/CD configuration and quality gates
@@ -65,22 +69,20 @@ This page covers **only what is defined or directly observable in this repositor
 | [Boundary HCP workspace map](../../hcp-terraform/rosa-boundary/main.tf) and [TA HCP workspace map](../../hcp-terraform/rosa-trusted-actions/main.tf) | VCS repository names, Terraform working directories, Git-managed variables and declared auto-apply settings for distinct workspaces/states. | Effective live workspace configuration, whether a speculative plan queued, whether apply succeeded or what image currently runs. |
 | Root [`Makefile`](../../Makefile), [`scripts/test_all.py`](../../scripts/test_all.py), [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml), TA [`Makefile`](../../components/trusted-actions/Makefile) | Explicit local test, lint, formatting, build and mocked-infrastructure entrypoints. | That every entrypoint is called by any external presubmit or release job. |
 
-## GitHub Actions: `pr-lifecycle.yml`
+## GitHub Actions
 
-The repository now tracks one GitHub Actions workflow, [`.github/workflows/pr-lifecycle.yml`](../../.github/workflows/pr-lifecycle.yml) ("PR Lifecycle Watch"). It triggers on a weekday `cron` schedule (`0 6 * * 1-5`) and on manual `workflow_dispatch`; it has **no** `pull_request` or `push` trigger. Its single job runs `actions/stale` (pinned by commit SHA) with `issues: read`, `pull-requests: write` and `actions: write` permissions to:
-
-- label PRs inactive for 14 days as `lifecycle/stale` and comment on them;
-- close PRs that stay stale for 7 more days as `lifecycle/rotten`;
-- skip PRs carrying the `lifecycle/frozen` exemption label;
-- leave issue staleness/closure disabled (`days-before-issue-stale`/`days-before-issue-close` set to `-1`).
-
-This is PR-hygiene housekeeping, not a build, test or merge gate: it does not compile, lint, test or scan any code, and it runs independently of pull-request or push activity. Do not describe this workflow as part of a presubmit pipeline, and do not infer from its presence that the repository otherwise runs GitHub-hosted CI checks.
+| Workflow | Trigger and scope |
+|---|---|
+| [PR Lifecycle Watch](../../.github/workflows/pr-lifecycle.yml) | Weekday schedule or manual dispatch. Labels PRs stale after 14 idle days, closes them after seven more days, and honors `lifecycle/frozen`. No build or test. |
+| [Build helper tests](../../.github/workflows/build-helper-tests.yml) | PR and main push. Runs `make test-github-dl`, not the full Boundary suite. |
+| [Konflux nudge gate](../../.github/workflows/konflux-nudge-gate.yml) | Relevant PR paths. Verifies the Trusted Actions image pin, runs a container API smoke test, and posts provenance on same-repository PRs. Does not deploy the image. |
+| [CLI release](../../.github/workflows/release-on-version-bump.yml) | Main push touching `VERSION`. Scans the CLI before the GoReleaser job. This is separate from Konflux image publication and HCP deployment. |
 
 ## Image PipelineRuns in `.tekton/`
 
 | Component | PR and push definitions | Configured build and trigger |
 | --- | --- | --- |
-| Boundary ECS container | [PR](../../.tekton/rosa-boundary-pull-request.yaml) / [push](../../.tekton/rosa-boundary-push.yaml) | Root `Containerfile`, root context, `REQUIRE_GITHUB_TOKEN=true`, **linux/x86_64**. The CEL predicate tests whether *any* changed path matches the image inputs, including the bundled helpers and TA CLI sources. Unrelated changes in the same PR do not suppress the build. Service account `build-pipeline-rosa-boundary`. |
+| Boundary ECS container | [PR](../../.tekton/rosa-boundary-pull-request.yaml) / [push](../../.tekton/rosa-boundary-push.yaml) | Root `Containerfile`, root context, `REQUIRE_GITHUB_TOKEN=true`, **linux/x86_64**. The CEL predicate matches any image input, including the Backplane expiry helper and the TA CLI's `rta`, `openapi`, and `timefilter` packages. Unrelated changes in the same PR do not suppress the build. Service account `build-pipeline-rosa-boundary`. |
 | Trusted Actions server image | [PR](../../.tekton/rosa-trusted-actions-pull-request.yaml) / [push](../../.tekton/rosa-trusted-actions-push.yaml) | `components/trusted-actions/Containerfile` with `path-context: components/trusted-actions`, **linux/x86_64**; changes under `components/trusted-actions/***` or the corresponding pipeline file satisfy its trigger. Konflux `appstudio.openshift.io/component: rosa-trusted-actions`, service account `build-pipeline-rosa-trusted-actions`. |
 | Trusted Actions Lambda bootstrap image | [PR](../../.tekton/rosa-trusted-actions-lambda-pull-request.yaml) / [push](../../.tekton/rosa-trusted-actions-lambda-push.yaml) | `cmd/db-bootstrap-orchestrator/Containerfile` with `path-context: components/trusted-actions` (same TA Go module, different Dockerfile), **linux/x86_64**. Konflux `appstudio.openshift.io/component: rosa-trusted-actions-lambda`, a **separate** service account `build-pipeline-rosa-trusted-actions-lambda` and a distinct output image repository, `quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`. |
 
@@ -94,7 +96,7 @@ The [Boundary workspace map](../../hcp-terraform/rosa-boundary/main.tf) pins the
 
 ## Local tests, lint and pre-commit
 
-- Root `make test` runs root Go coverage, the Python 3.14 `make test-lambda` gate (production type checks and four Lambda unit suites: create-investigation, reap-tasks, reap-investigations and PagerDuty create-investigation), Python build-helper tests and Bats shell regressions. Root `go test ./...` does **not** enter the independent TA Go module. `make check` runs `test`, `lint`, `staticcheck` and `pre-commit` sequentially. `make lint` uses `golangci-lint` when available, otherwise `go vet`, plus required ShellCheck; `staticcheck` fails if its tool is absent. `make codecov` uploads root Go coverage in addition to generating it: use `make test-coverage` for local coverage without uploading.
+- Root `make test` runs root Go coverage, the `make test-lambda` gate (production type checks and five suites: create-investigation, reap-tasks, reap-investigations, PagerDuty creator, and PagerDuty intake; intake uses Python 3.11, the others use Python 3.14), Python build-helper tests and Bats shell regressions. Root `go test ./...` does **not** enter the independent TA Go module. `make check` runs `test`, `lint`, `staticcheck` and `pre-commit` sequentially. `make lint` uses `golangci-lint` when available, otherwise `go vet`, plus required ShellCheck; `staticcheck` fails if its tool is absent. `make codecov` uploads root Go coverage in addition to generating it: use `make test-coverage` for local coverage without uploading.
 - `make test-localstack-ci` invokes [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), which requires `LOCALSTACK_AUTH_TOKEN` and `ARTIFACT_DIR`, starts a Podman-backed LocalStack Pro ECS task executor, writes a JUnit artifact and rejects missing/all-skipped test results. Its comments describe a Prow caller, but **this script does not define the external Prow job or its trigger**. LocalStack is not live AWS.
 - Root `make test-all` runs [`scripts/test_all.py`](../../scripts/test_all.py): local suites, formatting/lint, a disposable Terraform snapshot with mocked-provider tests, LocalStack integration, Boundary multi-architecture image builds, pre-commit and per-check logs. It requires an available LocalStack endpoint; `--require-complete` rejects skipped JUnit cases. It does **not** deploy, publish images, upload coverage/SARIF, run external scanners or verify live AWS. Neither `make test-all` nor `make check` is automatically a CI gate just because it exists.
 - [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) configures always-run `skillsaw lint .`, a Lambda type-check hook, a dashboard manifest check, whitespace/EOF/YAML/large-file/merge-conflict hooks, root `golangci-lint` **excluding TA**, `gitleaks` **limited to TA**, and TA `go build ./...` on changed TA Go/module files. `make pre-commit` runs those hooks on all files through `uv` and may rewrite files. This is not a full unit suite, root-wide secret scan or TA lint gate.
@@ -111,6 +113,6 @@ and the [dated Prow/Codecov evidence](../../docs/ci-cd.md#prow-coverage-and-code
 
 ## What this checkout cannot prove
 
-The repository contains references to Prow and Codecov in [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), [`scripts/codecov.sh`](../../scripts/codecov.sh) and [`docs/testing.md`](../../docs/testing.md), but **the authoritative Prow job definitions are not in this checkout**. It cannot establish their current names, schedules, optional/required status, path filters, exact commands, successful results or any nightly real-infrastructure coverage. Beyond the single `pr-lifecycle.yml` stale-PR workflow, no other GitHub-hosted or app-managed check is tracked in this repository; effective Konflux release plans/admissions (including internal release-data configuration), scan policy outcomes and live HCP runs are also not specified by the source files above. The [human-reviewed external evidence snapshot](../../docs/ci-cd.md) records what was checked and where to verify live results; it does not establish current external configuration.
+The repository contains references to Prow and Codecov in [`tests/localstack/ci-run.sh`](../../tests/localstack/ci-run.sh), [`scripts/codecov.sh`](../../scripts/codecov.sh) and [`docs/testing.md`](../../docs/testing.md), but **the authoritative Prow job definitions are not in this checkout**. It cannot establish their current names, schedules, optional/required status, path filters, exact commands, successful results or any nightly real-infrastructure coverage. The checked-in GitHub workflows do not establish required branch checks; effective Konflux release plans/admissions (including internal release-data configuration), scan policy outcomes and live HCP runs are also not specified by the source files above. The [human-reviewed external evidence snapshot](../../docs/ci-cd.md) records what was checked and where to verify live results; it does not establish current external configuration.
 
 For a PR, run the relevant local checks for **both** affected components, inspect the actual PR/CI and image-build results and review any speculative and applied HCP plans. Mocked Terraform, LocalStack and image scans are not proof of AWS IAM enforcement, EFS/ECS task behavior, OIDC access, audit evidence or production availability; those require approved live verification. Keep any external findings in a separately reviewed, appropriately scoped source rather than presenting them as OpenWiki Claims grounded in this repository.

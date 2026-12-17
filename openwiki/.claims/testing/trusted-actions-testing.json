@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:381b011f2c32375b5a128641871bf9320da4d7540138ea896c427a22a00f593a",
+  "pageVersion": "sha256:94cb1a18557f961f284d9eec90bf45c6e080ec5727424c0861c0828a73f95796",
   "claims": [
     {
       "id": "claim_7aded801f04d4338a2dd5e812a077099",
@@ -8,7 +8,7 @@
       "evidence": [
         {
           "resource": "repo://components/trusted-actions/Makefile",
-          "version": "repo-file-v1:sha256:2506f1c597e402ee9815e9fef379a3a6f82d7d4e20ac0f898d009283e5992c88"
+          "version": "repo-file-v1:sha256:a241e03213306026b46430ed003082c4f0ed691a475870204d63218a58559e9e"
         },
         {
           "resource": "repo://components/trusted-actions/go.mod#L1-L3",
@@ -45,7 +45,7 @@
       "statement": "`make test-integration` starts the server in the background via `make run`, waits, runs scripts/test-api.sh against it, and stops the server (killing it and failing if the script fails); `make test-api` runs scripts/test-api.sh directly against an already-running server without managing the server lifecycle.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/Makefile#L210-L222",
+          "resource": "repo://components/trusted-actions/Makefile#L221-L233",
           "version": "repo-lines-v1:sha256:12efac25fc917bede06742553b0a76b434b1682f0c1989cd43fc19afdd083115:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRiMWNlM2ZkNmY3Y2JlNzIzOTdiNmRkMzBlMDZjZjEwNjczMDVjMGQzMzUzMTNhNDViYjE3YzU0OGMyNWY2NjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5ZDNhODkxZjg0ZjNkNTE0NmYxODc2NTRjYmY4Y2EzMmFkYmRiOWMzOGIwZGUwMTkxNTc1ZDRlYTczMTA3MTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE1ZDYwMTViMDZmMWRkODI2OTIxMGQzNmNkMGJkNmZjMjcxNzI3YzkxZDBkMjMxNTc4MmE3ZGZjZWNhODg3YjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU0MDJlNmNiMzg4ZDM1M2ZhMjhlMzM0ODY3NzI2ODNiMzU3MTk0NjM0NzRhMDE5NzRjMzYxYTRlN2VhNjVlZjgifQ"
         },
         {
@@ -59,7 +59,7 @@
       "statement": "`make test-actions` runs the tests/actions integration tests (-tags=integration) against the mock Backplane server started by `make mock-backplane`, while `make test-actions-proxy` runs the subset matched by `-run Proxy` against the proxy Backplane server started by `make proxy-backplane`, which requires a real KUBECONFIG.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/Makefile#L224-L232",
+          "resource": "repo://components/trusted-actions/Makefile#L235-L243",
           "version": "repo-lines-v1:sha256:0f9a7cd7cb8af7808e2f9f98283583bf6cc128d9608515b4c7981f2eec9ac560:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQxOWE3YWI5OTNlNGNjOWE3MGYzMDFjMDE4ODI0YjJlMTc0NWZjNmFkOTc1ZDJkZDkyNjZkNjJlNmIwZGNmMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjg4ZWZlZDJiNWI0ODQ4NTFhMzNhNzk1MGE4M2FkMmIwM2IwMTU5NWJhMmRmZmNhYTJhNTU3YWU3OWRkOGM2NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWFkZjExMGQzYmRmNWJhYzllZjIyNzk3NWM1N2EwNmRlZWM2NDk5ZTE1MjRkNmFkZDlkYzJlMTkzMzllNWMyMiJ9"
         }
       ]
@@ -70,11 +70,11 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
-          "version": "repo-file-v1:sha256:9f928940eff2d13c39e248b57fffc620cb7a0d076036f58d070ae96e0af02a7f"
+          "version": "repo-file-v1:sha256:91f0f59d8866768ec867a6f3417d2b806627152f786b41082f1566a79475a896"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
-          "version": "repo-file-v1:sha256:7a9281908f3b1243adbaf29a7fa9b3bbbd7623755811d1752bc457a643cf3008"
+          "version": "repo-file-v1:sha256:ec0bbe665fefa0b50440ee37a6801bd6c0298c3612ec4bcd20950007912db7f3"
         },
         {
           "resource": "repo://components/trusted-actions/CONTRIBUTING.md#L25-L25",
@@ -93,7 +93,7 @@
           "version": "repo-lines-v1:sha256:7492960edc933c09e9cac070e54f946c43440b29e2606545187664393477a77a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJhMmMyZjRjZTQyYTc5MTgzNjllYWEyYjUwY2ZkMzNkMWEwOTIyYjAzOWQ3MmI2YjA5NDU2ZDgzNjhlZDhmYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzMDQ4N2U4NzM4MTUyNmVhMjdjNDA0ZjY2NzllYmViN2FmY2Y0ODE5OTNjY2ExNThkZmRmY2QyNTQ3NDI4N2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjNjc2MjNjYjU1ODZiMGEwYWVmY2VkZGY1YWIwYmZhZjU0ZGM5ZWY5ZDA0M2NjOWQ1MjUxMDBiMjdkYmVjODkifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/docs/adding-a-trusted-action.md#L240-L244",
+          "resource": "repo://components/trusted-actions/docs/adding-a-trusted-action.md#L248-L252",
           "version": "repo-lines-v1:sha256:4c031abafbe9122dff2af1f77867331be8d616b7df54dba9d8c768e191144e8e:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDIxNTJmMGNiYTdlOTg2Y2FjODFkZGUzNTdmMjY2MTQwNTQ4YTAzYmRhOGNmMWMzODg3MzYyMWUyN2M1NmNiOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDQyNzBmZTM0MzkyMzFkMGNiNjk5NDc5M2RkNGU1ZDgzMWFlNjI5Njg0ODIzNzRmZGRhYzg4N2QwNTFmY2MzYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWM5ZDNhYzMwNGY4ZmY2MmFjNDBhM2E1NDBmZDc2NTcyNDkxMThhNGI5NzkwNTJiNDEzY2RlYjY3YjE3YjdiMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWI2ZmYwNDQyYjhjNmRmZGM0ZjlmZWQxN2QxZDNkN2ZlZjZhNWE5YzQzYjM0N2U5Mzc5ZTZiZTAxY2FkZjkyYSJ9"
         }
       ]
@@ -138,7 +138,7 @@
       "evidence": [
         {
           "resource": "repo://components/trusted-actions/integration/itest-run.sh#L126-L188",
-          "version": "repo-lines-v1:sha256:213c451b730656254a84cc64c5d0c2f19af4fe9cdc2ac285d5df5d9c63dd4a8c:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4NTdkNmEwOThlZGFlODZjYzU4NzQ1ZTI3YTUyMzIxM2FmY2ZmODdkNjBkOWRkZTkzMGZjYTY2MDU2OGRkZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjMzNiMGUzYjE2NDdkZDNlNTY5NTk4MzUwM2EyMjMzZDY2ZmUwZmYwNjAwZDdmNzk0ZTg0ZTRmYTc3ODNiZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlZWFiNTYxOTY2YjZiOGYzODA0OTllZmRlYTgyNTU1M2Y1MDliZmZkMWFkYjFkYWVkYjU0NzIzOTYxYjZhNzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExMTkwOTIxYzQzYzc3MGM0ZTQwNjQxODY1NmI2ZDRjMGI3ZGY3MTk1NjA2ODQyMjBhNjE1YjhhODZkMzg5ZTEifQ"
+          "version": "repo-lines-v1:sha256:152b4e6cbfadc6239cd19c1bbcecec9eccede504f731a0ac019b0942798b5c8e:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4NTdkNmEwOThlZGFlODZjYzU4NzQ1ZTI3YTUyMzIxM2FmY2ZmODdkNjBkOWRkZTkzMGZjYTY2MDU2OGRkZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjMzNiMGUzYjE2NDdkZDNlNTY5NTk4MzUwM2EyMjMzZDY2ZmUwZmYwNjAwZDdmNzk0ZTg0ZTRmYTc3ODNiZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlZWFiNTYxOTY2YjZiOGYzODA0OTllZmRlYTgyNTU1M2Y1MDliZmZkMWFkYjFkYWVkYjU0NzIzOTYxYjZhNzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExMTkwOTIxYzQzYzc3MGM0ZTQwNjQxODY1NmI2ZDRjMGI3ZGY3MTk1NjA2ODQyMjBhNjE1YjhhODZkMzg5ZTEifQ"
         },
         {
           "resource": "repo://components/trusted-actions/integration/itest-up.sh#L29-L74",
@@ -158,15 +158,15 @@
     },
     {
       "id": "claim_e84e7ce946194531849290ac6587d399",
-      "statement": "itest-run uses a refreshed kubeconfig, disabled authentication and SQLite, waits for server health, and exercises both positive and negative cases. The integration run restarts the server with an allowlist excluding the test cluster's region, then checks both scopes for a denied execution rather than treating any failure as a passing test.",
+      "statement": "The kind/LocalStack harness uses a refreshed kubeconfig, disabled authentication, SQLite and a health wait. After positive scope tests it restarts with an excluding region allowlist and asserts a region denial for both Kubernetes and AWS actions.",
       "evidence": [
         {
           "resource": "repo://components/trusted-actions/integration/itest-run.sh#L126-L188",
-          "version": "repo-lines-v1:sha256:213c451b730656254a84cc64c5d0c2f19af4fe9cdc2ac285d5df5d9c63dd4a8c:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4NTdkNmEwOThlZGFlODZjYzU4NzQ1ZTI3YTUyMzIxM2FmY2ZmODdkNjBkOWRkZTkzMGZjYTY2MDU2OGRkZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjMzNiMGUzYjE2NDdkZDNlNTY5NTk4MzUwM2EyMjMzZDY2ZmUwZmYwNjAwZDdmNzk0ZTg0ZTRmYTc3ODNiZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlZWFiNTYxOTY2YjZiOGYzODA0OTllZmRlYTgyNTU1M2Y1MDliZmZkMWFkYjFkYWVkYjU0NzIzOTYxYjZhNzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExMTkwOTIxYzQzYzc3MGM0ZTQwNjQxODY1NmI2ZDRjMGI3ZGY3MTk1NjA2ODQyMjBhNjE1YjhhODZkMzg5ZTEifQ"
+          "version": "repo-lines-v1:sha256:152b4e6cbfadc6239cd19c1bbcecec9eccede504f731a0ac019b0942798b5c8e:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4NTdkNmEwOThlZGFlODZjYzU4NzQ1ZTI3YTUyMzIxM2FmY2ZmODdkNjBkOWRkZTkzMGZjYTY2MDU2OGRkZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjMzNiMGUzYjE2NDdkZDNlNTY5NTk4MzUwM2EyMjMzZDY2ZmUwZmYwNjAwZDdmNzk0ZTg0ZTRmYTc3ODNiZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlZWFiNTYxOTY2YjZiOGYzODA0OTllZmRlYTgyNTU1M2Y1MDliZmZkMWFkYjFkYWVkYjU0NzIzOTYxYjZhNzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImExMTkwOTIxYzQzYzc3MGM0ZTQwNjQxODY1NmI2ZDRjMGI3ZGY3MTk1NjA2ODQyMjBhNjE1YjhhODZkMzg5ZTEifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/integration/itest-run.sh#L369-L394",
-          "version": "repo-lines-v1:sha256:a29081ce444d31157d16ca0223f297d2e28a9343858870d7c6ab770149b83442:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1NzcyYjdkZDcxYjI5NzIxNTY1NjE4MWEyYjg3NGQ5MGQ3MjZhMGFkNWQ0MDlhNjIwYWQzZGU4NTkzYjY0MjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZTVkMDg3ZmFkODI2NDYyZDA4MzBlOWRhZGIxOWI5M2M4N2FkNjEzYWIyZjZiY2M1YTZlYTY1ZmE2YWZhZjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliM2QyY2MwYjQ0OTNlZjA1YjVlMzkxZWRjMmJhNDYxMzQ3NGU5MGYxMjY1MmJlOGZmMGM0Njg1NWFlMjY0N2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwZDljOWIyYWMxZDA3MjcyNmE4ODFkNjgyYmU3MTUwYzhhZDkyNWFjNjdiNmFlNTFmNjMyZDcyY2Q2Y2FiODYifQ"
+          "resource": "repo://components/trusted-actions/integration/itest-run.sh#L369-L398",
+          "version": "repo-lines-v1:sha256:dc13b6f913eab4b136bfc4c946fa89788b030ad63f1572f4afe96bfd2155f67a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1NzcyYjdkZDcxYjI5NzIxNTY1NjE4MWEyYjg3NGQ5MGQ3MjZhMGFkNWQ0MDlhNjIwYWQzZGU4NTkzYjY0MjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmMGY0NGVmYjRiZjgxYjNjN2NlMzE0ZmU4NWI2MWQ0ZDllYWI4NTllMjJiYjk5NGE3MmYwMjI1NzdiYzZhYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliM2QyY2MwYjQ0OTNlZjA1YjVlMzkxZWRjMmJhNDYxMzQ3NGU5MGYxMjY1MmJlOGZmMGM0Njg1NWFlMjY0N2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzZGQ4ZTJmZGJmNTY3MTE5ZmEwODg0NzhmOTczNjIxZTY5OTY0NjhkMDUxNjQ1YzE4M2MyZmFjOGRlMGM1ZWMifQ"
         }
       ]
     },
@@ -175,8 +175,8 @@
       "statement": "components/trusted-actions/tests/actions/ holds Go integration tests under the `integration` build tag that exercise individual trusted actions end-to-end against a running Backplane stand-in; TestMain probes MOCK_BACKPLANE_URL (default http://localhost:8087) and PROXY_BACKPLANE_URL (default http://localhost:8088) for availability and honors a TEST_BACKPLANE=mock|proxy selector that exits the test binary immediately with an error if the requested backend is unreachable.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/tests/actions/main_test.go#L1-L88",
-          "version": "repo-lines-v1:sha256:b6b789d97b74662f6a30d59f3b775081f21af4791ec59b3487780f2bf36510a7:eyJzZWxlY3RlZExpbmVDb3VudCI6ODgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMTQwMzJlYWIyZDJkOThlYTYyOWM5ODVlYzZjNmVkNTFjYzcxZjVkMjM1Y2Q1NmFjNjJkMmE4MzM2YzA1N2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRiNTg3YmJjYmFkYjQ0M2M0NzVjNWNmNjVlZjlkYWEzZTczODljYmI0MDY1YmE0ODQ1ZDZjY2VlNmI3YTg1Y2MifQ"
+          "resource": "repo://components/trusted-actions/tests/actions/main_test.go",
+          "version": "repo-file-v1:sha256:e13a7dc22fcd0ca3f532ed2c319b9852750dd1278db2377068a1899dcc395ca1"
         }
       ]
     },
@@ -185,7 +185,7 @@
       "statement": "components/trusted-actions/tests/mock-backplane/ is a standalone fake Backplane API server built on the Imposter mock engine, started via `make mock-backplane` (Imposter Go native engine v5, auto-restart disabled) listening on MOCK_BACKPLANE_PORT (default 8087), using in-memory state that resets on restart and fixture cluster data in data/cluster.json keyed by {clusterId}:{kubernetes path} with declared RBAC identity (API group, resource, namespace) per entry.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/Makefile#L235-L243",
+          "resource": "repo://components/trusted-actions/Makefile#L246-L254",
           "version": "repo-lines-v1:sha256:ec6badd0cdefe89088285baf660d7cc81236e829b6cb45da417532a38a13b5d4:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzU2OTgzN2FiZWQ4NmUwYTFiMjg2YTdjZDk2NzIwZTFmNDYyMDA0ZmNmODQ3MjVlNTNmNjYwNDJkZGM5MTVmYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWI4MzI2YTg4NmY3NDhjZjhjMzc0MzI5NzFkYTQ1OWRiZmYwNTI5Y2Y0OGFkOTRlMTY2ZTNkN2M4MDViN2UyOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzAyNjU5ZDgyZDNmM2Q5YWZiZDMwN2NjMDEyZWM0NzA4M2RkNjZlZTVlNDhlYmY0YTI2ZmUxYWI2ZjQwYWI0YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTIwMmRhYmMyYWM1MjBjOGVkZWY2MjA5Mjg4ZDVlNzMxNmYyNGQ1NTkyZjVkNGYzZDljNjhlNGExYzMwMGZmZSJ9"
         },
         {
@@ -209,7 +209,7 @@
       "statement": "components/trusted-actions/tests/proxy-backplane/ is a recording/replay-style reverse proxy used by integration tests to reach a real Kubernetes API: it accepts a base64-encoded kubeconfig at registration (POST /backplane/trustedactions/{clusterId}), builds an http.Transport from its TLS credentials, and forwards arbitrary HTTP methods on the returned proxyUri to the live upstream cluster (injecting the kubeconfig's bearer token) until the registered entry is deleted; it runs via `make proxy-backplane` on PROXY_BACKPLANE_PORT (default 8088).",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/Makefile#L245-L248",
+          "resource": "repo://components/trusted-actions/Makefile#L256-L259",
           "version": "repo-lines-v1:sha256:b213f7d68d5ba008e9d25726a18f7e31686e5049ce39bc842012b3fad0e0e618:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzhjM2VlYTUwMmQ2Mjc2NzNhYzRlOWJiNTYzNGE4MTQ4MTUzMWRlYjA4YzY5Mjg1MmVkYWMxMWU1ZTRmZTljYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2EwM2RiZjc1MWIxNTZjZTI1NTE5YzhhYzIxZmJjNmE3N2U4ZGIzNWEzYjM5YWVhNTg5N2VjNTk1NGU0ZWI4NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWU4Nzc0ZjhmYjZjOWU2Y2JkNzE3MjI5NTc0ODEwMThjM2I2OTVhMTc2MGZhMzU5MzYwYjBiNWRjNWY2MTVhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDJiZmFjZDlhZGUwNjdlM2I2OTUzNGMzYTNmM2NiNjY5MjQ1MWZlNzVmMjhiMDMxODI1NGJjZjBmZTM4ZDA5ZSJ9"
         },
         {
@@ -237,20 +237,12 @@
       "statement": "Configuration and CLI tests exercise independent surfaces without requiring a running deployment: internal/config/config_test.go table-tests config loading/env-var precedence (including the IAM-token database contract), and internal/rta/command_test.go drives the rta CLI's Cobra command tree end-to-end via NewCommand(), asserting error paths like a missing --server flag, without starting any server, Backplane, or cluster.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/config/config_test.go#L16-L62",
-          "version": "repo-lines-v1:sha256:b8450d17d5b82d4c2af1d2d593f973c94949556974537d90f51db078495f9697:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjMjVhNjQ4MTUzODViNTE0ODkzMzc4MGRjZmFlN2JkNmE4ZDIxNTlkNjFmNzI2MDU5NjkxNTIyMGMwNDFmOWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExODhhZDQ4MTA1ZTJhNTU5ZTE5MDYyNmY2NmYxNzIxMjI0MGQxYTQzYWY0OTYwMTJmM2Y5NWE0NzI2Mjk3NDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhNjcwZDdjYjY0ZThkOTA4MzBjNjY0ZmEwMDIxY2MwZmU4OGEzYjU3NTIyN2M2YTQwNGRmYmNjZTMyYjRmNzMifQ"
+          "resource": "repo://components/trusted-actions/internal/config/config_test.go",
+          "version": "repo-file-v1:sha256:e27cf09b13cf6328538bd44da5d08808c7e79f3108d92e914f86d97e1b6aba2f"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config_test.go#L388-L426",
-          "version": "repo-lines-v1:sha256:cbbb394e5e1fe8037d4c0f61cd6dff4bff3b2f8a2caac53a9e6a8cd05cb84a48:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxMzFhYzFlNjA5MDE1NDhkZTNjYjA5ODgzZjYwYmQ0ZjkxM2I1ODEyZDQ1ZjljZDNjOTJhYjIyNTRmOTU3MjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjNTc2ZTE3NmVkYmZkMTc4YjJjYzc5ZTc3NzJmZjgzM2Q4N2FmZTI3NzI0ZDhiMzdiY2U1OTQwYmYwYzUxNzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxOGFlMTgzODdjOTVmZjFkMjlmZTExN2YzMzJiMTg0MDkxNDRjNmIyZWU5OTUyZWEyMjM2ODJmMDJkZTZiNGIifQ"
-        },
-        {
-          "resource": "repo://components/trusted-actions/internal/rta/command_test.go#L1-L26",
-          "version": "repo-lines-v1:sha256:b18c0aeb8a08c693131fbb31a11c873886c9faef2f8b2b9cdbac4f2297dda2f2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyMjFiOWUwOGRjYzUxODgyMTY2YmNjYTA5ZDcyNWFmNTg3NDIyN2VhNDczYzQxZTRmMTM0MTRhNmM0NzE1OGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ5NjI4ZjZlMGM1ZWFmNjYwOTQzZTA0YzJlMjNjODdjZDA5N2QxMmEwMTg1YjM0MDI4ZjBjMjM3MjE3MmY2YzgifQ"
-        },
-        {
-          "resource": "repo://components/trusted-actions/internal/rta/command_test.go#L448-L457",
-          "version": "repo-lines-v1:sha256:4ad0c8bb3c4c06809c331d942dc9f3489d21f240c5d7b7de5abab2f9e2712123:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyZjIxNTUyYWIxMTY5YmU4ZWUzNzc0MGE4NTA5MmM0ODBmNjYxMWQ5ZTY4MmVlZGUxODE2ZTFmZmUwZjA3ZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiZmE5OGFiYTk4ZjE5Zjc5MjE0Y2JjNWQ1YzNkYjlhOWY5MDM3NTg2MDMzY2M4ZjFhMWIzNTBkMzIwOTFiNmQifQ"
+          "resource": "repo://components/trusted-actions/internal/rta/command_test.go",
+          "version": "repo-file-v1:sha256:c236bc3cffdc97fbc207d7191bdb53dda898431690e2ab30788f557404bf979b"
         }
       ]
     },
@@ -292,25 +284,25 @@
     },
     {
       "id": "claim_aaf39ffff3014c448c24536fce314e00",
-      "statement": "internal/store/postgres_iam_test.go unit-tests the IAM-token Postgres connector in isolation (no real Postgres, LocalStack, or network dependency): it verifies mintAuthToken produces a SigV4-signed 'host:port?Action=connect&DBUser=...' token with no password/user-info component and an expiry within the 15-minute RDS maximum, that buildIAMTokenDSN places the minted token only in the DSN's password slot, and that newIAMPostgresStore/NewWithIAM fail loudly (naming the missing ROSA_TA_DB_* or AWS_REGION variable) on an incomplete IAM database contract rather than silently falling back to a password DSN or SQLite.",
+      "statement": "IAM store tests check SigV4 token shape and validity, token placement in the DSN password slot, and failure on incomplete IAM settings without falling back to a legacy DSN.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/store/postgres_iam_test.go#L1-L159",
-          "version": "repo-lines-v1:sha256:2b5ed88add29698cda82f375f1bee6621995fb33ef307b9ad0f9533e83d5fbab:eyJzZWxlY3RlZExpbmVDb3VudCI6MTU5LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI2OTM5OGY0MGVjMzFiMTE3NjYwOWM5NzJiNDgzMzQwYWJmNDYyNTkwNDUxZDI4MGUyMTIyMTc2YWMxYmE2NWUyIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://components/trusted-actions/internal/store/postgres_iam_test.go",
+          "version": "repo-file-v1:sha256:b28561669a8f2df208c63013ccbf90b06dd08ad2987561cbea6444cfa52d9441"
         }
       ]
     },
     {
       "id": "claim_5a673bad7cc74e0f9705ab3200972277",
-      "statement": "internal/config/config_test.go's TestLoad_IAMDatabaseEnv pins the IAM-token database configuration contract: ROSA_TA_DB_HOST/PORT/NAME/USER arrive as separate environment variables with no URL and no password, DBSSLMode defaults to verify-full, and ROSA_TA_DB_SSLMODE can override it (e.g. to disable, as used by the LocalStack development env file).",
+      "statement": "Config tests pin the split IAM database environment settings and verify-full default with an override for LocalStack.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L62-L77",
-          "version": "repo-lines-v1:sha256:5819facaa2f2cd82e55eb2df0613713bb7b732a036f92ffdd2450fc820d37cd3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlZmFmZjJiMTM1MjI3OGViYjNkZDc3OGQwZDc5MTE0MWE3ZTEyOTIyNTE1ZjY3YzVlYmUwNzJiZTY4NWU4NDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4YWVkNWNmYzEzODUxYmRlOWRlNTAwMWJlMDZiYjY3YTRjZDYwMDc4N2Q4NDQyMTg1MTNiNTIyMWNhMmYzNzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5ZmEzZTBkYWQzYzhkNDRhYmZkN2UwYjlkOTAxZjc2MDI1MWQ3YzA3N2I4ZTM2NzQyYjA3NzA1OWY5Njc0MjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc0YTZhMTMxYzRlYjRlZWI2OGMxYjRlNzA3YzRmYmIzYmFkZTg4MGFmYjVhZThlMjQ2Mjk0ZWMzNTM5NWFmNWMifQ"
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L286-L299",
+          "version": "repo-lines-v1:sha256:7918383d9fe7ea58e5a3188537eb2408fa7c41fe5b0f19291accb5d46d56d751:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBmMjk2MTMyYTlhOTUzZWIxNDU5NDY4MTIwMGExN2ZjMTRiODIxZDA3YzA1NTY5NTUwMDA2MTA3MGRkMWM5YTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4M2Q4OTVmOTdiMmMwNGU1N2E1ZTlkODVkNjYwMzdjNmI5MTBhOGU5ZDczZmIwMzMwNmQxZGI0MzFhYTNjZjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmMzJjNzI4YTI4MWRmODM4ZjUxN2VlMGQyOGU5YjlkOWMwZjgwY2QwYTI0NDg4OTExODUyMmYxNTRhNmRkZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1ZjQ3YmIwZjM4YmFkOTJlMzZlMjU3NzhlMjk1ZTk0NzIyYmE2MzI3OTAxYjg1OGE3YzczNzhlZGRkZWRlMTUifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config_test.go#L388-L426",
-          "version": "repo-lines-v1:sha256:cbbb394e5e1fe8037d4c0f61cd6dff4bff3b2f8a2caac53a9e6a8cd05cb84a48:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxMzFhYzFlNjA5MDE1NDhkZTNjYjA5ODgzZjYwYmQ0ZjkxM2I1ODEyZDQ1ZjljZDNjOTJhYjIyNTRmOTU3MjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjNTc2ZTE3NmVkYmZkMTc4YjJjYzc5ZTc3NzJmZjgzM2Q4N2FmZTI3NzI0ZDhiMzdiY2U1OTQwYmYwYzUxNzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxOGFlMTgzODdjOTVmZjFkMjlmZTExN2YzMzJiMTg0MDkxNDRjNmIyZWU5OTUyZWEyMjM2ODJmMDJkZTZiNGIifQ"
+          "resource": "repo://components/trusted-actions/internal/config/config_test.go#L398-L439",
+          "version": "repo-lines-v1:sha256:f18c1b2c4e273eecf9168023e9b51b0d7e9348175752d79c72b81b6244f98379:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU1MjY4NzM4ZDMwNmNkZTgwN2I0MzkwMDkyNWE4ZmQ1ODc5YzY5YWI5Mjg2YzJhOGI3YmY4OGVjZDVmNWZiMWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkZmIxYTc1MTQyY2Y0ODlkYTljMTcwYjE1YjdlOWVjNDMyN2M5OTU1YzAwYWU0NWM3ODVhYTA1Nzk1YzFjMDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFlMzJmZjQzYjkwYjY5ZGMxNzYzOTcxZjhmYzUxMThhYTk4NzAyNjA0YmFmMWY0YmQ5NzlmMDc1NDE1NTViMTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2ZGVkMzYwMjU0ZTMzMTE1NzUyMGM0YjRmNzFhODgxMWM0ZDNlYTA5OGU2ZWI1MTY3NTlhMjI1MzMxNmY2YWUifQ"
         }
       ]
     },
@@ -319,48 +311,40 @@
       "statement": "`make localstack-db` (scripts/localstack-db.sh) and `make run-localstack-db` provide a manual, local-only integration path that exercises the IAM-token Postgres connector against a licensed LocalStack Pro RDS instance with IAM database authentication enabled, distinct from both the SQLite-backed default `make test` path and the password-DSN Postgres paths (`make test-postgres`/docker-compose.test.yml and `make postgres-up`/compose.postgres.yml); it requires a LOCALSTACK_AUTH_TOKEN Pro license, bootstraps the database via `go run ./cmd/server bootstrap` over a one-shot master DSN, and writes a gitignored .env.localstack-db containing only the IAM-token contract (ROSA_TA_DB_HOST/PORT/NAME/USER/SSLMODE, AWS_REGION, static LocalStack AWS credentials) with no password or master DSN persisted; there is no automated test-* Make target or CI gate wired to this path.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/Makefile#L114-L136",
-          "version": "repo-lines-v1:sha256:7b69b052440d043ac23b3da6b6cf91e7821aeff75e6dbc01a7498337faf7aaa6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwZWJhM2JlZjU5MmJkMTNlMjU2OWE4NzhjMWQyMGJlOGM4NWI3Y2E1NzM1MDQwN2QxNTUzMjRhZTAxMThkZmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkyYzQ3Yzc4MDczMTM1M2RjYTAyNzdiODZkZTRiNzQ1MjE5YTNmN2FlNzNjY2YzZTI0OGUwMmY2OGE1MzY5NWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhMmRlMDliYTY2MGZiODliMTE2YzJhNGZlZDJkNGQ4ZmY5YWQ1N2FiNmVjYzIxOTY5NzA3MWZmNmU1ZGI2NDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE2YTgxYWMzMzk0ZGRiMGMzNzY5YTMxZmRkMjRiZTI5NjA5ZDY1OWUzZTUwMWY4MjIxZjYxMWQzNTc3YWYwNmMifQ"
+          "resource": "repo://components/trusted-actions/Makefile",
+          "version": "repo-file-v1:sha256:a241e03213306026b46430ed003082c4f0ed691a475870204d63218a58559e9e"
         },
         {
-          "resource": "repo://components/trusted-actions/compose.localstack-db.yml",
-          "version": "repo-file-v1:sha256:6c980b9047b5033444b72fdd8dc3eacef82193b18ec02adbc52f973d4e8f0895"
-        },
-        {
-          "resource": "repo://components/trusted-actions/scripts/localstack-db.sh#L1-L17",
-          "version": "repo-lines-v1:sha256:a9b4400a7f05b75160e64b68ac8fe82b14780f740207e80a5531946654c97a3b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4NzVmOTI4NTQ2YWVlNzg1NWNiMWRiOWFmYzhhYjNmMWE4YTM0ZDQzZGU1YmJkNjJmNzA3NmQ3YmE5ZjM5MTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkYmZlZjk1YTlkYmM0NjYyOWQ1MDIxMTY3NGEwYWRmMWMyY2EyYWY0ZGU3OWIwMGJhNzdmYjI3ZDE5NDZlMDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwZWRlMDAwZmM5YzUyZTA1NTNhMDNhMGFjZDM4OTMyNTU3MjUyNjA4NjZmZWU4OWQ0YmFhOWY4YzkzNWYyMGMifQ"
-        },
-        {
-          "resource": "repo://components/trusted-actions/scripts/localstack-db.sh#L170-L281",
-          "version": "repo-lines-v1:sha256:ba9a40ba6b82f810ffd36f930db96fd918a78cba1fe80fdb4f8dacd7ed0de754:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIyYjk0MDkyNzY5NDkxOTJhY2I1ZTkxOTAyZGNjMzEzYmUxODczZjc4NjQ0MzRlMmUyMDUzZTI3MWY1ODNiZTNlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJiOGMyMDM0MTY0NDdkYTA1ZTU1YzQ3Y2ZhNzYxYTRkMTZkODk5YmY5ZTA1NTNlNzBkMjNhOGMzOGM2YmEzYjM1IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI5NDJmN2VmYzNjZjZjNzJiNmE5ODhiMTQ5NTM2NGE0ZWY2NDNiNjY2YWZmODBhYTY5MGQwNDlkOTJmNTJhNWYyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://components/trusted-actions/scripts/localstack-db.sh",
+          "version": "repo-file-v1:sha256:514d1339aa4dcae9c09a4771391cfa00dad0083c054688bfdbcc53e14223f2b7"
         }
       ]
     },
     {
       "id": "claim_f80d98766a72461fbce2c68a749bd65e",
-      "statement": "The AWS Lambda function in components/trusted-actions/cmd/db-bootstrap-orchestrator, invoked synchronously by Terraform via aws_lambda_invocation, fetches the cluster's RDS-managed master secret at runtime with its own IAM role, composes a master DSN via internal/masterdsn, connects to Aurora over its VPC attachment, and applies the idempotent bootstrap SQL in internal/store.BootstrapDatabase; a DynamoDB-backed single-run lock in lock.go prevents overlapping concurrent invocations, and any failure (secret fetch, DSN composition, connection, SQL, or timeout) fails the invocation and therefore the Terraform apply.",
+      "statement": "When enabled the Terraform invocation waits for the VPC-attached bootstrap Lambda, which obtains the RDS master secret, builds the DSN, and applies idempotent SQL under a DynamoDB lock. Invocation failure fails the apply.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md#L1-L30",
-          "version": "repo-lines-v1:sha256:2457f2027f1d1d7918312bd7c4dc21bc20657fcf7dcbc0810aaf3d6f187af842:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY2NTJlMGUwNTdhNzliZGI2Y2U5OTRkMDgwYjE5YWJlMDljZjE5Njc4NjMwNGQxODhhMmMxN2Y0MzQ4ZGZjYWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhODJlMjQwNjEyYzIwNDQwYjkwODUxOTA3M2FkMDViNmY0MTgwNTY0ODM4MDEyNGI4OTQyNDFlOTEwZDdiMTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhYmU4ZTAzMTExNWY1Yzg1ZWY0M2NlYzhiZGM3YjE0OGUyYWY3N2FlOTU4MjdjYjJlMzcyOTVmNzZiYWZkNGMifQ"
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/lock.go",
+          "version": "repo-file-v1:sha256:4fd5dce605fa6edbf204bb5c494b6261e906c154a99ba188a9210f79b9d6853f"
         },
         {
-          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/lock.go#L1-L39",
-          "version": "repo-lines-v1:sha256:c95f9f91223e829aa221d697495e11c5e83445e08d9cd56b38b0305d9fddd07a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmMWQwMzZjYmJmM2RmNDZlMjA0NTA3MWUwODIyNDVlY2UyMDRjN2Y1M2VjZjBhNGUwMjJiZmY5YmIyMjhmNDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwZDk4NmIwZGY3ZTljNDdhYTc4MmIwNjYwOTQ2OWJjOGVlY2E0NzYxMmI4MzhjZjgyOWRkYTRiY2RkZDMzMjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUxYzg4YjdiNzdiNzk1MWNlNWZiYjE3YzE1NTQzZDExNWY5Y2IxNTQ5NTA4YmExYTFlMWNlMWVlZDE4NWVjMzEifQ"
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main.go",
+          "version": "repo-file-v1:sha256:31ecd61ba6d41efc322cbbc527590e522a662a5b2ad0951456554b2aa7f947b5"
         },
         {
-          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main.go#L1-L135",
-          "version": "repo-lines-v1:sha256:27cd5e9c194b67624ad0748ce98cbbae2ee99fd51c1fa6e9455ac17027e6ad6c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTM1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4MWUzNGVmZGMyZTY3NTdhMGMxZjk1NjU3MjFkMzE4MjVmNDI3NzQ3MmE4OWNjYWQ2YzQxM2E3NjAyOTU1YzBmIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiJmZTFiNDlkYzcyZjYzMjYzZGM0ZjgxZGQyMWRmM2VkYmZlNjVlOTY1ZTdhZjI4YzQzODhhZjI3NDU4ZWU2MGNmIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJjMDA5NGUwYmU1MTdlMTdmMGNmNjJkYWUxZjE1ZDA0NjNhZGFhYjRiMWQ4Y2Q4ODUyY2M3Yjk1NjNlYThmODUwIn0"
+          "resource": "repo://components/trusted-actions/terraform/regional/bootstrap.tf",
+          "version": "repo-file-v1:sha256:c03e0af5ee72fccedef298edc6d81e5600f4cc3bfaee1eb16641d274642db365"
         }
       ]
     },
     {
       "id": "claim_6b3c6b759bd8450da7bb38faeb602d2c",
-      "statement": "components/trusted-actions/cmd/db-bootstrap-orchestrator/main_test.go unit-tests the Lambda handler's request validation and fetch+DSN path using a fakeFetcher that implements the secretFetcher interface in place of the real AWS SDK secretsmanager client, requiring no live AWS, Postgres, or network dependency except a tolerated connection-shaped error: TestRequestValidation table-tests that removing any one required request field (cluster name, master secret ARN, lock table name, DB host/port/name) is rejected; TestBuildAndApplyFetchesSecretAndBuildsDSN asserts the correct secret ARN was fetched and the composed DSN contains the expected host/port/dbname/user/password/sslmode/sslrootcert fields, tolerating only a connection-refused-shaped error from the real Postgres dial attempt; TestBuildAndApplyRejectsBadSecret asserts malformed secret JSON is rejected before any connection attempt; and TestInvocationPayloadShape round-trips Terraform's exact JSON invocation payload field names into the request struct to guard against silent field-name mismatches. There is no dedicated unit test file for lock.go's DynamoDB locking logic in this package.",
+      "statement": "Bootstrap unit tests validate required request fields and payload names, fake secret fetches, reject malformed secret JSON, and check DSN composition while permitting a connection-shaped error. They do not exercise DynamoDB locking.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main_test.go#L1-L108",
-          "version": "repo-lines-v1:sha256:a2cd7362f9e14c386098f2625225d1b061694c8eff0674d333a32028841290e2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTA4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkZjFkMDM2Y2JiZjNkZjQ2ZTIwNDUwNzFlMDgyMjQ1ZWNlMjA0YzdmNTNlY2YwYTRlMDIyYmZmOWJiMjI4ZjQ3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main_test.go",
+          "version": "repo-file-v1:sha256:c6866dd6aa982c5dba007a6a38cb0926e066e8d10bfc9199abe23eeca305644e"
         }
       ]
     },
@@ -369,8 +353,16 @@
       "statement": "The internal/masterdsn package composes master-credentials DSNs from an RDS-managed master secret's raw JSON plus connection coordinates into a pgx keyword/value DSN, and is shared between the server's own `bootstrap` subcommand and the db-bootstrap-orchestrator Lambda so both turn the same secret shape into the same DSN format; its FromMasterSecret escapes values using pgx's single-quoted keyword-argument convention (backslash-doubling inside single quotes) rather than shell- or URL-style quoting, specifically to tolerate RDS-generated passwords containing quotes, backslashes, or spaces.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/masterdsn/masterdsn.go#L1-L58",
-          "version": "repo-lines-v1:sha256:db536460aea9c155860e8b7b1a19e4121c509193418826d3214407a6a8754a9f:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMzgwZTMzMjI5ZDg3MDhjY2U4NWQ3ZDE1MDQ3OTQ3NGFlOGVlM2Q1YTg4NjM1YjRjNDQxMDhkYjhiZTNmYTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main.go",
+          "version": "repo-file-v1:sha256:31ecd61ba6d41efc322cbbc527590e522a662a5b2ad0951456554b2aa7f947b5"
+        },
+        {
+          "resource": "repo://components/trusted-actions/cmd/server/bootstrap.go",
+          "version": "repo-file-v1:sha256:e974d43e5c1b53ac3464126e5743180fbcf9b3dc894e69cd6afc8e78d5a89589"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/masterdsn/masterdsn.go",
+          "version": "repo-file-v1:sha256:cae1919668fd54a31077bf2f6b34adb05b7fb6814fdd7c14426680a5d02b12a1"
         }
       ]
     },
@@ -393,7 +385,7 @@
           "version": "repo-lines-v1:sha256:9be6c1574c82349119c557c1abd56db8986a5c7d4b5270615f41085058714a5d:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA5MWY0MTViMmU3YjNkMjQzZTJkMGJjNzdlMjkzOWZlNzQ3MGMxOTBmOGY4ZGZiODM3MzczMTdhNGYzNDdmYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2ZjM2M4YTNkMWM0NmExY2ZlYzRhMmFlOTU1ZWI1YzAyNjRhMmVkNjYyZjY5OTdlMzExNjhhYjgxOTUyNjU1MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjQ0MzY4NmFjYTBiMzIwNzQ0ZTAzZDZhYjNkNjcxYTc1MzI3M2MyNDQ5NWZlMjhhM2NkNzNkMGMwOGZkMzdiYSJ9"
         },
         {
-          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md#L85-L89",
+          "resource": "repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md#L89-L93",
           "version": "repo-lines-v1:sha256:7be5be84ba081ff58ead5ee7d2e84ca070ef2c4dc2c7a66dffd05fb62076a471:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDdjMDZjNTYxZDVjMzI3MzQzNjg1MjY4YTQ2YjMzOTFmMzk5OGVlZTg5MGQyYmU1MWYwZDIxY2M0YTUzYWU2ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGE3NzZkYzczMTRjODc1YjBjYmU2YWY3YmMzNjIyMzc5YjEwODRiYjM1ZGIwZDcwNmU5NTk5YzMyN2Q0ZTBiMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         }
       ]
@@ -411,6 +403,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-03T16:03:06.462Z"
+    "at": "2026-12-16T23:24:53.626Z"
   }
 }

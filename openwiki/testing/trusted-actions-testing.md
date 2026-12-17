@@ -5,7 +5,7 @@ description: Describes the Trusted Actions component's unit, integration, and mo
 tags: [trusted-actions, testing, ci, codecov, coverage, integration-tests, backplane, postgres, iam-auth, tekton, go, lambda, masterdsn]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-c6f2d5ea8ce979df43729c48
     resource: repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml
@@ -23,10 +23,10 @@ sources:
     resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/main.go
   - id: openwiki-source-158453b4abb4715ec3eff52e
     resource: repo://components/trusted-actions/cmd/db-bootstrap-orchestrator/README.md
+  - id: openwiki-source-126b6b80f89e0dac5839d3bb
+    resource: repo://components/trusted-actions/cmd/server/bootstrap.go
   - id: openwiki-source-3051f255965c31db61eae3a3
     resource: repo://components/trusted-actions/codecov.yml
-  - id: openwiki-source-3171b915c13566ad7c807787
-    resource: repo://components/trusted-actions/compose.localstack-db.yml
   - id: openwiki-source-da2b59baf4fcefd99282d06d
     resource: repo://components/trusted-actions/compose.postgres.yml
   - id: openwiki-source-c62a53560e154d1649f9a5b2
@@ -61,6 +61,8 @@ sources:
     resource: repo://components/trusted-actions/scripts/localstack-db.sh
   - id: openwiki-source-48302ab227b3652ec0a8dd2d
     resource: repo://components/trusted-actions/scripts/test-api.sh
+  - id: openwiki-source-5680ca1d9f88011959763d26
+    resource: repo://components/trusted-actions/terraform/regional/bootstrap.tf
   - id: openwiki-source-27ba9c102f3ba85a206dd83d
     resource: repo://components/trusted-actions/TESTING.md
   - id: openwiki-source-32b156c25339b97d19713ce3
@@ -69,7 +71,7 @@ sources:
     resource: repo://components/trusted-actions/tests/mock-backplane/README.md
   - id: openwiki-source-9ba09077ca542d7f7f8c02fd
     resource: repo://components/trusted-actions/tests/proxy-backplane/README.md
-generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 ## Scope and where these tests live
@@ -364,10 +366,9 @@ dependency:
     guarding against a field-name mismatch between Terraform and Go silently
     dropping a value.
 
-  There is no dedicated test file for `lock.go`'s DynamoDB locking logic;
-  the lock path is exercised only indirectly (through the handler's
-  acquire/release calls) and is not unit-tested against a fake or real
-  DynamoDB in this package.
+  These unit tests call request validation and the DSN/bootstrap helper, not
+  the handler's DynamoDB lock path. Mocked Terraform tests cover invocation
+  ordering and rebuild behavior, not live lock acquisition.
 
 - **`internal/masterdsn/masterdsn_test.go`** tests `FromMasterSecret`
   directly: `TestFromMasterSecretQuotesHostilePassword` asserts that a

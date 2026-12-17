@@ -5,7 +5,7 @@ description: Explains how Boundary issues short-lived AWS credentials and identi
 tags: [credentials, iam, oidc, keycloak, github-actions, terraform, security]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:39:02.440Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-1d84986d55624099423b4413
     resource: repo://deploy/account/github-oidc.tf
@@ -29,12 +29,12 @@ sources:
     resource: repo://deploy/account/tests/shared-iam.tftest.hcl
   - id: openwiki-source-03f3d05fc1af60a151214ce7
     resource: repo://deploy/account/variables.tf
-generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # Credential Lifecycle
 
-Boundary never distributes long-lived AWS access keys. This page covers the caller-side, short-lived STS sessions created through two OIDC trust relationships in the account-global `shared-iam` Terraform module. Boundary workloads also use separate AWS service roles, such as the ECS task and execution roles; those are not OIDC-federated caller sessions.
+Boundary uses short-lived AWS credentials for the caller roles described here. This page covers the caller-side, short-lived STS sessions created through two OIDC trust relationships in the account-global `shared-iam` Terraform module. Boundary workloads also use separate AWS service roles, such as the ECS task and execution roles; those are not OIDC-federated caller sessions.
 
 - **GitHub Actions OIDC** — CI workflows in three trusted source repositories assume per-repository publisher roles to push content, with no stored AWS secret in any workflow.
 - **Keycloak OIDC federation** — SREs assume the shared, attribute-based `sre_shared` role, while callers that invoke the Lambda assume the separate `lambda_invoker` role. Both use Keycloak-issued JWTs; session tags scope access without creating per-user IAM roles.
@@ -43,7 +43,7 @@ This page covers only Boundary's own AWS-identity federation and role issuance. 
 
 ## Where identities are defined
 
-All identity and trust live in `deploy/account`, the account-global Terraform root. This root has no dependency on any regional state: it references no bucket, KMS key, or other regional resource, only identities. The actual AWS permissions granted to these identities are attached separately by regional Terraform roots, which look the roles up by name through the `regional_iam_contract` output — so a role can exist and be assumable before it holds any permissions, and permission changes never require recreating the identity.
+The caller roles and their trust policies are defined in the account-global `deploy/account` root. Regional Terraform looks up the roles by name and attaches permissions for its resources. Trust can therefore exist before a regional grant is applied.
 
 ```mermaid
 flowchart LR

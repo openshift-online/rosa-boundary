@@ -4,8 +4,6 @@ title: Trusted Actions audit and logging
 description: Explains Trusted Actions' two audit mechanisms — the per-request AuditEntry row written by middleware.NewAuditLogger into whichever store.Store backend (SQLite, password-DSN Postgres, or IAM-token Postgres) is configured, and the per-execution audit.Record the executor logs through the regional CloudWatch-to-Firehose-to-S3 pipeline — and how each is actually persisted, distinct from ROSA Boundary's own audit flows.
 tags: [audit, logging, operations, trusted-actions, cloudwatch, firehose, s3]
 sources:
-  - id: openwiki-source-1907132ec84c53dc704aba84
-    resource: repo://components/trusted-actions/ARCHITECTURE.md
   - id: openwiki-source-11418ec52755ac005ca19730
     resource: repo://components/trusted-actions/cmd/server/main.go
   - id: openwiki-source-20a8df8ec754179859478d6e
@@ -26,8 +24,6 @@ sources:
     resource: repo://components/trusted-actions/internal/store/postgres_iam.go
   - id: openwiki-source-57d2b1361ea439c3a9d8828b
     resource: repo://components/trusted-actions/internal/store/shared.go
-  - id: openwiki-source-0a4dbcd3f9f3b6e51a1a5f7a
-    resource: repo://components/trusted-actions/internal/store/sqlite.go
   - id: openwiki-source-1c3bf184f6289c69968a14d7
     resource: repo://components/trusted-actions/internal/store/store.go
   - id: openwiki-source-4f6d0f20d8e4f1405213641f
@@ -36,12 +32,18 @@ sources:
     resource: repo://components/trusted-actions/terraform/regional/audit_logs.tf
   - id: openwiki-source-a2ef330aa545eede74337926
     resource: repo://components/trusted-actions/terraform/regional/cloudwatch.tf
+  - id: openwiki-source-31f6d8566115551c535d1670
+    resource: repo://components/trusted-actions/terraform/regional/ebs.tf
   - id: openwiki-source-6955d983b4d48fea403e850a
     resource: repo://components/trusted-actions/terraform/regional/ecs.tf
-generated: { by: "pi", at: "2026-12-02T17:32:27.088Z" }
+  - id: openwiki-source-ace668ed087bccedb260d8da
+    resource: repo://components/trusted-actions/terraform/regional/s3.tf
+  - id: openwiki-source-37ce5ca787d481a0d0fc0453
+    resource: repo://hcp-terraform/rosa-trusted-actions/main.tf
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T17:32:27.088Z
+    at: 2026-12-16T23:24:53.626Z
 ---
 
 # Trusted Actions audit and logging
@@ -86,7 +88,7 @@ Records are written through the `audit.Logger` interface (`Log(record Record)`),
 
 ## Injection and emission: middleware and the executor
 
-`internal/middleware/audit.go`'s `NewAuditLogger` middleware runs on every API request. It attaches an empty `*AuditContext` to the request context before calling the next handler, letting downstream handlers enrich it (execution ID, Jira reference, approval state, target cluster) via `SetAuditContext`/`GetAuditContext`. After the handler returns, the middleware builds a `models.AuditEntry` — method, path, caller username (from the authenticated identity), status code, and whatever `AuditContext` fields handlers set — and persists it with `store.CreateAuditEntry`, using a detached 5-second-timeout context so the write is not lost just because the inbound request's context is already cancelled. A failed write is logged but does not fail the response.
+`internal/middleware/audit.go`'s `NewAuditLogger` middleware runs on every API request. It attaches an empty `*AuditContext` to the request context before calling the next handler, letting downstream handlers enrich it (execution ID, audit reference, approval state, target cluster) via `SetAuditContext`/`GetAuditContext`. After the handler returns, the middleware builds a `models.AuditEntry` — method, path, caller username (from the authenticated identity), status code, and whatever `AuditContext` fields handlers set — and persists it with `store.CreateAuditEntry`, using a detached 5-second-timeout context so the write is not lost just because the inbound request's context is already cancelled. A failed write is logged but does not fail the response.
 
 This `AuditEntry` model (`internal/models/audit.go`) is a separate, broader "one row per HTTP request" audit trail, independent of the narrower `audit.Record` described above, and is exposed to API clients via `AuditEntry.ToOpenAPI()`.
 
@@ -144,15 +146,9 @@ The per-request `AuditEntry` rows written by `NewAuditLogger` land in whichever 
 
 Despite returning different concrete backends, `newIAMPostgresStore` and `NewPostgresStore` both hand back the exact same `*PostgresStore` type, differing only in how the underlying `*sql.DB` authenticates its connections; both run the same `runMigrations(ctx, db, "postgres")` schema. **The store backend choice changes only how (and whether) a password reaches the database — it does not change the shape of persisted audit data.** All three backends implement the identical `store.Store` interface (`CreateAuditEntry`, `ListAuditEntries`, …) against the identical `audit_entries` column set defined once in `internal/store/shared.go`'s `auditColumns`/`buildAuditWhere`, and `models.AuditEntry` is serialized the same way regardless of backend. Likewise, the backend choice has no bearing on the separate `audit.Record` / CloudWatch → Firehose → S3 execution-log path described below: that path never touches the application database at all.
 
-The checked-in `terraform/regional/ecs.tf` `container_environment` sets the database selector `DATABASE_URL` to `/data/trusted_actions.db` (a file path, not a `postgres://` DSN) and declares no `ROSA_TA_DB_*` variables. A task started with those repository-declared values selects the **SQLite** branch via `store.NewWithIAM`; this describes the checked-in configuration, not confirmed live HCP inputs or a running deployment. The task definition binds a `sqlite-data` volume to host path `/mnt/ecs-data` and mounts it at `/data`; the ECS service declares `launch_type = "EC2"` and `desired_count = 1`. If applied, this means:
+The regional root sets the IAM database contract for Aurora when `enable_aurora` is true; Git enables it for the four stage and production regional workspaces. With the flag off, the ECS task instead selects a single SQLite file at `/data/trusted_actions.db`, backed by EC2/EBS host storage. Loss of that volume can lose both API audit rows and execution rows; the executor's Firehose trail is independent of the database. See [Trusted Actions deployment](../infrastructure/trusted-actions-deployment.md#data-store-iam-token-postgres-legacy-postgres-or-sqlite) for the cutover and live-verification boundary.
 
-- The `audit_entries` table (written by `NewAuditLogger`) and the `executions` table share one SQLite file on the local disk of the EC2 instance running the single desired task. This Terraform does not configure a managed database, replication, or backup for that file.
-- `SQLiteStore` forces a single open connection (`db.SetMaxOpenConns(1)`) to avoid "database is locked" errors, so audit-entry and execution writes on that task are serialized through one connection.
-- Losing the host volume, or rescheduling the task to a different host without restoring `/mnt/ecs-data`, can lose the `AuditEntry` history and `Execution` rows. The separate CloudWatch → Firehose → S3 path for `audit.Record` does not depend on the SQLite file, so the two audit layers have independent durability paths.
-
-The same `container_environment` block also sets `ROSA_TA_S3_BUCKET` (to the region's own `aws_s3_bucket.app`) and `ROSA_TA_S3_KEY_PREFIX` (`"trusted-actions"`), which populate `config.Config.S3Bucket`/`S3KeyPrefix`. No other application code path reads those two config fields back out — they are not where `AuditEntry` or `audit.Record` data is persisted. The bucket they name is, however, the same bucket the Firehose pipeline below writes audit log lines into (under `audit-logs/`) and that Terraform itself uses to distribute `config.yaml` (under `config/`) — one physical S3 bucket serves three unrelated purposes (an unused app-level storage slot, the Firehose audit-log sink, and Terraform's config object), reached through entirely different code paths.
-
-(repo://components/trusted-actions/internal/store/store.go#L57-L69, repo://components/trusted-actions/internal/store/postgres_iam.go#L19-L153, repo://components/trusted-actions/internal/store/postgres.go#L30-L35, repo://components/trusted-actions/internal/store/sqlite.go#L24-L57, repo://components/trusted-actions/internal/store/shared.go#L1-L13, repo://components/trusted-actions/internal/store/shared.go#L64-L92, repo://components/trusted-actions/internal/config/config.go#L63-L81, repo://components/trusted-actions/internal/config/config.go#L270-L278, repo://components/trusted-actions/cmd/server/main.go#L99-L117, repo://components/trusted-actions/terraform/regional/ecs.tf#L21-L34, repo://components/trusted-actions/terraform/regional/ecs.tf#L78-L145, repo://components/trusted-actions/terraform/regional/ecs.tf#L151-L163, repo://components/trusted-actions/terraform/regional/audit_logs.tf#L31-L51)
+The legacy `ROSA_TA_S3_BUCKET` and `ROSA_TA_S3_KEY_PREFIX` settings are loaded but do not drive either audit writer. Firehose writes to the regional application/audit bucket; Terraform distributes `config.yaml` through a separate regional config bucket.
 
 ## Regional CloudWatch → Firehose → S3 pipeline
 
@@ -180,7 +176,7 @@ Each AWS region that runs a Trusted Actions regional workspace gets its own log 
 - `firehose_audit_logs`'s policy allows `s3:PutObject`/`PutObjectRetention`/`AbortMultipartUpload` against `local.s3_bucket_arn_pattern` (`arn:aws:s3:::ACCOUNT-ENVIRONMENT-SUFFIX-*`), where the trailing `*` stands in for the region segment of the per-region bucket name built by `terraform/regional/s3.tf`. The same pattern (plus a `GetBucketLocation`/`ListBucket`/`GetBucketObjectLockConfiguration` statement) lets one global role work against any region's bucket without the global workspace needing to enumerate which regions exist, scoped further with an `aws:ResourceAccount` condition.
 - The same policy also wildcards `logs:PutLogEvents` across `arn:aws:logs:*:ACCOUNT:log-group:/aws/kinesisfirehose/APP_NAME-audit-logs:*` for the Firehose error log group, for the same cross-region reuse reason.
 
-The global IAM comment documents a known, accepted limitation: AWS ARN wildcards are not path-aware, so a crafted S3 key embedding a prefix like `audit-logs/` deeper in its path could in principle slip past the suffix-anchored statements. The risk is treated as low because only the Trusted Actions task role (which already has broad `GetObject`/`ListBucket` on the whole bucket) could craft such a key, and closing the gap would require enumerating concrete per-region bucket ARNs — defeating the purpose of keeping the global workspace region-count-agnostic.
+The global IAM policy documents a limitation: wildcarded S3 ARNs do not enforce complete path-segment boundaries. The bucket patterns still distinguish application/audit storage from configuration storage.
 
 (repo://components/trusted-actions/terraform/regional/cloudwatch.tf, repo://components/trusted-actions/terraform/regional/audit_logs.tf, repo://components/trusted-actions/terraform/global/iam.tf#L1-L41, repo://components/trusted-actions/terraform/global/iam.tf#L219-L263)
 

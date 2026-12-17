@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0793c8acfee34ba5fb76a0b3a776642338b5ac0506305bf01418cda0acc7f480",
+  "pageVersion": "sha256:87f9ba979fddebe7690f1e7093a6705489fbabbf2c6084e73af4815f28fa1bd7",
   "claims": [
     {
       "id": "claim_e1c46fdd6d9345088a725c8edbc61d9c",
       "statement": "Root Boundary and nested Trusted Actions are independent Go modules; root make test does not execute TA make test.",
       "evidence": [
         {
-          "resource": "repo://Makefile#L151-L165",
+          "resource": "repo://Makefile#L156-L170",
           "version": "repo-lines-v1:sha256:0d54adfff2c9618cd4e4572716514d91e7813f0ee9f9353f72756f4b68cd1de2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNTYyNDdjMjM2OWQyOThkNmIxNTg3OTIzYWY3NDMyZWRhMjViZTUzODI4NTkzMjQ2NjNjYmYyMDc3MmRkN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OGQ2NzVlODM2OTgxYWE0OTFkMjFiNjcxOWUwMDBkZDBjY2FiYTBhMzg5MWQ4YjU1YjUyODI2NWQxMjUwZWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3Y2ExMzNmODRhNDA5YTcwODhiNThlMDdiZDAwZjZiYzU4MzEyYWI5YjVmYzJjZDkzYmUxZGZkMzI5YWMyODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg1ODJhMDIxMjBlMGFiZDNhOWVmOWFlMzk2NGJjMTc1NDI4MDg1ZWZjNzExZDE3MmU1OTEyNzU1N2YxY2Y3ZWIifQ"
         },
         {
@@ -25,7 +25,7 @@
       "statement": "Root make check sequentially runs tests, lint, Staticcheck and pre-commit, while scripts/test_all.py adds isolated Terraform checks, LocalStack, image builds and format checks; neither target alone proves it is called by a presubmit.",
       "evidence": [
         {
-          "resource": "repo://Makefile#L151-L165",
+          "resource": "repo://Makefile#L156-L170",
           "version": "repo-lines-v1:sha256:0d54adfff2c9618cd4e4572716514d91e7813f0ee9f9353f72756f4b68cd1de2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNTYyNDdjMjM2OWQyOThkNmIxNTg3OTIzYWY3NDMyZWRhMjViZTUzODI4NTkzMjQ2NjNjYmYyMDc3MmRkN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OGQ2NzVlODM2OTgxYWE0OTFkMjFiNjcxOWUwMDBkZDBjY2FiYTBhMzg5MWQ4YjU1YjUyODI2NWQxMjUwZWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3Y2ExMzNmODRhNDA5YTcwODhiNThlMDdiZDAwZjZiYzU4MzEyYWI5YjVmYzJjZDkzYmUxZGZkMzI5YWMyODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg1ODJhMDIxMjBlMGFiZDNhOWVmOWFlMzk2NGJjMTc1NDI4MDg1ZWZjNzExZDE3MmU1OTEyNzU1N2YxY2Y3ZWIifQ"
         },
         {
@@ -40,21 +40,21 @@
       "evidence": [
         {
           "resource": "repo://.pre-commit-config.yaml",
-          "version": "repo-file-v1:sha256:73224caa668f652aed61ae8e92029c3e80e70132ec26c59e01532a7453a04720"
+          "version": "repo-file-v1:sha256:e6a27e7e9090eeb6a25d0fa9df33c541f882c4c47ef6b6b588d969c2d50c9441"
         }
       ]
     },
     {
       "id": "claim_6446e97560124f1ab0d4e059d1cfaab4",
-      "statement": "The CEL predicate tests whether *any* changed path matches the image inputs, including the bundled helpers and TA CLI sources. Unrelated changes in the same PR do not suppress the build. The configured platform is linux/x86_64.",
+      "statement": "Both Boundary CEL triggers use any matching changed file, including the Backplane expiry helper and the TA CLI's rta, openapi, and timefilter packages; they build linux/x86_64.",
       "evidence": [
         {
-          "resource": "repo://.tekton/rosa-boundary-pull-request.yaml#L19-L50",
-          "version": "repo-lines-v1:sha256:76ec588cc3f38ca7cfb2c70a578c49e4ed8ece437892ca10c41e62fc418e7594:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0YmYyYmI3MTlhODllZDM3ZjhmZjhlN2MzYWMzZmE5YTk0ZDk4YmVkNDBjM2YxMjJiZjZlM2E4MzNhOWFiMDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0ZTA0NmIwOGIwZTg3MTdkYTI2NTM1ZWRmZGU0Y2Q4MzUxN2Q2YTMzZGZiZGFjZjQ1M2Q3OGU0MDUyYjQ1MTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY2YmU0MGY5NWY4ZWMxYzZkOGRkNmE0OWU0OGU2ZTk1Yzg3NzcyYTQ2MjhjYzBiZjg2MDM5MWQ4ODJhMGMwZDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxN2VlYzE0NDRkN2EwMzY3MmM5NzU3NDBjNDAzZWRhMTYzY2FhM2ZjODY2OWE2ZjdhMWE1OGE3NWRkMGE1YTUifQ"
+          "resource": "repo://.tekton/rosa-boundary-pull-request.yaml#L19-L56",
+          "version": "repo-lines-v1:sha256:cf7b669b42f02267d774d84055febe86fc586f156d002e6be905c6ec7fbd8e54:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmZGJjMGM0NzA5NmRjYTExNGZkMDg3NTU1NGJlZTcwMDQwMTc4MjY3NzEzYjFkMGMzOGJiYzIxZDUzMmZmYzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhZDI2N2I2ZjQwYTU4NmQxMDhiNjM4NTdiMzJiNGRlYTBiZjhkYTJhMGZjMmNkZThmNWUzNTM0YzdhY2FhMjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIxN2Y2YjNkNTU0MGEyZDVkYmIzNTg5OTM2NTE1MDQzNmM1YTExMDI4OTc4MTQ3ODA1ZDc0YmI0ZTIyNTc1MjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM3ZjU0ODIyNjUxZDRiODg0ZTBiNWYyZGUyNTMzYzgzMjdiN2I3YjAzMWE5NGU4YzYzNzA1OGRiMzNjNjAwNzIifQ"
         },
         {
-          "resource": "repo://.tekton/rosa-boundary-push.yaml#L18-L47",
-          "version": "repo-lines-v1:sha256:2084c467731c73acaeaee147030ef6e81d4feb76307b3f44bc14d64897aca79e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0YmYyYmI3MTlhODllZDM3ZjhmZjhlN2MzYWMzZmE5YTk0ZDk4YmVkNDBjM2YxMjJiZjZlM2E4MzNhOWFiMDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0ZTA0NmIwOGIwZTg3MTdkYTI2NTM1ZWRmZGU0Y2Q4MzUxN2Q2YTMzZGZiZGFjZjQ1M2Q3OGU0MDUyYjQ1MTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY2YmU0MGY5NWY4ZWMxYzZkOGRkNmE0OWU0OGU2ZTk1Yzg3NzcyYTQ2MjhjYzBiZjg2MDM5MWQ4ODJhMGMwZDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxN2VlYzE0NDRkN2EwMzY3MmM5NzU3NDBjNDAzZWRhMTYzY2FhM2ZjODY2OWE2ZjdhMWE1OGE3NWRkMGE1YTUifQ"
+          "resource": "repo://.tekton/rosa-boundary-push.yaml#L18-L53",
+          "version": "repo-lines-v1:sha256:03f69fe80eb8928fbe4e0cd23c35d4c4c48c0c38f97fcbf1af220629a4c7bf3c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmZGJjMGM0NzA5NmRjYTExNGZkMDg3NTU1NGJlZTcwMDQwMTc4MjY3NzEzYjFkMGMzOGJiYzIxZDUzMmZmYzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhZDI2N2I2ZjQwYTU4NmQxMDhiNjM4NTdiMzJiNGRlYTBiZjhkYTJhMGZjMmNkZThmNWUzNTM0YzdhY2FhMjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIxN2Y2YjNkNTU0MGEyZDVkYmIzNTg5OTM2NTE1MDQzNmM1YTExMDI4OTc4MTQ3ODA1ZDc0YmI0ZTIyNTc1MjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM3ZjU0ODIyNjUxZDRiODg0ZTBiNWYyZGUyNTMzYzgzMjdiN2I3YjAzMWE5NGU4YzYzNzA1OGRiMzNjNjAwNzIifQ"
         }
       ]
     },
@@ -64,19 +64,19 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml",
-          "version": "repo-file-v1:sha256:c71b9189e02c60a06c73102e86045fe5c29eac8c41b34c98b8393ffd67462d3a"
+          "version": "repo-file-v1:sha256:264db585d1e4c65ebf78c6ee6f4def17a8d5d02f14b2335d9630ce7757613678"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-push.yaml",
-          "version": "repo-file-v1:sha256:cee0ab6c704b7be2c2eec2d2d975240ed27fa3169f0318d495b47528eae5f75c"
+          "version": "repo-file-v1:sha256:f96ead26cbc023c79f113fc7e4eab4d0364307b313a6b2f3e5ce2bf12ab55add"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
-          "version": "repo-file-v1:sha256:8cdefbde3e3a5cd34b4f94eec6f0822f6f122d17738e9bcc18110461969e9aaf"
+          "version": "repo-file-v1:sha256:91f0f59d8866768ec867a6f3417d2b806627152f786b41082f1566a79475a896"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
-          "version": "repo-file-v1:sha256:e8928ae4236f56519aae3f186cd45ccb228fcb90180b3655e2cfa4485d2639ff"
+          "version": "repo-file-v1:sha256:ec0bbe665fefa0b50440ee37a6801bd6c0298c3612ec4bcd20950007912db7f3"
         }
       ]
     },
@@ -86,27 +86,27 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-boundary-pull-request.yaml",
-          "version": "repo-file-v1:sha256:26e4444feca7678d1b968cad4156af65ed0dc7327a7bf5f820694f4e36de8301"
+          "version": "repo-file-v1:sha256:c4798891de2a6be5bc0669b6c1619c492988ac9ef2db3becb322c8d0d57ba61d"
         },
         {
           "resource": "repo://.tekton/rosa-boundary-push.yaml",
-          "version": "repo-file-v1:sha256:1baf8f9afc016aa399bb908bcb763982307b342e8aa5b14761d18c9145f33f12"
+          "version": "repo-file-v1:sha256:f6f4cd272d10d92a44393e30031a3b67c07fa96623e34cac8e9323af83aeaeaf"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml",
-          "version": "repo-file-v1:sha256:c71b9189e02c60a06c73102e86045fe5c29eac8c41b34c98b8393ffd67462d3a"
+          "version": "repo-file-v1:sha256:264db585d1e4c65ebf78c6ee6f4def17a8d5d02f14b2335d9630ce7757613678"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-push.yaml",
-          "version": "repo-file-v1:sha256:cee0ab6c704b7be2c2eec2d2d975240ed27fa3169f0318d495b47528eae5f75c"
+          "version": "repo-file-v1:sha256:f96ead26cbc023c79f113fc7e4eab4d0364307b313a6b2f3e5ce2bf12ab55add"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
-          "version": "repo-file-v1:sha256:8cdefbde3e3a5cd34b4f94eec6f0822f6f122d17738e9bcc18110461969e9aaf"
+          "version": "repo-file-v1:sha256:91f0f59d8866768ec867a6f3417d2b806627152f786b41082f1566a79475a896"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
-          "version": "repo-file-v1:sha256:e8928ae4236f56519aae3f186cd45ccb228fcb90180b3655e2cfa4485d2639ff"
+          "version": "repo-file-v1:sha256:ec0bbe665fefa0b50440ee37a6801bd6c0298c3612ec4bcd20950007912db7f3"
         }
       ]
     },
@@ -130,15 +130,15 @@
       "evidence": [
         {
           "resource": "repo://docs/staging-deployment.md",
-          "version": "repo-file-v1:sha256:a7342e6241b264067bd5793bee5cdaab8ef7fcd1022e50e39261832764176b3b"
+          "version": "repo-file-v1:sha256:0cc70e0c832798c0cbae5aa34b1d1d80def2992cf0a5044e933fa91497290bc4"
         },
         {
           "resource": "repo://hcp-terraform/rosa-boundary/main.tf",
-          "version": "repo-file-v1:sha256:c14170a92d743f73791107240382e4b9f8c3a6987bd4daff701b3422165c0695"
+          "version": "repo-file-v1:sha256:995c1723afd1a16c98c3b598d7b469a17b15d00645f90f13e10e5f7c3f67d8f8"
         },
         {
           "resource": "repo://hcp-terraform/rosa-trusted-actions/main.tf",
-          "version": "repo-file-v1:sha256:1589f420a05e6ea3462cec5253607b29ce8964c57d2f9927e36a7f30fa0e7430"
+          "version": "repo-file-v1:sha256:0e60ffa148c32639abfa6ca21ce40be0cc37ef4fbe3fa2de7810ec1df4f74245"
         }
       ]
     },
@@ -162,11 +162,11 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
-          "version": "repo-file-v1:sha256:8cdefbde3e3a5cd34b4f94eec6f0822f6f122d17738e9bcc18110461969e9aaf"
+          "version": "repo-file-v1:sha256:91f0f59d8866768ec867a6f3417d2b806627152f786b41082f1566a79475a896"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
-          "version": "repo-file-v1:sha256:e8928ae4236f56519aae3f186cd45ccb228fcb90180b3655e2cfa4485d2639ff"
+          "version": "repo-file-v1:sha256:ec0bbe665fefa0b50440ee37a6801bd6c0298c3612ec4bcd20950007912db7f3"
         }
       ]
     },
@@ -193,8 +193,8 @@
       "statement": "Each make localstack-db run is disposable by design: it generates a fresh master password and, if an RDS instance already exists, deletes and recreates it because LocalStack does not apply master-password changes via modify-db-instance, so prior row data is discarded while schema is rebuilt via bootstrap and migrations.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/scripts/localstack-db.sh#L163-L206",
-          "version": "repo-lines-v1:sha256:a7b5468492119fa0489d34bb536017a0b7f5bb4c4a4b172fa0014a11d4efe0f3:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlNDQ4MzYzMTllMzNkMjJmNzQ0YmVmYTlmNmU3NmQyMGJjNjVjMjMzMmRmYTEyNGFhZGIwMTA4NjIxY2JhZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0ZDVmZDA2MGZmZDZkMjVhM2FlYWFhOTExNmU5Mzc0NjVlYjI4Y2U5MDliYjA3YjkwMjE5OTBhMWUzY2M2ZWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU4NmI1ZjRjYzJlY2YyN2YwZTMzMGIwNzEzMDVjYTE2ZGIxNmEyZGYwMWNjZTI5MDhhOTNiOWY3NTU0OTM1Y2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhM2Q0ZTgwMjUzY2IwN2M4OTUwNTYzYWQwZDFjNjlkMGE0NmUyMmNjYTQ4ZTFjYzkxYTlkYTgyMTdiZTY1OTgifQ"
+          "resource": "repo://components/trusted-actions/scripts/localstack-db.sh#L169-L212",
+          "version": "repo-lines-v1:sha256:2f8be2946c9bfdb1d9fe4c8dd258e00d3fe298826dd744a3e4f7ba18de8f020d:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlNDQ4MzYzMTllMzNkMjJmNzQ0YmVmYTlmNmU3NmQyMGJjNjVjMjMzMmRmYTEyNGFhZGIwMTA4NjIxY2JhZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0ZDVmZDA2MGZmZDZkMjVhM2FlYWFhOTExNmU5Mzc0NjVlYjI4Y2U5MDliYjA3YjkwMjE5OTBhMWUzY2M2ZWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU4NmI1ZjRjYzJlY2YyN2YwZTMzMGIwNzEzMDVjYTE2ZGIxNmEyZGYwMWNjZTI5MDhhOTNiOWY3NTU0OTM1Y2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhM2Q0ZTgwMjUzY2IwN2M4OTUwNTYzYWQwZDFjNjlkMGE0NmUyMmNjYTQ4ZTFjYzkxYTlkYTgyMTdiZTY1OTgifQ"
         },
         {
           "resource": "repo://components/trusted-actions/scripts/localstack-db.sh#L6-L17",
@@ -207,7 +207,7 @@
       "statement": "The root Makefile separates local Go profile generation from Codecov upload: make codecov runs test-coverage and invokes an uploader that expects mounted credentials, verifies its pinned CLI checksum, and selects PR/parent or explicit branch metadata. Codecov policy defines Go carryforward and informational project and patch statuses.",
       "evidence": [
         {
-          "resource": "repo://Makefile#L258-L265",
+          "resource": "repo://Makefile#L279-L286",
           "version": "repo-lines-v1:sha256:c74f86e40cec41537aed04cdfd5f23918734e70c1982b4d70112558f7251bf83:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2NkN2M5MDhlNjRmMzM1YjdkMmQ3ZjlmYzk3NDcxMTc5ZTMzMzFiMTk2YWJmYmI2OTc3N2JkODg3NjBhMWU1YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTkzMTg1YmRhYjg2YWFjYzc3MGExZmE2NzJkMWZmZTM4ZTRjNjBhMzc4ZWIyYTBjMGM0MDQwMzE3YTJiN2JhMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2ZkMjljMDNhMTMzNjM5YzliZTQxOTk0N2U1NDA3OWYzNzJmY2UxN2RlYjcwYzEwZmVhODVjOGVlYTQ5MjMwNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmRjNDNmMjdlYTg4MTk5ZDYwNWMyNTA5ZTM5MWQ1MTMyNDFkYTk3OWZlMGYxNWJhNmFlZDRjNjc5ZjMyOGRlNSJ9"
         },
         {
@@ -222,7 +222,7 @@
     },
     {
       "id": "claim_a09cfff62d894cd1b6a7ddf3ba6b8808",
-      "statement": "The repository tracks one GitHub Actions workflow, .github/workflows/pr-lifecycle.yml, which runs actions/stale on a weekday cron schedule and workflow_dispatch (no pull_request or push trigger) to label PRs stale after 14 days, close them after 7 more days, and honor a lifecycle/frozen exemption label; it performs no build, lint, test or scan and is not a merge gate.",
+      "statement": "PR Lifecycle Watch runs on a weekday schedule or manual dispatch, labels PRs stale after 14 idle days, closes them seven days later, and honors lifecycle/frozen. It does not build or test.",
       "evidence": [
         {
           "resource": "repo://.github/workflows/pr-lifecycle.yml",
@@ -236,19 +236,19 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml",
-          "version": "repo-file-v1:sha256:c71b9189e02c60a06c73102e86045fe5c29eac8c41b34c98b8393ffd67462d3a"
+          "version": "repo-file-v1:sha256:264db585d1e4c65ebf78c6ee6f4def17a8d5d02f14b2335d9630ce7757613678"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-push.yaml",
-          "version": "repo-file-v1:sha256:cee0ab6c704b7be2c2eec2d2d975240ed27fa3169f0318d495b47528eae5f75c"
+          "version": "repo-file-v1:sha256:f96ead26cbc023c79f113fc7e4eab4d0364307b313a6b2f3e5ce2bf12ab55add"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-pull-request.yaml",
-          "version": "repo-file-v1:sha256:8cdefbde3e3a5cd34b4f94eec6f0822f6f122d17738e9bcc18110461969e9aaf"
+          "version": "repo-file-v1:sha256:91f0f59d8866768ec867a6f3417d2b806627152f786b41082f1566a79475a896"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-push.yaml",
-          "version": "repo-file-v1:sha256:e8928ae4236f56519aae3f186cd45ccb228fcb90180b3655e2cfa4485d2639ff"
+          "version": "repo-file-v1:sha256:ec0bbe665fefa0b50440ee37a6801bd6c0298c3612ec4bcd20950007912db7f3"
         }
       ]
     },
@@ -258,35 +258,61 @@
       "evidence": [
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml",
-          "version": "repo-file-v1:sha256:c71b9189e02c60a06c73102e86045fe5c29eac8c41b34c98b8393ffd67462d3a"
+          "version": "repo-file-v1:sha256:264db585d1e4c65ebf78c6ee6f4def17a8d5d02f14b2335d9630ce7757613678"
         },
         {
           "resource": "repo://.tekton/rosa-trusted-actions-lambda-push.yaml",
-          "version": "repo-file-v1:sha256:cee0ab6c704b7be2c2eec2d2d975240ed27fa3169f0318d495b47528eae5f75c"
+          "version": "repo-file-v1:sha256:f96ead26cbc023c79f113fc7e4eab4d0364307b313a6b2f3e5ce2bf12ab55add"
         }
       ]
     },
     {
       "id": "claim_ada96001b34947979d2e5f18883e5deb",
-      "statement": "The root make test-lambda gate runs production type checks and all four Boundary Lambda unit suites with Python 3.14. It is separate from the Prow LocalStack integration runner.",
+      "statement": "make test-lambda type-checks production Lambda code and runs five unit suites. PagerDuty intake uses Python 3.11; the other suites use Python 3.14. The LocalStack CI runner is separate.",
       "evidence": [
         {
-          "resource": "repo://Makefile#L188-L222",
-          "version": "repo-lines-v1:sha256:5cdf005e778762b5a62c336cc2adf77298a56d0d235efcbb0bdac8c080236870:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzOTE3NmIyZjAyMWFiMTk2MTA2OWE5MTAyNTNlMmZhY2ZkMWZlYjdlMGU0ZDJhOTg3ZjU5NmMzOTZmNDI4YjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNmNDA0YjdjZjdjNTMwMjk3OWJhYjkzN2RjNWI5YmUyNjRmYmM2OGI5NzRlNzc1N2YxZWI4MzAyOTg0YmJjYjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxYjVhMTFhMzQwNTUyNWQ3NzRjZWEyODBkNzdmNzQ0M2NmZTRkMDgzZjkwZTVhZjU0YTZkYmFkNmNkNzQyNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyYWJjNWFiMGY0NWY2MWZkNWMwYjhjZTM4OWYyZTFmMTE5NzE2NzgxYTIxZjczODBjMjY3MzVkYWI4ZDk5NTUifQ"
-        },
-        {
-          "resource": "repo://docs/ci-cd.md#L47-L65",
-          "version": "repo-lines-v1:sha256:25a53f9f013fac7dc10015b02b9c3fd7770cb354461835bd8f5cbaaf5dd7a65e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0MzI5MjY0MzFlZDM0Mjc0MzQ5Mzk5OWQ4NTkyNWQ2ODg4N2NlZDMzZDAwNWM4NGU3ZGMzMGQ4ZjNmYzEwN2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjNGQwZmZjYzgwYTA0NWY0NTA5OTM5NjVlYWJkMjBiNjg0OTAwYTU1N2NkODk4OWE0YmY1NjliMWYzMzM3NDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlODJiNDFhMDE4OTI2MzAzN2RjMzVjNjJkZjE1NDQ1MmU4OTcxNDM1NWQ2Yjg2YzRiNWNhZjdiNTRjMDYyNjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhYjFmOTIxNDgxNTkxNDU1NWMzNjg1NzYyMDgxMTJjMjZkOGIzOTAxZjA2MjQ0NzdkYTVhMjJlZWIxZWI2MTgifQ"
+          "resource": "repo://Makefile#L195-L237",
+          "version": "repo-lines-v1:sha256:3bc8a7d7ddfd98116ba03d3e93ed84433d9028879c7230e0c28b94f888989b8a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxMWNhZWNkZjZmOWEyODhlNmEwNGY3MDg4MjM5MjBiZDk0YThkMTAyZmY3NDFlNDJkNjI5NzViYzEyMjI1YzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBkNzhiNGViNTkzYTIwNDllNmI0M2I4ODA4NGU1Y2Y5ZmQ0NzljZjNlZWM4N2M4ZWMwNTBhNTM1MTdmMDJlYjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUwMTllZWJkNmU3YzVkZjk0ZWIyNGNmOWI2NGU1YjAzYjY3OGU3YzU0NWNjMGUyMTRmMzU1NzI0OGZkNTE3OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyYWJjNWFiMGY0NWY2MWZkNWMwYjhjZTM4OWYyZTFmMTE5NzE2NzgxYTIxZjczODBjMjY3MzVkYWI4ZDk5NTUifQ"
         },
         {
           "resource": "repo://tests/localstack/ci-run.sh#L30-L42",
           "version": "repo-lines-v1:sha256:dadf2208c4b79f5f2d11ff33112d553465d2348d47703ccf31f04178d4358d4d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2YWVhZGI2NzM4YjRjOGViNmQwNmIzNzY2ZjYwOTExMTFkNjNiYWFiZTJiYWViY2FiYWY2MWFmMDFkNjI0MTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMzM4MDA1YTNhNTI0ODYzZmVlNDlkYTU3OWFiNjllNWRlZTJjMzgzM2RhYTFlMTgwYThmZDVjNTFkMzQ5ZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjNzc4NjFhOWFkN2M1NjVkNDg2ZjE1MDU1M2VmZGFmNzc1ZDk0MjY2YzQyZGJlMWIwYjY1Njk3ZDBkMTcxZGIifQ"
         }
       ]
+    },
+    {
+      "id": "claim_09de5481845e4b3ca378ae4799bef053",
+      "statement": "Build helper tests runs make test-github-dl on PRs and main pushes, not the full suite.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/build-helper-tests.yml",
+          "version": "repo-file-v1:sha256:71ff3b91cdb2d478711787fcfafd5ad9cac4693ac77a38609f06fbffaa4f0efc"
+        }
+      ]
+    },
+    {
+      "id": "claim_a5ec8157274145d591a97ac1a4019210",
+      "statement": "The Konflux nudge PR workflow verifies the Trusted Actions image pin, smoke-tests its API in a container, and posts provenance on same-repository PRs; it does not deploy.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/konflux-nudge-gate.yml",
+          "version": "repo-file-v1:sha256:215a0c6f72ed2c835f281bf9a816bc451a2ba7d045da76e819060328fdeafd20"
+        }
+      ]
+    },
+    {
+      "id": "claim_c39e339e0eb64d5d97d6fcde77b021d2",
+      "statement": "A main push touching VERSION runs a CLI scan job before the GoReleaser job, independently of Konflux image publication and HCP deployment.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release-on-version-bump.yml",
+          "version": "repo-file-v1:sha256:4750b1646a7f5a2e62faebbf20d0921ffdcdcf19e8747fb2166a1b5dcc969724"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-09T19:42:01.686Z"
+    "at": "2026-12-16T23:24:53.626Z"
   }
 }

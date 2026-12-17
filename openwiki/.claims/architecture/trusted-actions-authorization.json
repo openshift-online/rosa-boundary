@@ -1,22 +1,14 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:af0d9b8635989582197995fe1e6a38d79d00ea176cfec6e4a3dcede95b1f876f",
+  "pageVersion": "sha256:8215e7299d854a5776ba0920bd96e3c5fd4c108edc0585dc95dcecb86732e34c",
   "claims": [
     {
       "id": "claim_bfda53ee15084ef38184e1ea60230f9d",
-      "statement": "Every request under /api/v0/trusted-actions passes through an ordered middleware chain: OCM JWKS signature validation, JWT authentication (auth.Middleware.AuthenticateAccountJWT), request-level audit middleware, RoleAuthzMiddleware.AuthorizeAPI, then ActionAuthzMiddleware.CheckActionAccess.",
+      "statement": "In real auth mode, the Trusted Actions API validates OCM JWT signatures before identity extraction. Request auditing and action metrics run before role authorization, and catalog-level action authorization applies to generated routes carrying an action parameter.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L413-L425",
-          "version": "repo-lines-v1:sha256:ee4aa30ed6e093f9ede9868761e66f51b51031fb055f8145fddb9d27f46b9020:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhYTVhMWVkOTg1MzFkODc5Y2NhNzBjYjMyZWZlZDM3Yjg0ODk4Y2YwNzlhOTVlZDM1NmFjMzMwNjBkOWVkZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmODA5MmZmZjllOGM3YmUyZTE5OTg3ZGU1NDEyOTg1ODNkNTM4Mzc1MzM2ZjJkMWQyMzlmODZhYTQwYTM0YjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY1OTczNTcyY2Y0ZjEwZWVjNjcxYTNmZDhjZTJiOGViN2RiODRmOTllZTllMmY5YWY2N2E4NjE0M2FmMWJhMmYifQ"
-        },
-        {
-          "resource": "repo://components/trusted-actions/internal/auth/authn.go#L29-L47",
-          "version": "repo-lines-v1:sha256:82b1d9a32c8d4b0de6a30561f45d6749439b044417d7729d6cc5ef803e86bed0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljYWVkMTdjNTQ3ZWQzNzJjOTY5YTc4ZTM3MTA2ODA5ZWU1NTJkMjAzNGM0YzcwZGM1MGYwZjY3MzU3MmY4NjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlhN2ZlM2I5YmI4YzdiZTEwZWFmYjg4OTBiY2FiNDVhNzA5ZGQxM2JlNDQ1MjI0MzY4YzUyMjEwNWRkNTdiZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYyOWI3ZjRlZTE2NTE1ODgzNDcxYzljMzQzMjljYTRjZDk1NDFhMWFmM2MzYzUzY2YzZTY0M2FjZTFiMTc0MWEifQ"
-        },
-        {
-          "resource": "repo://components/trusted-actions/internal/auth/authz.go#L98-L144",
-          "version": "repo-lines-v1:sha256:65185e854d7d62fe63bef304469b7c92bfbdd3e8590f243e7e8eebbc16e03b8c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5NDQyYWJhOTBjNTQwNzkzZmE1ODg0YThkMDk1NTEzN2UxMzg2Yzg0ZDI5YjM4Zjg5ZmRkNTNmNGRkYjJlMDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L437-L493",
+          "version": "repo-lines-v1:sha256:12af5755e3dd358bc7e740c7307d4ec1881ba986805179b5d0648643a7470f20:eyJzZWxlY3RlZExpbmVDb3VudCI6NTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVjZDdlNzQ5MmU3ODU3OTUyOWZkMGYzMDFmNTBmYzViZGM3ZTYyYmZlZmMxMzNhZTdmNDJmMWRkYTU2NzIwNzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgxZjY3MTVhYjQwMTE4OWNlY2I0YmE1ZWIzZmFmYjZhOWRjYTQzNDc2ZDM2YmY4Y2MxM2JjMTY3MTYyYmRkMTMifQ"
         }
       ]
     },
@@ -25,7 +17,7 @@
       "statement": "The OCM JWKS validation wrapper (authentication.NewHandler) is only applied to the router when the auth policy is not disabled, and is skipped entirely under ROSA_TA_AUTH=disabled to avoid a network call and a startup failure in mock mode.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L427-L457",
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L463-L493",
           "version": "repo-lines-v1:sha256:be6b22db053cf421a2c49201097b68eef8dc02ae06aacc10242c6044439719c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3OTRlMjE0YTAyY2Q4NTY1NTgwNGQ5MTUwNWQ5ZGVjOTQzOWUyNmVjZGM0MmE2MjJjZDUwNDEyNzViZjkzZTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUyYWIzMmVlYzU2YWNhM2U3MWJjMWIxZmQzNGFmZTU2NTg0ZDlkYmU4YTA5NTUxMGJkNDEzOTUxYmUzZGE2OGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgxZjY3MTVhYjQwMTE4OWNlY2I0YmE1ZWIzZmFmYjZhOWRjYTQzNDc2ZDM2YmY4Y2MxM2JjMTY3MTYyYmRkMTMifQ"
         }
       ]
@@ -79,11 +71,11 @@
       "statement": "The Trusted Actions catalog defines exactly three roles — SREP, ConfigurationAnomalyDetection, and ROSAAiAgent — and every registered ActionDefinition declares its own AllowedRoles subset of these.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L163-L175",
+          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L193-L205",
           "version": "repo-lines-v1:sha256:70262249f39f7bb1d4440e27dc39d7f4afa6b742766c47fd6e8a4546b8c349f1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4YzM0ZDEzNGUxOTlhZTRlM2ZlOGQyMDNhNmM0ODBiNDI1ZGE2NmQ3ZWYyYzM0MTY0MjA5MjUyNjIyMzE4NjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmMTU5Yzk2ZWIwMzUwNjQ0ZTMyOThjNGM0NzgwMDVmNDg0NzJlZmY4NDFmZjNiMTM2N2YwYzMzZmU5ZTRkZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4NWMwMmZjMjJiNTM1NTYwODk5NDliZjEzN2E3N2UwMzQxYjNiMzIxZGNlMWIxYzI5NzA5ZmI2NDk1OWNiMDEifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L37-L48",
+          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L42-L53",
           "version": "repo-lines-v1:sha256:2b9e117e32d6d18a4ff20aa9f72b73c86856431f339999c4b85d30c0697819cb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0YzVhYjQ4YjZmN2QzN2I1N2I5ZmQxM2ZkMGRjYjJjYjFkYjQyYjZkOWIyMGY1ODM5MDA5Y2E4ZDRmZTVjYjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjNTVlZjJlMTBhNzFhMDliMmI5ZDdkMWM3NTQ1ZjQ4MGVjZWVlMmM2OTg2MjBjZjIyM2JiNWM4ZWNkOWZjNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU3ZDBkNTlkYjhiNmI3OWNiMmE0YjY2MzI3ZGU3ZTA3YzgwNjljZGU2ZTNkM2VkOTI4NzQ0ZTZiMDc0OTM5NmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzZjlkMjdkM2EwZjk3NTI3OWQ4MDhiNDU0ZTA4ZWUzYjY2ZThiMzFkYzVmZTFiMjVjZjM0MzU5N2M5ZGM5YjQifQ"
         }
       ]
@@ -93,7 +85,7 @@
       "statement": "The aws-terminate action is restricted to the SREP role alone (unlike every other catalog action, which allows all three roles), because terminating an EC2 instance is irreversible and is deliberately kept unreachable by automated callers like ROSAAiAgent.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L163-L175",
+          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L193-L205",
           "version": "repo-lines-v1:sha256:70262249f39f7bb1d4440e27dc39d7f4afa6b742766c47fd6e8a4546b8c349f1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4YzM0ZDEzNGUxOTlhZTRlM2ZlOGQyMDNhNmM0ODBiNDI1ZGE2NmQ3ZWYyYzM0MTY0MjA5MjUyNjIyMzE4NjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmMTU5Yzk2ZWIwMzUwNjQ0ZTMyOThjNGM0NzgwMDVmNDg0NzJlZmY4NDFmZjNiMTM2N2YwYzMzZmU5ZTRkZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4NWMwMmZjMjJiNTM1NTYwODk5NDliZjEzN2E3N2UwMzQxYjNiMzIxZGNlMWIxYzI5NzA5ZmI2NDk1OWNiMDEifQ"
         }
       ]
@@ -103,12 +95,12 @@
       "statement": "AllowedRoles is a property of each catalog ActionDefinition and is enforced entirely at the HTTP layer by ActionAuthzMiddleware before an execution is ever queued; a disallowed caller never reaches the handler that would create the execution.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/auth/authz.go#L56-L89",
-          "version": "repo-lines-v1:sha256:f182ea903db1a2526b5b043c6296162f2025f8973f3b5d56894e8bd0e95a7097:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4N2IyMjMwMzI5NzNhMmIxNDAyNjQwOTNhZTI3OGUyZWI0NzA5YjFiMjE4NjQ4OThmMzQzYjc1MzJlZTNmNzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQzZTE1M2UwYmM4Yjk4NmVlNmE3YjBmNjJjODNiNjNlNDVkNGRjMWQ5NTI5ODMzMjJhYWJiNzQxZDU4OTBiZmYifQ"
+          "resource": "repo://components/trusted-actions/internal/auth/authz.go#L58-L91",
+          "version": "repo-lines-v1:sha256:9d447bc57a95ea5edd4a23d37fefb06c7a854ceb052290c8481d92b65157de2b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5ZDIyZmM4MzBhODg1MTY2YzhkY2I0ZTljN2JiNTgyMzRhMDBiNjYxNDk2YzYwMjg0YWIxZTFhNDdlNWUzMTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjMDIwNzY2MWNkNDdhNjBkNGI5MDBjNGIzNzM5N2JjN2Y2NThjMjljYjE4ZWI2ZGI4MjhiMjE5OTgwNjg5MjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE0NWYwYTJlNjg0MWU1MjFkMmU1NDIyM2IyNjgyZGQ2M2IwOGM1YzBjNWI5MDk4YzdhOGQ4MTk1ODYzM2VhOGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMwMGRlZjIxYmZlYjcyMDE5NDU2MDU4OWRiMDRlZDNlMWQ5NTY2MzBmODA3NjgwN2M4MzY2ZjQ0YTkzYTRkOTgifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L18-L28",
-          "version": "repo-lines-v1:sha256:82126c0743cf154733f0e82ec5cb31345c81587437a4f827efdbef8626940404:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2M2Q5YmVhOTRhZWQ3M2MwMzU5YjMyMzU2OWMyOWUyNzRmYzAzNGYwZTQ1Y2YwMGIwMGZiZDJjZTU1ZmEwN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM3Y2Y2NjVjYzYwZjRlYTcyZGFlOTI1ODE2ZTkxMWNiMDRhNzQzZTNjN2Y0NzY5Y2IyYmVlMTE3ZGE3ZjQ5ZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiY2EwNTQzMTdiNzc2ZWM2ZTRkYmFlNzMxN2JkYTQzNGE2YTNkZGI5YmZiYmEzMzczYjJjNTdhM2E1NDg1ZmYifQ"
+          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L18-L32",
+          "version": "repo-lines-v1:sha256:01358a73aec1de8c704625d0046284bb19152c1ff38cd0943d0576378fecfc3b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4MWQxOTBkMzU2ODM1ZTliNjg4Nzc2NzhhMTNmZjExOGFmNDJlN2FhMTNmMGUwNDdiNTI1NDA1NzIyMjc1ZDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjczNzQxOTlhYWQ4MTVmNmZiZWExMjQ3YWY1ODQ4NGFhN2IzMzY2MjFhMDc5NGM4Mjk0ZGI1Zjc5OWE5MGY4NTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3MTIzYTA5NDlhZGU0ZGM0NjM3NjI5YzhiZThkM2Q0OWY2MWYzYzQzMWU2NDQ0ZDZmNTIzYjQ0ZDM3OTk2ZWIifQ"
         }
       ]
     },
@@ -117,11 +109,11 @@
       "statement": "Role-to-AMS-resource mappings are loaded from the 'roles' key of the server's YAML config file (config.RoleMapping{ID, AMSResource}); the server fatally refuses to start under enabled/ocmconfig auth policy if no roles are configured or if any role entry has an empty id or amsResource, and the legacy ROSA_TA_ROLES_CONFIG environment variable is no longer read (only triggers a startup warning).",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L140-L147",
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L162-L169",
           "version": "repo-lines-v1:sha256:33b8e37f9e9f2b00a947ddbf2aaa7ba5ebd13157ff8e94e7afc7377f1dc53d82:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2ExZjNkNjdjMjU3M2RmNWQ2NTNhMTU2NjYwOTVkYjY5MzBiMGM4Y2VmMTkzNWYxZTJiYmU3NGFkZTNmOWYyMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjRlZmM0OTQxOGQyNmRjZjEyOWIyMmE2YWEyMTEwOGNlZWMzNzY3N2EzMmQwOGU5ZDVmZWUzNWRkYTY2YmI5ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjQ4Y2IxOWFmZTI0ODlhYzhlNjkxNjVhNWVlNjljMjY0M2M3ODk5ODAzZDcyMjVlN2E1YzJhNzc2ZTRkN2Y4YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWI2YWFmYjE0ZWU0NmIzYWZlMjBmOTFjODJhM2RiN2VkZTdmMDdlZjU5NTkwOWY2YTIzZDhlZjgzZTU2OWM4ZiJ9"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L200-L204",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L212-L216",
           "version": "repo-lines-v1:sha256:8f6e99e3bf945e0eb114c7d177249368f1813d97c2678251ef8c0e73d483a093:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjhlOGM2MGZhMDczYTM0NmFkMGJmZjE1NTU2YzY5ZDRlMDcyMDJmMzczMjkxNzMxNmMyZGExZjZiZmM0M2I3MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzk3NjczY2Q1OWNiMzUxNWM3ZmRmZDkyYjJmMGU2ZGIxNzY0MDM3OGM2YjZkYjNiMmEwYzZjYmQ5NDA3YTNmNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTNkMDcyYzY5OWFjZDhlNGZiYjQxMWEyNDllZGVmMmI4MjVmNDIxM2U5YWIyMTkyOWRiOTU5MjAwOTE4MzNmYSJ9"
         },
         {
@@ -142,11 +134,11 @@
     },
     {
       "id": "claim_1963111c342f4c74a52ffb1a5d28c082",
-      "statement": "Resource-level authorization runs inside Executor.Execute after a worker dequeues an execution: once the target Scope derives or receives the request's Target, Scope.Authorize is called, and a denial aborts the run (recorded as DecisionDenied/OutcomeSkipped) without ever calling Scope.Run.",
+      "statement": "Resource-level authorization runs inside Executor.Execute after a worker dequeues an execution: once the target Scope derives or receives the request's Target (always deriving it anew for a fixed-target action), Scope.Authorize is called, and a denial aborts the run (recorded as DecisionDenied/OutcomeSkipped) without ever calling Scope.Run.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/executor/executor.go#L158-L188",
-          "version": "repo-lines-v1:sha256:2652f270d20e5c5821e93497f0cc37ae3c8a1bd243e0a1186ac504c031dd5d1d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1ODYxNDc4M2Y4ZDU5NGEzNDE2MzliZmE3Mzg5ZjczNGZiN2NmNTA1YjE5Mzk3MmI3YWZkZWIyMjA5ZGZlMzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM3NzFjZmQ3ZTRkY2ZiMzQ5OTEwODBkOTMzY2EyMWNkNzdkYzJhZmNmM2Q5NGExYjkzZjdhNGI1YmY4N2Q0YzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyZjJmZjVmZWVjNjBmNTg3YzhmYWU0ZTg3ZjgwOWE2NjFjZmZlZDZiNDdhYWU1ZjZkNmEyNjUzYWE4OTUyZWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA4ZTQwMjQ2YmJiOTM1YjIxZmYyZDcxNzAwYjk3YmRiODE3MzJjNjc3MzAzMmMzZDIzNzk5YWFmMGMxNGRlNDQifQ"
+          "resource": "repo://components/trusted-actions/internal/executor/executor.go#L158-L193",
+          "version": "repo-lines-v1:sha256:bfbc009800e999a3cac6c2cc0e9e35c6400b133e57da37dccd35e4d1af549e90:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2MDczNjQ3M2I1NjBiMTdjNGY1MzQyNTY1Njk5OWNkMmNlMGU5YTc0ZDM1ZTBlZTM2MDQyODMxMjljMTI5NDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzYzE5MmY5NTYzOWJiMDc1MDdlNjYxNDUwMzE1MmU1ZDkxODBjZmJiZDVlY2M0MDQ1NjIwMjE2ZjNkM2QwNzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyZjJmZjVmZWVjNjBmNTg3YzhmYWU0ZTg3ZjgwOWE2NjFjZmZlZDZiNDdhYWU1ZjZkNmEyNjUzYWE4OTUyZWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyOWE3NzFiNTI1YjQxZTk0YzI3MjE0MGIzMTRkZGViYjA1YzRmYzYxYzQ0NzEwZjZhNTRmZmFlYzM5NjhhY2IifQ"
         }
       ]
     },
@@ -155,42 +147,54 @@
       "statement": "internal/authorization.Authorizer (constructed via authorization.New) is a namespace/secret allowlist wired into KubeScope as its resource-level authorizer; KubeScope.Authorize translates the derived Kubernetes ResourceTarget into an authorization.Request before calling it.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/authorization/authorization.go#L1-L72",
-          "version": "repo-lines-v1:sha256:1d35c03c15bcb3efad48a05ae2849e9a101ae157b580279029e6ec924d35b24b:eyJzZWxlY3RlZExpbmVDb3VudCI6NzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyMTU4NDExZGE0NDczNjRlODJhZTQwNGFlZjgzNGMzOWZjNWFkMjRmNTg3ZWJhNDFkODgxNWUwMjY5NTQ2NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L251-L255",
+          "version": "repo-lines-v1:sha256:e5c633363960d7e4e51a9f7d603cc5ef2ff73e366aa9c3150aa64f397387120f:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGYwYTc5MmRlZGFiZGI5YWM4Yjk1ZTRhOTM1YWJjMWFlOGI4NDZjMjM3NDgxMDBmNTQ2ZjBlZmY2NWU5MTYzZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjdiYzQ4MGVmNDU3YWM0NTk0YjdjY2NjZTJjOWVkZTljOGFiM2RmZjU5YmM4NWMwODdmMmE1MzhiMjc4ZjMxYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGUwNDRiMDE4NTAzYWY0MWY3Y2JkYWExMjIwYjhhOGFkYmMzYTExNDQzYjliY2M5YTI1NWMxNDg0ZjM1NTM4YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzQwZjgxY2IyNWMxZjhlOTQ5ZDJmNzk3ZDcxMjhlODM0ZDMwMDRjNWY4MjExNDczZDhmYjIyYTY1YmZhZDZmNSJ9"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/executor/kube.go#L14-L71",
-          "version": "repo-lines-v1:sha256:305f12839ac4d0b6f32c599ca4e7ea3412ecd0c2ff6818c1b0b64194aa85e358:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5YzNlNzNhMGRjZWVjNDU3OWZiMDNiY2QzN2M5N2QwZmZkYWNhOTU4YTMyNmUwNGEyM2YxYmI5OWJiNjliZTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkYTI2NGNhMzk0MDZlYmIxZTVlNTBkNzc5YzU5ZDdhYTQ3YWE1NGQ4NTdlN2ExYjk0NjdlY2E2ZmE3NzJiZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyOWE1OGI5NTJiODQwMWM3YmIzOWQxNzE3ZGNiMGNmZWVhODY0YTkyZmI0YWFmZWY4Nzg1NTJiYTI0N2FmNTQifQ"
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L388-L403",
+          "version": "repo-lines-v1:sha256:fc98ce042b58bfd4e618e6c05c1205459b673df72101e8167d64a8da55d51c6e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUwM2ZhMTY0YWI3N2FlMzA4MGU5YzQ1Zjg4Y2ZmZjUyODNmNTI0NmIwYjhlYTVmNjU0ZDYzZDg1OTZiMzIwZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0YTZjZGMwZGY4NmFlODdiOTdlOTc0OWFlYmIyOGMyMjhkMGFkYzg2ZmU1ZTRlN2UwYTcyYmEwMjY0Zjg2N2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExMGIzYWVjNGRhZDU2YTBkZjgzZmE4YWI0MTM3YmMwOTgyZmU0ZjFhMDkwNDFhY2JmOTk3YjY3NjJlMGQxZDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdmYzJlOThkNWE1YTdiOWRjZTY3OThhMzhjNWZlNzg3ZjI1NDVjN2MwOTM4MjUxMzljOTc2ZWM1NzM1MmEwNGUifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/authorization/authorization.go#L31-L65",
+          "version": "repo-lines-v1:sha256:95a909dc81f81254925d8e59b5844814dffa48aaedd8c2bcf9055bec02610795:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0NTM0MmYzMTE4NzUwMDczN2ViMjUyMjNjZmEwNzA5MzEwMzQ5YmU2NDY5ZDQ0Mzg0YTFiYzExNzYxYzU2ZjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJlYjY4MDA3MDFlNjIzYzk0NDYyZDE3Mjk2OTgzN2ZlZTI4MTZhNTA5ZTg2N2I2MjM0ZjUwOGJiMjc1MThjMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzOWQ3ZTc4YzNmZjVlNGNjM2ZmNGFmOGZjNWZmZWFjMmFlMzEwYjg2MTBhMWZhODY4ZTM3ZTM3OGM0N2U5NDMifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/executor/kube.go#L74-L97",
+          "version": "repo-lines-v1:sha256:f4c7ea55d99b691234f288ea613982e68bd873b7be7f5aecdd4e633a37c06ca0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMzQ0ZTQ1MTY5ZDRjYzJjN2RhMDdhNWRhMWUwNDVmYjMwMmRiMDNlZmMyN2MxYjU5ZTMzYWM5MGNmMDI4YWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlNGU0MmY3MDQwMTdiZmYxMWViODYxODQ1ZDMyYTA0MjRhNjc4OGJhMWU3NDQyOGFiMTI2MDJjOGEzZmEyZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1N2ZlZGY0YmY0OTY2NjE2NThjYjAwODczYTg1OGJjOGFkMDk5NzlhZGEzOTc5MGJiMWIyZTU1MzFkODFhMzMifQ"
         }
       ]
     },
     {
       "id": "claim_e37d0bab3a8e49aa888ff9bf55492718",
-      "statement": "internal/authorization.Authorizer operates in an explicit permissive mode when no namespace allowlist (ROSA_TA_ALLOWED_NAMESPACES) is configured: every request is allowed. This is intended only for local development; the server does not refuse to start in this mode, so production deployments must set the allowlist explicitly to get any enforcement.",
+      "statement": "An empty namespace allowlist disables the namespace gate only; Secret authorization still runs.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/authorization/authorization.go#L45-L52",
-          "version": "repo-lines-v1:sha256:bdb125469fa419a9590c0559a6aaec5df290fd1f3e694de41592305235b7233f:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTRmOWVhYTIwMzViMmNjNTJmYmEwOTYxMTBhNTk1NTkyZTNiMGJjZmY2MTI1MzRjYzM1NDcwNDNjMmQ2Zjg5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjI5NjQwNzljM2M1YzgxNTIwZWYzM2EyYjlkMmUxNWExYjg0ZDcyODBkYjg1OTBkY2Q2NTc0N2UzZTAxMmE0MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjViY2MwMDkwMWMwZGQ4YWRlNzhhZjUwMmRmYjY2ZDQ0NjFmYWFkMjZmNmQ1ZGEyNDkwNDlmZGFmOGZlMGQ2NyJ9"
+          "resource": "repo://components/trusted-actions/internal/authorization/authorization.go#L47-L65",
+          "version": "repo-lines-v1:sha256:991fb6d5402d78b6662996bb085aaa894a6d716c0021a67d2caf0fd8474d0664:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0ZjllYWEyMDM1YjJjYzUyZmJhMDk2MTEwYTU5NTU5MmUzYjBiY2ZmNjEyNTM0Y2MzNTQ3MDQzYzJkNmY4OWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzOWQ3ZTc4YzNmZjVlNGNjM2ZmNGFmOGZjNWZmZWFjMmFlMzEwYjg2MTBhMWZhODY4ZTM3ZTM3OGM0N2U5NDMifQ"
         }
       ]
     },
     {
       "id": "claim_6d8fbeb8af69405f8b068b4244e9430d",
-      "statement": "When a namespace allowlist is configured, internal/authorization.Authorizer denies a namespaced target with no namespace, denies any namespace not in the allowlist, and for the secrets resource type additionally requires the resource name be non-empty and the namespace/secretName key be present in a separate secrets allowlist, even if the namespace itself is allowed.",
+      "statement": "A configured namespace allowlist rejects unlisted namespaces and namespaced targets without a namespace. Generic Secret access requires both namespace and resource name and a matching Secret allowlist entry, independently of whether namespace filtering is enabled.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/authorization/authorization.go#L54-L71",
-          "version": "repo-lines-v1:sha256:29cbc36006a250e58c012a549b446d5cee528b5fbd524f7b52985ed5f6be4bcb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0NjhlNjEyMjRiOGZmNThjM2JjZTk2OTAwYmVkOWY2YzVhMzAzMGU0Nzk4OGEzZDAyNjU2Mzk0MDYxNmJmMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2N2VjYTA4ZjA1YzI3YWI2NTk2ODk2NDgzMjlkMTNmNjQwMjMzY2ZhZWY5MjFkZDEwMzMwZjU5NTVkNWVmN2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY3YjJjMzE3Yjk1ZDgyMTE4NWU3MGM0Y2I4ZTQ4YzJjOWQ2OWY5MmYyNTkwNjNmMDVmYjlhZTdiY2FiMTdmY2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+          "resource": "repo://components/trusted-actions/internal/authorization/authorization.go#L47-L65",
+          "version": "repo-lines-v1:sha256:991fb6d5402d78b6662996bb085aaa894a6d716c0021a67d2caf0fd8474d0664:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0ZjllYWEyMDM1YjJjYzUyZmJhMDk2MTEwYTU5NTU5MmUzYjBiY2ZmNjEyNTM0Y2MzNTQ3MDQzYzJkNmY4OWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzOWQ3ZTc4YzNmZjVlNGNjM2ZmNGFmOGZjNWZmZWFjMmFlMzEwYjg2MTBhMWZhODY4ZTM3ZTM3OGM0N2U5NDMifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/executor/kube.go#L74-L117",
+          "version": "repo-lines-v1:sha256:2947086732375a6c619dcb737ecc168036ea4e3edf2ba5a13b589653ed6ff12d:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMzQ0ZTQ1MTY5ZDRjYzJjN2RhMDdhNWRhMWUwNDVmYjMwMmRiMDNlZmMyN2MxYjU5ZTMzYWM5MGNmMDI4YWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlNGU0MmY3MDQwMTdiZmYxMWViODYxODQ1ZDMyYTA0MjRhNjc4OGJhMWU3NDQyOGFiMTI2MDJjOGEzZmEyZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyOWE1OGI5NTJiODQwMWM3YmIzOWQxNzE3ZGNiMGNmZWVhODY0YTkyZmI0YWFmZWY4Nzg1NTJiYTI0N2FmNTQifQ"
         }
       ]
     },
     {
       "id": "claim_f9a1005455ee445f9d78782c09495610",
-      "statement": "KubeScope.DeriveTarget always marks a request-derived Kubernetes target as namespaced (never cluster-scoped), because previously trusting a caller-supplied or absent namespace to imply cluster scope let a caller bypass the namespace allowlist by omitting a namespace.",
+      "statement": "Generic Kubernetes targets derived from parameters are always namespaced; only action code can declare cluster scope, a namespace default, or a fixed target.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/executor/kube.go#L33-L54",
-          "version": "repo-lines-v1:sha256:90662aa1cfa9efe3cdf491840f339a74a59229e31e4d3a34cc4effb9af886486:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjMzY1YzU2NTdiZjc5NDM1YTI4YmJlYzM3ZmJkNjZjZTJjMjg0Njk1ZDFlMmJjYjcwZDRlOWY5MTZkZmEzZDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmNWI2MzQzMWZjMDA0ODc4YWVlNzlmYThmZDQ1OGM1YTU4Y2Q5MjhmODAxY2UxYzMyZDA1ZWM0MDkzYjk0MzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0NDJlNWU0ZjAyMzFlMTVhZjkyYWNjYjFhZjk5Yjk4NzRiNjNhNDZiM2ZmYzVmZWQyOTgyMDJiYTZjZmY2MjQifQ"
+          "resource": "repo://components/trusted-actions/internal/executor/kube.go#L38-L72",
+          "version": "repo-lines-v1:sha256:1a8da9a1b9e1be0555d60e7d1296809b8ec134e5d48b1150ef23b08b99683ead:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmMTJlMmJiMGYxOTJkNGQzMTlmYjEzMmNhYTVhMjQ2MzZhMmJmZjg0MTFkZDQ1YjkwZDI2MGUwZjgxODg5ZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmNWI2MzQzMWZjMDA0ODc4YWVlNzlmYThmZDQ1OGM1YTU4Y2Q5MjhmODAxY2UxYzMyZDA1ZWM0MDkzYjk0MzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0NDJlNWU0ZjAyMzFlMTVhZjkyYWNjYjFhZjk5Yjk4NzRiNjNhNDZiM2ZmYzVmZWQyOTgyMDJiYTZjZmY2MjQifQ"
         }
       ]
     },
@@ -229,7 +233,7 @@
       "statement": "ROSA_TA_AUTH selects the auth policy (disabled/enabled/ocmconfig); disabled uses a hardcoded mock identity (dev-user) and unconditionally grants the SREP role, skipping JWKS validation, JWT parsing, and AMS calls, and the server refuses to start under this mode unless ROSA_TA_KUBECONFIG and ROSA_TA_AWS_ENDPOINT_URL are both also set, preventing the mock role from reaching real backplane or AWS infrastructure.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L189-L213",
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L213-L237",
           "version": "repo-lines-v1:sha256:725db4fcdd15b9ac5a7197e1fc68fd0fc1d34d8807b95d6db9596502858dde69:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0YWRkMTdlY2Y0OTkxYzNiNTFhNTdjNzZjYjVkYmIyZTc4NTNmOTlmNDQ1OGVkMDg5NDUwNjNjM2EzMzUyODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiMTliMDEzZTNmMWRmYzdmMzM5ODUzMTA2OWZjNjZjMGY1ZWI4YTE1OGUwYzk4ZTBhNzA4ZDkzZjk0ZmEyZWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIzYmZmYzRiMDI0NjUxNmYyYjBjN2M3YWVmYjE5MzQyNmJkZmI1YzY4MzRhNDA2Mzc1ZjcwN2Q3Mjc1Yzc4MGMifQ"
         },
         {
@@ -241,7 +245,7 @@
           "version": "repo-lines-v1:sha256:a507f02c0f9489513537bc64728235c027ae5ced1c76f5532f68d91065c759c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiZTZlMTBhMzY3ZWQzMWFiY2M5NWRiZmFkYTA3Mjg2MjFmODJkZjMwNTU5YTQyZjRmMDczMzRjODlmYTc4YTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L210-L227",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L222-L239",
           "version": "repo-lines-v1:sha256:9a0501a66843bde66acdd935d116946ffc71826538d9380420aaab984459dd00:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5MWJkODFhYTcxYzk5Njg3OGI2YWFjOWI3YThhOGU4ZjMyMjY0ZGQ5ODIzOTAzNTc2MzlkMDI5YWI3OThkZDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVhZDM3N2EwMGE1YjdjNmU4YmMyNDU0ZmMwNWJiYzQ4OWJjNGFmYTY2NmRlZDQ1ODMwZmFkMDU0MzdhZWZhNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjNWJiZjRmZGUwNTFjMmRiZmYyZDZjMTcyY2JlN2I3Mzk2NmRiOTg0MTJkZGRlZDc1NGNhMGY0ODNjY2I5YmUifQ"
         }
       ]
@@ -251,11 +255,11 @@
       "statement": "ROSA_TA_ALLOWED_ACCOUNTS is parsed into Config.AllowedAccounts as a comma-separated list but, in the current codebase, is not read by any authorization check (RoleAuthzMiddleware, ActionAuthzMiddleware, or the internal/authorization allowlists) — it is a declared but currently unenforced configuration field.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L257-L257",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L271-L271",
           "version": "repo-lines-v1:sha256:9baf45e91f31d5e06ae8505d535e0fe952e57679caec1eaf95662f52db28fc75:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWJhZjQ1ZTkxZjMxZDVlMDZhZTg1MDVkNTM1ZTBmZTk1MmU1NzY3OWNhZWMxZWFmOTU2NjJmNTJkYjI4ZmM3NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWJhZjQ1ZTkxZjMxZDVlMDZhZTg1MDVkNTM1ZTBmZTk1MmU1NzY3OWNhZWMxZWFmOTU2NjJmNTJkYjI4ZmM3NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmU2N2QwYTU2MmRkZGRlYmE5YTMwNmFkYzFlNWM5ZDY3ZmE3OWZlNjA2YTFmMDcyMWJmMmY4MzcxN2U2ZGJmOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWMwM2EyMTYyYTJkYzcyM2U5Y2M1NDRiMmE5YmY4NDFjYTJhNzlmMjg0NmU4YWNhM2RjY2UzMDEyYThkNTllNSJ9"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L53-L53",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L58-L58",
           "version": "repo-lines-v1:sha256:c338ea83e8286da83ea99ec23d2a8713ee7eda6550d661377f0fa22902667047:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzMzOGVhODNlODI4NmRhODNlYTk5ZWMyM2QyYTg3MTNlZTdlZGE2NTUwZDY2MTM3N2YwZmEyMjkwMjY2NzA0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzMzOGVhODNlODI4NmRhODNlYTk5ZWMyM2QyYTg3MTNlZTdlZGE2NTUwZDY2MTM3N2YwZmEyMjkwMjY2NzA0NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWM0MGNlOTBhMjdkNzFjMGQxYjRlYzUyNThhN2U0NGY3YWJjMTMwZWQ3NTY2NjA1ZDBjMzdhOGVhMDdkOWUzYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODNmMDkwODJlZDBkYjFlMzRhZjBjOTBjZDFjODZhMGNjNDljNzVkMmYxZGZiZTZhYzliYTZlODY0ODc0ZDAxNyJ9"
         }
       ]
@@ -265,15 +269,15 @@
       "statement": "ROSA_TA_ALLOWED_NAMESPACES and ROSA_TA_ALLOWED_SECRETS are comma-separated environment variables parsed by getStringSliceEnv and passed into authorization.New to construct the Kubernetes resource-level allowlist used by KubeScope.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L230-L230",
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L254-L254",
           "version": "repo-lines-v1:sha256:078a2faff3587f0adf0012857c8eb54a376e43e00b33e574cc1f3489966c87b7:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDc4YTJmYWZmMzU4N2YwYWRmMDAxMjg1N2M4ZWI1NGEzNzZlNDNlMDBiMzNlNTc0Y2MxZjM0ODk5NjZjODdiNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDc4YTJmYWZmMzU4N2YwYWRmMDAxMjg1N2M4ZWI1NGEzNzZlNDNlMDBiMzNlNTc0Y2MxZjM0ODk5NjZjODdiNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmU4ZGEwMTJjZWI4OWUyNzU4ZDQ0NDhjZThkNDY1NjhhMjJlYWE3NDk3YTdmMmI5ZWUwZTFlMmJhYTVkZDMxZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTUxYmJlYzNmMTRjODM4Mzk1NjY1YWUzNzlhMTAyMTFhOTU4NWQ5M2RlODNmYjA1YmUwNzIzM2QyYmY2MGI0MiJ9"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L298-L299",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L315-L316",
           "version": "repo-lines-v1:sha256:39817af85ed9b0d88de8833fea3a08021c87305d0d4d842991ff3c28464c1638:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzljZDZhNGVjZGU3MDQ3MDVkOWIzMjU5ZjM2Y2Y5MWZhMjQ2M2Q0NzM5MTI0NDVjMDA2Yzg4ZjJhNjI0ZDIxNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjJkOThiYmI3M2Y4MTQyMDI2Njg2ZmE0YmRlYzg5M2NjZGNiMmMwOTQ1NjAzNjZmMzhmMDFmNDlhNjZhODE1ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTAyYmE4Njk1OTY0ZjkwYmEyM2MyOGEyYjYyNzdiZmI2NTU2NTMyYTUyYmE5MzhmNDc0ZDQ1N2RkOWM0Yzc4ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGYxY2QzYjJiMGM2MGI1MTY1ZDcxZTkxYTNiN2UzMTFkMDY0ZWMzMWZiYWQxZGMwMmM4MDZjODQ5NWYyODYzMCJ9"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L381-L394",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L407-L420",
           "version": "repo-lines-v1:sha256:5ecdcba84e151a3eb461e9eda41402b00f31fcf28b37263072c751c8203de497:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhNzhmZjVlN2E5MDlmNmI0MjRlNTc4YTdiYmIxOTJhZTFlZTQ3MWQyZGZjMmMyNDA5MjJjZWIyZWZkNGUzZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImViMzk2Y2FlMzAyM2FkZjM4ZTFiYjgyMTg2YmY5YWFlZjFkODAwYmY3OTNmZmYyZjJkZDliMDVjOWQ0N2JhM2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
@@ -283,15 +287,15 @@
       "statement": "ROSA_TA_ALLOWED_CLUSTER_REGIONS overrides the config file but an empty parsed override cannot discard a restrictive file setting. AWS write operations are independently configured and enabling them emits a startup warning.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L277-L289",
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L304-L316",
           "version": "repo-lines-v1:sha256:35707c7e5bf3b4ff3906d4fed5581b86fb969b23f05ec6e879df7e0b9415c45a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0ZjdkMzVjMGFkNDQ2YTNiNjBlMmE5MmJjNDI2MGFiZDk4OGQ1ZjRmYWY5ZDgzMzBjNGFkMzc0NmRkMGFlMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzMzhlMjIxZDNlYTdhYzUyYzM4NzRkY2Y5N2U2OGIxZGU1ZTY1YTI4OTk1YTk2ZjMxYjFlZjZiYzFmN2RkNzUifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L229-L238",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L241-L250",
           "version": "repo-lines-v1:sha256:96ffaeb80df07c4e725089fa8244486c8f5cab73980da670f01547bc1c1a54a5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwNTA1YTE0MThiYzQ2MmNmMGE3M2RjZDZjOGQ5OWYwMWU2YmU4NjY4Mzg5NDE2NzQ3M2MzZDY3MTI0ZTgyYjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0MTE2MDg3Mzk5OWIyNTU4YWQyNmRmYzIwNDE0OTgzNDE3YmNjMzU4ZWM5OThkZWZhYzRhYzE2MGEyZTBiNDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyZjJmZjVmZWVjNjBmNTg3YzhmYWU0ZTg3ZjgwOWE2NjFjZmZlZDZiNDdhYWU1ZjZkNmEyNjUzYWE4OTUyZWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJkOGE0ZjBiZjM5NzA1MmYwOTkwOTYyNmM3YzM5YzYwZmVkNDNkYzU1OGZmNzA2OTFjOWEyNzRmMjc0ZmU0NTMifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/config/config.go#L299-L307",
+          "resource": "repo://components/trusted-actions/internal/config/config.go#L316-L324",
           "version": "repo-lines-v1:sha256:695c459a226877d89b8a7acaf9d1fe4e690e585c611d1404df0bae2d8462a10b:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjJkOThiYmI3M2Y4MTQyMDI2Njg2ZmE0YmRlYzg5M2NjZGNiMmMwOTQ1NjAzNjZmMzhmMDFmNDlhNjZhODE1ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2YwYWU3M2FkZWEyYjM3ODg4ZWM4NDA0YWRiZTFjODc0Yjk2NGY3ZDczNmVlNTY0MDEzMmUyM2U0NjVlNGYxNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzBiZjM3OGNkNTY4MmYyMWVhMWRkYzVhYzE3ZWQyZTE2Y2MwNTdlZWFjNzVjMjFkZmIwMTM4ZTY3ZGM0OWNjNCJ9"
         }
       ]
@@ -301,12 +305,12 @@
       "statement": "openapi.HandlerWithOptions is invoked with ChiServerOptions.BaseRouter set to the same chi.Router created by router.Route(\"/api/v0/trusted-actions\", ...), so it registers the generated OpenAPI routes directly via r.Get/r.Post on that router instead of returning a new router to be mounted with r.Mount(\"/\", ...); mounting the returned router (which is the same r) back onto itself would make r route into itself and recurse forever, so BaseRouter is used specifically to avoid that infinite routing loop.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L411-L424",
-          "version": "repo-lines-v1:sha256:9ae1d7c769fc545854f4b907c44a9b2b9e60113a8770217304d3d27a584ff973:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3YTliNWU5MDE5YzhkYjg3ODNlYzljM2ZlYmIwYTJjOTg2MmY2MWEwNWMzMDhmZTg5NWU0YTliZWQwM2VkYjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3ZTFjN2VhM2M3MDYyNDk5ZTcyMzQ1N2UzZTA2MzAyMmEzM2MwOWEwMDhlZGU3OGRhMmU4NTBhMGIwOWRjMjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlZjkxMmQ5ZTk3OTc0NjI3YmI2Zjk5ZTlmMTEyNGNjNmY3NmNiZDljOTE5MzBiN2M1ODIwZDk1YjRkYWMwNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmMjA1YmMzYjQwY2IyNjRlNjQ4NzBiOTQ1OGQ1NzdlNjNhY2IyNTJhOTc1MzUwZGZjMjlmZTJhOGRiZjJmYzcifQ"
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L439-L462",
+          "version": "repo-lines-v1:sha256:c1aaf9b827bfb738c740d2ff996ce40ba8d393a058eb6ed545ca967429c18716:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmODQ4OGY2MGM4NDkzNTFhZDg3M2IxZjgwNjlkMDA0OGI3MTNmYTg2MmU3OGU5NGQ3YzYzNzBjZDI3NzA5OTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU3NDZhODRiZTNkZTA4OGFhNmU0NGQ4MWVlYjA0NTRhYjllYTMwZDcwYTY0OTMzMzY4NDI5NDIyOWRhMWQ4NzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI0YTBkNTQ2ZWY1NjM3ZTJlNjc4MGIwNDJjYTA1NThlNjY4OTZhZDIxOWYxMzM0ODkyY2M1YWZjN2Q1MGViYTQifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/openapi/api.go#L1267-L1308",
-          "version": "repo-lines-v1:sha256:df6231aeb291e3ed78c89d78f67e59f351dd5beba432ba30bd40baa546ae09f5:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhZmFlNTdkZTM5YjllYTgzMDg1NzhiMDMyYjIyZjQyYzA3NDI1MmJjYjhlOTFhNjk3ZDBmNTgxN2U2MjAxYWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzMDI2MmM5Zjg4ZGEwMzIxYTlhNTRkMWYyMjE2ZTBhYzZmOGVkZjA2NzdmOGE1YTYzYjVjNWU5OWM3MDEwOTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://components/trusted-actions/internal/openapi/api.go#L1267-L1300",
+          "version": "repo-lines-v1:sha256:9f5e3a8f248332fa7b7fbd437d6aab316733e1ae581968d2d4789205cfe0f373:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdhZmFlNTdkZTM5YjllYTgzMDg1NzhiMDMyYjIyZjQyYzA3NDI1MmJjYjhlOTFhNjk3ZDBmNTgxN2U2MjAxYWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyM2MxNWIyMjk0ZjU4YTk1YTI0ZTUyOWI3YjE5ZTQ1YjI4ZjZlOTA5M2FkNzJjN2M3ZGY3OWJhMTk5MDVlNzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzMDI2MmM5Zjg4ZGEwMzIxYTlhNTRkMWYyMjE2ZTBhYzZmOGVkZjA2NzdmOGE1YTYzYjVjNWU5OWM3MDEwOTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyYTMxZWM1ZmU3MmEyNTNhOTA0NThkNjE4NWJiOTBkNTI5YTJmNjgzMGVmNTAyNWUzZDhiMzVhZjVhMjY4NDAifQ"
         }
       ]
     },
@@ -315,22 +319,40 @@
       "statement": "The /health endpoint is registered on the top-level chi.Router before the /api/v0/trusted-actions sub-route and is declared Public(\"^/health$\") to the outer OCM JWKS authentication.Handler, so it bypasses authentication and authorization entirely; the outer JWKS wrapper itself is only constructed and applied when cfg.AuthPolicy != config.DisabledAuthPolicy, so under ROSA_TA_AUTH=disabled (mock mode) the JWKS validation step, and the real JWT-authentication and AMS-backed role-authorization middleware, are replaced by MockMiddleware.AuthenticateAccountJWT (hardcoded dev-user identity) and MockAuthzMiddleware.AuthorizeAPI (unconditional SREP role) with no network calls.",
       "evidence": [
         {
-          "resource": "repo://components/trusted-actions/cmd/server/main.go#L406-L457",
-          "version": "repo-lines-v1:sha256:0d434d80bf3cba6527212c0a2a55d262815ab0f40bc49225527153bd935e906b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0NWUxZGM0YjJlMzJiMmE4YWMyMGJlMzZkNDc0MDY0OWY0NzRiNTNiMmY4ODlhNmNjODc3ZDBiOGYyYjJkZDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3NWE4ZjBiZmUxMjU4MjdlZTBjMmU2YzA3NTNmNzc0NTVjYWYzZDI2YTkyODc3Yzg1ZmRkODU4NWNlZTAwMjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgxZjY3MTVhYjQwMTE4OWNlY2I0YmE1ZWIzZmFmYjZhOWRjYTQzNDc2ZDM2YmY4Y2MxM2JjMTY3MTYyYmRkMTMifQ"
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L210-L221",
+          "version": "repo-lines-v1:sha256:5cbd34b91c466a74a4b75f9b4983d0f6180adba4d1a4d6da6595e0d6bf151b59:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2MjA5YzRlZjg3ZDdiZmNkYzQ2NTdhMDY2MmNhOWFlZGM5ZDRhZDVjNDJlMjVmNGFiOWYxY2QwNzY5NjlkMWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlNGI4ODUyMjI2OTQyNzc5MjUxYmE3MTBlYTU0MzZmNjZhN2NhMDcxNWQ5N2NkYzM2ZGM4NTRhY2MyM2M4NTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBjNTZjZTI0YjBjMzAzZTdjN2YzYjQyMWUxYTQ1ZjA2OThmYTAyY2IxOGQ3OGI1NzhlYTFjMjNjNDllYjk4NGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjOWI4ZmNmNGRiY2Q4MDIzMjY0NTIyMmZjYWYxYmVhNjcyZTUwN2U3ZmU3ZTdkODFkMGRmZWYxNzVjMGMyOTQifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/auth/authn_mock.go",
-          "version": "repo-file-v1:sha256:6c48f0bdbeee499a76f9ead670e8e637197b858d284349eed7ff6de54831425a"
+          "resource": "repo://components/trusted-actions/cmd/server/main.go#L437-L492",
+          "version": "repo-lines-v1:sha256:e69665866b47628eb5b6a1cbcb84d4e54908231d9bfb360f118d89274ee7882d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0ZWZjNDk0MThkMjZkY2YxMjliMjJhNmFhMjExMDhjZWVjMzc2NzdhMzJkMDhlOWQ1ZmVlMzVkZGE2NmJiOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVjZDdlNzQ5MmU3ODU3OTUyOWZkMGYzMDFmNTBmYzViZGM3ZTYyYmZlZmMxMzNhZTdmNDJmMWRkYTU2NzIwNzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdkYTU5ZGNlMDMxZTRiOTcxZDNkODllMTVkNGJkNTkzYzhjYzI0MzMxMjY3ZTMzZTQwYmQ2ZWIwYTk4OWIzMzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_152ded754fe54f6f99e387b18daeee1a",
+      "statement": "A catalog-declared fixed Secret read grants only its action a single get on the exact named Secret. KubeScope checks that the action's fixed target and RBAC match the catalog and still enforces any configured namespace allowlist.",
+      "evidence": [
+        {
+          "resource": "repo://components/trusted-actions/internal/authorization/authorization.go#L47-L65",
+          "version": "repo-lines-v1:sha256:991fb6d5402d78b6662996bb085aaa894a6d716c0021a67d2caf0fd8474d0664:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0ZjllYWEyMDM1YjJjYzUyZmJhMDk2MTEwYTU5NTU5MmUzYjBiY2ZmNjEyNTM0Y2MzNTQ3MDQzYzJkNmY4OWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzOWQ3ZTc4YzNmZjVlNGNjM2ZmNGFmOGZjNWZmZWFjMmFlMzEwYjg2MTBhMWZhODY4ZTM3ZTM3OGM0N2U5NDMifQ"
         },
         {
-          "resource": "repo://components/trusted-actions/internal/auth/authz_mock.go",
-          "version": "repo-file-v1:sha256:a507f02c0f9489513537bc64728235c027ae5ced1c76f5532f68d91065c759c2"
+          "resource": "repo://components/trusted-actions/internal/catalog/catalog.go#L107-L117",
+          "version": "repo-lines-v1:sha256:5d176d9c04b75953deb5b058b8b176838373195f4b8e748ef004a53ab4036d31:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkYThmYjMxYTM0MTUwMjUwYzljOWNlYmQ5YTFlNmFjOWIyYzU5Mjc1ZDViNGQyZGM2YjI3YWU0NGM5ODYwZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwNzdlZGQ3MzkyMjdiZTUzY2Q1YmZjMTA3YWNlOTM3MDZlMzI4MzQxOGMxZDkyYTUwMjRlMTg0YjYzZDZmZjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmNjYxYjY2MThlMmQ4ZTQ2YTNhMGRhZDhmNDBmODNkNDFhZmYzY2JjZjU2NjZhMjAwMTRiOTI0ODY3Y2EyMDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4MTdjZGRhZjg5ODE1YWNjYzEwMTViMmQ3MDJhYTg1YWY4ZWRjZjZlMjAyMTU2NDE2MzZkZTVmOTQ4MjBhOWEifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/executor/kube.go#L74-L143",
+          "version": "repo-lines-v1:sha256:13d1e3bac0f73190a6266bfaef186e28f8b0b86cf2c403b6dae8dbaff505b906:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMzQ0ZTQ1MTY5ZDRjYzJjN2RhMDdhNWRhMWUwNDVmYjMwMmRiMDNlZmMyN2MxYjU5ZTMzYWM5MGNmMDI4YWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4MTcwMTAzZTBhM2E4ZWE2MzJhYjk4NTgwN2ViNzdiNjIzNzU0NjYzZTllYjEwZWE3Zjk4ZjU0NTZhMTIxYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNlNGU0MmY3MDQwMTdiZmYxMWViODYxODQ1ZDMyYTA0MjRhNjc4OGJhMWU3NDQyOGFiMTI2MDJjOGEzZmEyZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxZGM4NTQ5MzczNWZjNDg2YjAzMDZhM2JkMmY3MmI0ZDdmMDU4MTllYzNkNjk5NTY1MjZmMzBmMmZiZmNkMjgifQ"
+        },
+        {
+          "resource": "repo://components/trusted-actions/internal/executor/kube_test.go#L243-L254",
+          "version": "repo-lines-v1:sha256:4fd4dcd2ca9aed4cae0269c0c3191146d0254e719653965b2ae05da75319f3b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjNTczZGMyMTVkODlmZWI0MTZiZDkyMjIzNGUxNDdmM2FjYjJlY2RhMDVmMDVkOTYyMzVhYTI0YmVjODRlZjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJkOTJmMDBiMzc2N2VhOTM4YTUwMjNjYmZiMWU2MjIyNWI2YTQ3ZWNhYWU5MWQ4OTBjYmRiNWJlNzJhNTNjYzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     }
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-02T17:48:28.535Z"
+    "at": "2026-12-16T23:24:53.626Z"
   }
 }

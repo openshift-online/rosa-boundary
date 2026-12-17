@@ -5,14 +5,24 @@ description: Use the documentation taxonomy to find Boundary and Trusted Actions
 tags: [navigation, taxonomy, quickstart, rosa-boundary, trusted-actions]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-11T19:44:41.156Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
+  - id: openwiki-source-0be545df0f188de5c251d7bd
+    resource: repo://.github/workflows/build-helper-tests.yml
+  - id: openwiki-source-a457ba44777c1d0dcc650a73
+    resource: repo://.github/workflows/konflux-nudge-gate.yml
   - id: openwiki-source-ae5593482b4a82dcf59c4964
     resource: repo://.github/workflows/pr-lifecycle.yml
+  - id: openwiki-source-9629f2ad4ea74886404ff689
+    resource: repo://.github/workflows/release-on-version-bump.yml
   - id: openwiki-source-b3cacc865e62dc31f0a55b4a
     resource: repo://.tekton/rosa-boundary-pull-request.yaml
+  - id: openwiki-source-37bff7e3e708c49a7ea81bc8
+    resource: repo://.tekton/rosa-boundary-push.yaml
   - id: openwiki-source-c6f2d5ea8ce979df43729c48
     resource: repo://.tekton/rosa-trusted-actions-lambda-pull-request.yaml
+  - id: openwiki-source-25b2e4f996339ee2f142a23f
+    resource: repo://.tekton/rosa-trusted-actions-lambda-push.yaml
   - id: openwiki-source-eebdf2baefd63a03b1cb3b5e
     resource: repo://.tekton/rosa-trusted-actions-pull-request.yaml
   - id: openwiki-source-12238a6f88dc834f61553058
@@ -39,7 +49,7 @@ sources:
     resource: repo://lambda/create-investigation/handler.py
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
-generated: { by: "pi", at: "2026-12-11T19:44:41.156Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # OpenWiki quickstart
@@ -80,7 +90,7 @@ Trusted Actions has its own Go module, server and client, image, authentication 
 
 The checked-in Trusted Actions HCP map declares separate staging and production workspaces using the global and regional roots under `components/trusted-actions/terraform/`. Its push and pull-request Tekton definitions contain path filters for `components/trusted-actions/***`. These files are repository declarations only; they do not establish effective live HCP settings, successful pipeline runs, Prow/Tide behavior, or external release bindings.
 
-When Aurora and database bootstrap are enabled, Trusted Actions regional Terraform invokes the `db-bootstrap-orchestrator` Lambda during apply to prepare database access. The server also provides an explicit `bootstrap` subcommand. See [Trusted Actions deployment](infrastructure/trusted-actions-deployment.md) for the bootstrap mechanism and store selection, and [Trusted Actions test suites](testing/trusted-actions-testing.md) for its unit tests (including `masterdsn` DSN composition and the orchestrator's locking behavior).
+When Aurora and database bootstrap are enabled, Trusted Actions regional Terraform invokes the `db-bootstrap-orchestrator` Lambda during apply to prepare database access. The server also provides an explicit `bootstrap` subcommand. See [Trusted Actions deployment](infrastructure/trusted-actions-deployment.md) for the bootstrap mechanism and store selection, and [Trusted Actions test suites](testing/trusted-actions-testing.md) for DSN composition, handler, and mocked Terraform coverage. Those checks do not establish live lock behavior.
 
 ## Tests and CI
 
@@ -92,6 +102,6 @@ The repository declares three distinct Konflux/Tekton pipeline families under `.
 - `rosa-trusted-actions-*` — builds the Trusted Actions server/API container from `components/trusted-actions/`.
 - `rosa-trusted-actions-lambda-*` — builds the `db-bootstrap-orchestrator` Lambda container image from `components/trusted-actions/cmd/db-bootstrap-orchestrator/Containerfile`, with a pull-request trigger path-filtered to that command, `internal/masterdsn`, `internal/store`, and the component's `go.mod`/`go.sum`.
 
-These are path-filtered `PipelineRun` definitions only; they describe what Konflux builds on matching changes, not confirmed live run history or release bindings. Separately, `.github/workflows/pr-lifecycle.yml` is a scheduled (weekday 06:00 UTC) and manually dispatchable GitHub Actions workflow that labels and eventually closes inactive pull requests (stale after 14 days, closed after 7 more); it does not build or test code.
+These are path-filtered `PipelineRun` definitions only; they describe what Konflux builds on matching changes, not confirmed live run history or release bindings. Separately, `.github/workflows/pr-lifecycle.yml` is a scheduled (weekday 06:00 UTC) and manually dispatchable GitHub Actions workflow that labels and eventually closes inactive pull requests (stale after 14 days, closed after 7 more); it does not build or test code. Other GitHub workflows test build helpers, verify and smoke-test Trusted Actions image-pin changes, and release the Boundary CLI on a version bump.
 
 See [repository CI and quality gates](operations/ci-cd-and-quality-gates.md) for the full pipeline and quality-gate inventory and what local tests establish; external CI configuration (Prow, Konflux release state) and live run results must be checked with their owners.

@@ -14,18 +14,24 @@ sources:
     resource: repo://components/trusted-actions/Containerfile
   - id: openwiki-source-187b428e5f23dada318540f3
     resource: repo://components/trusted-actions/internal/auth/authn.go
+  - id: openwiki-source-c9ea000b7cd451d61a88feeb
+    resource: repo://components/trusted-actions/internal/auth/context.go
+  - id: openwiki-source-bb22eaf8c5b90ecba65669c7
+    resource: repo://components/trusted-actions/internal/handlers/api.go
   - id: openwiki-source-aaf6086dd1fdf7ae406890e7
     resource: repo://components/trusted-actions/internal/ocm/authorization.go
   - id: openwiki-source-a3e72d493525ffc9456be3d3
     resource: repo://components/trusted-actions/internal/rta/auth.go
   - id: openwiki-source-a6c0f8d599d4aca7d9811870
     resource: repo://components/trusted-actions/internal/rta/client.go
+  - id: openwiki-source-e83e274e4bbb132ed3182af7
+    resource: repo://components/trusted-actions/internal/rta/tail.go
   - id: openwiki-source-f5156c7c11b54dc232ae5f24
     resource: repo://components/trusted-actions/oapi-codegen.yaml
   - id: openwiki-source-20608c0947a7a6342aff3941
     resource: repo://components/trusted-actions/openapi/components/README.md
-  - id: openwiki-source-56f07e75cbe06bb5f580eb13
-    resource: repo://components/trusted-actions/openapi/components/securitySchemes/ocm_jwt.yaml
+  - id: openwiki-source-73292db46c8eb10ae43aceea
+    resource: repo://components/trusted-actions/openapi/components/schemas/ExecutionRequest.yaml
   - id: openwiki-source-691e3595919207dd50c0ab04
     resource: repo://components/trusted-actions/openapi/openapi.yaml
   - id: openwiki-source-ddbf4bb18296d706d2d4ad65
@@ -54,10 +60,10 @@ sources:
     resource: repo://components/trusted-actions/tests/proxy-backplane/main.go
   - id: openwiki-source-8ea12a05c67ed54e49e49437
     resource: repo://Containerfile
-generated: { by: "pi", at: "2026-12-01T22:35:53.152Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-16T23:24:53.626Z
 ---
 
 Trusted Actions exposes a single HTTP API, defined OpenAPI-first under
@@ -126,7 +132,7 @@ Each path is defined in its own file under
 |---|---|---|
 | `/` | `GET` | Catalog listing — name, scope, type, description for every registered trusted action (no parameter detail) |
 | `/{action}` | `GET` | Describe one action — full parameter definitions, authorization policy, write cooldown, dry-run config; `404` for an unknown action |
-| `/{action}/run` | `POST` | Execute an action; returns `202 Accepted` with an execution ID. `400` for invalid/missing parameters, `404` for unknown action, `429` for write-cooldown or max-concurrent limits, `500`/`502` for internal or dispatch failures |
+| `/{action}/run` | `POST` | Execute an action; requires a nonblank `audit_reference_link` that is recorded without being resolved. Returns `202 Accepted` with an execution ID. `400` for invalid/missing parameters, `404` for unknown action, `429` for write-cooldown or max-concurrent limits, `500`/`502` for internal or dispatch failures |
 | `/runs` | `GET` | List executions for the authenticated account, paginated and filterable by status, action, target, operator, scope, type, approval state, dry-run/force flags, and a `since` duration or RFC3339 timestamp; sorted newest-first; metadata only |
 | `/runs/{id}` | `GET` | Retrieve one execution's metadata; `?include=output,logs` opts into content; `404` if not found |
 | `/runs/{exec_id}/output` | `GET` | Retrieve an execution's output; only populated once the execution reaches a terminal state (`succeeded`, `failed`, `timed_out`); `404` otherwise |
@@ -152,6 +158,7 @@ before any handler — including catalog and describe — runs:
 router.Route("/api/v0/trusted-actions", func(r chi.Router) {
     r.Use(authnMiddleware.AuthenticateAccountJWT)
     r.Use(middleware.NewAuditLogger(dataStore, logger))
+    // Action metrics middleware omitted here.
     r.Use(authzMiddleware.AuthorizeAPI)
     openapi.HandlerWithOptions(apiHandler, openapi.ChiServerOptions{
         BaseRouter:  r,
@@ -258,7 +265,7 @@ flowchart LR
   `/api/v0/trusted-actions`. Its `Client` type refuses to send a bearer token
   over plain HTTP unless the target is `localhost`/loopback, and rejects
   HTTP-downgrade redirects outright. An explicit `--token` wins. Otherwise the CLI asks the OCM SDK for an access token using the local OCM configuration, including refresh credentials when available. Subcommands mirror the API surface: `rta action
-  list|describe|run`, `rta execution ...`, and `rta audit ...`.
+  list|describe|run`, `rta execution ...`, and `rta audit ...`. `rta execution tail` polls the run list for one cluster and supports a `--since` lookback; it is a client command, not a separate streaming endpoint.
 - **`cmd/action-cli`** does **not** talk to the HTTP API at all. Per its
   `README.md`, it is a standalone test CLI that wires up the full
   authorization → audit → backplane/executor pipeline in-process — the same

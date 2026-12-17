@@ -34,10 +34,10 @@ sources:
     resource: repo://hcp-terraform/rosa-trusted-actions/OWNERS
   - id: openwiki-source-b22643f9c083ba8127bcda92
     resource: repo://OWNERS
-generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-16T23:24:53.626Z
 ---
 
 ## Why this page exists
@@ -110,7 +110,7 @@ flowchart LR
     end
     TAhist -- "final reconciled revision copied\n(no git history)" --> TAcopy
     Tekton -- "per migration record: builds TA image\nfrom rosa-boundary" --> Konflux["Konflux build of rosa-trusted-actions image"]
-    HCPcopy -- "declares global + stage regionals;\nverify effective settings in HCP" --> TAliveWS["rosa-trusted-actions-global / -stage / -stage-us-west-2\nHCP workspaces"]
+    HCPcopy -- "declares stage and production workspaces;\nverify effective settings in HCP" --> TAliveWS["Separate global and regional HCP workspaces per environment"]
 ```
 
 ## Two components, two toolchains
@@ -162,14 +162,8 @@ Consequences of this split:
   `cmd/rta` from the TA module source (`go.mod`/`go.sum`, `cmd/rta/`,
   `internal/`, `VERSION`) copied into that stage's own build context in
   this same checkout, producing a stripped, statically linked `/out/rta`
-  binary; no TA server code or dependency enters this stage. This stage
-  builds from its own pinned base image,
-  `registry.access.redhat.com/hi/go:1.27.4@sha256:63e198085e11fe79369901632d25fb422b6cf24940815bf1b5c5a1b99bf5525c`
-  — a digest the Containerfile records as checked 2026-11-19 and independent
-  of whatever base image(s) the component's own `components/trusted-actions/Containerfile`
-  pins for the TA server image. Treat this digest as a point-in-time value
-  that Renovate will advance; re-check the Containerfile rather than citing
-  this digest as a durable identifier. The
+  binary; it does not build the TA server. The builder uses a pinned Go
+  image independent of the TA server image's base. The
   [final image stage](../../Containerfile#L446) then copies only that
   binary in as `/usr/local/bin/rta` — a CLI client packaged into the SRE
   container, not a TA server process.
@@ -325,21 +319,18 @@ no separate ownership carve-out exists for them.
 
 [`hcp-terraform/rosa-trusted-actions/`](../../hcp-terraform/rosa-trusted-actions/main.tf)
 contains the Git-managed HCP workspace declarations. The current `main.tf`
-configures `rosa-trusted-actions-global`, `rosa-trusted-actions-stage` (us-east-1),
-and `rosa-trusted-actions-stage-us-west-2`. All point at this repository;
-the global workspace uses `components/trusted-actions/terraform/global`, and
-both regional definitions use `components/trusted-actions/terraform/regional`.
-The global workspace declares both regional workspaces as remote-state
-consumers; each regional workspace declares the global workspace as its source.
+configures a global workspace and two regional workspaces (us-east-1 and
+us-west-2) for each of stage and production. All point at this repository.
+Global workspaces use `components/trusted-actions/terraform/global` and list
+only the two regional workspaces in their own environment as remote-state
+consumers. Regional workspaces use `components/trusted-actions/terraform/regional`.
 
 The 2026-11-11 migration record says the existing meta, global, and stage
 workspaces were rebound in place and that their AWS state was not moved into
 Boundary's `deploy/` Terraform roots. This is migration history, not evidence
-of today's live workspace bindings or state. The repository now declares a
-second regional stage workspace, but the committed HCL alone cannot establish
-whether that workspace or any other declaration has been applied in HCP.
-Likewise, the `auto_apply = true` and `auto_apply_run_trigger = true` values in
-the workspace blocks describe Git configuration, not effective live settings.
+of today's live workspace bindings or state. Stage declarations enable
+`auto_apply` and `auto_apply_run_trigger`; production declarations disable
+both. Those are Git settings, not proof of effective settings or completed runs.
 
 Before any operational decision, inspect the effective live HCP VCS bindings,
 variable sets, run triggers, auto-apply settings, queued and last-applied runs,

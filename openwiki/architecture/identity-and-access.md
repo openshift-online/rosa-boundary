@@ -5,10 +5,8 @@ description: Explains how the Boundary CLI authenticates SREs against Keycloak v
 tags: [identity, oidc, pkce, device-code-flow, aws-sts, authentication, cli]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-02T00:39:02.440Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
-  - id: openwiki-source-84177eee21b0f3eb77df526a
-    resource: repo://deploy/regional/iam.tf
   - id: openwiki-source-d176128a85129af793772942
     resource: repo://deploy/regional/lambda-create-investigation.tf
   - id: openwiki-source-73fb9fed3b2d2567893f6d9c
@@ -37,7 +35,7 @@ sources:
     resource: repo://internal/lambda/client.go
   - id: openwiki-source-253b57ec87256e726a724093
     resource: repo://lambda/create-investigation/handler.py
-generated: { by: "pi", at: "2026-12-02T00:39:02.440Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # Identity and access architecture
@@ -65,11 +63,11 @@ All PKCE/device-code token acquisition, caching, and clearing is owned by the de
 
 ## Token cache (`internal/auth/token.go`)
 
-The ID token cache is scoped per OIDC issuer and client: `CachedTokenForConfig`/`SaveTokenForConfig` key cache entries by the profile's Keycloak issuer URL (`issuerForConfig`, built from `KeycloakURL` + `/realms/<Realm>`) and client ID, so switching profiles or issuers never reuses another deployment's cached token, and a legacy unscoped cache is not trusted once a profile is configured. The cache file is written with mode `0600`, re-applied via `os.Chmod` on every write in case an older cache was created with broader permissions. On read, an entry whose JWT cannot be parsed is deleted outright; an entry that is within the 30-second expiration buffer is treated as absent (without deletion). A freshly obtained token is rejected before caching under the same buffer. An explicit force-login bypasses the cache entirely.
+The ID token cache is scoped per OIDC issuer and client: `CachedTokenForConfig`/`SaveTokenForConfig` key cache entries by the profile's Keycloak issuer URL (`issuerForConfig`, built from `KeycloakURL` + `/realms/<Realm>`) and client ID, so switching profiles or issuers never reuses another deployment's cached token, and a legacy unscoped cache is not trusted once a profile is configured. The cache is written to a new `0600` temporary file and renamed into place, replacing the directory entry rather than following a link or reusing an older file mode. On read, an entry whose JWT cannot be parsed is deleted outright; an entry that is within the 30-second expiration buffer is treated as absent (without deletion). A freshly obtained token is rejected before caching under the same buffer. An explicit force-login bypasses the cache entirely.
 
 ## Role selection in `commandPreRun` (`internal/cmd/cli.go`)
 
-`commandPreRun` is Cobra's `PersistentPreRunE`, so it runs for every leaf command after argument/flag validation but before the command body. Offline `config` subcommands and `login` return early without resolving a profile or requesting credentials. For every other command it resolves the active profile, then picks **one** of two roles, a session name, and an STS duration, before calling `assumeRoleWithRetryOptions` once:
+`commandPreRun` is Cobra's `PersistentPreRunE`, so it runs for every leaf command after argument/flag validation but before the command body. The pre-run hook leaves profile and credential handling for `config`, `login`, and `audit` to their own command implementations. For the remaining authenticated commands it resolves the active profile, then picks **one** of two roles, a session name, and an STS duration, before calling `assumeRoleWithRetryOptions` once:
 
 - **Invoker role** (`cfg.InvokerRoleARN`, session `rosa-boundary-invoker`, `invokerSTSDurationSeconds` = 900s) is selected when either:
   - the command is `investigation close --status` (a status-only lookup), or

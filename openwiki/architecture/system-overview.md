@@ -5,7 +5,7 @@ description: Maps the ROSA Boundary Go CLI and control-plane code layout, the ep
 tags: [architecture, system-overview, aws, ecs, fargate, go, investigations, trusted-actions, monorepo]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-8037e2358a2c4f9b2c722a11
     resource: repo://AGENTS.md
@@ -23,8 +23,12 @@ sources:
     resource: repo://deploy/regional/account-iam.tf
   - id: openwiki-source-f1bd1e0a9201f149b775a09c
     resource: repo://deploy/regional/ecs.tf
+  - id: openwiki-source-d176128a85129af793772942
+    resource: repo://deploy/regional/lambda-create-investigation.tf
   - id: openwiki-source-81b84da9542934c33f2e42d7
     resource: repo://deploy/regional/lambda-reap-investigations.tf
+  - id: openwiki-source-a7f1ddde1efa89d5bfad2d5c
+    resource: repo://deploy/regional/lambda-reap-tasks.tf
   - id: openwiki-source-a055ff9a3fcbd2c0a0fc4ee2
     resource: repo://deploy/regional/variables.tf
   - id: openwiki-source-e9906b078522ed0a08c64ff1
@@ -35,6 +39,8 @@ sources:
     resource: repo://internal/cmd/cli.go
   - id: openwiki-source-3eb89a64c83d3140ea6ba8c4
     resource: repo://internal/cmd/close_investigation.go
+  - id: openwiki-source-c5063f074d0cfbb589fa4534
+    resource: repo://internal/cmd/exec_session.go
   - id: openwiki-source-7a5e071b6b6192c80a6918aa
     resource: repo://internal/cmd/root.go
   - id: openwiki-source-2452fe2ff931e1490d573519
@@ -49,7 +55,7 @@ sources:
     resource: repo://lambda/reap-tasks/handler.py
   - id: openwiki-source-30a9bbeef6a7c1bda59eab80
     resource: repo://tests/localstack/integration/test_full_workflow.py
-generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # ROSA Boundary system overview
@@ -60,7 +66,7 @@ Boundary gives an operator a temporary Fargate session backed by an investigatio
 
 The CLI entrypoint (`cmd/rosa-boundary/main.go`) delegates to `cmd.Execute` in the Boundary module, which declares Go 1.27.4. The command tree and authentication pre-run live in `internal/cmd/cli.go`, dispatch and STS retry in `internal/cmd/root.go`, and session launch and connection orchestration in `internal/cmd/start_session.go`. The CLI assumes the invoker role for create and close-status lookup. Ordinary close starts with SRE credentials for preview and needs invoker credentials for submission. The creation handler checks the token, group and ABAC identity before dispatching resource creation. Replacement requires known different task ownership and confirmed shell absence. Matching identity directs the caller to join; partial identity or incomplete session evidence blocks replacement. Task creation reuses or provisions an investigation access point, registers a per-investigation task definition that binds that access point while preserving credential paths as task-scoped overlays, and launches Fargate with ECS Exec and identifying tags. Durable admission and close markers are rechecked around launch; if closure races the launch, the handler requests that the late task stop and leaves final verification to the reaper.
 
-The home persists between tasks. Startup checks that OCM and kubeconfig mounts are task-local rather than EFS-backed. Container exit sync stops the skill reconciler, waits for writers under a watchdog, and excludes credential overlays and symlink targets from the S3 transfer. This best-effort copy is not close verification.
+Session attachment and non-interactive command execution both use ECS Exec, but `session exec` targets an existing task without opening an interactive shell. The home persists between tasks. Startup checks that OCM and kubeconfig mounts are task-local rather than EFS-backed. Container exit sync stops the skill reconciler, waits for writers under a watchdog, and excludes credential overlays and symlink targets from the S3 transfer. This best-effort copy is not close verification.
 
 ## Timeout and verified close
 
@@ -72,7 +78,7 @@ Normal close verifies the workspace copy before cleanup and retains the EFS dire
 
 The root `Containerfile` is a multi-stage, multi-arch build. A shared `tools-base` stage provides the download/verification helpers used by most of the other builder stages (`sre-tools`, the per-agent builders, `search-builder`); `tmux-builder` and the `rta-builder` stage described below build independently from the pinned base image. Only the final `final` stage ships: every other stage's toolchain, source checkout, and module/package cache stay behind in the build context and never reach the runtime image.
 
-Within that build, a dedicated `rta-builder` stage compiles only the nested `components/trusted-actions` Go module's CLI (`cmd/rta`) from this exact checkout, using a pinned Go base image (currently `registry.access.redhat.com/hi/go:1.27.4`, pinned by digest and bumped by Renovate) with `CGO_ENABLED=0` and `-ldflags="-s -w"`, producing a stripped, static binary. The final `final` stage copies only that compiled binary in (`COPY --from=rta-builder /out/rta /usr/local/bin/rta`), never the builder's Go toolchain, source, or module cache, and runs `entrypoint.sh` as its `ENTRYPOINT` with `sleep infinity` as the default `CMD`, so ECS Exec sessions attach into an already-running container rather than starting one.
+Within that build, a dedicated `rta-builder` stage compiles only the nested `components/trusted-actions` Go module's CLI (`cmd/rta`) from this exact checkout, using a digest-pinned Go base image with `CGO_ENABLED=0` and `-ldflags="-s -w"`, producing a stripped, static binary. The final `final` stage copies only that compiled binary in (`COPY --from=rta-builder /out/rta /usr/local/bin/rta`), never the builder's Go toolchain, source, or module cache, and runs `entrypoint.sh` as its `ENTRYPOINT` with `sleep infinity` as the default `CMD`, so ECS Exec sessions attach into an already-running container rather than starting one.
 
 ```mermaid
 flowchart TD

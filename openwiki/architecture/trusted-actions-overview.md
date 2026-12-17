@@ -34,10 +34,10 @@ sources:
     resource: repo://components/trusted-actions/internal/executor/aws.go
   - id: openwiki-source-65433781c88c8141f580330f
     resource: repo://components/trusted-actions/internal/executor/executor.go
+  - id: openwiki-source-5a6f1bb2cecd9f22a1dfaf79
+    resource: repo://components/trusted-actions/internal/executor/kube.go
   - id: openwiki-source-bb22eaf8c5b90ecba65669c7
     resource: repo://components/trusted-actions/internal/handlers/api.go
-  - id: openwiki-source-bdc8587bf24f5edc150b8aea
-    resource: repo://components/trusted-actions/internal/middleware/middleware.go
   - id: openwiki-source-f710c4d6aa9327fd7bfc55c4
     resource: repo://components/trusted-actions/internal/openapi/api.go
   - id: openwiki-source-a3e72d493525ffc9456be3d3
@@ -54,10 +54,10 @@ sources:
     resource: repo://Containerfile
   - id: openwiki-source-f1bd1e0a9201f149b775a09c
     resource: repo://deploy/regional/ecs.tf
-generated: { by: "openwiki/0.9.0", at: "2026-12-03T16:03:06.462Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-03T16:03:06.462Z
+    at: 2026-12-16T23:24:53.626Z
 ---
 
 Trusted Actions is an OpenAPI-based HTTP API that executes a fixed catalog of
@@ -235,8 +235,7 @@ invoke GoReleaser for the server and `rta`):
 
 Applied in order by `cmd/server/main.go`: custom logger, request-ID
 generation, panic recovery, real-IP resolution, a 60-second request timeout,
-permissive CORS, and — only on action routes — authentication (OCM JWT
-identity), request auditing, and authorization (role allowlist per action).
+and permissive CORS. The API subtree then extracts the JWT identity, audits the request, records action metrics, and checks the caller's role. Generated routes with an action name also enforce that action's role allowlist. In real-auth mode, an outer OCM handler verifies the JWT signature first and exempts `/health`.
 `internal/middleware` implements the transport-level concerns here
 (`RequestID`, `Recoverer`, `Timeout`); authentication and authorization are
 implemented separately in `internal/auth` because they require OCM/AMS calls
@@ -270,8 +269,7 @@ implements that interface is resolved by a single function,
   embeds it as the password of a connection URL built only at `Connect`
   time (`buildIAMTokenDSN`). Because each minted token is valid for roughly
   15 minutes, the pool's connection lifetime is capped below that window
-  (`maxConnLifetime`, 10 minutes) so a pooled connection can never outlive
-  the token that opened it.
+  (`maxConnLifetime`, 10 minutes); every new physical connection gets a new token.
 
 `NewWithIAM` treats a *partial* IAM contract (some but not all of
 host/port/name/user set) as a hard error rather than silently falling back
@@ -361,7 +359,7 @@ plugin mechanism in `internal/actions`:
    `Approval`) support dry-run pairing, rate limiting, and an approval
    requirement for sensitive writes; `aws-terminate` additionally narrows
    `AllowedRoles` to `SREP` only, since terminating an instance is
-   irreversible.
+   irreversible. A catalog entry can also define a fixed Secret read. The executor verifies the exact fixed target and read-only RBAC before using that grant; see [Trusted Actions authorization](trusted-actions-authorization.md).
 
 **A registered action is inert until it is cataloged.** `RegisterActionFactory`
 only makes an action constructible by name via `CreateAction`; nothing in the
@@ -407,7 +405,7 @@ Trusted Actions' own `Containerfile` is a plain two-stage build:
    digest) copies only the compiled `rosa-trusted-actions-server` binary from
    the builder stage into `/usr/local/bin/`, `EXPOSE`s port `8080` (matching
    the server's `--listen-addr :8080` default), runs as non-root `USER 1001`,
-   and sets `ENTRYPOINT ["rosa-trusted-actions-server"]`.
+   and sets `ENTRYPOINT ["rosa-trusted-actions-server"]`. It also installs the AWS RDS CA bundle for IAM database TLS verification.
 
 Operationally this means the Trusted Actions image is a single-process HTTP
 server with no shell-tooling payload, no SRE-facing exec surface, and a

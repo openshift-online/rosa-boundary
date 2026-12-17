@@ -6,16 +6,12 @@ tags: [trusted-actions, cli, rta, worker-pool, executor, scope, backplane, audit
 sources:
   - id: openwiki-source-b4d4b45d5e0381ad76cf80b7
     resource: repo://components/trusted-actions/cmd/action-cli/main.go
-  - id: openwiki-source-24686d7a4469971452a0c7ec
-    resource: repo://components/trusted-actions/cmd/action-cli/README.md
   - id: openwiki-source-11418ec52755ac005ca19730
     resource: repo://components/trusted-actions/cmd/server/main.go
   - id: openwiki-source-2d8b922c7e5e8b7514a7bbff
     resource: repo://components/trusted-actions/docs/adding-a-trusted-action.md
   - id: openwiki-source-6f3470f541d63738a758e01f
     resource: repo://components/trusted-actions/internal/authorization/aws.go
-  - id: openwiki-source-183e5cfc1bc61537c23c9460
-    resource: repo://components/trusted-actions/internal/backplane/backplane.go
   - id: openwiki-source-ca741c88383eefd799ab4729
     resource: repo://components/trusted-actions/internal/catalog/catalog.go
   - id: openwiki-source-25960f1da7fae36f9a10e870
@@ -48,12 +44,10 @@ sources:
     resource: repo://components/trusted-actions/internal/worker/executor_runner.go
   - id: openwiki-source-fea1c4c690d64395b484bcdb
     resource: repo://components/trusted-actions/internal/worker/pool.go
-  - id: openwiki-source-e056de31ce09903fbdcfa041
-    resource: repo://components/trusted-actions/openapi/components/schemas/Execution.yaml
-generated: { by: "pi", at: "2026-12-01T21:56:17.982Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-01T23:21:35.323Z
+    at: 2026-12-16T23:24:53.626Z
 ---
 
 # Trusted Actions execution pipeline
@@ -134,7 +128,7 @@ three subcommand groups wired to the same `internal/rta.Client`
 - **`rta action run <action> --cluster <id> --jira <ticket> [--param
   k=v]...`** (`internal/rta/action.go`) parses `--param key=value` flags into
   a `map[string]string`, builds an `openapi.ExecutionRequest{TargetCluster,
-  Jira, Params, DryRun, Force}`, and calls `Client.CreateExecution` — a plain
+  AuditReferenceLink, Params, DryRun, Force}`, and calls `Client.CreateExecution` — a plain
   `POST /{action}/run` identical in shape to any other authenticated caller
   of the API. This is the "requested" step: `rta` performs no
   authorization or validation of its own beyond parsing the command line;
@@ -180,7 +174,7 @@ in the catalog (`404` if unknown), decodes the JSON body into
 the request context by the authentication middleware, and builds a
 `models.Execution` via `models.ExecutionFromRequest`. That execution is given
 a new UUID, status `pending`, an `ApprovalState` defaulted to
-`not_required`, and the caller-supplied `TargetCluster`, `Jira`, `DryRun`,
+`not_required`, and the caller-supplied `TargetCluster`, `AuditReferenceLink`, `DryRun`,
 `Force`, and `Params` (JSON-encoded as a `map[string]string`). It is written
 with `store.CreateExecution` before the handler returns `202 Accepted` with a
 HAL `self` link to `GET /runs/{id}`. The handler never calls the executor
@@ -378,19 +372,12 @@ Two concrete scopes are registered today in both `cmd/server/main.go` and
 `cmd/action-cli/main.go`:
 
 - **`KubeScope`** (`internal/executor/kube.go`) supports any
-  `actions.KubeAction`. `DeriveTarget` builds an `actions.ResourceTarget`
-  directly from params (group/version/resource/namespace/name) and never
-  fails or needs the context; it deliberately always treats a derived target
-  as namespaced (`ClusterScoped: false`) rather than inferring
-  cluster-scoping from an absent namespace, since that previously let a
-  caller bypass the namespace allowlist. `Authorize` delegates to
+  `actions.KubeAction`. Generic get/patch/delete targets come from parameters and remain namespaced; a missing namespace does not make them cluster-scoped. Actions may declare a fixed target, a default namespace, or cluster scope in code. `Authorize` checks catalogued fixed Secret grants before delegating to
   `authorization.Authorizer` (namespace/secret allowlists — see
   [Trusted Actions authorization model](../architecture/trusted-actions-authorization.md)).
   `Run` asks `backplane.ClientProvider.GetClient` (and, for actions that
   declare `UsesPodExec()`, also `GetPodExecutor`) for a session scoped to
-  exactly the RBAC rules the action's `RequiredRBAC(target)` declares — one
-  Backplane session per action execution, scoped to least privilege, rather
-  than one standing session reused across actions.
+  the action’s declared `RequiredRBAC(target)` rules. For a fixed Secret read, it verifies that the grant matches the action, target, and exact read rule before obtaining a client.
 - **`AWSScope`** (`internal/executor/aws.go`) supports any
   `actions.AWSAction`. `DeriveTarget` always resolves the region from the
   target cluster itself via `awsapi.ClientProvider.DefaultRegion` (never from

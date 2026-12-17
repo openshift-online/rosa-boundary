@@ -5,7 +5,7 @@ description: Describes regional ECS, EFS, Lambda, ECR image delivery, audit/cont
 tags: [terraform, aws, ecs, efs, iam, bedrock, s3, ecr]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-09T19:42:01.686Z
+    at: 2026-12-16T23:24:53.626Z
 sources:
   - id: openwiki-source-7182e154441e0f90fda05986
     resource: repo://deploy/account/bedrock-model-agreements.tf
@@ -83,7 +83,7 @@ sources:
     resource: repo://lambda/reap-investigations/handler.py
   - id: openwiki-source-6e447421bb9d1456afb165d9
     resource: repo://lambda/reap-tasks/handler.py
-generated: { by: "pi", at: "2026-12-09T19:42:01.686Z" }
+generated: { by: "pi", at: "2026-12-16T23:24:53.626Z" }
 ---
 
 # Boundary Regional Runtime Infrastructure
@@ -160,6 +160,8 @@ ECS Exec sessions use a rotating KMS key. The ECS cluster sends session output t
 
 ## Lambda deployment and task timeout
 
+Regional Terraform deploys `create-investigation` as a source-only ZIP on managed Python 3.14 (`x86_64`). The HCP workspace map pins its Powertools layer revision separately from `container_image`, which selects the ECS task image.
+
 The create-investigation CLI path invokes the Lambda directly through the AWS SDK with `lambda:InvokeFunction`; it does not call the separately retained Function URL. Regional Terraform configures that URL with `AWS_IAM` authorization and grants the invoker role `lambda:InvokeFunctionUrl`. For regular create/session actions, the SDK event carries the OIDC token for independent handler validation. The read-only `get_config` action carries no OIDC token and relies on effective IAM invocation permission; it returns the allowlisted deployment settings, including the shared SRE role ARN. The handler and Go client contract tests cover these request and response boundaries. See [identity and access](../architecture/identity-and-access.md#two-stage-assumption-for-session-create) and the maintained [config-discovery explanation](../../docs/architecture/config-discovery.md).
 
 Use the contributor [Lambda entry point](../../lambda/create-investigation/README.md) for the handler, SDK client, and focused tests. Use the [regional packaging and image-safety guide](../../deploy/regional/README.md#lambda-packaging-and-image-safety), [staging image-delivery procedure](../../docs/staging-deployment.md#container-image-updates), and [deleted-image recovery runbook](../../docs/runbooks/recover-deleted-lambda-image.md) for deployment operations. `reap-tasks` has its own EventBridge schedule.
@@ -170,7 +172,7 @@ Regional IAM distinguishes deletion of unsealed managed access points from delet
 
 The account owns the reaper identity and execution attachments; the region owns its log group, VPC configuration and ECS, EFS and audit storage grants.
 
-The investigation reaper mounts EFS at /mnt/efs and schedules discovery every eight hours by default. Expiry and idle discovery feed verified closure; normal close retains the directory and stale reclamation requires separate permission to reclaim.
+The investigation reaper mounts EFS at `/mnt/efs` and schedules discovery every eight hours by default. Expiry and idle discovery feed verified closure. Normal close retains the directory; only stale cleanup with directory reclamation enabled can remove it.
 
 The task and investigation reapers use separate roles and schedules: one enforces task age limits and the other finalizes workspace closure.
 

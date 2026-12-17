@@ -117,58 +117,12 @@ func TestRegister_Success(t *testing.T) {
 	}
 }
 
-func TestRegister_MissingKubeconfig(t *testing.T) {
-	router, _ := newTestRouter()
-	ts := httptest.NewServer(router)
-	defer ts.Close()
-
-	resp := doRequest(t, http.MethodPost, ts.URL+"/backplane/trustedactions/cluster-1", `{"name":"get","customerDataAccess":"view"}`)
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusBadRequest)
-	}
-
-	var errResp jsonError
-	if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
-		t.Fatalf("failed to decode error response: %v", err)
-	}
-	if !strings.Contains(errResp.Message, "kubeconfig field is required") {
-		t.Errorf("got message %q, want it to mention kubeconfig required", errResp.Message)
-	}
-}
-
-func TestRegister_InvalidBase64(t *testing.T) {
-	router, _ := newTestRouter()
-	ts := httptest.NewServer(router)
-	defer ts.Close()
-
-	resp := doRequest(t, http.MethodPost, ts.URL+"/backplane/trustedactions/cluster-1", `{"name":"get","kubeconfig":"not-valid-base64!!!"}`)
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusBadRequest)
-	}
-
-	var errResp jsonError
-	if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
-		t.Fatalf("failed to decode error response: %v", err)
-	}
-	if !strings.Contains(errResp.Message, "not valid base64") {
-		t.Errorf("got message %q, want it to mention base64", errResp.Message)
-	}
-}
-
-func TestRegister_MissingServer(t *testing.T) {
-	router, _ := newTestRouter()
-	ts := httptest.NewServer(router)
-	defer ts.Close()
-
+func testKubeconfig(server, user string) string {
 	yaml := `apiVersion: v1
 kind: Config
 clusters:
 - cluster:
-    server: ""
+    server: ` + server + `
   name: test-cluster
 contexts:
 - context:
@@ -178,56 +132,47 @@ contexts:
 current-context: test-context
 users:
 - name: test-user
-  user:
-    token: some-token
-`
-	kc := base64.StdEncoding.EncodeToString([]byte(yaml))
-	status, _ := registerAction(t, ts, "cluster-1", kc)
-
-	if status != http.StatusBadRequest {
-		t.Fatalf("got status %d, want %d", status, http.StatusBadRequest)
-	}
+  user: ` + user + "\n"
+	return base64.StdEncoding.EncodeToString([]byte(yaml))
 }
 
-func TestRegister_MissingCredentials(t *testing.T) {
-	router, _ := newTestRouter()
-	ts := httptest.NewServer(router)
-	defer ts.Close()
-
-	yaml := `apiVersion: v1
-kind: Config
-clusters:
-- cluster:
-    server: https://api.cluster.example.com:6443
-  name: test-cluster
-contexts:
-- context:
-    cluster: test-cluster
-    user: test-user
-  name: test-context
-current-context: test-context
-users:
-- name: test-user
-  user: {}
-`
-	kc := base64.StdEncoding.EncodeToString([]byte(yaml))
-	status, _ := registerAction(t, ts, "cluster-1", kc)
-
-	if status != http.StatusBadRequest {
-		t.Fatalf("got status %d, want %d", status, http.StatusBadRequest)
+// Every malformed registration is a 400; when wantMessage is set, the error
+// body must also say what is wrong.
+func TestRegister_BadRequests(t *testing.T) {
+	tests := []struct {
+		name, body, wantMessage string
+	}{
+		{"MissingKubeconfig", `{"name":"get","customerDataAccess":"view"}`, "kubeconfig field is required"},
+		{"InvalidBase64", `{"name":"get","kubeconfig":"not-valid-base64!!!"}`, "not valid base64"},
+		{"MissingServer", `{"name":"get","customerDataAccess":"view","kubeconfig":"` +
+			testKubeconfig(`""`, "\n    token: some-token") + `"}`, ""},
+		{"MissingCredentials", `{"name":"get","customerDataAccess":"view","kubeconfig":"` +
+			testKubeconfig("https://api.cluster.example.com:6443", "{}") + `"}`, ""},
+		{"InvalidJSON", "{bad", ""},
 	}
-}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			router, _ := newTestRouter()
+			ts := httptest.NewServer(router)
+			defer ts.Close()
 
-func TestRegister_InvalidJSON(t *testing.T) {
-	router, _ := newTestRouter()
-	ts := httptest.NewServer(router)
-	defer ts.Close()
+			resp := doRequest(t, http.MethodPost, ts.URL+"/backplane/trustedactions/cluster-1", tc.body)
+			defer resp.Body.Close()
 
-	resp := doRequest(t, http.MethodPost, ts.URL+"/backplane/trustedactions/cluster-1", "{bad")
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusBadRequest)
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusBadRequest)
+			}
+			if tc.wantMessage == "" {
+				return
+			}
+			var errResp jsonError
+			if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
+				t.Fatalf("failed to decode error response: %v", err)
+			}
+			if !strings.Contains(errResp.Message, tc.wantMessage) {
+				t.Errorf("got message %q, want it to mention %q", errResp.Message, tc.wantMessage)
+			}
+		})
 	}
 }
 

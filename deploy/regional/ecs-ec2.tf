@@ -1,4 +1,3 @@
-# ROSAENG-77370: private ECS-on-EC2 session pool substrate.
 #
 # Disabled by default (enable_ec2_session_pool = false): with the default every
 # resource here has count = 0 and this file adds nothing to a plan. Nothing in
@@ -140,7 +139,6 @@ resource "aws_launch_template" "ec2_session_pool" {
     security_groups             = [aws_security_group.ec2_session_pool_node[0].id]
   }
 
-  # Required for one-minute CPU target tracking.
   monitoring {
     enabled = true
   }

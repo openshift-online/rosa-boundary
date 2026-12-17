@@ -426,8 +426,6 @@ resource "aws_iam_role_policy" "bedrock_invocation_logging" {
   })
 }
 
-# ---------------------------------------------------------------------------
-# ROSAENG-77370: ECS-on-EC2 session pool grants.
 #
 # Identities are account-owned (deploy/account/modules/shared-iam/
 # ec2-session-pool.tf); these are their regional grants.
@@ -505,7 +503,6 @@ resource "aws_iam_role_policy" "ec2_node" {
         Resource = "*"
       },
       {
-        # Image pulls for session and canary tasks.
         Sid    = "EcrPull"
         Effect = "Allow"
         Action = [
@@ -573,7 +570,6 @@ resource "aws_iam_role_policy" "ec2_fleet_lambda" {
         Resource = "${aws_cloudwatch_log_group.ec2_fleet[0].arn}:*"
       },
       {
-        # The published AMI pointer and its validation.
         Sid      = "ReadPublishedAmi"
         Effect   = "Allow"
         Action   = ["ssm:GetParameter", "ssm:GetParameters"]
@@ -706,7 +702,6 @@ resource "aws_iam_role_policy" "ec2_fleet_lambda" {
         Resource = "*"
       },
       {
-        # Only the canary identities may be passed, and only to ECS.
         Sid    = "PassCanaryRoles"
         Effect = "Allow"
         Action = "iam:PassRole"

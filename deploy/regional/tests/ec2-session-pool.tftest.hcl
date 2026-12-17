@@ -1,6 +1,3 @@
-# ROSAENG-77370: the ECS-on-EC2 session pool is off by default, private when
-# on, and never replaces the Fargate path. Mocked plans expose the rendered
-# configuration without touching AWS or live state.
 mock_provider "aws" {
   mock_data "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::123456789012:role/boundary-test", id = "boundary-test" }

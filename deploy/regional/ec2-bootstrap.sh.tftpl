@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# ROSAENG-77370: ECS-on-EC2 session pool host bootstrap.
-#
 # Rendered by Terraform (deploy/regional/ecs-ec2.tf) into the launch template
 # user data. Terraform interpolations are $${...}-escaped where a literal shell
 # expansion is intended, so read this file as a template, not as a script.
@@ -10,9 +8,6 @@
 # image, installs a session tool, or grants access to customer resources.
 set -euo pipefail
 
-# ---------------------------------------------------------------------------
-# ECS agent
-# ---------------------------------------------------------------------------
 # ECS_AWSVPC_BLOCK_IMDS stops tasks on awsvpc ENIs from reaching instance
 # metadata, so a session container cannot read the host's credentials. The
 # node role carries no investigation permissions either, so this is defence in
@@ -34,9 +29,6 @@ set -euo pipefail
   echo 'ECS_INSTANCE_ATTRIBUTES={"${pool_attribute_key}":"${pool_attribute_value}"}'
 } >>/etc/ecs/ecs.config
 
-# ---------------------------------------------------------------------------
-# CloudWatch agent
-# ---------------------------------------------------------------------------
 # The memory scale-out policy tracks mem_used_percent rolled up by
 # AutoScalingGroupName, which EC2 itself does not publish. Without this agent
 # that policy has no metric and its alarm treats missing data as breaching.

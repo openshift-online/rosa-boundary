@@ -13,7 +13,6 @@ from unittest.mock import MagicMock, patch
 
 from botocore.exceptions import ClientError
 
-# Set environment variables before importing handler.
 os.environ['ECS_CLUSTER'] = 'test-cluster'
 os.environ['CANARY_CLUSTER'] = 'test-canary'
 os.environ['ASG_NAME'] = 'test-asg'
@@ -95,8 +94,6 @@ class TestAmiValidation(FleetControllerTestCase):
             handler.validate_ami('ami-good')
 
     def test_rejects_wrong_architecture(self):
-        # The published session image is x86_64 only; an arm64 host would
-        # boot and then be unable to run any session.
         self.mock_ec2.describe_images.return_value = {'Images': [self._image(Architecture='arm64')]}
         with self.assertRaises(ValueError):
             handler.validate_ami('ami-good')
@@ -188,7 +185,6 @@ class TestPromotionGating(FleetControllerTestCase):
         self.assertTrue(result['promotion_blocked'])
 
     def test_candidate_version_is_reused_rather_than_duplicated(self):
-        # A duplicate schedule delivery must not accumulate versions.
         self.mock_ec2.get_paginator.return_value.paginate.return_value = [{
             'LaunchTemplateVersions': [
                 {'VersionNumber': 5, 'LaunchTemplateData': {'ImageId': 'ami-new'}},
@@ -282,7 +278,6 @@ class TestCanaryTerminalResult(FleetControllerTestCase):
         metrics, _, context = emit.call_args[0]
         self.assertEqual(metrics['CanaryFailure'], 0)
         self.assertIn('CanaryMountReadSeconds', metrics)
-        # The timing covers container start plus mount and read together.
         self.assertTrue(context['MountReadTimingIsCombined'])
 
     def test_teardown_runs_even_when_the_task_never_started(self):
@@ -375,7 +370,6 @@ class TestCanaryPlacement(FleetControllerTestCase):
         self.assertEqual(kwargs['volumes'][0]['s3filesVolumeConfiguration']['fileSystemArn'], 'arn:aws:s3files:us-east-1:123456789012:file-system/fs-canary')
         container = kwargs['containerDefinitions'][0]
         self.assertTrue(container['mountPoints'][0]['readOnly'])
-        # The digest, not the moving tag, is what actually runs.
         self.assertEqual(container['image'], 'registry/repo@sha256:abc')
         self.assertEqual(kwargs['requiresCompatibilities'], ['EC2'])
         self.assertEqual(kwargs['runtimePlatform']['cpuArchitecture'], 'X86_64')
@@ -400,8 +394,6 @@ class TestRetirement(FleetControllerTestCase):
         self.assertFalse(handler.retire_instance(instance))
         self.mock_ecs.update_container_instances_state.assert_called_once()
         self.mock_asg.terminate_instance_in_auto_scaling_group.assert_not_called()
-        # Draining never stops a standalone task, and the controller must not
-        # stop one either.
         self.mock_ecs.stop_task.assert_not_called()
 
     def test_pending_task_also_blocks_termination(self):
@@ -552,7 +544,6 @@ class TestHostLaunch(FleetControllerTestCase):
         kwargs = self.mock_ec2.run_instances.call_args[1]
         self.assertEqual(kwargs['LaunchTemplate']['Version'], '7')
         tags = {tag['Key']: tag['Value'] for tag in kwargs['TagSpecifications'][0]['Tags']}
-        # The terminate grant is conditioned on this tag value.
         self.assertEqual(tags['BoundaryCanary'], 'test-canary')
 
     def test_missing_subnets_fail_closed(self):
@@ -697,7 +688,6 @@ class TestCandidateVersionReuse(FleetControllerTestCase):
         self.assertIsNone(handler.find_candidate_version('ami-new', self._default()))
 
     def test_ignores_a_version_that_differs_beyond_the_ami(self):
-        # Promoting this would silently revert a Terraform-owned change.
         self.mock_ec2.get_paginator.return_value.paginate.return_value = [{
             'LaunchTemplateVersions': [{
                 'VersionNumber': 9,
@@ -731,7 +721,6 @@ class TestReadySlotScaleOut(FleetControllerTestCase):
             self.mock_asg.set_desired_capacity.call_args[1]['DesiredCapacity'], 1)
 
     def test_pending_capacity_is_not_double_counted(self):
-        # Desired 2, one in service: one host is already on its way.
         self.mock_asg.describe_auto_scaling_groups.return_value = {'AutoScalingGroups': [{
             'DesiredCapacity': 2, 'MaxSize': 4,
             'Instances': [{'LifecycleState': 'InService'}],
@@ -792,7 +781,6 @@ class TestRetirementUsesFreshState(FleetControllerTestCase):
     def test_a_task_that_lands_during_the_drain_blocks_termination(self):
         stale = {'containerInstanceArn': 'arn/ci/1', 'ec2InstanceId': 'i-1',
                  'status': 'ACTIVE', 'runningTasksCount': 0, 'pendingTasksCount': 0}
-        # Fresh read shows a task that was invisible in the snapshot.
         self.mock_ecs.describe_container_instances.return_value = {'containerInstances': [{
             'containerInstanceArn': 'arn/ci/1', 'ec2InstanceId': 'i-1',
             'status': 'DRAINING', 'runningTasksCount': 1, 'pendingTasksCount': 0,

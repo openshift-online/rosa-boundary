@@ -63,7 +63,6 @@ _RETRY_CONFIG = BotocoreConfig(
     retries={'max_attempts': 3, 'mode': 'standard'},
 )
 
-# LOCALSTACK_ENDPOINT is set in LocalStack test environments; absent in production.
 _ENDPOINT = os.environ.get('LOCALSTACK_ENDPOINT')
 
 ec2 = boto3.client('ec2', endpoint_url=_ENDPOINT, config=_RETRY_CONFIG)
@@ -181,10 +180,6 @@ def emit_metrics(metrics: Dict[str, float], dimensions: Dict[str, str],
         record.update({k: v for k, v in context_fields.items() if v is not None})
     print(json.dumps(record), flush=True)
 
-
-# ---------------------------------------------------------------------------
-# AMI discovery and validation
-# ---------------------------------------------------------------------------
 
 def resolve_recommended_ami() -> str:
     """Read the AWS-published recommended AMI id from SSM."""
@@ -308,10 +303,6 @@ def promote_version(version_number: int, previous_version: int, image_id: str) -
     )
 
 
-# ---------------------------------------------------------------------------
-# Container image digest
-# ---------------------------------------------------------------------------
-
 def resolve_image_digest(image_reference: str, timeout: int = 15) -> str:
     """Resolve a moving public ECR tag to an immutable digest.
 
@@ -328,7 +319,6 @@ def resolve_image_digest(image_reference: str, timeout: int = 15) -> str:
 
     registry, _, remainder = image_reference.partition('/')
     if '@' in remainder:
-        # Already digest-pinned; nothing to resolve.
         return image_reference
 
     repository, _, tag = remainder.rpartition(':')
@@ -365,10 +355,6 @@ def resolve_image_digest(image_reference: str, timeout: int = 15) -> str:
 
     return f'{registry}/{repository}@{digest}'
 
-
-# ---------------------------------------------------------------------------
-# Canary
-# ---------------------------------------------------------------------------
 
 def canary_user_data() -> str:
     """Return the canary host bootstrap, as plain text.
@@ -750,10 +736,6 @@ def run_candidate_canary(template_version: int, context: Any) -> Dict[str, Any]:
     result['attempts'] = attempts
     return result
 
-
-# ---------------------------------------------------------------------------
-# Capacity, retirement and reconciliation
-# ---------------------------------------------------------------------------
 
 def describe_pool_instances() -> List[Dict[str, Any]]:
     """Return ECS container instances in the session pool cluster."""
@@ -1160,8 +1142,6 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
                 result['promoted_version'] = candidate_version
                 current_image = published
             else:
-                # Unproven candidate: the last known-good default version
-                # stays active and nothing is rolled.
                 result['promotion_blocked'] = True
                 logger.error(
                     'Candidate AMI %s failed its canary at %s after %s attempt(s); '
@@ -1224,7 +1204,6 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             version, _ = current_default_version()
         except (ClientError, BotoCoreError, ValueError, KeyError) as error:
             logger.error('Could not read the promoted launch template version: %s', error)
-            # No baseline result is emitted, so the freshness alarm fires.
             return {'error': str(error)}
         return run_canary('baseline', version)
 

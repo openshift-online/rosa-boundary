@@ -10,8 +10,6 @@
 # session-aware. Nothing here promotes an AMI that has not passed a canary.
 
 locals {
-  # EMF namespace for fleet controller metrics. The repository convention is
-  # EMF into ROSABoundary (see lambda/reap-tasks/task_observability.py).
   fleet_metric_namespace = "ROSABoundary"
 
   ec2_canary_name = "${var.project}-${var.stage}-ami-canary"
@@ -26,9 +24,6 @@ locals {
   ec2_canary_fixture_body = "rosa-boundary-s3files-canary-v1\n"
 }
 
-# ---------------------------------------------------------------------------
-# Canary isolation
-# ---------------------------------------------------------------------------
 
 # A dedicated cluster is the isolation boundary for canary hosts: a canary
 # instance registers here and therefore can never receive an investigation
@@ -79,7 +74,6 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "ec2_canary" {
   }
 }
 
-# S3 Files requires bucket versioning on its source.
 resource "aws_s3_bucket_versioning" "ec2_canary" {
   count  = local.ec2_pool_count
   bucket = aws_s3_bucket.ec2_canary[0].id
@@ -250,9 +244,6 @@ resource "aws_s3files_file_system_policy" "ec2_canary" {
   })
 }
 
-# ---------------------------------------------------------------------------
-# Fleet controller Lambda
-# ---------------------------------------------------------------------------
 
 # Canary container logs. Separate from the controller's own group because on
 # the EC2 launch type the awslogs driver authenticates as the container
@@ -275,7 +266,6 @@ resource "aws_cloudwatch_log_group" "ec2_fleet" {
   tags = local.common_tags
 }
 
-# Stdlib and the runtime-provided boto3 only, like the reapers.
 data "archive_file" "ec2_fleet" {
   count       = local.ec2_pool_count
   type        = "zip"
@@ -363,17 +353,12 @@ resource "aws_lambda_function" "ec2_fleet" {
   tags = local.common_tags
 }
 
-# ---------------------------------------------------------------------------
-# EventBridge Scheduler
-# ---------------------------------------------------------------------------
 # Scheduler rather than an EventBridge rule: it gives per-schedule flexible
 # time windows and a single target role, and the candidate path needs one-off
 # invocations that a rate() rule cannot express. This is the repository's
 # first aws_scheduler_schedule; existing schedules use
 # aws_cloudwatch_event_rule (see lambda-reap-tasks.tf).
 
-# Grant on the account-owned EventBridge Scheduler identity: it may invoke
-# this region's fleet controller and nothing else.
 resource "aws_iam_role_policy" "ec2_fleet_scheduler" {
   count = local.ec2_pool_count
   role  = data.aws_iam_role.ec2_fleet_scheduler[0].id
@@ -420,9 +405,6 @@ resource "aws_scheduler_schedule" "ec2_canary_baseline" {
   }
 }
 
-# AMI discovery and reconciliation: validate the published AMI, queue a
-# candidate canary when it changes, advance any in-flight rollout, retire
-# drained hosts and publish ReadySlots.
 resource "aws_scheduler_schedule" "ec2_fleet_reconcile" {
   count       = local.ec2_pool_count
   name        = "${local.ec2_pool_name}-reconcile"
@@ -484,9 +466,6 @@ resource "aws_lambda_permission" "ec2_pool_lifecycle" {
   source_arn    = aws_cloudwatch_event_rule.ec2_pool_lifecycle[0].arn
 }
 
-# ---------------------------------------------------------------------------
-# Canary alarms
-# ---------------------------------------------------------------------------
 
 # Two consecutive failed baselines. CanaryFailure is 1 for a failed terminal
 # result and 0 for a pass, so a sustained 1 is two failures in a row.
@@ -536,8 +515,6 @@ resource "aws_cloudwatch_metric_alarm" "ec2_canary_baseline_stale" {
   tags = local.common_tags
 }
 
-# Candidate retries exhausted: promotion abandoned, last known-good template
-# left active.
 resource "aws_cloudwatch_metric_alarm" "ec2_canary_promotion_blocked" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_canary_name}-promotion-blocked"

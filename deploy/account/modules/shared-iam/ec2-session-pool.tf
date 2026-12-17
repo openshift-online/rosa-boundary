@@ -19,7 +19,6 @@
 # docs/runbooks/ec2-session-pool.md), so no principal is granted the ECS
 # container-instance attribute permissions it would have required.
 
-# Container instances. Trusts EC2 so the ECS agent can register the host.
 resource "aws_iam_role" "ec2_node" {
   count       = var.enable_ec2_session_pool_roles ? 1 : 0
   name        = "${var.role_name_prefix}-ec2-node"
@@ -45,8 +44,6 @@ resource "aws_iam_instance_profile" "ec2_node" {
   tags = local.common_tags
 }
 
-# Fleet controller Lambda: AMI validation, launch-template promotion, canary
-# orchestration and host retirement.
 resource "aws_iam_role" "ec2_fleet_lambda" {
   count       = var.enable_ec2_session_pool_roles ? 1 : 0
   name        = "${var.role_name_prefix}-ec2-fleet-lambda"
@@ -116,8 +113,6 @@ resource "aws_iam_role" "ec2_canary_files" {
   tags = local.common_tags
 }
 
-# EventBridge Scheduler execution identity. Its only grant, added regionally,
-# is lambda:InvokeFunction on that region's fleet controller.
 resource "aws_iam_role" "ec2_fleet_scheduler" {
   count       = var.enable_ec2_session_pool_roles ? 1 : 0
   name        = "${var.role_name_prefix}-ec2-fleet-scheduler"

@@ -593,7 +593,6 @@ variable "task_ephemeral_storage_gib" {
   }
 }
 
-# ROSAENG-77370: ECS-on-EC2 session pool.
 #
 # The pool is disabled by default. Fargate remains the session backend; see
 # session_backend below and docs/runbooks/ec2-session-pool.md.

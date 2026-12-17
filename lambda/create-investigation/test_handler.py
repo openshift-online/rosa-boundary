@@ -3533,9 +3533,6 @@ if __name__ == '__main__':
     pytest.main([__file__, '-v'])
 
 
-# ---------------------------------------------------------------------------
-# ROSAENG-77370: session backend selector
-# ---------------------------------------------------------------------------
 
 
 class TestSessionBackendSelector:
@@ -3543,7 +3540,6 @@ class TestSessionBackendSelector:
     anything, until one-session-per-host admission exists."""
 
     def test_fargate_backend_is_accepted(self):
-        # The default backend is unaffected by the selector.
         assert handler.require_supported_session_backend('FARGATE') is None
 
     @pytest.mark.parametrize('backend', ['EC2', 'SOMETHING_ELSE'])
@@ -3558,8 +3554,6 @@ class TestSessionBackendSelector:
         assert excinfo.value.status_code == 503
 
     def test_backend_value_is_normalized_at_module_load(self, monkeypatch):
-        # The constant does the normalizing, so a stray case or whitespace in
-        # the Terraform-supplied value cannot silently select a backend.
         monkeypatch.setenv('SESSION_BACKEND', '  fargate  ')
         assert (os.environ.get('SESSION_BACKEND') or 'FARGATE').strip().upper() == 'FARGATE'
 
@@ -3570,12 +3564,7 @@ class TestSessionBackendSelector:
         assert 'no EC2 base task definition' in str(excinfo.value)
 
     def test_ec2_backend_creates_nothing_before_refusing(self, monkeypatch):
-        # Fail closed: no access point, no task definition, no task. A
-        # partially-created investigation would leave cleanup work behind for
-        # a backend that cannot run it.
         monkeypatch.setattr(handler, 'SESSION_BACKEND', 'EC2')
-        # A base definition IS configured, so this exercises the isolation
-        # refusal rather than the missing-configuration one.
         monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
         mock_ecs = MagicMock()
         mock_efs = MagicMock()
@@ -3606,8 +3595,6 @@ class TestSessionBackendSelector:
         mock_efs.create_access_point.assert_not_called()
 
     def test_ec2_backend_still_allows_investigation_records(self, monkeypatch):
-        # skip_task launches nothing, so creating and later closing an
-        # investigation must keep working on either backend.
         monkeypatch.setattr(handler, 'SESSION_BACKEND', 'EC2')
         monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
         mock_efs = MagicMock()
@@ -3635,8 +3622,6 @@ class TestSessionBackendSelector:
         mock_ecs.run_task.assert_not_called()
 
     def test_fargate_launch_path_is_unchanged(self, monkeypatch):
-        # Regression guard: the default backend must still reach run_task
-        # with the Fargate launch type and no EC2 placement.
         monkeypatch.setattr(handler, 'SESSION_BACKEND', 'FARGATE')
         mock_ecs = MagicMock()
         mock_ecs.describe_task_definition.return_value = {'taskDefinition': {

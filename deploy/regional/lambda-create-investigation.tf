@@ -59,7 +59,6 @@ locals {
 
     INVESTIGATION_EXPIRY_HOURS = tostring(var.investigation_grace_period_hours)
 
-    # ROSAENG-77370: regional backend selector for NEW sessions.
     #
     # FARGATE is the default and the only backend that launches a session
     # today. The handler refuses SESSION_BACKEND = EC2 with a retryable 503

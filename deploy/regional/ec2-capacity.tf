@@ -1,7 +1,3 @@
-# ROSAENG-77370: session pool capacity and scaling.
-#
-# Disabled by default with the rest of the pool.
-#
 # Two independent target tracking policies scale OUT on either CPU or memory.
 # Neither scales in: disable_scale_in is true on both and the group carries
 # scale-in protection, so capacity is only ever removed by the fleet
@@ -95,7 +91,6 @@ resource "aws_autoscaling_policy" "ec2_session_pool_cpu" {
 
     target_value = var.ec2_pool_cpu_target
 
-    # Scale-out only. See the file header.
     disable_scale_in = true
   }
 }
@@ -127,9 +122,6 @@ resource "aws_autoscaling_policy" "ec2_session_pool_memory" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Alarms
-# ---------------------------------------------------------------------------
 
 # A silent CloudWatch agent disables the memory scale-out policy without any
 # other symptom, so missing data breaches rather than being ignored.
@@ -175,7 +167,6 @@ resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_launches_stalled" {
   tags = local.common_tags
 }
 
-# Pool saturation. ReadySlots is published by the fleet controller.
 resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_no_ready_slots" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_pool_name}-no-ready-slots"
@@ -197,7 +188,6 @@ resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_no_ready_slots" {
   tags = local.common_tags
 }
 
-# Hosts older than the agreed patch window are overdue for AMI rotation.
 resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_hosts_overdue" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_pool_name}-hosts-overdue"

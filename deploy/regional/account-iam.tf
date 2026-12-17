@@ -42,9 +42,6 @@ data "aws_iam_role" "metrics_read" {
   name  = "${local.account_role_name_prefix}-metrics-read"
 }
 
-# ROSAENG-77370: the account root must already have applied
-# enable_ec2_session_pool_roles, otherwise these lookups fail with NoSuchEntity.
-# Identity in the account root, grants in deploy/regional/iam.tf, as above.
 data "aws_iam_role" "ec2_node" {
   count = var.enable_ec2_session_pool ? 1 : 0
   name  = "${local.account_role_name_prefix}-ec2-node"

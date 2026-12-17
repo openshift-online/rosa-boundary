@@ -187,6 +187,7 @@ type pgAuditRow struct {
 	AuditReferenceLink *string   `db:"jira"`
 	ApprovalState      *string   `db:"approval_state"`
 	TargetCluster      *string   `db:"target_cluster"`
+	SourceIP           string    `db:"source_ip"`
 }
 
 func (r pgAuditRow) toModel() (*models.AuditEntry, error) {
@@ -207,5 +208,6 @@ func (r pgAuditRow) toModel() (*models.AuditEntry, error) {
 		AuditReferenceLink: r.AuditReferenceLink,
 		ApprovalState:      r.ApprovalState,
 		TargetCluster:      r.TargetCluster,
+		SourceIP:           r.SourceIP,
 	}, nil
 }

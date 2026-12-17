@@ -112,7 +112,7 @@ const executionColumns = `id, action, status, reason, approval_state, username, 
 const outputColumns = `id, exec_id, message, resources`
 
 const auditColumns = `id, timestamp, method, path, username, status_code,
-	action, execution_id, jira, approval_state, target_cluster`
+	action, execution_id, jira, approval_state, target_cluster, source_ip`
 
 // buildExecutionWhere constructs WHERE clauses for execution queries. Placeholders
 // are written as "?" and must be rebound for Postgres via the dialect before use.
@@ -394,13 +394,13 @@ func (s *sqlStore[E, O, A]) CreateAuditEntry(ctx context.Context, entry *models.
 	q := s.dialect.rebind(`
 		INSERT INTO audit_entries (
 			id, timestamp, method, path, username, status_code,
-			action, execution_id, jira, approval_state, target_cluster
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+			action, execution_id, jira, approval_state, target_cluster, source_ip
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 
 	_, err := s.db.ExecContext(ctx, q,
 		entry.ID.String(), s.dialect.encodeTime(entry.Timestamp),
 		entry.Method, entry.Path, entry.Username, entry.StatusCode,
-		entry.Action, entry.ExecutionID, entry.AuditReferenceLink, entry.ApprovalState, entry.TargetCluster,
+		entry.Action, entry.ExecutionID, entry.AuditReferenceLink, entry.ApprovalState, entry.TargetCluster, entry.SourceIP,
 	)
 	if err != nil {
 		return fmt.Errorf("inserting audit entry: %w", err)

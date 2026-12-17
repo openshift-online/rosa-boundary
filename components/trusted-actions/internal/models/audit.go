@@ -20,6 +20,9 @@ type AuditEntry struct {
 	AuditReferenceLink *string
 	ApprovalState      *string
 	TargetCluster      *string
+	// SourceIP is the request's origination address (PCI DSS 10.2.2). Empty for
+	// entries written before this field existed.
+	SourceIP string
 }
 
 func (a *AuditEntry) ToOpenAPI() openapi.AuditEntry {

@@ -48,11 +48,11 @@ func TestSQLiteStore_RollbackLastMigration(t *testing.T) {
 	}
 
 	var count int
-	if err := s.db.Get(&count, "SELECT COUNT(*) FROM schema_migrations WHERE version = '002_execution_reason'"); err != nil {
+	if err := s.db.Get(&count, "SELECT COUNT(*) FROM schema_migrations WHERE version = '003_audit_entry_source_ip'"); err != nil {
 		t.Fatalf("querying schema_migrations: %v", err)
 	}
 	if count != 0 {
-		t.Errorf("expected 002_execution_reason to be removed from schema_migrations after rollback, got count %d", count)
+		t.Errorf("expected 003_audit_entry_source_ip to be removed from schema_migrations after rollback, got count %d", count)
 	}
 }
 

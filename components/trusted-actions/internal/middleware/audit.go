@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"time"
 
@@ -62,6 +63,7 @@ func NewAuditLogger(s store.Store, logger *logrus.Logger) func(next http.Handler
 				Path:       r.URL.Path,
 				Username:   username,
 				StatusCode: ww.Status(),
+				SourceIP:   clientIP(r),
 			}
 
 			if action != "" {
@@ -88,4 +90,16 @@ func NewAuditLogger(s store.Store, logger *logrus.Logger) func(next http.Handler
 			}
 		})
 	}
+}
+
+// clientIP returns the request's source IP without the port. chi's RealIP
+// middleware normalises RemoteAddr to the real client address (honouring
+// X-Forwarded-For / X-Real-IP from the trusted internal ALB), so this records
+// the operator's origination address for PCI DSS 10.2.2. The port carries no
+// audit value and is stripped; a RemoteAddr with no port is returned as-is.
+func clientIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }

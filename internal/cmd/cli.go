@@ -293,6 +293,13 @@ func buildLoginCommand() *cobra.Command {
 
 func buildInvestigationCommand() *cobra.Command {
 	group := commandGroup("investigation", "Manage investigation workspaces")
+	group.Aliases = []string{"investigations"}
+	group.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 && args[0] == "stop" {
+			return fmt.Errorf("unknown command %q for %q: 'rosa-boundary session close <session-id>' leaves the investigation open; 'rosa-boundary investigation close <cluster-id> <investigation-id>' closes the workspace", args[0], cmd.CommandPath())
+		}
+		return cobra.NoArgs(cmd, args)
+	})
 	create := commandLeaf("create <cluster-id>", "Create an investigation without starting a session", nonEmptyArgs(1), func(cmd *cobra.Command, args []string) error {
 		createClusterID, createInvestigationID, createOutputFormat = args[0], flagString(cmd, "investigation-id"), flagString(cmd, "output")
 		return runCreateInvestigation(cmd, nil)
@@ -343,6 +350,7 @@ func buildInvestigationCommand() *cobra.Command {
 
 func buildSessionCommand() *cobra.Command {
 	group := commandGroup("session", "Manage investigation sessions and their credentials")
+	group.Aliases = []string{"sessions"}
 	group.Long = "Manage investigation sessions and their credentials.\n\nSession creation configures fresh OCM credentials by default. Boundary sign-in and OCM authorization may require separate human approvals. --no-wait skips credential injection; explicitly requesting OCM credentials with --no-wait is not supported."
 	group.Example = `  # Create a session with a new, auto-generated investigation ID
   rosa-boundary session create <cluster-id>
@@ -355,17 +363,6 @@ func buildSessionCommand() *cobra.Command {
 
   # Create a session without OCM credentials
   rosa-boundary session create <cluster-id> --with-credentials none`
-	group.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
-		if len(args) > 0 {
-			switch args[0] {
-			case "start":
-				return fmt.Errorf("session start is no longer supported; use 'rosa-boundary session create <cluster-id>' (see 'rosa-boundary session create --help')")
-			case "stop":
-				return fmt.Errorf("session stop is no longer supported; use 'rosa-boundary session close <session-id>' (see 'rosa-boundary session close --help'); closing the session leaves its investigation open")
-			}
-		}
-		return cobra.NoArgs(cmd, args)
-	})
 	start := commandLeaf("create <cluster-id>", "Create an investigation session", nonEmptyArgs(1), func(cmd *cobra.Command, args []string) error {
 		startClusterID, startInvestigationID = args[0], flagString(cmd, "investigation-id")
 		sessionTimeoutSeconds = int(flagDuration(cmd, "session-timeout") / time.Second)
@@ -422,6 +419,7 @@ func buildSessionCommand() *cobra.Command {
 		_, err := commandOutput(cmd)
 		return err
 	})
+	start.Aliases = []string{"start"}
 	list := commandLeaf("list", "List investigation sessions", cobra.NoArgs, func(cmd *cobra.Command, args []string) error {
 		listStatus, listOutputFormat = flagString(cmd, "status"), flagString(cmd, "output")
 		return runListSessions(cmd, args)
@@ -479,6 +477,7 @@ func buildSessionCommand() *cobra.Command {
 		}
 		return runStopSession(cmd, args)
 	})
+	stop.Aliases = []string{"stop"}
 	stop.Long = "Close a session without closing its investigation. You can stop your own session, or ask the service to stop another creator's IDLE session once its timeout has elapsed and no shell is attached. --all targets only your sessions in the selected deployment."
 	stop.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
 		if flagBool(cmd, "all") {
@@ -502,6 +501,7 @@ func buildSessionCommand() *cobra.Command {
 	stop.Flags().Bool("all", false, "Close all your active sessions in the selected deployment")
 	deploymentFlags(stop, true, false)
 	credentials := commandGroup("credentials", "Manage credentials in a running session")
+	credentials.Aliases = []string{"credential"}
 	configure := commandGroup("configure", "Obtain and configure credentials")
 	clear := commandGroup("clear", "Remove session credentials")
 	configureOCM := commandLeaf("ocm [session-id]", "Obtain fresh OCM access for a session", optionalCredentialSessionID, func(cmd *cobra.Command, args []string) error {

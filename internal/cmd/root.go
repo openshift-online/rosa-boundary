@@ -50,6 +50,7 @@ func Execute() {
 func executeRoot(root *cobra.Command, args ...string) int {
 	if args != nil {
 		root.SetArgs(args)
+		printAliasNotice(root, args)
 	}
 	cmd, err := root.ExecuteC()
 	if commandCancel != nil {
@@ -90,6 +91,31 @@ func executeRoot(root *cobra.Command, args ...string) int {
 		return 1
 	}
 	return 0
+}
+
+// printAliasNotice uses Cobra's command resolution so flag values, positional
+// arguments and remote exec arguments can't be mistaken for command aliases.
+// CalledAs only reports the final command, not aliases used for its parents.
+func printAliasNotice(root *cobra.Command, args []string) {
+	cmd, remaining, err := root.Find(args)
+	if err != nil || cmd == root || len(remaining) == len(args) {
+		return
+	}
+	consumed := make(map[string]int)
+	for _, arg := range args {
+		consumed[arg]++
+	}
+	for _, arg := range remaining {
+		consumed[arg]--
+	}
+	for ancestor := cmd; ancestor != root; ancestor = ancestor.Parent() {
+		for _, alias := range ancestor.Aliases {
+			if consumed[alias] > 0 {
+				cmd.PrintErrf("Use '%s' instead; continuing.\n", cmd.CommandPath())
+				return
+			}
+		}
+	}
 }
 
 // debugf prints a debug message if verbose mode is enabled.

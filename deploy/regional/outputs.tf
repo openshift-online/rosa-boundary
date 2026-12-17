@@ -149,7 +149,6 @@ output "lambda_invoker_role_arn" {
 }
 
 # Regional published-content storage contract.
-
 output "content_bucket_name" {
   description = "Name of the regional published-content bucket."
   value       = aws_s3_bucket.content.id
@@ -178,4 +177,48 @@ output "content_prefixes" {
 output "content_replication_rule_ids" {
   description = "IDs of the replication rules this primary Region actually owns, one per populated content destination and prefix. Empty in replicas, when replication is null, or before destination content metadata is populated; never reports a rule that was not rendered."
   value       = local.content_replication_enabled ? sort([for rule in values(local.content_replication_rules) : rule.id]) : []
+}
+
+
+output "session_backend" {
+  description = "Backend selected for new investigation sessions. EC2 session launches are refused by create-investigation until fail-closed host admission exists."
+  value       = var.session_backend
+}
+
+output "ec2_session_pool_enabled" {
+  description = "Whether the ECS-on-EC2 session pool substrate is provisioned."
+  value       = var.enable_ec2_session_pool
+}
+
+output "ec2_session_pool_asg_name" {
+  description = "Autoscaling group backing the session pool."
+  value       = var.enable_ec2_session_pool ? aws_autoscaling_group.ec2_session_pool[0].name : null
+}
+
+output "ec2_session_pool_launch_template" {
+  description = "Launch template id and the version Terraform created. Later versions are owned by the fleet controller."
+  value = var.enable_ec2_session_pool ? {
+    id              = aws_launch_template.ec2_session_pool[0].id
+    initial_version = aws_launch_template.ec2_session_pool[0].latest_version
+  } : null
+}
+
+output "ec2_session_pool_node_security_group_id" {
+  description = "Host security group. Distinct from the task security group; no inbound rules."
+  value       = var.enable_ec2_session_pool ? aws_security_group.ec2_session_pool_node[0].id : null
+}
+
+output "ec2_session_task_definition_arn" {
+  description = "EC2-compatible base task definition. Registered for review and canary reference; sessions do not launch from it yet."
+  value       = var.enable_ec2_session_pool ? aws_ecs_task_definition.rosa_boundary_ec2[0].arn : null
+}
+
+output "ec2_fleet_lambda_function_name" {
+  description = "Fleet controller Lambda."
+  value       = var.enable_ec2_session_pool ? aws_lambda_function.ec2_fleet[0].function_name : null
+}
+
+output "ec2_canary_file_system_id" {
+  description = "Dedicated S3 Files file system the AMI canary mounts read-only."
+  value       = var.enable_ec2_session_pool ? aws_s3files_file_system.ec2_canary[0].id : null
 }

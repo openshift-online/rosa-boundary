@@ -113,6 +113,13 @@ func (b *BackplaneProvider) requestAccessAndConfig(ctx context.Context, clusterI
 		"expiry":      result.Expiry,
 	}).Debug("backplane access established")
 
+	// Record the session instance ID so the executor can stamp it onto the
+	// audit record. It is the join key to the backplane-api audit event
+	// forwarded to Splunk, which names the TA service rather than the operator.
+	if rec := sessionRecorderFromContext(ctx); rec != nil {
+		rec.Add(result.InstanceId)
+	}
+
 	return config, nil
 }
 

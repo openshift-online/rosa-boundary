@@ -13,6 +13,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
 	"github.com/openshift-online/rosa-trusted-actions/internal/audit"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
+	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
 )
 
 type Request struct {
@@ -184,7 +185,12 @@ func (e *Executor) Execute(ctx context.Context, req Request) (result *Result) {
 
 	rec.Decision = audit.DecisionAllowed
 
-	output, err := scope.Run(ctx, req)
+	// Collect the backplane session instance IDs opened while running the
+	// action; they are the join key between this audit record (which names the
+	// operator) and the backplane-api Splunk events (which name the TA service).
+	recorder := &backplane.SessionRecorder{}
+	output, err := scope.Run(backplane.WithSessionRecorder(ctx, recorder), req)
+	rec.BackplaneInstanceIDs = recorder.IDs()
 	if err != nil {
 		rec.Outcome = audit.OutcomeFailure
 		rec.Error = auditedCause(err).Error()

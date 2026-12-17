@@ -38,6 +38,12 @@ type Record struct {
 	DenyReason    string   `json:"deny_reason,omitempty"`
 	Outcome       Outcome  `json:"outcome"`
 	Error         string   `json:"error,omitempty"`
+	// BackplaneInstanceIDs are the backplane trusted-action session instance IDs
+	// opened to run this action. They are the join key to the backplane-api
+	// audit events forwarded to Splunk, which name the TA service identity
+	// rather than the human operator: the same instance identifies the session
+	// on both sides. Empty when the action opened no backplane session.
+	BackplaneInstanceIDs []string `json:"backplane_instance_ids,omitempty"`
 }
 
 type Logger interface {

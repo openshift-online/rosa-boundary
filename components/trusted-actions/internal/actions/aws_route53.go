@@ -15,17 +15,9 @@ import (
 // are a global resource, so the target region only decides which endpoint is
 // called, not what comes back.
 func describeHostedZones(ctx context.Context, clients awsapi.Clients, req AWSActionRequest) ([]map[string]interface{}, error) {
-	zones := []route53types.HostedZone{}
-	paginator := route53.NewListHostedZonesPaginator(clients.Route53, &route53.ListHostedZonesInput{})
-	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to list Route 53 hosted zones: %w", err)
-		}
-		zones = append(zones, page.HostedZones...)
-	}
-
-	return awsResourcesFrom(zones)
+	return pagedAWSResources(ctx, route53.NewListHostedZonesPaginator(clients.Route53, &route53.ListHostedZonesInput{}),
+		func(page *route53.ListHostedZonesOutput) []route53types.HostedZone { return page.HostedZones },
+		"failed to list Route 53 hosted zones")
 }
 
 // describeRecordSets reads the records in one hosted zone, named by the target

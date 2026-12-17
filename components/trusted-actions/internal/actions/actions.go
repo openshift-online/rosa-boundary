@@ -208,6 +208,26 @@ func resourcesFrom(objects ...unstructured.Unstructured) []map[string]interface{
 // names (InstanceId, State, ...) — the shape the AWS CLI prints. Fields the
 // API did not set are dropped rather than serialized as null, since a nil
 // pointer in the SDK means "absent".
+// awsPager is the shape shared by AWS SDK v2 paginators.
+type awsPager[P, O any] interface {
+	HasMorePages() bool
+	NextPage(context.Context, ...func(*O)) (P, error)
+}
+
+// pagedAWSResources drains pager, collecting each page's items, and converts
+// them to resources. A page error is wrapped as "<failure>: <err>".
+func pagedAWSResources[P, O, T any](ctx context.Context, pager awsPager[P, O], items func(P) []T, failure string) ([]map[string]interface{}, error) {
+	all := []T{}
+	for pager.HasMorePages() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", failure, err)
+		}
+		all = append(all, items(page)...)
+	}
+	return awsResourcesFrom(all)
+}
+
 func awsResourcesFrom[T any](objects []T) ([]map[string]interface{}, error) {
 	resources := make([]map[string]interface{}, 0, len(objects))
 	for _, object := range objects {
@@ -263,7 +283,23 @@ func pruneUnsetList(values []interface{}) {
 	}
 }
 
-func resourceClient(clients KubeClients, gvr schema.GroupVersionResource, target ResourceTarget) (dynamic.ResourceInterface, error) {
+// targetRule grants verb on the target's resource, narrowed to its name when
+// one is set.
+func targetRule(target ResourceTarget, verb string) backplane.RBACRule {
+	rule := backplane.RBACRule{
+		Namespace: target.Namespace,
+		APIGroups: []string{target.Group},
+		Resources: []string{target.Resource},
+		Verbs:     []string{verb},
+	}
+	if target.Name != "" {
+		rule.ResourceNames = []string{target.Name}
+	}
+	return rule
+}
+
+func resourceClient(clients KubeClients, target ResourceTarget) (dynamic.ResourceInterface, error) {
+	gvr := schema.GroupVersionResource{Group: target.Group, Version: target.Version, Resource: target.Resource}
 	if target.ClusterScoped {
 		if target.Namespace != "" {
 			return nil, fmt.Errorf("namespace must be empty for cluster-scoped resource %s", target.Resource)

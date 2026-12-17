@@ -34,17 +34,9 @@ func describeLoadBalancers(ctx context.Context, clients awsapi.Clients, req AWSA
 		input.LoadBalancerArns, input.Names = arnOrName(req.Target.ID)
 	}
 
-	balancers := []elbv2types.LoadBalancer{}
-	paginator := elbv2.NewDescribeLoadBalancersPaginator(clients.ELBv2, input)
-	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to describe load balancers in %s: %w", req.Target.Region, err)
-		}
-		balancers = append(balancers, page.LoadBalancers...)
-	}
-
-	return awsResourcesFrom(balancers)
+	return pagedAWSResources(ctx, elbv2.NewDescribeLoadBalancersPaginator(clients.ELBv2, input),
+		func(page *elbv2.DescribeLoadBalancersOutput) []elbv2types.LoadBalancer { return page.LoadBalancers },
+		"failed to describe load balancers in "+req.Target.Region)
 }
 
 // describeClassicLoadBalancers reads classic load balancers. ELB v1 is a
@@ -58,17 +50,10 @@ func describeClassicLoadBalancers(ctx context.Context, clients awsapi.Clients, r
 		input.LoadBalancerNames = []string{req.Target.ID}
 	}
 
-	balancers := []elbtypes.LoadBalancerDescription{}
-	paginator := elb.NewDescribeLoadBalancersPaginator(clients.ELB, input)
-	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to describe classic load balancers in %s: %w", req.Target.Region, err)
-		}
-		balancers = append(balancers, page.LoadBalancerDescriptions...)
-	}
-
-	return awsResourcesFrom(balancers)
+	return pagedAWSResources(ctx, elb.NewDescribeLoadBalancersPaginator(clients.ELB, input),
+		func(page *elb.DescribeLoadBalancersOutput) []elbtypes.LoadBalancerDescription {
+			return page.LoadBalancerDescriptions
+		}, "failed to describe classic load balancers in "+req.Target.Region)
 }
 
 // describeTargetGroups reads target groups.
@@ -78,17 +63,9 @@ func describeTargetGroups(ctx context.Context, clients awsapi.Clients, req AWSAc
 		input.TargetGroupArns, input.Names = arnOrName(req.Target.ID)
 	}
 
-	groups := []elbv2types.TargetGroup{}
-	paginator := elbv2.NewDescribeTargetGroupsPaginator(clients.ELBv2, input)
-	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to describe target groups in %s: %w", req.Target.Region, err)
-		}
-		groups = append(groups, page.TargetGroups...)
-	}
-
-	return awsResourcesFrom(groups)
+	return pagedAWSResources(ctx, elbv2.NewDescribeTargetGroupsPaginator(clients.ELBv2, input),
+		func(page *elbv2.DescribeTargetGroupsOutput) []elbv2types.TargetGroup { return page.TargetGroups },
+		"failed to describe target groups in "+req.Target.Region)
 }
 
 // describeTargetHealth reports the health of the targets registered with one

@@ -33,20 +33,19 @@ separate PR. Verify the destination's live HCP run and apply settings before
 enabling the source rule; workspace ordering is not guaranteed within a single
 meta-workspace change. See [Staging Deployment](../../docs/staging-deployment.md)
 for the distinction between Git declarations and effective HCP settings.
-The filters are **prefixes**, not exact repository-name matches, and cover both
-Lambda repositories in this account: Boundary's `create-investigation-lambda`
-and Trusted Actions' `rosa-trusted-actions-lambda` (created by
-`components/trusted-actions/terraform/global`, which owns no replication
-configuration of its own — the resource is a registry singleton and this root
-is its only owner). ECR replication
-configuration is a whole-registry singleton: before merging an enabling change,
-confirm its plan does not replace unrelated rules. If other rules already exist,
-import the existing configuration into this account state and model all rules
-together instead of overwriting them. This configuration does not manage the
-regional Lambda image URI or destination ECR repositories. The account root
-owns the ordinary Lambda source repository; regional states can own destination
-repositories in additional Regions. The Lambda URI uses the ordinary regional
-ECR repository and immutable pin, not a Quay pull-through cache.
+The filters are **prefixes**, not exact repository-name matches, and cover only
+Boundary's `create-investigation-lambda` repository. Trusted Actions now deploys
+its bootstrap as a Python ZIP on AWS's managed Lambda runtime and no longer
+needs ECR image replication. The old Trusted Actions ECR repositories are
+detached from Trusted Actions Terraform state without deletion so existing
+images remain available during rollback review. ECR replication configuration
+is a whole-registry singleton: before merging an enabling change, confirm its
+plan does not replace unrelated rules. If other rules already exist, import the
+existing configuration into this account state and model all rules together
+instead of overwriting them. This configuration does not manage the regional
+Lambda image URI or destination ECR repositories. Boundary continues to use
+its ordinary regional ECR repository and immutable pin, not a Quay pull-through
+cache.
 For a new account or repository, check for an existing repository in the
 account/Region (import instead of creating a duplicate), verify account and
 Region, and confirm the credential role's push scope **before enabling** this

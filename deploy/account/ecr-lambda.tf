@@ -49,15 +49,11 @@ locals {
   # variable validation rejects any conflicting legacy destination list.
   replication_regions = var.replication == null ? sort(var.lambda_ecr_replication_regions) : sort(keys(var.replication.destinations))
 
-  # Every repository prefix that replicates under this rule. Trusted Actions
-  # shares this account and Region; its Lambda repository is created by
-  # components/trusted-actions/terraform/global, which deliberately owns no
-  # aws_ecr_replication_configuration of its own (the resource is a registry
-  # singleton — two owners would overwrite each other's rules). This account
-  # root is the single owner for both repositories.
+  # The bootstrap Lambda uses an AWS-managed Python ZIP runtime and no longer
+  # requires ECR replication. This shared registry rule now covers Boundary's
+  # Lambda source repository only.
   replication_repository_filters = [
     "${var.project}/create-investigation-lambda",
-    "rosa-trusted-actions/rosa-trusted-actions-lambda",
   ]
 }
 

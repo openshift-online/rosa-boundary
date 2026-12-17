@@ -228,6 +228,21 @@ limits of what it measures, see [operations metrics](../configuration/operations
 
 ### 5. ECS Task Issues
 
+#### "Sessions cannot be launched on the EC2 backend yet"
+
+**Symptoms:**
+- `session create` returns HTTP 503 with a message about per-host session isolation
+
+**Cause:**
+- The deployment sets `session_backend = "EC2"`. That backend is refused by
+  design: one-session-per-host admission is not implemented, so no session is
+  launched and nothing is created. Listing, joining, reaping and closing
+  existing sessions are unaffected.
+
+**Solution:**
+- Set `session_backend = "FARGATE"` in a reviewed regional plan. See the
+  [session pool runbook](ec2-session-pool.md) for why, and what would unblock it.
+
 #### "Task not found"
 
 **Symptoms:**

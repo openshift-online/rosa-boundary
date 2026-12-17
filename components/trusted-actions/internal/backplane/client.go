@@ -141,7 +141,7 @@ func (b *BackplaneProvider) GetPodExecutor(ctx context.Context, clusterID, actio
 		return nil, fmt.Errorf("failed to create kubernetes clientset for proxy: %w", err)
 	}
 
-	return &backplanePodExecutor{config: config, clientset: clientset}, nil
+	return &podExecutor{config: config, clientset: clientset}, nil
 }
 
 func (b *BackplaneProvider) requestAccess(ctx context.Context, clusterID, actionName string, rbacRules []RBACRule) (*bpclient.CreateTrustedActionResult, error) {
@@ -232,12 +232,13 @@ func (t *bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.base.RoundTrip(clone)
 }
 
-type backplanePodExecutor struct {
+// podExecutor runs commands in pods through the exec subresource.
+type podExecutor struct {
 	config    *rest.Config
 	clientset kubernetes.Interface
 }
 
-func (e *backplanePodExecutor) Exec(ctx context.Context, namespace, pod, container string, command []string) ([]byte, error) {
+func (e *podExecutor) Exec(ctx context.Context, namespace, pod, container string, command []string) ([]byte, error) {
 	req := e.clientset.CoreV1().RESTClient().Post().
 		Resource("pods").
 		Name(pod).

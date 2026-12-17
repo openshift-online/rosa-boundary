@@ -1,7 +1,7 @@
--- Bootstrap SQL (phase 2): ownership transfers. Executed by the `bootstrap`
--- subcommand AFTER the database-level ALTER DATABASE ... OWNER TO (which the
--- subcommand issues between phase 1 and this file — the schema transfer
--- below requires the new owner to already hold CREATE on the database,
+-- Bootstrap SQL (phase 2): ownership transfers. Executed by the
+-- db-bootstrap-orchestrator Lambda AFTER the database-level ALTER DATABASE
+-- OWNER TO (which it issues between phase 1 and this file — the schema
+-- transfer below requires the new owner to already hold CREATE on the database,
 -- which database ownership confers). Idempotent like phase 1.
 
 -- Schema ownership, and coverage for a database initialized through the

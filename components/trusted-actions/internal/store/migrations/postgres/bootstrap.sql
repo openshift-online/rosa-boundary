@@ -1,7 +1,7 @@
 -- Bootstrap SQL (phase 1): prepare the roles and grants.
--- Executed by the `bootstrap` subcommand with master credentials, BEFORE
--- the database-level ownership transfer and before phase 2. Every statement
--- is idempotent so re-running is a no-op.
+-- Executed by the db-bootstrap-orchestrator Lambda with master credentials,
+-- BEFORE the database-level ownership transfer and before phase 2. Every
+-- statement is idempotent so re-running is a no-op.
 --
 -- Post-bootstrap the master user is reserved for bootstrap and break-glass:
 -- trusted_actions_app owns the database and schema and holds CREATEDB for

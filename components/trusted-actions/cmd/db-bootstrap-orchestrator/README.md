@@ -1,93 +1,92 @@
 # db-bootstrap-orchestrator
 
 An AWS Lambda function that applies the Trusted Actions database bootstrap on
-behalf of Terraform. Terraform's only synchronous, error-propagating call into
-the account is `aws_lambda_invocation` — so the bootstrap SQL runs inside a
-Lambda the apply invokes, in-account, with a least-privilege role. (Terraform
-has no native "run this one-off job and fail the apply if it fails" resource,
-and an apply machine cannot be assumed to have the AWS CLI.)
+behalf of Terraform. It runs on AWS's managed Python 3.13 runtime. Terraform
+packages the handler, canonical SQL, pinned pure-Python PostgreSQL driver, and
+RDS CA bundle into a ZIP and uploads that package to Lambda.
 
 ## What it does
 
-1. Acquires a single-run lock (conditional DynamoDB `PutItem`).
-2. Fetches the cluster's RDS-managed master secret with the AWS SDK
-   (`secretsmanager:GetSecretValue`, scoped by IAM to exactly that ARN).
-3. Composes the master DSN in Go (`internal/masterdsn` — pgx keyword
-   arguments, so RDS-generated passwords with quotes, backslashes, or spaces
-   survive) and connects to Aurora through the function's VPC attachment
-   (`sslmode=verify-full` against the bundled RDS CA).
-4. Applies the idempotent bootstrap SQL (`internal/store.BootstrapDatabase`):
-   create the `trusted_actions_app` role, grant it `rds_iam` and `CREATEDB`,
-   transfer database and schema ownership, and assert the post-conditions.
+1. Acquires the per-cluster DynamoDB lock (conditional `PutItem`, one-hour TTL).
+2. Fetches the RDS-managed master secret at runtime and opens a verified TLS
+   PostgreSQL connection through the Lambda's VPC attachment.
+3. Applies the canonical bootstrap SQL in its original phase order and verifies
+   that `trusted_actions_app` can log in, holds `rds_iam` and `CREATEDB`, and
+   owns the database.
+4. Releases the lock on a confirmed success or error. A hard Lambda termination
+   leaves the lock for TTL expiry and operator recovery.
 
-Any failure — secret fetch error, DSN error, connection failure, SQL failure,
-timeout — returns an invocation error, which fails the `aws_lambda_invocation`
-and therefore the Terraform apply.
+The master password exists only in function memory. It is not part of Terraform
+state, the invocation payload, Lambda logs, or the function response. The
+function role can read only this cluster's master-secret ARN and can modify
+only its bootstrap lock table. It uses the existing task security group to
+reach Aurora on port 5432 and needs the Lambda VPC ENI policy.
 
-The master secret exists only in the function's runtime memory: fetched per
-invocation by the function's own role, used for one connection, never logged,
-never persisted, never returned. The invocation payload carries only
-identifiers and coordinates — cluster name, master-secret ARN, connection
-coordinates, CA path, lock table name.
+The invocation event carries identifiers and connection coordinates only:
+cluster name, master-secret ARN, lock table, database host/port, and database
+name. No password or DSN is passed through Terraform or the event.
+
+## Python dependencies and package
+
+`requirements.txt` pins pg8000 and its pure-Python dependencies.
+`package-lambda.sh` creates the dependency directory and ZIP under the regional
+root's ignored `.terraform/` directory. Terraform runs it during apply when the
+package inputs change; the generated dependencies and archive are not committed.
+The HCP Terraform apply worker therefore needs Python 3, pip, and PyPI egress
+when the Lambda is first created or its package inputs change. A no-op apply
+does not rebuild the package.
+
+The ZIP includes the current RDS global CA bundle fetched from AWS's published
+truststore when Terraform rebuilds the package. The apply worker needs HTTPS
+egress to `https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`;
+the fetched PEM is validated and stays in the ignored `.terraform/` build
+directory rather than in the source tree.
+
+The AWS-managed runtime supplies boto3. No container image, ECR image push, or
+cross-region image replication is needed for this Lambda.
+
+## Tests
+
+From this directory, run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v`.
+The tests mock the PostgreSQL driver and AWS clients; they make no AWS calls or
+need to install the deployment dependencies.
 
 ## Concurrency and recovery
 
 The lock is one DynamoDB item keyed by cluster name in
-`APP_NAME-db-bootstrap-locks-REGION`, with a 1-hour TTL as a backstop. A
-second invocation while the item exists fails with "another bootstrap run
-holds the lock".
+`APP_NAME-db-bootstrap-locks-REGION`, with a one-hour TTL as a backstop. A
+second invocation while the item has an unexpired lease fails with "another
+bootstrap run holds an unexpired lock". Once the lease expires, the next
+invocation can replace it even if DynamoDB's asynchronous TTL deletion has not
+removed the old item yet.
 
-- **Confirmed outcomes** (the SQL succeeded, or failed with a definite
-  error): the lock is released automatically.
-- **Uncertain outcome** (the invocation timed out mid-run, or the Lambda
-  itself died): the lock stays held deliberately, so the next apply fails
-  loudly instead of running a concurrent bootstrap. The SQL is idempotent,
-  so the re-run is safe once resolved.
+- **Confirmed outcomes** (the SQL succeeded or returned an error) release the
+  lock automatically. The SQL is idempotent, so a deliberate rerun is safe.
+- **Uncertain outcomes** (the Lambda timed out or terminated before returning)
+  leave the lock held until its one-hour lease expires, so a later apply fails
+  rather than racing another bootstrap. After expiry, a subsequent invocation
+  can safely replace the stale item.
 
 ### Operator runbook: resolving a held lock
 
-1. Check the function's own logs for the last invocation's outcome:
+1. Check the function's CloudWatch logs for the last invocation's outcome:
    ```bash
    aws logs get-log-events \
      --log-group-name /aws/lambda/APP_NAME-db-bootstrap-orchestrator-REGION \
      --log-stream-name <newest stream>
    ```
-   "database bootstrap ... complete" means the database is bootstrapped.
-2. Delete the lock item — re-running the bootstrap is safe either way, the
-   SQL is idempotent:
+2. Delete the lock item after confirming the outcome:
    ```bash
    aws dynamodb delete-item \
      --table-name APP_NAME-db-bootstrap-locks-REGION \
      --key '{"cluster_name": {"S": "APP_NAME"}}'
    ```
-3. Re-apply. If the logs showed a failure, find its cause there before
-   re-applying.
+3. Re-apply. If logs show a failure, resolve its cause first.
 
-## Build and deploy
+## Deployment
 
-The function is packaged as a container image
-(`cmd/db-bootstrap-orchestrator/Containerfile`) and published by the Konflux
-pipeline (`.tekton/rosa-trusted-actions-lambda-*.yaml`) to
-`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`.
-Delivery continues through an approved Konflux release into the account's
-ECR repository (`rosa-trusted-actions/rosa-trusted-actions-lambda`, created
-by `terraform/global/ecr-lambda.tf` and replicated to other regions by the
-Boundary account root's registry-wide replication configuration). Lambda can
-pull only from ECR in its own account and region. Pin the Lambda image by its
-immutable `@sha256` digest; never use a mutable tag or a Quay URI.
-
-Konflux pull-request images use `image-expires-after: 5d`; do not deploy an
-`on-pr-*` image. Use the approved ECR image promptly, verify it exists in the
-target region, and refresh the pin from a new approved release if the image
-expires.
-
-The `db_bootstrap_lambda_image` variable is required in **every** apply, not
-just the bootstrap one: Terraform manages the function even with
-`db_bootstrap_enabled = false`, and an empty image fails mid-apply.
-
-## Tests
-
-```bash
-cd components/trusted-actions
-go test ./cmd/db-bootstrap-orchestrator/ ./internal/masterdsn/
-```
+The regional Terraform root builds the ZIP from pinned requirements when
+creating or updating the function package. The function uses Python 3.13, is
+VPC-attached, and has no RDS Data API or `rds-db:connect` permissions. Its
+PostgreSQL driver is included in the ZIP; no database instance-class change is
+required.

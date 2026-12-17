@@ -5,16 +5,16 @@ go 1.27.4
 require (
 	github.com/aws/aws-lambda-go v1.55.1
 	github.com/aws/aws-sdk-go-v2 v1.49.1
-	github.com/aws/aws-sdk-go-v2/config v1.33.29
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.10
+	github.com/aws/aws-sdk-go-v2/config v1.33.30
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
 	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.16
-	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.66.0
-	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.75.0
-	github.com/aws/aws-sdk-go-v2/service/ec2 v1.353.0
-	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing v1.43.0
-	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2 v1.66.0
+	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.66.1
+	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.75.1
+	github.com/aws/aws-sdk-go-v2/service/ec2 v1.354.0
+	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing v1.43.1
+	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2 v1.67.0
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.74.0
-	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.0
+	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.1
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/cors v1.2.2
 	github.com/go-chi/render v1.0.3
@@ -57,7 +57,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.84.1 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sso v1.40.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.56.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.56.1 // indirect
 	github.com/aws/smithy-go v1.29.0 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect

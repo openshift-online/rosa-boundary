@@ -590,6 +590,46 @@ spec:
         operator: in
         values:
         - "false"
+    # Report post-merge build failures to #rosa-zoa-alerts using the existing
+    # Vault-backed rosa-zoa-slack-webhook Secret, mounted as a volume -- no Release,
+    # ReleasePlan or extra RBAC involved.
+    #
+    # Keep the failure-only `when` guard: it stops a Slack outage from failing a green
+    # build, and is expected to keep this task out of the provenance that Enterprise
+    # Contract evaluates. SOURCE_ARTIFACT is omitted on purpose so that an init or
+    # clone-repository failure still notifies.
+    #
+    # The git revision is pinned by hand: Renovate bumps bundle refs only, and the
+    # equivalent OCI bundle is expired. Tekton resolves and validates finally taskRefs
+    # before the guard runs, so an unreachable pin can fail otherwise successful
+    # builds -- keep it valid, never point it at a branch.
+    finally:
+    - name: slack-webhook-notification
+      taskRef:
+        resolver: git
+        params:
+        - name: url
+          value: https://github.com/konflux-ci/tekton-integration-catalog.git
+        - name: revision
+          value: 5d9486140df10bc8a0b8e78b6ee6a6138de5bf53
+        - name: pathInRepo
+          value: tasks/slack-webhook-notification-oci-ta/0.1/slack-webhook-notification-oci-ta.yaml
+      params:
+      - name: message
+        value: |-
+          :red_circle: Konflux build failed: *rosa-trusted-actions-lambda* (application `rosa-trusted-actions`)
+          Commit: <{{source_url}}/commit/{{revision}}|{{revision}}>
+          PipelineRun: <https://konflux-ui.apps.kflux-prd-rh02.0fk9.p1.openshiftapps.com/ns/$(context.pipelineRun.namespace)/pipelinerun/$(context.pipelineRun.name)|$(context.pipelineRun.name)>
+      - name: secret-name
+        value: rosa-zoa-slack-webhook
+      - name: key-name
+        value: webhook-url
+      timeout: 2m
+      when:
+      - input: $(tasks.status)
+        operator: in
+        values:
+        - Failed
     workspaces:
     - name: git-auth
       optional: true

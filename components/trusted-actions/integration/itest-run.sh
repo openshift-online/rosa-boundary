@@ -189,7 +189,7 @@ ok "server is healthy"
 
 # --- 4. Test: get action (list pods in kube-system) ---
 log "Running 'get' action (list pods in kube-system)"
-run_action "get" '{"target_cluster": "local", "params": {"version": "v1", "resource": "pods", "namespace": "kube-system"}}'
+run_action "get" '{"target_cluster": "local", "audit_reference_link": "ITEST-0", "params": {"version": "v1", "resource": "pods", "namespace": "kube-system"}}'
 ok "get action succeeded (execution $EXEC_ID)"
 
 # --- 5. Test: describe-nodes action ---
@@ -290,7 +290,7 @@ ok "seeded EC2 instance $instance_id"
 
 log "Running 'aws-get' action (list ec2-instances)"
 run_action "aws-get" \
-    "{\"target_cluster\": \"local\", \"params\": {\"resource\": \"ec2-instances\", \"filters\": \"tag:Name=$AWS_TEST_TAG\"}}"
+    "{\"target_cluster\": \"local\", \"audit_reference_link\": \"ITEST-6\", \"params\": {\"resource\": \"ec2-instances\", \"filters\": \"tag:Name=$AWS_TEST_TAG\"}}"
 get_output "$EXEC_ID"
 
 # Assert on the output, not just the status: a read action that succeeds while
@@ -313,7 +313,7 @@ assert_aws_get() {
     local resource=$1 extra=$2 filter=$3
 
     run_action "aws-get" \
-        "{\"target_cluster\": \"local\", \"params\": {\"resource\": \"$resource\"$extra}}"
+        "{\"target_cluster\": \"local\", \"audit_reference_link\": \"ITEST-7\", \"params\": {\"resource\": \"$resource\"$extra}}"
     get_output "$EXEC_ID"
 
     echo "$EXEC_OUTPUT" | jq -e "$filter" >/dev/null ||
@@ -360,7 +360,7 @@ assert_aws_get route53-record-sets ", \"id\": \"$zone_id\"" \
 # run_action_status rather than run_action, because this one must not succeed.
 log "Running 'aws-get' with a param the resource does not accept"
 read -r status execution_id <<<"$(run_action_status aws-get \
-    '{"target_cluster": "local", "params": {"resource": "route53-hosted-zones", "filters": "tag:Name=x"}}')"
+    '{"target_cluster": "local", "audit_reference_link": "ITEST-8", "params": {"resource": "route53-hosted-zones", "filters": "tag:Name=x"}}')"
 
 [ "$status" = "failed" ] ||
     fail "aws-get with an unaccepted param finished as '$status', expected 'failed'"
@@ -391,11 +391,11 @@ ok "server restarted (allowed cluster regions = $ROSA_TA_ALLOWED_CLUSTER_REGIONS
 
 log "Running 'get' against an out-of-region cluster (must be denied)"
 assert_out_of_region get \
-    '{"target_cluster": "local", "params": {"version": "v1", "resource": "pods", "namespace": "kube-system"}}'
+    '{"target_cluster": "local", "audit_reference_link": "ITEST-9", "params": {"version": "v1", "resource": "pods", "namespace": "kube-system"}}'
 
 log "Running 'aws-get' against an out-of-region cluster (must be denied)"
 assert_out_of_region aws-get \
-    '{"target_cluster": "local", "params": {"resource": "ec2-instances"}}'
+    '{"target_cluster": "local", "audit_reference_link": "ITEST-10", "params": {"resource": "ec2-instances"}}'
 
 echo
 ok "All integration tests passed."

@@ -23,7 +23,8 @@ needed to get started locally:
   `ROSA_TA_AWS_ENDPOINT_URL` to be set. Mock auth hands every unauthenticated caller the
   SREP role, and the AWS SDK's default credential chain would otherwise pick up whatever
   ambient credentials the host or pod has — so AWS traffic must be pinned to a local
-  emulator. Point it at localstack (`http://127.0.0.1:4566`).
+  emulator. Point it at the LocalStack stack (`http://127.0.0.1:4567` — the licensed
+  stack from `scripts/localstack-db.sh`; see Phase 1).
 
 In combination, `ROSA_TA_AUTH=disabled` + `ROSA_TA_KUBECONFIG=<path>` is a fully wired local
 path with zero OCM/Backplane dependency — that's what Phase 1 below builds on. OCM and Backplane
@@ -41,13 +42,16 @@ PR #42 (mock auth) is merged, so this phase is unblocked.
 Setup:
 
 - `make itest-up` (or `./integration/itest-up.sh` directly) creates a disposable kind cluster
-  (reusing it if one with the same name already exists), starts `podman-compose.yml` —
-  localstack (`localstack/localstack`, an AWS emulator) — and waits for both to be ready
-  before returning.
+  (reusing it if one with the same name already exists), then provisions the shared LocalStack
+  database stack via `scripts/localstack-db.sh` — the same licensed stack (Pro; requires
+  `LOCALSTACK_AUTH_TOKEN` in the environment) that development uses, hosting both the RDS
+  PostgreSQL instance the server authenticates to with IAM tokens and the AWS fixtures the
+  actions read — and waits for both to be ready before returning.
 - `make itest-run` (or `./integration/itest-run.sh` directly) retrieves a fresh kubeconfig from
-  the kind cluster, exports `ROSA_TA_AUTH=disabled` / `ROSA_TA_KUBECONFIG` / `DATABASE_URL`
-  plus the AWS variables above, starts the server, waits for `/health`, then exercises one
-  action per execution scope, polling `GET /runs/{id}` until it asserts `status: succeeded`:
+  the kind cluster, sources the `.env.localstack-db` contract written by the database stack
+  (IAM-token database coordinates — no password anywhere — mock auth, AWS pinned to
+  LocalStack, loopback listen address), layers `ROSA_TA_KUBECONFIG` on top, starts the server,
+  waits for `/health`, then exercises one
   - **kube-api** — `get`, listing pods in `kube-system` (no fixtures needed, that namespace
     exists in any stock kind cluster).
   - **aws-api** — `aws-get`, listing `ec2-instances`. The script first seeds a tagged EC2
@@ -70,31 +74,30 @@ Setup:
     (see `worker.Pool.process`), so it is asserted against the restarted server's log
     (`.server-boundary.log`) for each execution id.
 
-  The server is stopped on exit either way. Requires `kind`, `go`, `curl`, `jq`, and `podman`
-  on `PATH`.
+  The server is stopped on exit either way. Requires `kind`, `go`, `curl`, `jq`, `openssl`, and
+  a container runtime (`podman` or `docker`) on `PATH`, plus `LOCALSTACK_AUTH_TOKEN` in the
+  environment for the licensed stack (RDS is a Pro feature).
 
-**Caveat — five `aws-get` resources are not covered here.** `load-balancers`,
-`load-balancers-classic`, `target-groups`, `target-health` and `cloudtrail-events` need the
-`elb`, `elbv2` and `cloudtrail` services, which are LocalStack **Pro** features; the community
-image used by `podman-compose.yml` answers them with `InternalFailure: Sorry, the <service>
-service is not included in your LocalStack license`. They are covered by unit tests against
-fakes in `internal/actions`, but nothing here exercises them against a real API
-implementation, so a green `itest-run` does not mean the whole AWS read surface works.
+**Note — the licensed stack widens `aws-get` coverage, but not fully.** The shared Pro stack
+implements `elb`, `elbv2` and `cloudtrail`, so the five resources the old community image could
+not serve (`load-balancers`, `load-balancers-classic`, `target-groups`, `target-health`,
+`cloudtrail-events`) are now reachable. The itest still exercises only the original resource
+set; extending the assertions to the Pro services is future work. Until then, they remain
+covered by unit tests against fakes in `internal/actions`, and a green `itest-run` is not
+evidence that the whole AWS read surface works.
 - To poke at the server manually instead (e.g. to try other `params`), run `itest-up.sh` once,
   then:
   ```bash
-  export ROSA_TA_AUTH=disabled
+  set -a; . .env.localstack-db; set +a
   export ROSA_TA_KUBECONFIG=integration/.kind-kubeconfig
-  # Required by the AWS startup guard; localstack accepts any credentials.
-  export ROSA_TA_AWS_ENDPOINT_URL=http://127.0.0.1:4566
-  export AWS_REGION=us-east-1
-  export AWS_ACCESS_KEY_ID=test
-  export AWS_SECRET_ACCESS_KEY=test
   go run ./cmd/server --log-level debug
   ```
-- `make itest-down` (or `./integration/itest-down.sh` directly) stops localstack, deletes the kind
-  cluster, and removes the generated local artifacts (`.kind-kubeconfig`, `.trusted_actions.db`,
-  `.server.log`, `.server-boundary.log`). Safe to run even if nothing is up.
+  (`.env.localstack-db` carries the database coordinates, mock auth, and the AWS endpoint
+  pinning the startup guards require.)
+- `make itest-down` (or `./integration/itest-down.sh` directly) stops the LocalStack database
+  stack (via `scripts/localstack-db.sh down` — no license token needed), deletes the kind
+  cluster, and removes the generated local artifacts (`.kind-kubeconfig`, `.server.log`,
+  `.server-boundary.log`). Safe to run even if nothing is up.
 
 Reuse the existing `scripts/test-api.sh` / `make test-integration` pattern for broader API
 coverage rather than inventing a second, parallel integration-test concept.

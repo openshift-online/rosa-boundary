@@ -15,22 +15,19 @@ import (
 var agentSkill string
 
 func buildSkillCommand() *cobra.Command {
-	var output string
+	const path = ".agents/skills/rosa-boundary/SKILL.md"
+	var install bool
 	cmd := &cobra.Command{
 		Use:   "skill",
-		Short: "Print or save the Boundary agent skill as Markdown",
+		Short: "Print or install the Boundary agent skill",
 		Example: `  rosa-boundary skill
-  rosa-boundary skill -o .agents/skills/rosa-boundary/SKILL.md`,
+  rosa-boundary skill --install`,
 		Args: commandArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if output == "-" {
+			if !install {
 				_, err := io.WriteString(cmd.OutOrStdout(), agentSkill)
 				return err
 			}
-			if output == "" {
-				return errors.New("--output requires a file path or - for stdout")
-			}
-			path := filepath.Clean(output)
 			dir := filepath.Dir(path)
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return fmt.Errorf("create skill output directory: %w", err)
@@ -51,6 +48,6 @@ func buildSkillCommand() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&output, "output", "o", "-", "Write to a new file at this path, or use - for stdout")
+	cmd.Flags().BoolVar(&install, "install", false, "Install to "+path+" relative to the current directory (does not overwrite)")
 	return cmd
 }

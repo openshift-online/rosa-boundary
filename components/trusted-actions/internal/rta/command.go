@@ -2,6 +2,7 @@
 package rta
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -79,18 +80,28 @@ type commandGroup struct {
 	verbose         func(string) bool
 }
 
-func (g *commandGroup) newClient(cmd *cobra.Command, requireAuth bool) (*Client, error) {
-	var opts []ClientOption
-	if requireAuth {
-		options, err := g.resolveToken(cmd)
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, options...)
-	} else if t := fromFlag(cmd, "token"); t != "" {
-		opts = append(opts, WithToken(t))
+func (g *commandGroup) newClient(cmd *cobra.Command) (*Client, error) {
+	opts, err := g.resolveToken(cmd)
+	if err != nil {
+		return nil, err
 	}
 	return NewClient(g.config.GetString("server"), opts...)
+}
+
+// withClient validates --output, opens an authenticated client, and runs fn
+// within the request timeout.
+func (g *commandGroup) withClient(cmd *cobra.Command, fn func(context.Context, *Client) error) error {
+	if err := validateFormat(cmd); err != nil {
+		return err
+	}
+	client, err := g.newClient(cmd)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	ctx, cancel := g.requestContext(cmd)
+	defer cancel()
+	return fn(ctx, client)
 }
 
 func fromFlag(cmd *cobra.Command, name string) string {

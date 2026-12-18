@@ -41,6 +41,18 @@ func (a *ActionDefinition) RequiresExplicitParam(name string) bool {
 	return false
 }
 
+// resourceParams returns the target params shared by the generic Kubernetes
+// actions, followed by the action's name param and any extras.
+func resourceParams(name ParamDefinition, extra ...ParamDefinition) []ParamDefinition {
+	return append([]ParamDefinition{
+		{Name: "group", Description: "API group (empty for core resources)"},
+		{Name: "version", Description: "API version", Required: true, Default: "v1"},
+		{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
+		{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
+		name,
+	}, extra...)
+}
+
 type Catalog struct {
 	actions map[string]*ActionDefinition
 	order   []string
@@ -59,13 +71,7 @@ func New() *Catalog {
 		Type:         openapi.Read,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
-		Params: []ParamDefinition{
-			{Name: "group", Description: "API group (empty for core resources)"},
-			{Name: "version", Description: "API version", Required: true, Default: "v1"},
-			{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
-			{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
-			{Name: "name", Description: "Resource name (empty to list all)"},
-		},
+		Params:       resourceParams(ParamDefinition{Name: "name", Description: "Resource name (empty to list all)"}),
 	})
 
 	c.register(&ActionDefinition{
@@ -74,14 +80,8 @@ func New() *Catalog {
 		Type:         openapi.Write,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
-		Params: []ParamDefinition{
-			{Name: "group", Description: "API group (empty for core resources)"},
-			{Name: "version", Description: "API version", Required: true, Default: "v1"},
-			{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
-			{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
-			{Name: "name", Description: "Resource name", Required: true},
-			{Name: "patch", Description: "JSON merge patch body", Required: true},
-		},
+		Params: resourceParams(ParamDefinition{Name: "name", Description: "Resource name", Required: true},
+			ParamDefinition{Name: "patch", Description: "JSON merge patch body", Required: true}),
 	})
 
 	c.register(&ActionDefinition{
@@ -102,13 +102,7 @@ func New() *Catalog {
 		Type:         openapi.Write,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
-		Params: []ParamDefinition{
-			{Name: "group", Description: "API group (empty for core resources)"},
-			{Name: "version", Description: "API version", Required: true, Default: "v1"},
-			{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
-			{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
-			{Name: "name", Description: "Resource name", Required: true},
-		},
+		Params:       resourceParams(ParamDefinition{Name: "name", Description: "Resource name", Required: true}),
 	})
 
 	c.register(&ActionDefinition{

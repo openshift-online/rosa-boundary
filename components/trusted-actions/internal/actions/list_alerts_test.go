@@ -158,37 +158,26 @@ func TestListAlertsAction_Execute_NoPodExecutor(t *testing.T) {
 	}
 }
 
-func TestListAlertsAction_Execute_InvalidSeverity(t *testing.T) {
-	client := newAlertsFakeClient(newPrometheusPod())
-	executor := &fakePodExecutor{}
-	action := NewListAlertsAction()
-
-	_, err := action.Execute(context.Background(), KubeClients{Dynamic: client, PodExecutor: executor}, KubeActionRequest{
-		Target: ResourceTarget{Namespace: "openshift-monitoring"},
-		Params: map[string]string{"severity": "info"},
-	})
-	if err == nil {
-		t.Fatal("expected error for invalid severity, got nil")
+func TestListAlertsAction_Execute_InvalidParams(t *testing.T) {
+	tests := []struct {
+		name    string
+		params  map[string]string
+		wantErr string
+	}{
+		{"InvalidSeverity", map[string]string{"severity": "info"}, "invalid severity"},
+		{"InvalidState", map[string]string{"state": "bogus"}, "invalid alert state"},
 	}
-	if !strings.Contains(err.Error(), "invalid severity") {
-		t.Errorf("expected 'invalid severity' error, got: %v", err)
-	}
-}
-
-func TestListAlertsAction_Execute_InvalidState(t *testing.T) {
-	client := newAlertsFakeClient(newPrometheusPod())
-	executor := &fakePodExecutor{}
-	action := NewListAlertsAction()
-
-	_, err := action.Execute(context.Background(), KubeClients{Dynamic: client, PodExecutor: executor}, KubeActionRequest{
-		Target: ResourceTarget{Namespace: "openshift-monitoring"},
-		Params: map[string]string{"state": "bogus"},
-	})
-	if err == nil {
-		t.Fatal("expected error for invalid state, got nil")
-	}
-	if !strings.Contains(err.Error(), "invalid alert state") {
-		t.Errorf("expected 'invalid alert state' error, got: %v", err)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newAlertsFakeClient(newPrometheusPod())
+			_, err := NewListAlertsAction().Execute(context.Background(), KubeClients{Dynamic: client, PodExecutor: &fakePodExecutor{}}, KubeActionRequest{
+				Target: ResourceTarget{Namespace: "openshift-monitoring"},
+				Params: tc.params,
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("expected %q error, got: %v", tc.wantErr, err)
+			}
+		})
 	}
 }
 

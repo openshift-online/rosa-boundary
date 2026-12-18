@@ -331,98 +331,43 @@ func TestActionRun_DefaultsVersion(t *testing.T) {
 	}
 }
 
-func TestActionRun_DefaultsVersionWithNoParams(t *testing.T) {
-	srv, requests := serveRunCapture(t, makeExecution("pending"))
-	defer srv.Close()
-
-	_, err := execute(t, "action", "run", "get",
-		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait")
-	if err != nil {
-		t.Fatal(err)
+// TestActionRun_VersionDefault covers when the CLI adds version=v1: only for
+// core-group Kubernetes actions whose caller left version empty. Named groups
+// must not be defaulted, and aws-get rejects unknown params.
+func TestActionRun_VersionDefault(t *testing.T) {
+	tests := []struct {
+		name, action string
+		params       []string
+		want         string // "" means no version param is sent
+	}{
+		{"DefaultsVersionWithNoParams", "get", nil, "v1"},
+		{"ExplicitVersionWins", "get", []string{"resource=pods", "version=v1beta1"}, "v1beta1"},
+		{"EmptyVersionDefaults", "get", []string{"resource=pods", "version="}, "v1"},
+		{"NoVersionDefaultWithGroup", "get", []string{"group=apps", "resource=deployments"}, ""},
+		{"EmptyGroupDefaultsVersion", "get", []string{"group=", "resource=pods"}, "v1"},
+		{"NoVersionDefaultForAWS", "aws-get", []string{"resource=ec2-instances"}, ""},
 	}
-	if got := paramsFromRequest(t, requests)["version"]; got != "v1" {
-		t.Errorf("version param = %q, want %q", got, "v1")
-	}
-}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, requests := serveRunCapture(t, makeExecution("pending"))
+			defer srv.Close()
 
-func TestActionRun_ExplicitVersionWins(t *testing.T) {
-	srv, requests := serveRunCapture(t, makeExecution("pending"))
-	defer srv.Close()
-
-	_, err := execute(t, "action", "run", "get",
-		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
-		"--param", "resource=pods", "--param", "version=v1beta1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := paramsFromRequest(t, requests)["version"]; got != "v1beta1" {
-		t.Errorf("version param = %q, want %q", got, "v1beta1")
-	}
-}
-
-func TestActionRun_EmptyVersionDefaults(t *testing.T) {
-	srv, requests := serveRunCapture(t, makeExecution("pending"))
-	defer srv.Close()
-
-	_, err := execute(t, "action", "run", "get",
-		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
-		"--param", "resource=pods", "--param", "version=")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := paramsFromRequest(t, requests)["version"]; got != "v1" {
-		t.Errorf("version param = %q, want %q", got, "v1")
-	}
-}
-
-func TestActionRun_NoVersionDefaultWithGroup(t *testing.T) {
-	srv, requests := serveRunCapture(t, makeExecution("pending"))
-	defer srv.Close()
-
-	_, err := execute(t, "action", "run", "get",
-		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
-		"--param", "group=apps", "--param", "resource=deployments")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, ok := paramsFromRequest(t, requests)["version"]; ok {
-		t.Errorf("version param = %q, want none: named groups must not be defaulted", got)
-	}
-}
-
-func TestActionRun_EmptyGroupDefaultsVersion(t *testing.T) {
-	srv, requests := serveRunCapture(t, makeExecution("pending"))
-	defer srv.Close()
-
-	_, err := execute(t, "action", "run", "get",
-		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
-		"--param", "group=", "--param", "resource=pods")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := paramsFromRequest(t, requests)["version"]; got != "v1" {
-		t.Errorf("version param = %q, want %q", got, "v1")
-	}
-}
-
-func TestActionRun_NoVersionDefaultForAWS(t *testing.T) {
-	srv, requests := serveRunCapture(t, makeExecution("pending"))
-	defer srv.Close()
-
-	_, err := execute(t, "action", "run", "aws-get",
-		"--server", srv.URL, "--token", "tok",
-		"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait",
-		"--param", "resource=ec2-instances")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := paramsFromRequest(t, requests)["version"]; ok {
-		t.Error("aws-get must not receive a version default: it rejects unknown params")
+			args := []string{"action", "run", tc.action,
+				"--server", srv.URL, "--token", "tok",
+				"--cluster", "c1", "--audit-reference-link", "OHSS-1", "--no-wait"}
+			for _, p := range tc.params {
+				args = append(args, "--param", p)
+			}
+			if _, err := execute(t, args...); err != nil {
+				t.Fatal(err)
+			}
+			got, ok := paramsFromRequest(t, requests)["version"]
+			if tc.want == "" && ok {
+				t.Errorf("version param = %q, want none", got)
+			} else if tc.want != "" && got != tc.want {
+				t.Errorf("version param = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

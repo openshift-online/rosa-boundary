@@ -63,17 +63,9 @@ func lookupCloudTrailEvents(ctx context.Context, clients awsapi.Clients, req AWS
 		LookupAttributes: attributes,
 	}
 
-	events := []cloudtrailtypes.Event{}
-	paginator := cloudtrail.NewLookupEventsPaginator(clients.CloudTrail, input)
-	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("failed to look up CloudTrail events in %s: %w", req.Target.Region, err)
-		}
-		events = append(events, page.Events...)
-	}
-
-	return awsResourcesFrom(events)
+	return pagedAWSResources(ctx, cloudtrail.NewLookupEventsPaginator(clients.CloudTrail, input),
+		func(page *cloudtrail.LookupEventsOutput) []cloudtrailtypes.Event { return page.Events },
+		"failed to look up CloudTrail events in "+req.Target.Region)
 }
 
 // cloudTrailAttributes converts the "filters" param into CloudTrail's lookup

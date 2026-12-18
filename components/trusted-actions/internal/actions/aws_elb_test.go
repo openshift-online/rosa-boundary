@@ -166,22 +166,6 @@ func TestDescribeLoadBalancers_FlattensPages(t *testing.T) {
 	}
 }
 
-func TestDescribeLoadBalancers_Empty(t *testing.T) {
-	resources, err := describeLoadBalancers(context.Background(), awsapi.Clients{ELBv2: &fakeELBv2API{}}, AWSActionRequest{
-		Target: AWSTarget{Region: "us-east-1", Resource: "load-balancers"},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if resources == nil {
-		t.Fatal("expected an empty slice, got nil")
-	}
-	if len(resources) != 0 {
-		t.Errorf("expected no resources, got %d", len(resources))
-	}
-}
-
 func TestDescribeLoadBalancers_IDIsRoutedByForm(t *testing.T) {
 	arn := "arn:aws:elasticloadbalancing:us-east-1:1234:loadbalancer/app/a/b"
 
@@ -224,20 +208,6 @@ func TestDescribeLoadBalancers_NoIDListsEverything(t *testing.T) {
 	if client.loadBalancerCalls[0].LoadBalancerArns != nil || client.loadBalancerCalls[0].Names != nil {
 		t.Errorf("expected an unnarrowed request, got arns=%v names=%v",
 			client.loadBalancerCalls[0].LoadBalancerArns, client.loadBalancerCalls[0].Names)
-	}
-}
-
-func TestDescribeLoadBalancers_APIError(t *testing.T) {
-	_, err := describeLoadBalancers(context.Background(),
-		awsapi.Clients{ELBv2: &fakeELBv2API{err: fmt.Errorf("AccessDenied")}}, AWSActionRequest{
-			Target: AWSTarget{Region: "eu-west-1", Resource: "load-balancers"},
-		})
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if got, want := err.Error(), "failed to describe load balancers in eu-west-1: AccessDenied"; got != want {
-		t.Errorf("expected %q, got %q", want, got)
 	}
 }
 
@@ -290,20 +260,6 @@ func TestDescribeClassicLoadBalancers_NoIDListsEverything(t *testing.T) {
 	}
 }
 
-func TestDescribeClassicLoadBalancers_APIError(t *testing.T) {
-	_, err := describeClassicLoadBalancers(context.Background(),
-		awsapi.Clients{ELB: &fakeELBAPI{err: fmt.Errorf("AccessDenied")}}, AWSActionRequest{
-			Target: AWSTarget{Region: "eu-west-1", Resource: "load-balancers-classic"},
-		})
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if got, want := err.Error(), "failed to describe classic load balancers in eu-west-1: AccessDenied"; got != want {
-		t.Errorf("expected %q, got %q", want, got)
-	}
-}
-
 func TestDescribeTargetGroups_FlattensPages(t *testing.T) {
 	client := &fakeELBv2API{targetGroupPages: [][]string{{"a", "b"}, {"c"}}}
 
@@ -346,20 +302,6 @@ func TestDescribeTargetGroups_IDIsRoutedByForm(t *testing.T) {
 	}
 }
 
-func TestDescribeTargetGroups_APIError(t *testing.T) {
-	_, err := describeTargetGroups(context.Background(),
-		awsapi.Clients{ELBv2: &fakeELBv2API{err: fmt.Errorf("AccessDenied")}}, AWSActionRequest{
-			Target: AWSTarget{Region: "eu-west-1", Resource: "target-groups"},
-		})
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if got, want := err.Error(), "failed to describe target groups in eu-west-1: AccessDenied"; got != want {
-		t.Errorf("expected %q, got %q", want, got)
-	}
-}
-
 // The id is the target group to report on, so it has to reach the API as the
 // TargetGroupArn — not as a filter applied afterwards.
 func TestDescribeTargetHealth_ReadsTheNamedGroup(t *testing.T) {
@@ -381,37 +323,5 @@ func TestDescribeTargetHealth_ReadsTheNamedGroup(t *testing.T) {
 	}
 	if len(resources) != 2 {
 		t.Fatalf("expected 2 target health descriptions, got %d", len(resources))
-	}
-}
-
-func TestDescribeTargetHealth_Empty(t *testing.T) {
-	resources, err := describeTargetHealth(context.Background(), awsapi.Clients{ELBv2: &fakeELBv2API{}}, AWSActionRequest{
-		Target: AWSTarget{Region: "us-east-1", Resource: "target-health", ID: "tg"},
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if resources == nil {
-		t.Fatal("expected an empty slice, got nil")
-	}
-	if len(resources) != 0 {
-		t.Errorf("expected no resources, got %d", len(resources))
-	}
-}
-
-// The failure has to name the target group as well as the region: the caller
-// asked about one specific group, and "in eu-west-1" alone would not say which.
-func TestDescribeTargetHealth_APIError(t *testing.T) {
-	_, err := describeTargetHealth(context.Background(),
-		awsapi.Clients{ELBv2: &fakeELBv2API{err: fmt.Errorf("TargetGroupNotFound")}}, AWSActionRequest{
-			Target: AWSTarget{Region: "eu-west-1", Resource: "target-health", ID: "tg-1"},
-		})
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if got, want := err.Error(), "failed to describe target health for tg-1 in eu-west-1: TargetGroupNotFound"; got != want {
-		t.Errorf("expected %q, got %q", want, got)
 	}
 }

@@ -219,23 +219,16 @@ func Load(configFilePath string) (*Config, error) {
 		return nil, err
 	}
 
-	envAuthPolicy := getEnv("ROSA_TA_AUTH", "")
-	authPolicy := EnabledAuthPolicy
-	if len(envAuthPolicy) > 0 {
-		switch envAuthPolicy {
-		case string(EnabledAuthPolicy):
-			authPolicy = EnabledAuthPolicy
-		case string(DisabledAuthPolicy):
-			authPolicy = DisabledAuthPolicy
-		case string(OcmConfigAuthPolicy):
-			authPolicy = OcmConfigAuthPolicy
-		default:
-			return nil, fmt.Errorf("invalid ROSA_TA_AUTH value: %s", envAuthPolicy)
-		}
-	} else {
+	authPolicy := AuthPolicy(getEnv("ROSA_TA_AUTH", ""))
+	switch authPolicy {
+	case EnabledAuthPolicy, DisabledAuthPolicy, OcmConfigAuthPolicy:
+	case "":
+		authPolicy = EnabledAuthPolicy
 		if !getBoolEnv("ROSA_TA_ENABLE_AUTH", true) {
 			authPolicy = DisabledAuthPolicy
 		}
+	default:
+		return nil, fmt.Errorf("invalid ROSA_TA_AUTH value: %s", authPolicy)
 	}
 
 	// A nonempty override that parses to no entries (e.g. "," or " ") must not
@@ -383,21 +376,20 @@ func getDurationEnv(key string, defaultValue time.Duration) time.Duration {
 	return defaultValue
 }
 
-// getPositiveIntEnv gets an integer environment variable with a default
-// value, falling back to the default when the parsed value is not positive
-// (e.g. a misconfigured worker concurrency of 0).
+// getPositiveIntEnv falls back to the default when the parsed value is not
+// positive (e.g. a misconfigured worker concurrency of 0).
 func getPositiveIntEnv(key string, defaultValue int) int {
-	if v := getIntEnv(key, defaultValue); v > 0 {
-		return v
-	}
-	return defaultValue
+	return positiveOr(getIntEnv(key, defaultValue), defaultValue)
 }
 
-// getPositiveDurationEnv gets a duration environment variable with a default
-// value, falling back to the default when the parsed value is not positive
-// (time.NewTicker panics on a non-positive duration).
+// getPositiveDurationEnv falls back to the default when the parsed value is
+// not positive (time.NewTicker panics on a non-positive duration).
 func getPositiveDurationEnv(key string, defaultValue time.Duration) time.Duration {
-	if v := getDurationEnv(key, defaultValue); v > 0 {
+	return positiveOr(getDurationEnv(key, defaultValue), defaultValue)
+}
+
+func positiveOr[T int | time.Duration](v, defaultValue T) T {
+	if v > 0 {
 		return v
 	}
 	return defaultValue

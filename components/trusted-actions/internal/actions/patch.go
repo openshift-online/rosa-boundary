@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
@@ -23,16 +22,7 @@ func (p *PatchAction) Name() string      { return "patch" }
 func (p *PatchAction) UsesPodExec() bool { return false }
 
 func (p *PatchAction) RequiredRBAC(target ResourceTarget) []backplane.RBACRule {
-	rule := backplane.RBACRule{
-		Namespace: target.Namespace,
-		APIGroups: []string{target.Group},
-		Resources: []string{target.Resource},
-		Verbs:     []string{"patch"},
-	}
-	if target.Name != "" {
-		rule.ResourceNames = []string{target.Name}
-	}
-	return []backplane.RBACRule{rule}
+	return []backplane.RBACRule{targetRule(target, "patch")}
 }
 
 func (p *PatchAction) Execute(ctx context.Context, clients KubeClients, req KubeActionRequest) (*ActionResult, error) {
@@ -45,13 +35,7 @@ func (p *PatchAction) Execute(ctx context.Context, clients KubeClients, req Kube
 		return nil, fmt.Errorf("patch action requires 'patch' parameter with JSON merge patch body")
 	}
 
-	gvr := schema.GroupVersionResource{
-		Group:    req.Target.Group,
-		Version:  req.Target.Version,
-		Resource: req.Target.Resource,
-	}
-
-	rc, err := resourceClient(clients, gvr, req.Target)
+	rc, err := resourceClient(clients, req.Target)
 	if err != nil {
 		return nil, err
 	}

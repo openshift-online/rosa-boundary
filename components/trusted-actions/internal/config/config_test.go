@@ -161,57 +161,25 @@ func TestGetPositiveDurationEnv(t *testing.T) {
 }
 
 func TestGetStringSliceEnv(t *testing.T) {
-	t.Run("basic", func(t *testing.T) {
-		t.Setenv("TEST_GET_STRING_SLICE_ENV", "a,b,c")
-		got := getStringSliceEnv("TEST_GET_STRING_SLICE_ENV", nil)
-		want := []string{"a", "b", "c"}
-		if len(got) != len(want) {
-			t.Fatalf("getStringSliceEnv() = %v, want %v", got, want)
-		}
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("getStringSliceEnv()[%d] = %q, want %q", i, got[i], want[i])
+	tests := []struct {
+		name, key, value string
+		def, want        []string
+	}{
+		{"basic", "TEST_GET_STRING_SLICE_ENV", "a,b,c", nil, []string{"a", "b", "c"}},
+		{"trimmed", "TEST_GET_STRING_SLICE_ENV", " a , b ", nil, []string{"a", "b"}},
+		{"empties dropped", "TEST_GET_STRING_SLICE_ENV", "a,,b", nil, []string{"a", "b"}},
+		{"unset", "TEST_GET_STRING_SLICE_ENV_UNSET", "", []string{"x", "y"}, []string{"x", "y"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.value != "" {
+				t.Setenv(tc.key, tc.value)
 			}
-		}
-	})
-	t.Run("trimmed", func(t *testing.T) {
-		t.Setenv("TEST_GET_STRING_SLICE_ENV", " a , b ")
-		got := getStringSliceEnv("TEST_GET_STRING_SLICE_ENV", nil)
-		want := []string{"a", "b"}
-		if len(got) != len(want) {
-			t.Fatalf("getStringSliceEnv() = %v, want %v", got, want)
-		}
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("getStringSliceEnv()[%d] = %q, want %q", i, got[i], want[i])
+			if got := getStringSliceEnv(tc.key, tc.def); !slices.Equal(got, tc.want) {
+				t.Errorf("getStringSliceEnv() = %v, want %v", got, tc.want)
 			}
-		}
-	})
-	t.Run("empties dropped", func(t *testing.T) {
-		t.Setenv("TEST_GET_STRING_SLICE_ENV", "a,,b")
-		got := getStringSliceEnv("TEST_GET_STRING_SLICE_ENV", nil)
-		want := []string{"a", "b"}
-		if len(got) != len(want) {
-			t.Fatalf("getStringSliceEnv() = %v, want %v", got, want)
-		}
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("getStringSliceEnv()[%d] = %q, want %q", i, got[i], want[i])
-			}
-		}
-	})
-	t.Run("unset", func(t *testing.T) {
-		def := []string{"x", "y"}
-		got := getStringSliceEnv("TEST_GET_STRING_SLICE_ENV_UNSET", def)
-		if len(got) != len(def) {
-			t.Fatalf("getStringSliceEnv() = %v, want %v", got, def)
-		}
-		for i := range def {
-			if got[i] != def[i] {
-				t.Errorf("getStringSliceEnv()[%d] = %q, want %q", i, got[i], def[i])
-			}
-		}
-	})
+		})
+	}
 }
 
 func TestReadConfigFile_Defaults(t *testing.T) {
@@ -510,104 +478,51 @@ func TestLoad_AllowedClusterRegionsEnvBlankEntriesAllowedWithoutFileValue(t *tes
 // loader treats empty as unset) leaves the file value in place — a key that
 // failed that last case would make the file silently unusable whenever the
 // env var exists-but-is-empty.
-func TestLoad_OCMBackplaneFromFile(t *testing.T) {
-	clearLoadEnv(t)
-	path := filepath.Join(t.TempDir(), "c.yaml")
-	content := "ocm:\n" +
-		"  base_url: https://ocm.example.com\n" +
-		"  client_id: ocm-client\n" +
-		"backplane:\n" +
-		"  base_url: https://backplane.example.com\n" +
-		"  client_id: backplane-client\n"
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	cfg, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	if cfg.OCMBaseURL != "https://ocm.example.com" {
-		t.Errorf("OCMBaseURL = %q, want file value", cfg.OCMBaseURL)
-	}
-	if cfg.OCMClientID != "ocm-client" {
-		t.Errorf("OCMClientID = %q, want file value", cfg.OCMClientID)
-	}
-	if cfg.BackplaneURL != "https://backplane.example.com" {
-		t.Errorf("BackplaneURL = %q, want file value", cfg.BackplaneURL)
-	}
-	if cfg.BackplaneClientID != "backplane-client" {
-		t.Errorf("BackplaneClientID = %q, want file value", cfg.BackplaneClientID)
-	}
-}
-
-func TestLoad_OCMBackplaneEnvOverridesFile(t *testing.T) {
-	clearLoadEnv(t)
-	path := filepath.Join(t.TempDir(), "c.yaml")
-	content := "ocm:\n" +
-		"  base_url: https://ocm.example.com\n" +
-		"  client_id: ocm-client\n" +
-		"backplane:\n" +
-		"  base_url: https://backplane.example.com\n" +
-		"  client_id: backplane-client\n"
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	t.Setenv("ROSA_TA_OCM_BASE_URL", "https://ocm-env.example.com")
-	t.Setenv("ROSA_TA_OCM_CLIENT_ID", "ocm-env-client")
-	t.Setenv("ROSA_TA_BACKPLANE_URL", "https://backplane-env.example.com")
-	t.Setenv("ROSA_TA_BACKPLANE_CLIENT_ID", "backplane-env-client")
-
-	cfg, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	if cfg.OCMBaseURL != "https://ocm-env.example.com" {
-		t.Errorf("OCMBaseURL = %q, want env value", cfg.OCMBaseURL)
-	}
-	if cfg.OCMClientID != "ocm-env-client" {
-		t.Errorf("OCMClientID = %q, want env value", cfg.OCMClientID)
-	}
-	if cfg.BackplaneURL != "https://backplane-env.example.com" {
-		t.Errorf("BackplaneURL = %q, want env value", cfg.BackplaneURL)
-	}
-	if cfg.BackplaneClientID != "backplane-env-client" {
-		t.Errorf("BackplaneClientID = %q, want env value", cfg.BackplaneClientID)
-	}
-}
-
+//
 // clearLoadEnv sets the vars to "" rather than unsetting them, which is also
-// how an empty-but-present env var reaches getEnv — so this doubles as the
-// empty-env-var case: the file value must survive.
-func TestLoad_OCMBackplaneEmptyEnvFallsBackToFile(t *testing.T) {
-	clearLoadEnv(t)
-	path := filepath.Join(t.TempDir(), "c.yaml")
-	content := "ocm:\n" +
-		"  base_url: https://ocm.example.com\n" +
-		"  client_id: ocm-client\n" +
-		"backplane:\n" +
-		"  base_url: https://backplane.example.com\n" +
-		"  client_id: backplane-client\n"
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
+// how an empty-but-present env var reaches getEnv — so the file cases double
+// as the empty-env-var case: the file value must survive.
+func TestLoad_OCMBackplaneFileAndEnv(t *testing.T) {
+	fromFile := [4]string{"https://ocm.example.com", "ocm-client", "https://backplane.example.com", "backplane-client"}
+	fromEnv := [4]string{"https://ocm-env.example.com", "ocm-env-client", "https://backplane-env.example.com", "backplane-env-client"}
+	tests := []struct {
+		name string
+		env  bool
+		want [4]string
+	}{
+		{"FromFile", false, fromFile},
+		{"EnvOverridesFile", true, fromEnv},
+		{"EmptyEnvFallsBackToFile", false, fromFile},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			clearLoadEnv(t)
+			path := filepath.Join(t.TempDir(), "c.yaml")
+			content := "ocm:\n" +
+				"  base_url: https://ocm.example.com\n" +
+				"  client_id: ocm-client\n" +
+				"backplane:\n" +
+				"  base_url: https://backplane.example.com\n" +
+				"  client_id: backplane-client\n"
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatalf("WriteFile() error = %v", err)
+			}
+			if tc.env {
+				t.Setenv("ROSA_TA_OCM_BASE_URL", fromEnv[0])
+				t.Setenv("ROSA_TA_OCM_CLIENT_ID", fromEnv[1])
+				t.Setenv("ROSA_TA_BACKPLANE_URL", fromEnv[2])
+				t.Setenv("ROSA_TA_BACKPLANE_CLIENT_ID", fromEnv[3])
+			}
 
-	cfg, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	if cfg.OCMBaseURL != "https://ocm.example.com" {
-		t.Errorf("OCMBaseURL = %q, want file value with empty env", cfg.OCMBaseURL)
-	}
-	if cfg.OCMClientID != "ocm-client" {
-		t.Errorf("OCMClientID = %q, want file value with empty env", cfg.OCMClientID)
-	}
-	if cfg.BackplaneURL != "https://backplane.example.com" {
-		t.Errorf("BackplaneURL = %q, want file value with empty env", cfg.BackplaneURL)
-	}
-	if cfg.BackplaneClientID != "backplane-client" {
-		t.Errorf("BackplaneClientID = %q, want file value with empty env", cfg.BackplaneClientID)
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			got := [4]string{cfg.OCMBaseURL, cfg.OCMClientID, cfg.BackplaneURL, cfg.BackplaneClientID}
+			if got != tc.want {
+				t.Errorf("OCMBaseURL, OCMClientID, BackplaneURL, BackplaneClientID = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

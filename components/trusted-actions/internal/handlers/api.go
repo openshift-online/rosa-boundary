@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/go-chi/render"
 	"github.com/oapi-codegen/runtime/types"
@@ -159,49 +160,13 @@ func (h *APIHandler) ListAuditEntries(w http.ResponseWriter, r *http.Request, pa
 		Target: params.Target,
 	}
 
-	if params.Operator != nil {
-		filter.Operator = params.Operator
-	}
-	if params.Method != nil {
-		m := string(*params.Method)
-		filter.Method = &m
-	}
-	if params.ApprovalState != nil {
-		a := string(*params.ApprovalState)
-		filter.ApprovalState = &a
-	}
+	filter.Operator = params.Operator
+	filter.Method = stringPtr(params.Method)
+	filter.ApprovalState = stringPtr(params.ApprovalState)
 
-	// Resolve effective limit first (store default: 50)
-	effectiveLimit := 50
-	if params.Limit != nil {
-		effectiveLimit = *params.Limit
-	}
-	filter.Limit = effectiveLimit
-
-	// Validate and compute offset
-	if params.Page != nil {
-		page := *params.Page
-		if page < 1 {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page must be >= 1, got %d", page))
-			return
-		}
-		if page > 1 {
-			// Check for overflow: (page-1) * effectiveLimit
-			if page-1 > (1<<31-1)/effectiveLimit {
-				h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page %d too large", page))
-				return
-			}
-			filter.Offset = (page - 1) * effectiveLimit
-		}
-	}
-
-	if params.Since != nil {
-		t, err := timefilter.ParseSince(*params.Since)
-		if err != nil {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
-			return
-		}
-		filter.Since = t
+	var ok bool
+	if filter.Limit, filter.Offset, filter.Since, ok = h.pageFilter(w, r, params.Limit, params.Page, params.Since, 50); !ok {
+		return
 	}
 
 	result, err := h.store.ListAuditEntries(r.Context(), filter)
@@ -236,25 +201,11 @@ func (h *APIHandler) ListExecutions(w http.ResponseWriter, r *http.Request, para
 		Target: params.Target,
 	}
 
-	if params.Operator != nil {
-		filter.Operator = params.Operator
-	}
-	if params.Status != nil {
-		s := string(*params.Status)
-		filter.Status = &s
-	}
-	if params.Scope != nil {
-		s := string(*params.Scope)
-		filter.Scope = &s
-	}
-	if params.Type != nil {
-		t := string(*params.Type)
-		filter.Type = &t
-	}
-	if params.ApprovalState != nil {
-		a := string(*params.ApprovalState)
-		filter.ApprovalState = &a
-	}
+	filter.Operator = params.Operator
+	filter.Status = stringPtr(params.Status)
+	filter.Scope = stringPtr(params.Scope)
+	filter.Type = stringPtr(params.Type)
+	filter.ApprovalState = stringPtr(params.ApprovalState)
 	if params.DryRun != nil {
 		b := *params.DryRun == openapi.ListExecutionsParamsDryRunTrue
 		filter.DryRun = &b
@@ -264,37 +215,9 @@ func (h *APIHandler) ListExecutions(w http.ResponseWriter, r *http.Request, para
 		filter.Force = &b
 	}
 
-	// Resolve effective limit first (store default: 20)
-	effectiveLimit := 20
-	if params.Limit != nil {
-		effectiveLimit = *params.Limit
-	}
-	filter.Limit = effectiveLimit
-
-	// Validate and compute offset
-	if params.Page != nil {
-		page := *params.Page
-		if page < 1 {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page must be >= 1, got %d", page))
-			return
-		}
-		if page > 1 {
-			// Check for overflow: (page-1) * effectiveLimit
-			if page-1 > (1<<31-1)/effectiveLimit {
-				h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page %d too large", page))
-				return
-			}
-			filter.Offset = (page - 1) * effectiveLimit
-		}
-	}
-
-	if params.Since != nil {
-		t, err := timefilter.ParseSince(*params.Since)
-		if err != nil {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
-			return
-		}
-		filter.Since = t
+	var ok bool
+	if filter.Limit, filter.Offset, filter.Since, ok = h.pageFilter(w, r, params.Limit, params.Page, params.Since, 20); !ok {
+		return
 	}
 
 	result, err := h.store.ListExecutions(r.Context(), filter)
@@ -389,6 +312,48 @@ func (h *APIHandler) GetExecutionOutput(w http.ResponseWriter, r *http.Request, 
 }
 
 // Helper functions
+
+func stringPtr[T ~string](v *T) *string {
+	if v == nil {
+		return nil
+	}
+	s := string(*v)
+	return &s
+}
+
+// pageFilter resolves the list limit (defaultLimit when unset), the offset of
+// the requested 1-based page, and the since filter. It responds with 400 and
+// reports false when the page or since parameter is invalid.
+func (h *APIHandler) pageFilter(w http.ResponseWriter, r *http.Request, limitParam, pageParam *int, sinceParam *string, defaultLimit int) (limit, offset int, since *time.Time, ok bool) {
+	limit = defaultLimit
+	if limitParam != nil {
+		limit = *limitParam
+	}
+	if pageParam != nil {
+		page := *pageParam
+		if page < 1 {
+			h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page must be >= 1, got %d", page))
+			return 0, 0, nil, false
+		}
+		if page > 1 {
+			// Check for overflow: (page-1) * limit
+			if page-1 > (1<<31-1)/limit {
+				h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page %d too large", page))
+				return 0, 0, nil, false
+			}
+			offset = (page - 1) * limit
+		}
+	}
+	if sinceParam != nil {
+		t, err := timefilter.ParseSince(*sinceParam)
+		if err != nil {
+			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
+			return 0, 0, nil, false
+		}
+		since = t
+	}
+	return limit, offset, since, true
+}
 
 func (h *APIHandler) respondError(w http.ResponseWriter, r *http.Request, status int, message string, err error) {
 	h.logger.WithError(err).Error(message)

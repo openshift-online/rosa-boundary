@@ -69,7 +69,6 @@ func TestCommandAliasBoundaries(t *testing.T) {
 	}{
 		{[]string{"session", "stop"}, "missing required argument"},
 		{[]string{"sessions", "stop", "one", "two", "--all"}, "--all cannot be combined with a session ID"},
-		{[]string{"investigation", "stop", "cluster", "investigation"}, "leaves the investigation open"},
 		{[]string{"investigation", "start", "cluster"}, "unknown command"},
 		{[]string{"sessions", "storp", "task"}, "unknown command"},
 	} {
@@ -84,6 +83,32 @@ func TestCommandAliasBoundaries(t *testing.T) {
 	_, stderr, status := runAliasCLI(nil, "session", "exec", "--help", "task", "--", "sessions", "start", "stop")
 	if status != 0 || stderr != "" {
 		t.Errorf("canonical exec: status %d, stderr %q", status, stderr)
+	}
+}
+
+func TestInvestigationStopRejection(t *testing.T) {
+	for _, group := range []string{"investigation", "investigations"} {
+		stdout, err := runTestCLI(t, group, "stop", "cluster", "investigation")
+		if err == nil || stdout != "" ||
+			!strings.Contains(err.Error(), `unknown command "stop" for "rosa-boundary investigation"`) ||
+			!strings.Contains(err.Error(), "'rosa-boundary session close <session-id>' leaves the investigation open") ||
+			!strings.Contains(err.Error(), "'rosa-boundary investigation close <cluster-id> <investigation-id>' closes the workspace") {
+			t.Errorf("%s stop: stdout %q, error %v", group, stdout, err)
+		}
+	}
+}
+
+func TestCommandGroupRejectsAnnotatedSpelling(t *testing.T) {
+	group := commandGroup("example", "Example commands")
+	group.Annotations = map[string]string{
+		"rosa-boundary/rejected-subcommand/archive": "use 'example export' instead",
+	}
+	err := group.ValidateArgs([]string{"archive"})
+	if err == nil || !strings.Contains(err.Error(), `unknown command "archive" for "example": use 'example export' instead`) {
+		t.Errorf("annotated spelling: %v", err)
+	}
+	if err := group.ValidateArgs([]string{"archiv"}); err == nil || strings.Contains(err.Error(), "example export") {
+		t.Errorf("unknown spelling should retain the ordinary error: %v", err)
 	}
 }
 

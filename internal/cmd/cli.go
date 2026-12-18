@@ -179,8 +179,21 @@ func checkRoleAccounts(accountID string, roles map[string]string) error {
 	return nil
 }
 
+const rejectedSubcommandPrefix = "rosa-boundary/rejected-subcommand/"
+
 func commandGroup(use, short string) *cobra.Command {
-	return &cobra.Command{Use: use, Short: short, Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+	return &cobra.Command{Use: use, Short: short, Args: commandArgs(validateGroupArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+}
+
+// Group annotations supply specific guidance for exact rejected subcommands.
+func validateGroupArgs(cmd *cobra.Command, args []string) error {
+	if err := cobra.NoArgs(cmd, args); err != nil {
+		if guidance, ok := cmd.Annotations[rejectedSubcommandPrefix+args[0]]; ok {
+			return fmt.Errorf("%w: %s", err, guidance)
+		}
+		return err
+	}
+	return nil
 }
 
 func commandLeaf(use, short string, args cobra.PositionalArgs, run func(*cobra.Command, []string) error) *cobra.Command {
@@ -294,12 +307,9 @@ func buildLoginCommand() *cobra.Command {
 func buildInvestigationCommand() *cobra.Command {
 	group := commandGroup("investigation", "Manage investigation workspaces")
 	group.Aliases = []string{"investigations"}
-	group.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
-		if len(args) > 0 && args[0] == "stop" {
-			return fmt.Errorf("unknown command %q for %q: 'rosa-boundary session close <session-id>' leaves the investigation open; 'rosa-boundary investigation close <cluster-id> <investigation-id>' closes the workspace", args[0], cmd.CommandPath())
-		}
-		return cobra.NoArgs(cmd, args)
-	})
+	group.Annotations = map[string]string{
+		rejectedSubcommandPrefix + "stop": "'rosa-boundary session close <session-id>' leaves the investigation open; 'rosa-boundary investigation close <cluster-id> <investigation-id>' closes the workspace",
+	}
 	create := commandLeaf("create <cluster-id>", "Create an investigation without starting a session", nonEmptyArgs(1), func(cmd *cobra.Command, args []string) error {
 		createClusterID, createInvestigationID, createOutputFormat = args[0], flagString(cmd, "investigation-id"), flagString(cmd, "output")
 		return runCreateInvestigation(cmd, nil)

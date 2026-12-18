@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,7 +63,55 @@ func TestSkillPrintsMarkdownOffline(t *testing.T) {
 	if out, err := runTestCLI(t, "skill", "extra"); err == nil || out != "" {
 		t.Fatalf("skill must reject unexpected arguments: stdout=%q, err=%v", out, err)
 	}
+	if out, err := runTestCLI(t, "skill", "-o", "-"); err != nil || out != agentSkill {
+		t.Fatalf("expected -o - to print the embedded skill: %v", err)
+	}
 	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
 		t.Fatalf("skill must not write files: %v, err=%v", entries, err)
+	}
+}
+
+func TestSkillWritesToExplicitPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Chdir(t.TempDir())
+	path := filepath.Join(".agents", "skills", "rosa-boundary", "SKILL.md")
+
+	out, err := runTestCLI(t, "--profile", "not-configured", "skill", "--output", path)
+	if err != nil || out != "" {
+		t.Fatalf("expected a quiet file write: stdout=%q, err=%v", out, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != agentSkill {
+		t.Fatalf("expected embedded skill at %s: %v", path, err)
+	}
+	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
+		t.Fatalf("expected no writes to home: %v, err=%v", entries, err)
+	}
+}
+
+func TestSkillDoesNotOverwriteExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKILL.md")
+	const original = "locally customized skill"
+	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runTestCLI(t, "skill", "-o", path); !errors.Is(err, os.ErrExist) || out != "" {
+		t.Fatalf("expected existing-file error: stdout=%q, err=%v", out, err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != original {
+		t.Fatalf("expected existing file to be unchanged: %v", err)
+	}
+}
+
+func TestSkillUsesSamePathForDirectoryAndFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	path := "missing" + string(os.PathSeparator) + ".." + string(os.PathSeparator) + "SKILL.md"
+	if out, err := runTestCLI(t, "skill", "-o", path); err != nil || out != "" {
+		t.Fatalf("expected a quiet file write: stdout=%q, err=%v", out, err)
+	}
+	if data, err := os.ReadFile("SKILL.md"); err != nil || string(data) != agentSkill {
+		t.Fatalf("expected embedded skill at cleaned path: %v", err)
 	}
 }

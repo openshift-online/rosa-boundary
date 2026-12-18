@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/user"
 	"strings"
 	"testing"
 
@@ -168,14 +169,14 @@ func TestExecSessionPropagatesPluginFailure(t *testing.T) {
 
 // TestExecSessionEvaluatesWrappedLine runs the wrapped argv exactly as the
 // container's exec agent would after shlex-splitting the wire string:
-// bash -c <script>. On hosts without runuser (macOS dev), the bash part
-// runs directly; the variable must still expand to the real hostname.
+// bash -c <script>. Where runuser cannot switch to sre, the bash part runs
+// directly; the variable must still expand to the real hostname.
 func TestExecSessionEvaluatesWrappedLine(t *testing.T) {
 	// Use the single-word form so the script token is the verbatim command
 	// line the container's shell will evaluate.
 	argv := execWrapArgs([]string{"echo $HOSTNAME"})
-	if _, err := exec.LookPath(argv[0]); err != nil {
-		argv = argv[4:] // macOS dev hosts lack runuser; run the bash part.
+	if !canRunAs(argv[0], argv[2]) {
+		argv = argv[4:] // runuser -u sre -- is container-only; run the bash part.
 	}
 	var out bytes.Buffer
 	c := exec.Command(argv[0], argv[1:]...)
@@ -216,4 +217,15 @@ func shellWords(t *testing.T, line string) []string {
 func shlexSplit(t *testing.T, line string) []string {
 	t.Helper()
 	return shellWords(t, line)
+}
+
+// canRunAs reports whether runner can switch to name here. runuser needs root
+// and an existing account, which only the container provides: macOS and CI
+// images lack runuser, and Linux dev hosts have it but run tests unprivileged.
+func canRunAs(runner, name string) bool {
+	if _, err := exec.LookPath(runner); err != nil || os.Geteuid() != 0 {
+		return false
+	}
+	_, err := user.Lookup(name)
+	return err == nil
 }

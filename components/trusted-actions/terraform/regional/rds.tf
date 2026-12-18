@@ -34,6 +34,7 @@ resource "aws_rds_cluster" "main" {
 
   iam_database_authentication_enabled = true
 
+
   db_subnet_group_name   = aws_db_subnet_group.main[0].name
   vpc_security_group_ids = [aws_security_group.aurora[0].id]
 

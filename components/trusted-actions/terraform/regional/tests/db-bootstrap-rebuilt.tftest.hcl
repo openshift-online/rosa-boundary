@@ -14,6 +14,7 @@ mock_provider "aws" {
   mock_resource "aws_rds_cluster" {
     defaults = {
       cluster_resource_id = "cluster-RRRRRRRRRRRRRRRRRRRRRRRRRRR"
+      arn                 = "arn:aws:rds:us-east-1:123456789012:cluster:rosa-trusted-actions"
       endpoint            = "rosa-trusted-actions.cluster.us-east-1.rds.amazonaws.com"
       port                = 5432
       master_user_secret  = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-RRRRRRRRRRRRRRRRRRRRRRRRRRR-AAAAAA" }]
@@ -94,7 +95,6 @@ variables {
 
   enable_aurora              = true
   db_bootstrap_enabled       = true
-  db_bootstrap_lambda_image  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
   db_bootstrap_desired_count = 0
 }
 
@@ -111,12 +111,16 @@ run "rebuilt_database_retriggers_invocation" {
 
     values = {
       cluster_resource_id = "cluster-SSSSSSSSSSSSSSSSSSSSSSSSSSS"
+      arn                 = "arn:aws:rds:us-east-1:123456789012:cluster:rosa-trusted-actions-rebuilt"
       master_user_secret  = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-SSSSSSSSSSSSSSSSSSSSSSSSSSS-BBBBBB" }]
     }
   }
 
   assert {
-    condition     = local.db_cluster_resource_id == "cluster-SSSSSSSSSSSSSSSSSSSSSSSSSSS"
-    error_message = "A replaced cluster yields a new resource ID, which feeds the invocation's cluster_resource_id trigger (bootstrap.tf) — the re-run therefore happens before the service can start against the rebuilt database."
+    condition = (
+      local.db_cluster_resource_id == "cluster-SSSSSSSSSSSSSSSSSSSSSSSSSSS" &&
+      aws_lambda_invocation.db_bootstrap[0].triggers.cluster_resource_id == "cluster-SSSSSSSSSSSSSSSSSSSSSSSSSSS"
+    )
+    error_message = "A replacement cluster changes the invocation's cluster_resource_id trigger, rerunning bootstrap before the service starts against the rebuilt database."
   }
 }

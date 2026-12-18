@@ -37,9 +37,11 @@ var (
 
 func buildAuditCommand() *cobra.Command {
 	audit := commandGroup("audit", "Read Boundary evidence using your AWS credentials (no Boundary login)")
+	audit.Aliases = []string{"audits"}
 	audit.PersistentFlags().String("stage", "", "Boundary deployment: dev, stage, prod, or an alias (production/prd, staging/stg; detected from the account and region if omitted)")
 	audit.PersistentFlags().String("region", "", "AWS region override (defaults to the selected Boundary profile's region)")
 	artifacts := commandLeaf("artifacts", "Download reaper close evidence or task escrow", cobra.NoArgs, runAuditArtifacts)
+	artifacts.Aliases = []string{"artifact"}
 	artifacts.Flags().String("cluster-id", "", "ROSA cluster ID")
 	artifacts.Flags().String("investigation-id", "", "Investigation ID")
 	artifacts.Flags().Bool("task-escrow", false, "Download task attempts instead of investigation close evidence")
@@ -50,12 +52,14 @@ func buildAuditCommand() *cobra.Command {
 	artifacts.Flags().String("resume", "", "Resume task escrow in the private directory printed by the interrupted download")
 	artifacts.Flags().Bool("yes", false, "Approve task escrow download without prompting")
 	logs := commandLeaf("logs", "Download correlated CloudWatch log events as JSON Lines", cobra.NoArgs, runAuditLogs)
+	logs.Aliases = []string{"log"}
 	logs.Flags().String("investigation-id", "", "Investigation ID (Lambda log message match)")
 	logs.Flags().String("task-id", "", "ECS task ID (container streams and Lambda messages)")
 	logs.Flags().String("session-id", "", "Confirmed ECS Exec session ID for the selected task (transcript stream)")
 	logs.Flags().String("group", "all", "Log source: sessions, container, lambda, or all")
 	logs.Flags().String("out", "", "Parent directory for a new private download directory")
 	metrics := commandLeaf("metrics", "Query Boundary CloudWatch metrics", cobra.NoArgs, runAuditMetrics)
+	metrics.Aliases = []string{"metric"}
 	for _, cmd := range []*cobra.Command{logs, metrics} {
 		cmd.Flags().String("since", "", "Start (RFC3339 or duration ago; default 1h before --until)")
 		cmd.Flags().String("until", "", "End (RFC3339 or duration ago; default now)")

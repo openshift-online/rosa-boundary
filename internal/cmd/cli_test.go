@@ -291,18 +291,6 @@ func TestConfigureOCMAutoRenewRequiresSessionID(t *testing.T) {
 	}
 }
 
-func TestSessionOldVerbsRejectedWithMigrationGuidance(t *testing.T) {
-	for _, tc := range []struct{ old, replacement string }{
-		{"start", "create"},
-		{"stop", "close"},
-	} {
-		_, err := runTestCLI(t, "session", tc.old, "task")
-		if err == nil || !strings.Contains(err.Error(), "no longer supported") || !strings.Contains(err.Error(), "session "+tc.replacement) {
-			t.Errorf("session %s: expected rejection with %s guidance, got %v", tc.old, tc.replacement, err)
-		}
-	}
-}
-
 func TestSessionLifecycleHelpKeepsFlagsAndSeparation(t *testing.T) {
 	for _, tc := range []struct {
 		verb string

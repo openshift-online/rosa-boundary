@@ -76,6 +76,19 @@ make build-cli
 make install-cli
 ```
 
+The CLI accepts these exact alternate spellings, prints the canonical command
+to stderr, and runs it with the same arguments and flags:
+
+| Also accepted | Canonical spelling |
+| --- | --- |
+| `sessions`, `investigations`, `configs`, `audits` | `session`, `investigation`, `config`, `audit` |
+| `session start`, `session stop`, `session credential` | `session create`, `session close`, `session credentials` |
+| `audit artifact`, `audit log`, `audit metric` | `audit artifacts`, `audit logs`, `audit metrics` |
+| `config list`, `config use` | `config list-profiles`, `config use-profile` |
+
+Aliases can be combined: `sessions stop <session-id>` closes only that session
+and leaves its investigation open. No alias implies `--all` or skips a confirmation.
+
 ### 3. Configure CLI
 
 The CLI stores **named profiles** for Boundary deployments. For managed

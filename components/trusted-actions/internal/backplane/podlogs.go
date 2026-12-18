@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/sirupsen/logrus"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/tools/clientcmd"
 )
 
 var (
@@ -62,15 +60,9 @@ func (b *BackplaneProvider) GetPodLogReader(ctx context.Context, clusterID, acti
 // other KubeconfigProvider methods, the RBAC rules are not enforced: this
 // provider is for local development only.
 func (k *KubeconfigProvider) GetPodLogReader(_ context.Context, clusterID, _ string, rbacRules []RBACRule) (PodLogReader, error) {
-	k.logger.WithFields(logrus.Fields{
-		"cluster_id": clusterID,
-		"kubeconfig": k.kubeconfig,
-		"rbac_rules": len(rbacRules),
-	}).Debug("creating pod log reader from kubeconfig (rbac rules ignored)")
-
-	config, err := clientcmd.BuildConfigFromFlags("", k.kubeconfig)
+	config, err := k.restConfig(clusterID, "pod log reader", rbacRules)
 	if err != nil {
-		return nil, fmt.Errorf("failed to build config from kubeconfig %s: %w", k.kubeconfig, err)
+		return nil, err
 	}
 
 	clientset, err := kubernetes.NewForConfig(config)

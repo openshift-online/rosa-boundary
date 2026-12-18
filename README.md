@@ -62,7 +62,26 @@ $ rta action run <action>
 ## Reference
 
 Use `rosa-boundary --help` and command-specific `--help` for the syntax supported
-by your installed CLI. Use the [docs index](docs/README.md) for maintained
+by your installed CLI. Root help tells AI agents when to run
+`rosa-boundary skill` and read the reusable instructions into context. The
+command prints a standalone Markdown skill with YAML frontmatter to stdout by
+default. It works without authentication or a deployment profile and does not
+change agent configuration.
+
+To install the skill for a project, run this from the project directory:
+
+```bash
+rosa-boundary skill --install
+```
+
+`--install` creates `.agents/skills/rosa-boundary/SKILL.md` relative to the
+current directory. It creates missing parent directories, does not overwrite
+an existing skill, and does not look up a global install location. The
+destination filesystem must support hard links so the command can publish the
+complete file without overwriting. For a custom destination, redirect stdout
+with `rosa-boundary skill > ./boundary-skill.md`.
+
+Use the [docs index](docs/README.md) for maintained
 procedures and [OpenWiki](openwiki/quickstart.md) for an implementation guide
 that links back to current source and tests.
 

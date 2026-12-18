@@ -42,7 +42,7 @@ repos:
         args: ['--maxkb=500']
       - id: check-merge-conflict
   - repo: https://github.com/golangci/golangci-lint
-    rev: v2.15.0
+    rev: v2.16.0
     hooks:
       - id: golangci-lint
         # Use the project Go on PATH instead of a separately cached toolchain.

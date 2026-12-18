@@ -113,6 +113,28 @@ func TestSkillDoesNotOverwriteExistingFile(t *testing.T) {
 	}
 }
 
+func TestSkillReportsCleanupFailureAfterInstall(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKILL.md")
+	err := installAgentSkill(path, func(string) error { return os.ErrPermission })
+	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "installed skill at "+path) {
+		t.Fatalf("expected cleanup error to confirm installation at %s: %v", path, err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != agentSkill {
+		t.Fatalf("expected the published skill to remain intact: %v", err)
+	}
+}
+
+func TestSkillPreservesPublishAndCleanupErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKILL.md")
+	if err := os.WriteFile(path, []byte("existing skill"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := installAgentSkill(path, func(string) error { return os.ErrPermission })
+	if !errors.Is(err, os.ErrExist) || !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected both publish and cleanup errors: %v", err)
+	}
+}
+
 func TestSkillRejectsOutputFlags(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, flag := range []string{"--output", "-o"} {

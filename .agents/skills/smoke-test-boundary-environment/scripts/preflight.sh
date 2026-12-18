@@ -18,11 +18,11 @@ normalize_environment() {
     esac
 }
 
-# Resolve one saved target and check installed capabilities without changing it.
+# Discover saved regions or check one target without changing it.
 main() (
     set -euo pipefail
-    local environment='' profile='' region_filter='' cli profiles row name account saved_env region selected_region
-    local candidates=() key value variable saved help_text
+    local environment='' profile='' region_filter='' cli profiles row name account saved_env region
+    local regions=() candidates=() key value variable saved help_text
     while (($#)); do
         case "$1" in
         --environment | --profile | --region)
@@ -38,7 +38,7 @@ main() (
             shift 2
             ;;
         --help)
-            printf 'Usage: bash preflight.sh --environment ENV [--region REGION] [--profile NAME]\nRead-only and local. Exit 0 means local prerequisites passed, not authorization or live readiness.\n'
+            printf 'Usage: bash preflight.sh --environment ENV [--region REGION [--profile NAME]]\nWithout --region, discover saved regions only. With --region, check local prerequisites, not authorization or live readiness.\n'
             return 0
             ;;
         *)
@@ -51,16 +51,12 @@ main() (
         block '--environment is required'
         return 1
     }
-    command -v python3 >/dev/null || {
-        block 'Python 3 is required for the skill PTY helper.'
+    [[ -z "$profile" || -n "$region_filter" ]] || {
+        block '--profile requires --region; omit both to discover all saved regions.'
         return 1
     }
     cli=$(command -v rosa-boundary) || {
         block 'Boundary CLI not found. Use `make install-cli` to install the CLI from a local checkout, then rerun preflight.'
-        return 1
-    }
-    command -v session-manager-plugin >/dev/null || {
-        block 'Session Manager plugin not found.'
         return 1
     }
     printf 'CLI=%s\n' "$cli"
@@ -77,24 +73,28 @@ main() (
         [[ -z "$profile" || "$name" == "$profile" ]] || continue
         [[ "$(normalize_environment "$saved_env")" == "$environment" ]] || continue
         [[ -z "$region_filter" || "$region" == "$region_filter" ]] || continue
-        candidates+=("$region $name")
+        regions+=("$region")
+        candidates+=("$name")
     done <<<"$profiles"
     [[ ${#candidates[@]} -gt 0 ]] || {
         block 'No saved profile matches the requested environment/profile/region.'
         return 1
     }
-    # Regional profile names are arbitrary: select by saved environment and region.
-    # Without a requested region, use the lexically first region, not the active profile.
-    selected_region=$(printf '%s\n' "${candidates[@]}" | LC_ALL=C sort)
-    selected_region=${selected_region%%$'\n'*}
-    selected_region=${selected_region%% *}
-    local matching_profiles=()
-    for row in "${candidates[@]}"; do
-        [[ "${row%% *}" == "$selected_region" ]] && matching_profiles+=("${row#* }")
-    done
-    candidates=("${matching_profiles[@]}")
+    if [[ -z "$region_filter" ]]; then
+        printf 'TARGET_REGION=%s\n' "${regions[@]}" | LC_ALL=C sort -u
+        printf 'Discovery only. Rerun with --region for each target before signing in.\n'
+        return 0
+    fi
     [[ ${#candidates[@]} -eq 1 ]] || {
-        block "Multiple profiles match region $selected_region. Select --profile NAME; do not use-profile or edit configuration."
+        block "Multiple profiles match region $region_filter. Select --profile NAME; do not use-profile or edit configuration."
+        return 1
+    }
+    command -v python3 >/dev/null || {
+        block 'Python 3 is required for the skill PTY helper.'
+        return 1
+    }
+    command -v session-manager-plugin >/dev/null || {
+        block 'Session Manager plugin not found.'
         return 1
     }
     profile=${candidates[0]}
@@ -140,7 +140,13 @@ main() (
                 return 1
             }
             ;;
-        aws_region) printf 'REGION=%s\n' "$value" ;;
+        aws_region)
+            [[ "$value" == "$region_filter" ]] || {
+                block 'Saved region mismatch'
+                return 1
+            }
+            printf 'REGION=%s\n' "$value"
+            ;;
         ocm_url)
             case "$value" in
             https://api.openshift.com | https://api.stage.openshift.com | https://api.integration.openshift.com) ;;

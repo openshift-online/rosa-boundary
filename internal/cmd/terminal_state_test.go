@@ -93,9 +93,6 @@ func TestNoTerminalSettingsAreRestoredWithoutAReadableTerminal(t *testing.T) {
 	}
 }
 
-// session-manager-plugin leaves the terminal configured for the remote shell.
-// The close prompt runs on the same terminal afterwards, so the settings must
-// be back before the attachment call returns, however the session ended.
 // The terminal sends Ctrl+C and Ctrl+\ to the whole foreground process group,
 // which includes the CLI as well as the plugin that forwards them to the
 // remote shell. Without a handler the default action would kill this test
@@ -107,7 +104,11 @@ func TestTheInteractiveShellSurvivesTerminalInterrupts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = tty.Close() })
+	t.Cleanup(func() {
+		if err := tty.Close(); err != nil {
+			t.Errorf("close tty: %v", err)
+		}
+	})
 
 	err = runInteractiveShell(tty, func() error {
 		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGQUIT} {
@@ -116,7 +117,9 @@ func TestTheInteractiveShellSurvivesTerminalInterrupts(t *testing.T) {
 			}
 		}
 		// Signal delivery is asynchronous; give it time to arrive while the
-		// session is still attached.
+		// session is still attached. The test cannot wait on its own
+		// signal.Notify channel: any registration disables the default
+		// action process-wide, so the test would pass without the fix.
 		time.Sleep(200 * time.Millisecond)
 		return nil
 	})
@@ -125,6 +128,9 @@ func TestTheInteractiveShellSurvivesTerminalInterrupts(t *testing.T) {
 	}
 }
 
+// session-manager-plugin leaves the terminal configured for the remote shell.
+// The close prompt runs on the same terminal afterwards, so the settings must
+// be back before the attachment call returns, however the session ended.
 func TestTheInteractiveShellHandsBackTheTerminalBeforeItReturns(t *testing.T) {
 	for _, attachErr := range []error{nil, errors.New("plugin exited")} {
 		t.Run(fmt.Sprintf("session ended with %v", attachErr), func(t *testing.T) {

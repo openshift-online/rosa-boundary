@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -58,11 +58,12 @@ func TestSessionFileTransferStreamsLargeFile(t *testing.T) {
 
 // Session Manager ends the session once the plugin's stdin reaches EOF, so a
 // receiver that has not yet printed its result is cut off. The fake plugin
-// models that: if stdin closes before the receiver reports, nothing more is
-// written.
+// models that: if stdin closes before the receiver starts reporting, it
+// writes nothing more.
 func TestSessionFileTransferKeepsInputOpenUntilReceiverConfirms(t *testing.T) {
 	const payload = "hello\n"
 	want := sha256.Sum256([]byte(payload))
+	var closedEarly atomic.Bool
 
 	transfer := &sessionFileTransfer{
 		maxOutput: uploadMaxOutput,
@@ -75,29 +76,37 @@ func TestSessionFileTransferKeepsInputOpenUntilReceiverConfirms(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			eof := make(chan struct{})
-			go func() {
-				_, _ = io.Copy(io.Discard, stdin)
-				close(eof)
-			}()
-			select {
-			case <-eof:
-				return nil // session ended before the receiver could report
-			case <-time.After(100 * time.Millisecond):
-			}
-			if _, err := fmt.Fprintf(stdout, "%s %d %x\n", uploadSuccessMarker, count, received.Sum(nil)); err != nil {
+			// stdout is a pipe, so this write returns only after the CLI has
+			// read it. The CLI reads output again only after its post-stream
+			// step, so any early close of stdin has already happened here.
+			if _, err := io.WriteString(stdout, "\n"); err != nil {
 				return err
 			}
-			select {
-			case <-eof:
-				return nil
-			case <-time.After(5 * time.Second):
-				return errors.New("upload input was never closed after confirmation")
+			var confirming atomic.Bool
+			confirmed := make(chan error, 1)
+			timer := time.AfterFunc(100*time.Millisecond, func() {
+				confirming.Store(true)
+				_, err := fmt.Fprintf(stdout, "%s %d %x\n", uploadSuccessMarker, count, received.Sum(nil))
+				confirmed <- err
+			})
+			defer timer.Stop()
+			// Blocks until the CLI closes stdin. An early close is already
+			// pending, so this returns at once without waiting on the timer.
+			if _, err := io.Copy(io.Discard, stdin); err != nil {
+				return fmt.Errorf("drain upload input: %w", err)
 			}
+			if !confirming.Load() {
+				closedEarly.Store(true)
+				return nil // session ended before the receiver could report
+			}
+			return <-confirmed
 		},
 	}
 
 	got, err := transfer.upload(context.Background(), "us-east-1", &awsclient.ExecuteCommandSession{}, &awsclient.TemporaryCredentials{}, strings.NewReader(payload), int64(len(payload)), io.Discard)
+	if closedEarly.Load() {
+		t.Fatal("upload closed stdin before the receiver confirmed the file")
+	}
 	if err != nil {
 		t.Fatalf("upload: %v", err)
 	}

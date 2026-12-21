@@ -61,6 +61,7 @@ variable "ocm_client_secret" {
   description = "OCM client secret (ROSA_TA_OCM_CLIENT_SECRET)"
   type        = string
   sensitive   = true
+  ephemeral   = true
   default     = ""
 }
 
@@ -68,6 +69,7 @@ variable "ocm_token" {
   description = "OCM offline token, alternative to ocm_client_secret (ROSA_TA_OCM_TOKEN)"
   type        = string
   sensitive   = true
+  ephemeral   = true
   default     = ""
 }
 
@@ -75,6 +77,19 @@ variable "backplane_client_secret" {
   description = "Backplane HMAC signing secret (ROSA_TA_BACKPLANE_CLIENT_SECRET)"
   type        = string
   sensitive   = true
+  ephemeral   = true
+}
+
+variable "credential_revision" {
+  description = "Nonsecret rotation counter. Increment when any OCM or Backplane credential changes."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = var.credential_revision >= 1 && floor(var.credential_revision) == var.credential_revision
+    error_message = "credential_revision must be a positive integer."
+  }
 }
 
 # tflint-ignore: terraform-unused_declarations

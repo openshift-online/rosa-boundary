@@ -183,6 +183,14 @@ account's global state. Keep sensitive credentials in approved sensitive
 variables/variable sets; never commit them or edit Git-managed workspace
 variables directly in HCP. Each region owns an application/audit bucket and a separate config bucket; the config bucket never uses Object Lock.
 
+**Rotating credentials:** In the target global workspace, update the sensitive
+credential inputs and increment the nonsecret `credential_revision` (initially
+`1`) before queuing the run. Keep those inputs unchanged between plan and
+apply: Terraform needs them in both phases but does not save them in the plan.
+Changing only a credential does **not** publish a new Secrets Manager version.
+Confirm both regional services are using the new version before revoking the
+old credentials at their issuers. This does not sanitize historical plans or state.
+
 Stage and prod use **separate OCM service accounts and Backplane clients**.
 The meta root declares only the non-secret client IDs, one pair per
 environment — `ocm_client_id_stage`/`backplane_client_id_stage` and the `_prod`

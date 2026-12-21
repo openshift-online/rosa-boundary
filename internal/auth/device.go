@@ -73,7 +73,16 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 			return "", &deviceError{"invalid_response", "device authorization endpoint returned an invalid challenge"}
 		}
 	}
-	if err := opts.deviceChallenge("Open %s on another device and enter code %s. Waiting for approval...", authorization.VerificationURI, authorization.UserCode); err != nil {
+	// Prefill the code via user_code (RFC 8628 verification_uri_complete style),
+	// and keep the code at the end of its line so it can be copied cleanly.
+	prefilled := *verification
+	query := prefilled.Query()
+	query.Set("user_code", authorization.UserCode)
+	prefilled.RawQuery = query.Encode()
+	if err := opts.deviceChallenge("Open %s on another device and enter code %s", prefilled.String(), authorization.UserCode); err != nil {
+		return "", fmt.Errorf("authentication challenge write failed: %w", err)
+	}
+	if err := opts.deviceChallenge("Waiting for approval..."); err != nil {
 		return "", fmt.Errorf("authentication challenge write failed: %w", err)
 	}
 	interval := time.Duration(authorization.Interval) * time.Second

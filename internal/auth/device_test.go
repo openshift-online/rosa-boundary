@@ -83,7 +83,7 @@ func TestDeviceAuthorizationPKCEPollingAndCache(t *testing.T) {
 	if challenge != expected || verifier == "" {
 		t.Error("device PKCE challenge did not match the exchanged verifier")
 	}
-	if challenge := out.String(); !strings.Contains(challenge, "ABCD-EFGH") || !strings.Contains(challenge, "https://verify.example/device") || !strings.Contains(challenge, "Waiting for approval") || strings.Contains(challenge, "secret-device") || strings.Contains(challenge, token) || strings.Contains(challenge, verifier) || strings.Contains(challenge, "ROSA_BOUNDARY_AUTH_EVENT") {
+	if challenge := out.String(); !strings.Contains(challenge, "https://verify.example/device?user_code=ABCD-EFGH ") || !strings.Contains(challenge, "enter code ABCD-EFGH\n") || !strings.Contains(challenge, "Waiting for approval") || strings.Contains(challenge, "secret-device") || strings.Contains(challenge, token) || strings.Contains(challenge, verifier) || strings.Contains(challenge, "ROSA_BOUNDARY_AUTH_EVENT") {
 		t.Errorf("unexpected challenge output: %q", challenge)
 	}
 	out.Reset()

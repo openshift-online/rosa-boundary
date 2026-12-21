@@ -276,9 +276,10 @@ locals {
           category = "terraform"
         },
         {
-          key      = "retention_days"
-          value    = "90"
-          category = "terraform"
+          key         = "retention_days"
+          value       = "365"
+          category    = "terraform"
+          description = "Retain new audit objects under S3 Object Lock in COMPLIANCE mode for 365 days (ROSAENG-78368). CloudWatch log retention is configured separately."
         },
         {
           key         = "cloudwatch_log_retention_days"
@@ -575,9 +576,10 @@ locals {
           category = "terraform"
         },
         {
-          key      = "retention_days"
-          value    = "90"
-          category = "terraform"
+          key         = "retention_days"
+          value       = "365"
+          category    = "terraform"
+          description = "Retain new audit objects under S3 Object Lock in COMPLIANCE mode for 365 days (ROSAENG-78368). CloudWatch log retention is configured separately."
         },
         {
           key      = "default_tags"

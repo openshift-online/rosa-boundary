@@ -3,6 +3,11 @@ output "secretsmanager_secret_arn" {
   value       = aws_secretsmanager_secret.app.arn
 }
 
+output "secretsmanager_secret_version_id" {
+  description = "Current Secrets Manager secret version ID used to trigger regional ECS task-definition updates."
+  value       = aws_secretsmanager_secret_version.app.version_id
+}
+
 output "iam_role_task_arn" {
   description = "ECS task role ARN — SQLite/EC2 path (enable_aurora = false)."
   value       = aws_iam_role.task.arn

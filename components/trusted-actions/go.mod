@@ -4,17 +4,17 @@ go 1.27.4
 
 require (
 	github.com/aws/aws-lambda-go v1.55.1
-	github.com/aws/aws-sdk-go-v2 v1.49.1
-	github.com/aws/aws-sdk-go-v2/config v1.33.30
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
-	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.16
-	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.66.1
-	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.75.1
-	github.com/aws/aws-sdk-go-v2/service/ec2 v1.354.0
-	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing v1.43.1
-	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2 v1.67.0
-	github.com/aws/aws-sdk-go-v2/service/route53 v1.74.0
-	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.1
+	github.com/aws/aws-sdk-go-v2 v1.50.0
+	github.com/aws/aws-sdk-go-v2/config v1.34.0
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.0
+	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.17
+	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.67.0
+	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.0
+	github.com/aws/aws-sdk-go-v2/service/ec2 v1.355.0
+	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing v1.44.0
+	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2 v1.68.0
+	github.com/aws/aws-sdk-go-v2/service/route53 v1.75.0
+	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.53.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/cors v1.2.2
 	github.com/go-chi/render v1.0.3
@@ -46,19 +46,19 @@ require (
 	github.com/Masterminds/semver v1.5.0 // indirect
 	github.com/ajg/form v1.9.0 // indirect
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.13 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/endpoint-discovery v1.13.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.15.0 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.14 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.29 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/endpoint-discovery v1.13.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.84.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.40.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.56.1 // indirect
-	github.com/aws/smithy-go v1.29.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.0 // indirect
+	github.com/aws/smithy-go v1.30.1 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/blang/semver/v4 v4.0.0 // indirect

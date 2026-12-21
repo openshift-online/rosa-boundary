@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -49,6 +50,56 @@ func TestSessionFileTransferStreamsLargeFile(t *testing.T) {
 	got, err := transfer.upload(context.Background(), "us-east-1", &awsclient.ExecuteCommandSession{}, &awsclient.TemporaryCredentials{}, bytes.NewReader(data), size, io.Discard)
 	if err != nil {
 		t.Fatalf("upload large stream: %v", err)
+	}
+	if got != hex.EncodeToString(want[:]) {
+		t.Fatalf("digest = %s, want %x", got, want)
+	}
+}
+
+// Session Manager ends the session once the plugin's stdin reaches EOF, so a
+// receiver that has not yet printed its result is cut off. The fake plugin
+// models that: if stdin closes before the receiver reports, nothing more is
+// written.
+func TestSessionFileTransferKeepsInputOpenUntilReceiverConfirms(t *testing.T) {
+	const payload = "hello\n"
+	want := sha256.Sum256([]byte(payload))
+
+	transfer := &sessionFileTransfer{
+		maxOutput: uploadMaxOutput,
+		runPlugin: func(_ context.Context, _ string, _ *awsclient.ExecuteCommandSession, _ *awsclient.TemporaryCredentials, stdin io.Reader, stdout, _ io.Writer) error {
+			if _, err := fmt.Fprintln(stdout, uploadReadyMarker); err != nil {
+				return err
+			}
+			received := sha256.New()
+			count, err := io.CopyN(received, stdin, int64(len(payload)))
+			if err != nil {
+				return err
+			}
+			eof := make(chan struct{})
+			go func() {
+				_, _ = io.Copy(io.Discard, stdin)
+				close(eof)
+			}()
+			select {
+			case <-eof:
+				return nil // session ended before the receiver could report
+			case <-time.After(100 * time.Millisecond):
+			}
+			if _, err := fmt.Fprintf(stdout, "%s %d %x\n", uploadSuccessMarker, count, received.Sum(nil)); err != nil {
+				return err
+			}
+			select {
+			case <-eof:
+				return nil
+			case <-time.After(5 * time.Second):
+				return errors.New("upload input was never closed after confirmation")
+			}
+		},
+	}
+
+	got, err := transfer.upload(context.Background(), "us-east-1", &awsclient.ExecuteCommandSession{}, &awsclient.TemporaryCredentials{}, strings.NewReader(payload), int64(len(payload)), io.Discard)
+	if err != nil {
+		t.Fatalf("upload: %v", err)
 	}
 	if got != hex.EncodeToString(want[:]) {
 		t.Fatalf("digest = %s, want %x", got, want)

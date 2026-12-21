@@ -71,6 +71,7 @@ mock_provider "terraform" {
     defaults = {
       outputs = {
         secretsmanager_secret_arn        = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rosa-trusted-actions-app-AAAAAA"
+        secretsmanager_secret_version_id = "11111111111111111111111111111111"
         iam_role_task_execution_arn      = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task-execution"
         iam_role_task_arn                = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task"
         iam_instance_profile_name        = "arn:aws:iam::123456789012:instance-profile/rosa-trusted-actions-ec2"
@@ -102,7 +103,7 @@ run "production_cloudwatch_log_group_settings" {
   command = plan
 
   variables {
-    environment                 = "prod"
+    environment                   = "prod"
     cloudwatch_log_retention_days = 90
   }
 
@@ -115,8 +116,25 @@ run "production_cloudwatch_log_group_settings" {
   }
 }
 
-# ── Gate off (steady state, and the default for existing deployments) ───────
+# The remote secret version ID must flow into every task-definition reference.
 
+run "task_secrets_pin_the_global_secret_version" {
+  command = apply
+
+  assert {
+    condition = {
+      for secret in jsondecode(aws_ecs_task_definition.app.container_definitions)[1].secrets :
+      secret.name => secret.valueFrom
+      } == {
+      "ROSA_TA_OCM_CLIENT_SECRET"       = "${local.global.secretsmanager_secret_arn}:ocm_client_secret::${local.global.secretsmanager_secret_version_id}"
+      "ROSA_TA_OCM_TOKEN"               = "${local.global.secretsmanager_secret_arn}:ocm_token::${local.global.secretsmanager_secret_version_id}"
+      "ROSA_TA_BACKPLANE_CLIENT_SECRET" = "${local.global.secretsmanager_secret_arn}:backplane_client_secret::${local.global.secretsmanager_secret_version_id}"
+    }
+    error_message = "Each ECS-injected credential must be pinned to the exact version published by the global workspace."
+  }
+}
+
+# ── Gate off (steady state, and the default for existing deployments) ───────
 run "disabled_means_no_invocation" {
   command = apply
 

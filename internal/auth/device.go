@@ -79,7 +79,7 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 	query := prefilled.Query()
 	query.Set("user_code", authorization.UserCode)
 	prefilled.RawQuery = query.Encode()
-	if err := opts.deviceChallenge("Open %s on another device and enter code %s", prefilled.String(), authorization.UserCode); err != nil {
+	if err := opts.deviceChallenge("Open %s on another device and enter code: %s", prefilled.String(), authorization.UserCode); err != nil {
 		return "", fmt.Errorf("authentication challenge write failed: %w", err)
 	}
 	if err := opts.deviceChallenge("Waiting for approval..."); err != nil {

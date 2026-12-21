@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 
 	"golang.org/x/term"
 
@@ -63,5 +65,12 @@ func saveTerminalState(fd int) func() {
 func runInteractiveShell(tty *os.File, attach func() error) error {
 	restore := saveTerminalState(int(tty.Fd()))
 	defer restore()
+	// The plugin shares our process group, so the terminal delivers Ctrl+C
+	// and Ctrl+\ to both. The plugin forwards them to the remote shell; catch
+	// and discard them here so the default action does not kill the CLI.
+	// Caught (not ignored) signals reset to default in the exec'd plugin.
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt, syscall.SIGQUIT)
+	defer signal.Stop(interrupts)
 	return attach()
 }

@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/term"
 )
@@ -94,6 +96,35 @@ func TestNoTerminalSettingsAreRestoredWithoutAReadableTerminal(t *testing.T) {
 // session-manager-plugin leaves the terminal configured for the remote shell.
 // The close prompt runs on the same terminal afterwards, so the settings must
 // be back before the attachment call returns, however the session ended.
+// The terminal sends Ctrl+C and Ctrl+\ to the whole foreground process group,
+// which includes the CLI as well as the plugin that forwards them to the
+// remote shell. Without a handler the default action would kill this test
+// binary, so surviving the signals is the assertion.
+func TestTheInteractiveShellSurvivesTerminalInterrupts(t *testing.T) {
+	fake := &fakeTerminalState{isTerminal: true}
+	fake.install(t)
+	tty, err := os.CreateTemp(t.TempDir(), "tty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tty.Close() })
+
+	err = runInteractiveShell(tty, func() error {
+		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGQUIT} {
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				return fmt.Errorf("send %v: %w", sig, err)
+			}
+		}
+		// Signal delivery is asynchronous; give it time to arrive while the
+		// session is still attached.
+		time.Sleep(200 * time.Millisecond)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("interactive shell: %v", err)
+	}
+}
+
 func TestTheInteractiveShellHandsBackTheTerminalBeforeItReturns(t *testing.T) {
 	for _, attachErr := range []error{nil, errors.New("plugin exited")} {
 		t.Run(fmt.Sprintf("session ended with %v", attachErr), func(t *testing.T) {

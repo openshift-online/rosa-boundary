@@ -1087,19 +1087,25 @@ def handle_lifecycle(event: Dict[str, Any]) -> Dict[str, Any]:
     return {'handled': True, 'instance_id': instance_id, 'busy': 0, 'completed': True}
 
 
-def reconcile(context: Any = None) -> Dict[str, Any]:
-    """Validate the published AMI, prove and promote candidates, retire hosts."""
-    result: Dict[str, Any] = {
-        'promoted': False,
-        'promotion_blocked': False,
-        'retired': 0,
-        'drained': 0,
-        'scaled_out': 0,
-        'orphans_reaped': 0,
-    }
+def maintain_capacity() -> Dict[str, Any]:
+    """Fast control loop: reap, heartbeat, sample capacity, scale out, retire.
 
-    result['orphans_reaped'] = reap_orphaned_canary_hosts()
-    result['heartbeats'] = heartbeat_terminating_hosts()
+    Runs on the short ec2_capacity_reconcile_schedule so ReadySlots and
+    OverdueHosts are published often enough to drive their alarms. A metric
+    emitted once per slow AMI reconcile cannot satisfy a short alarm window, and
+    treating those gaps as breaching makes the no-ready-slots alarm fire on the
+    emission cadence rather than on real saturation. The slow reconcile calls
+    this first, then handles AMI promotion.
+
+    Capacity is only ever added here (and in the slow reconcile); scale-in stays
+    the retirement path's job, so running this every minute can never remove a
+    host that is carrying work.
+    """
+    result: Dict[str, Any] = {
+        'orphans_reaped': reap_orphaned_canary_hosts(),
+        'heartbeats': heartbeat_terminating_hosts(),
+        'retired': 0,
+    }
 
     instances = _safe_pool_instances()
     ready = ready_slot_count(instances)
@@ -1109,6 +1115,38 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
     for instance in [i for i in instances if i.get('status') == 'DRAINING'][:ROLLOUT_BATCH]:
         if retire_instance(instance):
             result['retired'] += 1
+
+    emit_metrics(
+        {'ReadySlots': ready, 'OverdueHosts': overdue},
+        {'Environment': ENVIRONMENT, 'Region': REGION},
+        {'event': 'fleet_capacity', 'SessionPlacementEnabled': SESSION_PLACEMENT_ENABLED},
+    )
+
+    result['instances'] = instances
+    result['ready_slots'] = ready
+    result['overdue'] = overdue
+    return result
+
+
+def reconcile(context: Any = None) -> Dict[str, Any]:
+    """Validate the published AMI, prove and promote candidates, retire hosts.
+
+    The fast capacity loop (reap, heartbeat, scale out, retire, and the
+    ReadySlots/OverdueHosts metrics) runs in maintain_capacity; this adds the
+    slow, 6-hourly work: AMI discovery, the candidate canary, promotion and
+    AMI-driven draining.
+    """
+    capacity = maintain_capacity()
+    result: Dict[str, Any] = {
+        'promoted': False,
+        'promotion_blocked': False,
+        'drained': 0,
+        'retired': capacity['retired'],
+        'scaled_out': capacity['scaled_out'],
+        'orphans_reaped': capacity['orphans_reaped'],
+        'heartbeats': capacity['heartbeats'],
+    }
+    instances = capacity['instances']
 
     current_version: Optional[int] = None
     current_image: Optional[str] = None
@@ -1122,7 +1160,7 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
     except (ClientError, BotoCoreError, ValueError, KeyError) as error:
         logger.error('Could not determine AMI state: %s', error)
         emit_metrics(
-            {'ReadySlots': ready, 'PromotionBlocked': 1, 'OverdueHosts': overdue},
+            {'PromotionBlocked': 1},
             {'Environment': ENVIRONMENT, 'Region': REGION},
             {'event': 'fleet_reconcile', 'Error': str(error)},
         )
@@ -1162,11 +1200,7 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
         logger.error('Could not select hosts to drain: %s', error)
 
     emit_metrics(
-        {
-            'ReadySlots': ready,
-            'PromotionBlocked': 1 if result['promotion_blocked'] else 0,
-            'OverdueHosts': overdue,
-        },
+        {'PromotionBlocked': 1 if result['promotion_blocked'] else 0},
         {'Environment': ENVIRONMENT, 'Region': REGION},
         {
             'event': 'fleet_reconcile',
@@ -1206,6 +1240,9 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             logger.error('Could not read the promoted launch template version: %s', error)
             return {'error': str(error)}
         return run_canary('baseline', version)
+
+    if action == 'capacity':
+        return maintain_capacity()
 
     if action == 'reconcile':
         return reconcile(context)

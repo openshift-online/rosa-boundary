@@ -7,6 +7,7 @@ not prove ASG scaling, AMI rotation or S3 Files mount behaviour on real
 infrastructure, which needs live verification.
 """
 
+import json
 import os
 import unittest
 from unittest.mock import MagicMock, patch
@@ -505,6 +506,39 @@ class TestDispatch(FleetControllerTestCase):
         with patch('handler.run_canary', return_value={'passed': True}) as run_canary:
             handler.lambda_handler({'action': 'canary', 'run_type': 'baseline'}, None)
         run_canary.assert_called_once_with('baseline', 9)
+
+    def test_capacity_action_runs_the_fast_loop_only(self):
+        # The capacity action must publish metrics and scale, but never reach
+        # the slow AMI discovery or candidate canary.
+        with patch('handler.maintain_capacity', return_value={'ready_slots': 0}) as cap, \
+             patch('handler.resolve_recommended_ami') as ami, \
+             patch('handler.run_candidate_canary') as canary:
+            handler.lambda_handler({'action': 'capacity'}, None)
+        cap.assert_called_once_with()
+        ami.assert_not_called()
+        canary.assert_not_called()
+
+
+class TestCapacityLoop(FleetControllerTestCase):
+    """The fast loop publishes capacity metrics on its own short schedule."""
+
+    def test_capacity_emits_ready_and_overdue_without_touching_ami_state(self):
+        with patch('handler.resolve_recommended_ami') as ami, \
+             patch('builtins.print') as printed:
+            result = handler.maintain_capacity()
+        ami.assert_not_called()
+        emitted = {
+            json.loads(call.args[0]).get('event'): json.loads(call.args[0])
+            for call in printed.call_args_list if call.args
+        }
+        self.assertIn('fleet_capacity', emitted)
+        record = emitted['fleet_capacity']
+        self.assertIn('ReadySlots', record)
+        self.assertIn('OverdueHosts', record)
+        # Low-cardinality dimensions only, matching the other fleet metrics.
+        self.assertEqual(record['_aws']['CloudWatchMetrics'][0]['Dimensions'],
+                         [['Environment', 'Region']])
+        self.assertIn('instances', result)
 
 
 

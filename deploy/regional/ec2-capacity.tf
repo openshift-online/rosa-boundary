@@ -138,6 +138,11 @@ resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_launches_stalled" {
   tags = local.common_tags
 }
 
+# ReadySlots is published by the fast capacity loop (ec2_capacity_reconcile,
+# default rate(1 minute)), not by the 6-hourly AMI reconcile. The period below
+# must stay >= that cadence: with treat_missing_data = breaching, a metric
+# emitted less often than the window makes this alarm fire on the emission gap
+# instead of on a real ReadySlots < 1.
 resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_no_ready_slots" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_pool_name}-no-ready-slots"

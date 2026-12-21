@@ -743,6 +743,12 @@ variable "ec2_ami_refresh_schedule" {
   default     = "rate(6 hours)"
 }
 
+variable "ec2_capacity_reconcile_schedule" {
+  description = "EventBridge Scheduler expression for the fast capacity loop (ReadySlots/OverdueHosts emission, scale-out and retirement of drained hosts). Must be at least as frequent as the no-ready-slots alarm period, or that alarm fires on the emission gap rather than on real saturation."
+  type        = string
+  default     = "rate(1 minute)"
+}
+
 variable "ec2_canary_baseline_schedule" {
   description = "EventBridge Scheduler expression for the unattended S3 Files baseline canary. Alarm thresholds assume an hourly baseline."
   type        = string

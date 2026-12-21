@@ -377,6 +377,38 @@ resource "aws_scheduler_schedule" "ec2_fleet_reconcile" {
   }
 }
 
+# Fast capacity loop. ReadySlots and OverdueHosts drive alarms with short
+# evaluation windows, so they must be emitted far more often than the 6-hourly
+# AMI reconcile. This invokes the same controller with a lightweight action that
+# only reaps, heartbeats, scales out, retires drained hosts and publishes the
+# capacity metrics - never AMI discovery or the candidate canary.
+resource "aws_scheduler_schedule" "ec2_capacity_reconcile" {
+  count       = local.ec2_pool_count
+  name        = "${local.ec2_pool_name}-capacity"
+  description = "Publish ReadySlots/OverdueHosts and maintain pool capacity frequently enough to drive the capacity alarms."
+  group_name  = "default"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  schedule_expression          = var.ec2_capacity_reconcile_schedule
+  schedule_expression_timezone = "UTC"
+
+  target {
+    arn      = aws_lambda_function.ec2_fleet[0].arn
+    role_arn = data.aws_iam_role.ec2_fleet_scheduler[0].arn
+    input    = jsonencode({ action = "capacity" })
+
+    retry_policy {
+      # Reserved concurrency of one throttles a capacity run that lands during a
+      # canary or AMI reconcile; retry so a single short invocation is not lost
+      # and the capacity metrics stay fresh across the alarm window.
+      maximum_retry_attempts = 3
+    }
+  }
+}
+
 resource "aws_cloudwatch_event_rule" "ec2_pool_lifecycle" {
   count = local.ec2_pool_count
   name  = "${local.ec2_pool_name}-lifecycle"

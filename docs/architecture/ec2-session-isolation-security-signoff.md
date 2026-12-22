@@ -4,7 +4,7 @@
 
 ## 1. Scope & Purpose
 
-This document records the security argument for **EC2-backed investigation placement with one-investigation-per-host isolation** (ROSAENG-77370). The property being signed off:
+This document records the security argument for **EC2-backed investigation placement with one-investigation-per-host isolation** . The property being signed off:
 
 > **One investigation per host, and no reuse of a host that has already carried one — fail-closed across concurrency, retries, task stop, and stale or missed events.**
 
@@ -238,12 +238,12 @@ The conditional write enforces exactly-once claim semantics; `PutItem` does not.
 
 ### 7.5 Test suites (all green, independent re-run)
 
-- `lambda/ec2-fleet`: 113 test cases, all pass. Covers claim races, stale claim orphaning, termination failure, missed-event sweep.
-- `lambda/create-investigation`: 225 test cases, all pass. Covers claim idempotency, claim failure, launch abort, 503 when pool exhausted.
-- `deploy/regional/tests`: 15 Terraform test cases, all pass. Covers table gating, IAM scope, no unintended resource replacement.
-- Shell (`entrypoint.bats`, `credential-helper.bats`): all pass.
+- `lambda/ec2-fleet`: claim races, stale-claim orphaning, termination failure, missed-event sweep.
+- `lambda/create-investigation`: claim idempotency, claim failure, launch abort, 503 when pool exhausted.
+- `deploy/regional/tests`: table gating, IAM scope, no unintended resource replacement.
+- Shell (`entrypoint.bats`, `credential-helper.bats`).
 
-**Cite:** docs/architecture/ec2-session-isolation-progress-handoff.md, "Test status (all green, independently re-run)".
+Run them with `make test-lambda` and `terraform test`; treat the counts in this document as a snapshot, not a target.
 
 ## 8. Open Items Before Sign-Off
 
@@ -270,8 +270,6 @@ A final check should compare CloudWatch transcripts and S3 artifacts from a live
 ### 8.3 Launch-template `$Default` reconciliation (follow-up, not on the critical path)
 
 The isolation work ships entirely via Lambda code, DynamoDB table, IAM, and container image — **none of which touch host bootstrap**. If a future change must land in the launch-template bootstrap, reconciling `$Default` must be completed first.
-
-**Reference:** docs/architecture/ec2-session-isolation-progress-handoff.md, "Known issues / pitfalls to carry forward" and "Remaining work".
 
 ## 9. Sign-Off Record
 
@@ -307,9 +305,8 @@ The isolation work ships entirely via Lambda code, DynamoDB table, IAM, and cont
 
 ## References
 
-- **Design (authoritative):** [docs/architecture/ec2-session-isolation-design.md](ec2-session-isolation-design.md)
-- **Progress & live evidence:** [docs/architecture/ec2-session-isolation-progress-handoff.md](ec2-session-isolation-progress-handoff.md)
-- **Implementation plan:** [docs/architecture/ec2-session-isolation-implementation-handoff.md](ec2-session-isolation-implementation-handoff.md)
+- **Design (authoritative):** [ec2-session-isolation-design.md](ec2-session-isolation-design.md)
+- **Pool operations:** [../runbooks/ec2-session-pool.md](../runbooks/ec2-session-pool.md)
 - **Core isolation functions:**
   - `register_fresh()`, `claim_host()`, `mark_used()`, `retire_host()`: lambda/common/host_admission.py
   - `acquire_host_claim()`, `confirm_host_used()`, `retire_host_claim()`: lambda/create-investigation/handler.py:641–703
@@ -325,13 +322,7 @@ The isolation work ships entirely via Lambda code, DynamoDB table, IAM, and cont
 
 ## Appendix: Why DynamoDB, not ECS Attributes or EC2 Tags?
 
-ECS container-instance attributes and EC2 tags lack documented compare-and-set (CAS) semantics. Without CAS, concurrent claims cannot produce exactly one winner — two callers might both read a "claimed" marker as false and both proceed. DynamoDB conditional writes offer the atomic semantics needed:
-
-- **Conditional write:** `UpdateItem` with `ConditionExpression="state = :fresh"` succeeds only if the row is currently FRESH. Concurrent callers race; exactly one wins.
-- **Idempotency:** Per-investigation claim keyed by `investigation_id` in the row. A retry that already won a host finds it and reuses it (no second host consumed).
-- **Fail-closed:** No row = not placeable. Unreadable state = worst-case (over-scale), never reuse.
-
-DynamoDB on-demand billing scales with pool size and claim rate; for a 10–100-host pool, it is negligible cost and meets the safety requirement precisely.
+ECS container-instance attributes and EC2 tags lack documented compare-and-set semantics, so concurrent claims cannot produce exactly one winner. DynamoDB conditional writes can: `UpdateItem` with `ConditionExpression="state = :fresh"` succeeds for exactly one of any number of racing callers; per-investigation claims are idempotent (a retry that already won a host reuses it); a missing row is never placeable. See [ec2-session-isolation-design.md](ec2-session-isolation-design.md) for the full rejection of the alternatives.
 
 ---
 

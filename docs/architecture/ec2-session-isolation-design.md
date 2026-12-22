@@ -1,11 +1,10 @@
-# EC2 session isolation — design plan (ROSAENG-77370 follow-up)
+# EC2 session isolation — design plan
 
-**Status:** draft for review. This is the one remaining blocker before
-`session_backend = "EC2"` can launch sessions; the rollout controls
-(`enable_ec2_session_pool`, `session_backend`, per-region workspace values)
-already exist and are plumbed. Until this lands, `create-investigation`
-fail-closes on EC2 with a retryable 503 (`require_supported_session_backend`,
-`lambda/create-investigation/handler.py`).
+**Status:** implemented. The DynamoDB claim table, the claim in
+`create-investigation`, and the controller lifecycle ship in the pool branch;
+`create-investigation` still fail-closes on EC2 with a retryable 503
+(`require_supported_session_backend`) unless the pool and the claim table are
+configured. This document records the design and the reasoning.
 
 ## The property we must guarantee
 
@@ -37,20 +36,11 @@ controller (`lambda/ec2-fleet/handler.py`):
 3. **Terminate-after-STOP is liveness, not safety.** A host that is never
    terminated must still never be reused.
 
-Concretely, the gap is visible today in `ready_slot_count()`
-(`lambda/ec2-fleet/handler.py`): it counts **any** ACTIVE, agent-connected host
-with zero tasks as "ready to take work." A host whose investigation has
-stopped re-enters that set. Placement (ECS scheduling) has no idea the host is
-tainted.
-
 ## Design decision: a durable host claim with compare-and-set
 
-The controller is deliberately stateless today ("there is no DynamoDB table and
-no S3 coordination object"). Isolation requires exactly-once semantics that
-only a compare-and-set store provides, so we **introduce a DynamoDB table** for
-host state. This is a conscious reversal of the stateless stance, justified by
-reason (2) above: tags/attributes cannot give us CAS; DynamoDB conditional
-writes can.
+Isolation requires exactly-once semantics that only a compare-and-set store
+provides, so host state lives in a DynamoDB table: tags/attributes cannot give
+us CAS; DynamoDB conditional writes can.
 
 The existing investigation-level admission pattern
 (`require_durable_admission` in `lambda/common/investigation_store.py`) is the

@@ -1,4 +1,4 @@
-"""Durable host-admission state for EC2 session isolation (ROSAENG-77370).
+"""Durable host-admission state for EC2 session isolation.
 
 The host-admission DynamoDB table is the authority for one-investigation-per-host.
 Placement is allowed *iff* a conditional write wins the FRESH -> CLAIMED claim;

@@ -1,7 +1,7 @@
 # ECS-on-EC2 session pool
 
 Operating guide for the regional EC2 session pool, its fleet controller and
-its AMI canary (ROSAENG-77370).
+its AMI canary .
 
 **Read this first.** The pool is disabled by default (`enable_ec2_session_pool
 = false`, `session_backend = "FARGATE"`), so staging and production keep
@@ -54,20 +54,13 @@ before any resource is created. See the negative IAM assertions in
 
 ## Architecture must stay x86_64
 
-The published session image is **x86_64 only**. `.tekton/rosa-boundary-push.yaml`
-pins `build-platforms` to `linux/x86_64`, and the `kube-proxy` sidecar reuses
-`var.container_image`, so there is no arm64 variant to run. The Containerfile
-and the root Makefile both *support* arm64, which makes this easy to get
-wrong: architecture evidence comes from `.tekton/`, not from either of those.
-
-Three places enforce it, and all three must agree:
-
-- `ec2_pool_instance_type` (default `m7i.large`) and the x86_64 SSM AMI path
-  in `deploy/regional/ecs-ec2.tf`;
-- `runtime_platform.cpu_architecture = "X86_64"` on the EC2 base task
-  definition — Fargate applies that default implicitly, EC2 does not;
-- `validate_ami` in the fleet controller, which refuses to promote an AMI
-  whose architecture is not `x86_64`.
+The published session image is **x86_64 only** (`.tekton/rosa-boundary-push.yaml`
+pins `build-platforms` to `linux/x86_64`; the Containerfile and Makefile both
+*support* arm64, so trust `.tekton/`, not them). Enforced in three places that
+must agree: the instance type + SSM AMI path in `ecs-ec2.tf`, the EC2 base task
+definition's explicit `runtime_platform.cpu_architecture = "X86_64"` (Fargate
+defaults it implicitly, EC2 does not), and `validate_ami` in the fleet
+controller, which refuses to promote a non-`x86_64` AMI.
 
 ## Sizing
 
@@ -107,9 +100,8 @@ controllers writing desired capacity fight.
 `desired_capacity` is shared between Terraform and the controller, so the
 group carries `ignore_changes = [desired_capacity]`.
 
-Note the cost shape: because a host would be consumed per session under the
-eventual design, steady-state demand means roughly one instance launch per
-session, and `ReadySlots` rather than CPU or memory becomes the practical
+Cost shape: a host is consumed per session, so steady-state demand means
+roughly one instance launch per session; `ReadySlots` is the practical
 scaling signal. Model cost on that basis, not on average utilisation.
 
 `ReadySlots` and `OverdueHosts` are published by a **fast capacity loop**
@@ -123,14 +115,9 @@ to match. AMI discovery, the candidate canary and promotion stay on the slow
 `ec2_ami_refresh_schedule`.
 
 Reserved concurrency is one, so a capacity run landing during a canary or AMI
-reconcile is throttled; its scheduler retries, and a gap only long enough to
-empty two consecutive alarm periods means the controller is genuinely stuck,
-which is worth the alarm.
-
-> **Enabling session placement:** this fast cadence is what makes the
-> `-no-ready-slots` (and a future session-start-latency) alarm meaningful. The
-> ticket also calls for *pool saturation* and *excessive session-start latency*
-> alarms; confirm those are wired before flipping `SESSION_PLACEMENT_ENABLED`.
+reconcile is throttled; its scheduler retries. The `-no-ready-slots` and
+`-saturated` alarms depend on this fast cadence: if you lengthen the schedule,
+widen their alarm periods to match.
 
 ## AMI rotation
 
@@ -167,18 +154,13 @@ promotion.
 - **Candidate:** queued on AMI discovery, against the exact numbered version.
 - **Isolation:** the canary host registers with a **dedicated canary ECS
   cluster**, so it can never receive an investigation session. It boots the
-  **same bootstrap script a session host boots** — Terraform renders
-  `ec2-bootstrap.sh.tftpl` a second time with the canary cluster and
-  `boundary.pool=canary`, and ships the result inside the fleet controller's
-  ZIP. That matters: `dnf install amazon-cloudwatch-agent` and the ECS
-  hardening flags are the steps most likely to break on an AMI bump, and a
-  canary that skipped them could pass while every real host failed. The AMI,
-  block devices, metadata options, instance profile and security group come
-  from the template version under test unchanged; only the subnet is
-  specified explicitly, because the template leaves it to the autoscaling
-  group. The canary container logs to its own group, because on the EC2
-  launch type the `awslogs` driver authenticates as the container instance
-  role rather than the task execution role.
+  **same bootstrap script a session host boots** (a second render of
+  `ec2-bootstrap.sh.tftpl` with `boundary.pool=canary`, shipped in the
+  controller ZIP) — the `dnf install` and ECS hardening steps are the ones
+  most likely to break on an AMI bump. Everything else comes from the
+  template version under test unchanged. The canary logs to its own group:
+  on the EC2 launch type the `awslogs` driver authenticates as the container
+  instance role, not the task execution role.
 - **Identity:** a dedicated canary task role that can mount exactly one file
   system and nothing else. No SRE login, no investigation image, no customer
   access, and deliberately **no** `s3:GetObject` — an S3 API read would not

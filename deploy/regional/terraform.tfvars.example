@@ -150,7 +150,7 @@ required_groups = ["ai-sd-sre"]
 # task_ephemeral_storage_gib = 21
 
 # ----------------------------------------------------------------------------
-# ECS-on-EC2 session pool (ROSAENG-77370). Disabled by default.
+# ECS-on-EC2 session pool. Disabled by default.
 #
 # Enabling the pool provisions hosts, the fleet controller and the AMI canary.
 # It does NOT move sessions onto them: create-investigation refuses the EC2

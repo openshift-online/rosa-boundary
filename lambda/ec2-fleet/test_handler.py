@@ -1084,7 +1084,7 @@ class TestSweepHostLifecycle(FleetControllerTestCase):
         self.mock_asg.terminate_instance_in_auto_scaling_group.assert_called_once()
 
     def test_termination_failure_leaves_host_retired_not_fresh(self):
-        """ROSAENG-77370 matrix case 7: retire_instance returns False.
+        """Matrix case 7: retire_instance returns False.
 
         A USED host with 0 tasks is marked RETIRED but termination fails.
         The host should remain RETIRED (never reused, never go FRESH).
@@ -1103,7 +1103,7 @@ class TestSweepHostLifecycle(FleetControllerTestCase):
         self.assertEqual(update.kwargs['ExpressionAttributeValues'][':retired']['S'], 'RETIRED')
 
     def test_missed_stop_across_cycles_retries_retirement(self):
-        """ROSAENG-77370 matrix case 5: a USED host with 0 tasks remains
+        """Matrix case 5: a USED host with 0 tasks remains
         selected for retirement on repeated sweeps.
 
         This ensures that a USED+0-task host is acted on (retire attempted)

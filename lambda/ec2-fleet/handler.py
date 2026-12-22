@@ -87,7 +87,6 @@ EXPECTED_ARCHITECTURE = os.environ.get('EXPECTED_ARCHITECTURE', 'x86_64')
 
 CANARY_IMAGE = os.environ.get('CANARY_IMAGE', '')
 CANARY_FILE_SYSTEM_ID = os.environ.get('CANARY_FILE_SYSTEM_ID', '')
-# s3filesVolumeConfiguration requires the file-system ARN, not the fs- id.
 CANARY_FILE_SYSTEM_ARN = os.environ.get('CANARY_FILE_SYSTEM_ARN', '')
 CANARY_FIXTURE_PATH = os.environ.get('CANARY_FIXTURE_PATH', '/mnt/canary/fixture.txt')
 CANARY_FIXTURE_SHA256 = os.environ.get('CANARY_FIXTURE_SHA256', '')
@@ -104,25 +103,14 @@ POOL_MAX_SIZE = int(os.environ.get('POOL_MAX_SIZE', '4'))
 CANARY_MAX_RETRIES = int(os.environ.get('CANARY_MAX_RETRIES', '3'))
 SESSION_PLACEMENT_ENABLED = os.environ.get('SESSION_PLACEMENT_ENABLED', 'false').lower() == 'true'
 HOST_ADMISSION_TABLE = os.environ.get('HOST_ADMISSION_TABLE', '')
-# A host claimed this long ago that still carries no task is treated as an
-# orphaned claim (create-investigation died between claim and launch) and is
-# retired. Comfortably longer than a launch so a mid-launch host is never swept.
 CLAIM_STALE_SECONDS = int(os.environ.get('CLAIM_STALE_SECONDS', str(15 * 60)))
 HOST_RETIRED_TTL_SECONDS = int(os.environ.get('HOST_RETIRED_TTL_SECONDS', str(7 * 24 * 3600)))
 
 CANARY_TAG_KEY = 'BoundaryCanary'
 
-# The canary host boots the SAME bootstrap script as a session host, rendered
-# by Terraform from deploy/regional/ec2-bootstrap.sh.tftpl with the canary
-# cluster and pool attribute substituted, and shipped inside this ZIP. Running
-# the real bootstrap is the point: `dnf install amazon-cloudwatch-agent` and
-# the ECS hardening flags are the steps most likely to break on an AMI bump,
-# and a canary that skipped them would pass while real hosts failed.
 CANARY_BOOTSTRAP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                      'canary_bootstrap.sh')
 
-# Bounded, mutually exclusive failure stages. Kept short and closed so the
-# stage can be a log field without turning into a high-cardinality label.
 STAGE_NONE = 'none'
 STAGE_IMAGE_RESOLUTION = 'image_resolution'
 STAGE_HOST_LAUNCH = 'host_launch'
@@ -136,9 +124,7 @@ STAGE_INTERNAL = 'internal_error'
 _HOST_REGISTRATION_TIMEOUT = 300
 _TASK_COMPLETION_TIMEOUT = 420
 _POLL_INTERVAL = 10
-# Leave room after a canary for teardown and the terminal metric.
 _INVOCATION_RESERVE_SECONDS = 90
-
 
 class CanaryError(Exception):
     """A canary run failed at a known stage."""
@@ -147,11 +133,9 @@ class CanaryError(Exception):
         super().__init__(message)
         self.stage = stage
 
-
 def subnet_ids() -> List[str]:
     raw = os.environ.get('CANARY_SUBNET_IDS', '')
     return [value for value in raw.split(',') if value]
-
 
 def remaining_seconds(context: Any) -> float:
     """Seconds of Lambda budget left, or a generous default outside Lambda."""
@@ -159,7 +143,6 @@ def remaining_seconds(context: Any) -> float:
         return context.get_remaining_time_in_millis() / 1000.0
     except AttributeError:
         return float(_TASK_COMPLETION_TIMEOUT + _INVOCATION_RESERVE_SECONDS)
-
 
 def emit_metrics(metrics: Dict[str, float], dimensions: Dict[str, str],
                  context_fields: Optional[Dict[str, Any]] = None) -> None:
@@ -189,7 +172,6 @@ def emit_metrics(metrics: Dict[str, float], dimensions: Dict[str, str],
         record.update({k: v for k, v in context_fields.items() if v is not None})
     print(json.dumps(record), flush=True)
 
-
 def resolve_recommended_ami() -> str:
     """Read the AWS-published recommended AMI id from SSM."""
     response = ssm.get_parameter(Name=SSM_AMI_PARAMETER)
@@ -197,7 +179,6 @@ def resolve_recommended_ami() -> str:
     if not image_id.startswith('ami-'):
         raise ValueError(f'SSM parameter did not return an AMI id: {image_id!r}')
     return image_id
-
 
 def validate_ami(image_id: str) -> Dict[str, Any]:
     """Confirm the AMI is an available AWS-published image of the expected
@@ -223,14 +204,11 @@ def validate_ami(image_id: str) -> Dict[str, Any]:
             f'{EXPECTED_ARCHITECTURE} only'
         )
 
-    # Publisher check. AWS-published ECS-optimized AMIs are owned by Amazon
-    # and marked as such; an image that is not, is not promoted.
     alias = image.get('ImageOwnerAlias')
     if alias != 'amazon':
         raise ValueError(f'AMI {image_id} owner alias is {alias!r}, expected "amazon"')
 
     return image
-
 
 def describe_default_version() -> Dict[str, Any]:
     """Return the launch template's default version record."""
@@ -243,12 +221,10 @@ def describe_default_version() -> Dict[str, Any]:
         raise ValueError(f'Launch template {LAUNCH_TEMPLATE_ID} has no default version')
     return versions[0]
 
-
 def current_default_version() -> Tuple[int, Optional[str]]:
     """Return the launch template's default version number and its AMI."""
     version = describe_default_version()
     return int(version['VersionNumber']), version.get('LaunchTemplateData', {}).get('ImageId')
-
 
 def create_candidate_version(image_id: str) -> int:
     """Create a numbered launch-template version for a candidate AMI.
@@ -264,7 +240,6 @@ def create_candidate_version(image_id: str) -> int:
         LaunchTemplateData={'ImageId': image_id},
     )
     return int(response['LaunchTemplateVersion']['VersionNumber'])
-
 
 def find_candidate_version(image_id: str, default_version: Dict[str, Any]) -> Optional[int]:
     """Return a reusable candidate version for this AMI, if one exists.
@@ -294,7 +269,6 @@ def find_candidate_version(image_id: str, default_version: Dict[str, Any]) -> Op
                 return number
     return None
 
-
 def promote_version(version_number: int, previous_version: int, image_id: str) -> None:
     """Make a proven candidate version the default.
 
@@ -310,7 +284,6 @@ def promote_version(version_number: int, previous_version: int, image_id: str) -
         'Promoted launch template %s to version %s (AMI %s); previous good version %s',
         LAUNCH_TEMPLATE_ID, version_number, image_id, previous_version,
     )
-
 
 def resolve_image_digest(image_reference: str, timeout: int = 15) -> str:
     """Resolve a moving public ECR tag to an immutable digest.
@@ -350,8 +323,6 @@ def resolve_image_digest(image_reference: str, timeout: int = 15) -> str:
             'application/vnd.docker.distribution.manifest.v2+json',
         )
         with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
-            # urllib.error.URLError is an OSError; json.JSONDecodeError is a
-            # ValueError. Both are covered by the tuple below.
             digest = response.headers.get('Docker-Content-Digest')
     except (OSError, KeyError, ValueError) as error:
         raise CanaryError(STAGE_IMAGE_RESOLUTION, f'Could not resolve {image_reference}: {error}') from error
@@ -364,7 +335,6 @@ def resolve_image_digest(image_reference: str, timeout: int = 15) -> str:
 
     return f'{registry}/{repository}@{digest}'
 
-
 def canary_user_data() -> str:
     """Return the canary host bootstrap, as plain text.
 
@@ -376,7 +346,6 @@ def canary_user_data() -> str:
     """
     with open(CANARY_BOOTSTRAP_FILE, 'r', encoding='utf-8') as handle:
         return handle.read()
-
 
 def launch_canary_host(run_id: str, template_version: int) -> str:
     """Launch one disposable canary instance from an exact template version.
@@ -425,7 +394,6 @@ def launch_canary_host(run_id: str, template_version: int) -> str:
 
     return response['Instances'][0]['InstanceId']
 
-
 def wait_for_container_instance(instance_id: str, deadline: float) -> str:
     """Wait for the canary host to register with the canary cluster.
 
@@ -448,7 +416,6 @@ def wait_for_container_instance(instance_id: str, deadline: float) -> str:
         time.sleep(min(_POLL_INTERVAL, max(0, deadline - time.time())))
 
     raise CanaryError(STAGE_HOST_LAUNCH, f'Canary host {instance_id} never registered with ECS')
-
 
 def register_canary_task_definition(run_id: str, image_digest: str) -> str:
     """Register a per-run canary task definition pinned to the resolved digest.
@@ -511,7 +478,6 @@ def register_canary_task_definition(run_id: str, image_digest: str) -> str:
 
     return response['taskDefinition']['taskDefinitionArn']
 
-
 def run_canary_task(task_definition_arn: str, ec2_instance_id: str, run_id: str) -> str:
     """Place the canary task on the expected host, with no fallback."""
     try:
@@ -542,7 +508,6 @@ def run_canary_task(task_definition_arn: str, ec2_instance_id: str, run_id: str)
 
     return tasks[0]['taskArn']
 
-
 def await_canary_result(task_arn: str, deadline: float) -> None:
     """Wait for the canary container to exit and interpret its exit code.
 
@@ -570,8 +535,6 @@ def await_canary_result(task_arn: str, deadline: float) -> None:
             exit_code = containers[0]['exitCode']
             if exit_code == 0:
                 return
-            # A non-zero exit means the container started and the check ran:
-            # either the mount was unreadable or the bytes did not match.
             raise CanaryError(
                 STAGE_FIXTURE_MISMATCH,
                 f'Canary check failed with exit code {exit_code}: {task.get("stoppedReason")}',
@@ -579,7 +542,6 @@ def await_canary_result(task_arn: str, deadline: float) -> None:
         time.sleep(min(_POLL_INTERVAL, max(0, deadline - time.time())))
 
     raise CanaryError(STAGE_TIMEOUT, 'Canary did not finish before its deadline')
-
 
 def teardown_canary(instance_id: Optional[str], task_arn: Optional[str],
                     task_definition_arn: Optional[str]) -> bool:
@@ -614,7 +576,6 @@ def teardown_canary(instance_id: Optional[str], task_arn: Optional[str],
 
     return clean
 
-
 def reap_orphaned_canary_hosts() -> int:
     """Terminate canary hosts left behind by an earlier interrupted run."""
     terminated = 0
@@ -638,7 +599,6 @@ def reap_orphaned_canary_hosts() -> int:
                 logger.error('Could not terminate orphaned canary host %s: %s', instance_id, error)
 
     return terminated
-
 
 def reap_orphaned_canary_task_defs() -> int:
     """Deregister canary task definitions left ACTIVE by an interrupted run.
@@ -664,7 +624,6 @@ def reap_orphaned_canary_task_defs() -> int:
     except (ClientError, BotoCoreError) as error:
         logger.warning('Could not enumerate canary task defs: %s', error)
     return deregistered
-
 
 def run_canary(run_type: str, template_version: int) -> Dict[str, Any]:
     """Run one logical canary and emit exactly one terminal result.
@@ -697,9 +656,6 @@ def run_canary(run_type: str, template_version: int) -> Dict[str, Any]:
 
             mount_started = time.time()
             await_canary_result(task_arn, deadline)
-            # Combined container start plus mount and read: ECS does not
-            # expose the mount separately, so this is labelled as a combined
-            # measurement rather than presented as a pure mount latency.
             mount_read_seconds = time.time() - mount_started
             passed = True
         except CanaryError as error:
@@ -710,8 +666,6 @@ def run_canary(run_type: str, template_version: int) -> Dict[str, Any]:
             logger.exception('Canary %s failed unexpectedly: %s', run_id, error)
         finally:
             if not teardown_canary(instance_id, task_arn, task_definition_arn):
-                # Cleanup failure never upgrades a failure into a pass, and
-                # must not overwrite the stage that actually caused a failure.
                 if passed:
                     stage = STAGE_CLEANUP
                 passed = False
@@ -744,7 +698,6 @@ def run_canary(run_type: str, template_version: int) -> Dict[str, Any]:
 
     return {'run_id': run_id, 'passed': passed, 'stage': stage, 'duration': duration}
 
-
 def run_candidate_canary(template_version: int, context: Any) -> Dict[str, Any]:
     """Run a candidate canary, retrying within the invocation budget.
 
@@ -771,7 +724,6 @@ def run_candidate_canary(template_version: int, context: Any) -> Dict[str, Any]:
     result['attempts'] = attempts
     return result
 
-
 def describe_pool_instances() -> List[Dict[str, Any]]:
     """Return ECS container instances in the session pool cluster."""
     instances: List[Dict[str, Any]] = []
@@ -784,10 +736,8 @@ def describe_pool_instances() -> List[Dict[str, Any]]:
         instances.extend(described.get('containerInstances', []))
     return instances
 
-
 def instance_task_count(instance: Dict[str, Any]) -> int:
     return instance.get('runningTasksCount', 0) + instance.get('pendingTasksCount', 0)
-
 
 def register_fresh_hosts(instances: List[Dict[str, Any]]) -> int:
     """Record newly observed pool hosts as FRESH (controller-owned, idempotent).
@@ -817,7 +767,6 @@ def register_fresh_hosts(instances: List[Dict[str, Any]]) -> int:
             logger.warning('Could not register FRESH host %s: %s', instance_id, error)
     return created
 
-
 def host_admission_rows() -> Optional[Dict[str, Dict[str, Any]]]:
     """Return every host-admission row, or None when admission is not active.
 
@@ -833,7 +782,6 @@ def host_admission_rows() -> Optional[Dict[str, Dict[str, Any]]]:
         logger.error('Could not read host-admission rows; treating none as FRESH: %s', error)
         return {}
 
-
 def fresh_ids_from_rows(rows: Optional[Dict[str, Dict[str, Any]]]) -> Optional[Set[str]]:
     """Derive the set of FRESH instance ids from scanned rows."""
     if rows is None:
@@ -842,7 +790,6 @@ def fresh_ids_from_rows(rows: Optional[Dict[str, Dict[str, Any]]]) -> Optional[S
         instance_id for instance_id, item in rows.items()
         if host_admission.host_state(item) == host_admission.FRESH
     }
-
 
 def sweep_host_lifecycle(
     instances: List[Dict[str, Any]],
@@ -893,8 +840,6 @@ def sweep_host_lifecycle(
         if not retire_this:
             continue
 
-        # Authorize termination with a RETIRED row before terminating; a failed
-        # write leaves the host unplaceable anyway (not FRESH) and is retried.
         if state != host_admission.RETIRED:
             try:
                 host_admission.retire_host(
@@ -906,7 +851,6 @@ def sweep_host_lifecycle(
         if retire_instance(instance):
             retired += 1
     return retired
-
 
 def ready_slot_count(
     instances: List[Dict[str, Any]],
@@ -930,7 +874,6 @@ def ready_slot_count(
         and (fresh_ids is None or instance.get('ec2InstanceId') in fresh_ids)
     )
 
-
 def overdue_host_count(instances: List[Dict[str, Any]], now: Optional[datetime] = None) -> int:
     """Hosts registered longer ago than the agreed patch window."""
     now = now or datetime.now(timezone.utc)
@@ -942,7 +885,6 @@ def overdue_host_count(instances: List[Dict[str, Any]], now: Optional[datetime] 
         if (now - registered).days > MAX_HOST_AGE_DAYS:
             overdue += 1
     return overdue
-
 
 def instance_images(ec2_instance_ids: List[str]) -> Dict[str, str]:
     """Map EC2 instance id to the AMI it booted from."""
@@ -958,7 +900,6 @@ def instance_images(ec2_instance_ids: List[str]) -> Dict[str, str]:
         for instance in reservation.get('Instances', []):
             images[instance['InstanceId']] = instance.get('ImageId', '')
     return images
-
 
 def select_hosts_to_drain(instances: List[Dict[str, Any]], promoted_image_id: Optional[str],
                           now: Optional[datetime] = None) -> List[Dict[str, Any]]:
@@ -995,7 +936,6 @@ def select_hosts_to_drain(instances: List[Dict[str, Any]], promoted_image_id: Op
 
     return selected[:max(1, ROLLOUT_BATCH)]
 
-
 def drain_instance(instance: Dict[str, Any]) -> bool:
     """Stop new placement on a host. Never stops a running task."""
     try:
@@ -1010,7 +950,6 @@ def drain_instance(instance: Dict[str, Any]) -> bool:
     logger.info('Draining host %s', instance.get('ec2InstanceId'))
     return True
 
-
 def refresh_instance(container_instance_arn: str) -> Optional[Dict[str, Any]]:
     """Re-read one container instance so a decision uses current task counts."""
     try:
@@ -1021,7 +960,6 @@ def refresh_instance(container_instance_arn: str) -> Optional[Dict[str, Any]]:
         return None
     instances = described.get('containerInstances') or []
     return instances[0] if instances else None
-
 
 def retire_instance(instance: Dict[str, Any]) -> bool:
     """Retire one host once its task has reached STOPPED.
@@ -1075,7 +1013,6 @@ def retire_instance(instance: Dict[str, Any]) -> bool:
 
     logger.info('Retired host %s', ec2_instance_id)
     return True
-
 
 def maintain_ready_slots(
     instances: List[Dict[str, Any]],
@@ -1136,7 +1073,6 @@ def maintain_ready_slots(
                 desired, target, ready, pending)
     return target - desired
 
-
 def heartbeat_terminating_hosts() -> int:
     """Re-extend the termination hook for hosts that still carry work.
 
@@ -1182,8 +1118,6 @@ def heartbeat_terminating_hosts() -> int:
     for member in waiting:
         instance_id = member['InstanceId']
         instance = pool.get(instance_id)
-        # Unknown state is treated as busy: extend rather than let the hook
-        # run down on a host that might be carrying a session.
         if instance is not None and instance_task_count(instance) == 0:
             continue
         for hook_name in hook_names:
@@ -1199,14 +1133,12 @@ def heartbeat_terminating_hosts() -> int:
 
     return extended
 
-
 def _safe_pool_instances() -> List[Dict[str, Any]]:
     try:
         return describe_pool_instances()
     except (ClientError, BotoCoreError) as error:
         logger.error('Could not describe pool instances: %s', error)
         return []
-
 
 def handle_lifecycle(event: Dict[str, Any]) -> Dict[str, Any]:
     """Backstop for a termination this controller did not initiate.
@@ -1257,7 +1189,6 @@ def handle_lifecycle(event: Dict[str, Any]) -> Dict[str, Any]:
 
     return {'handled': True, 'instance_id': instance_id, 'busy': 0, 'completed': True}
 
-
 def maintain_capacity() -> Dict[str, Any]:
     """Fast control loop: reap, heartbeat, sample capacity, scale out, retire.
 
@@ -1303,7 +1234,6 @@ def maintain_capacity() -> Dict[str, Any]:
     result['overdue'] = overdue
     return result
 
-
 def reconcile(context: Any = None) -> Dict[str, Any]:
     """Validate the published AMI, prove and promote candidates, retire hosts.
 
@@ -1322,10 +1252,6 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
         'orphans_reaped': capacity['orphans_reaped'],
         'heartbeats': capacity['heartbeats'],
     }
-    # Re-read instances after maintain_capacity: it may have scaled out or
-    # retired hosts, and AMI-driven draining below must act on the post-capacity
-    # view. The extra DescribeContainerInstances is negligible at the 6-hourly
-    # reconcile cadence (maintain_capacity runs standalone on the fast loop).
     instances = _safe_pool_instances()
 
     current_version: Optional[int] = None
@@ -1370,8 +1296,6 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
             result['promotion_blocked'] = True
             logger.exception('Candidate promotion for %s abandoned: %s', published, error)
 
-    # Roll hosts onto the promoted AMI, and retire hosts past the patch
-    # window. Draining only stops new placement; retirement waits for STOPPED.
     try:
         for instance in select_hosts_to_drain(instances, current_image):
             if drain_instance(instance):
@@ -1396,7 +1320,6 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
 
     return result
 
-
 def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """Dispatch a scheduled action or an ASG lifecycle event."""
     if not isinstance(event, dict):
@@ -1410,9 +1333,6 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     if action == 'canary':
         run_type = event.get('run_type', 'baseline')
         if run_type != 'baseline':
-            # Candidate runs are owned by reconcile, which holds the
-            # promotion decision. Accepting one here would let a candidate
-            # result be produced without anything acting on it.
             return {'error': 'candidate canary runs are driven by reconcile'}
         try:
             version, _ = current_default_version()

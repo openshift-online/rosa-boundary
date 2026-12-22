@@ -108,8 +108,6 @@ resource "aws_ecs_task_definition" "rosa_boundary" {
     name = "kubeconfig"
   }
 
-  # Task-scoped cache. Agent/tool caches can hold tokens; a per-task volume keeps
-  # them off the EFS-backed home and the audit export, destroyed with the task.
   volume {
     name = "cache"
   }

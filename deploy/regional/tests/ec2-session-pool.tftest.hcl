@@ -11,8 +11,6 @@ mock_provider "aws" {
   mock_data "aws_ssm_parameter" {
     defaults = { value = "ami-00000000000000000" }
   }
-  # An apply against mocks renders real ARNs; the provider rejects the
-  # random strings it would otherwise generate for ARN-typed arguments.
   mock_resource "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::123456789012:role/boundary-test" }
   }
@@ -64,10 +62,6 @@ mock_provider "aws" {
 }
 mock_provider "archive" {}
 
-# The regional root validates that every subnet belongs to vpc_id and has a
-# default route. Mocked data satisfies neither, so the Bedrock endpoint
-# precondition and the subnet_outbound_routing check block would fail before
-# any assertion here ran. Same overrides as the other regional suites.
 override_data {
   target = data.aws_subnet.bedrock_runtime["subnet-00000000000000000"]
   values = { vpc_id = "vpc-00000000000000000", availability_zone_id = "usw2-az1" }
@@ -197,9 +191,6 @@ run "unknown_backend_is_rejected" {
 }
 
 run "enabled_pool_is_private_and_hardened" {
-  # apply, not plan: security group ingress is Optional+Computed and is
-  # unknown during a mocked plan, which would make the condition error
-  # rather than pass. Same reason as iam-ownership.tftest.hcl.
   command = apply
 
   variables {
@@ -360,17 +351,12 @@ run "enabled_pool_task_definition_matches_the_published_image" {
 }
 
 run "enabled_pool_host_admission_iam_is_scoped" {
-  # apply, not plan: each rendered policy embeds resource ARNs that are
-  # unknown during a mocked plan, so strcontains would receive an unknown
-  # string and the whole run would error instead of asserting anything.
   command = apply
 
   variables {
     enable_ec2_session_pool = true
   }
 
-  # No role may hold ecs:PutAttributes; the rejected ECS-attribute approach
-  # was never adopted. We use DynamoDB CAS instead.
   assert {
     condition     = !strcontains(one(aws_iam_role_policy.ec2_fleet_lambda).policy, "ecs:PutAttributes")
     error_message = "No role may hold ecs:PutAttributes; the ECS-attribute claim mechanism was never adopted."
@@ -391,8 +377,6 @@ run "enabled_pool_host_admission_iam_is_scoped" {
     error_message = "The canary identity must be able to mount exactly its own file system."
   }
 
-  # Host admission implementation: the fleet controller grants DynamoDB
-  # write access for host-row lifecycle (FRESH, CLAIMED, RETIRED).
   assert {
     condition     = strcontains(one(aws_iam_role_policy.ec2_fleet_lambda).policy, "dynamodb:UpdateItem")
     error_message = "The fleet controller role must hold dynamodb:UpdateItem for host-admission lifecycle."
@@ -403,9 +387,6 @@ run "enabled_pool_host_admission_iam_is_scoped" {
     error_message = "The fleet controller role policy must reference the host-admission table ARN."
   }
 
-  # The claim path: create-investigation reads FRESH candidates and performs
-  # the conditional claim. No PutItem or DeleteItem: only the controller
-  # creates rows; exactly-once comes from the conditional write.
   assert {
     condition     = strcontains(one(aws_iam_role_policy.create_investigation_lambda_host_admission).policy, "dynamodb:UpdateItem")
     error_message = "The create-investigation role must hold dynamodb:UpdateItem for the claim transaction."

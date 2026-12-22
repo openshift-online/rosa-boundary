@@ -3,16 +3,14 @@
 Operating guide for the regional EC2 session pool, its fleet controller and
 its AMI canary (ROSAENG-77370).
 
-**Read this first.** The pool is disabled by default, and **sessions do not run
-on it**. `create-investigation` refuses the EC2 backend even when the pool is
-enabled, because one-session-per-host admission is not implemented. See
-[Why EC2 sessions are refused](#why-ec2-sessions-are-refused). Everything else
-in this runbook — provisioning, scaling, AMI rotation, the canary, retirement
-— is real and reviewable, and the pool can be stood up in a disposable
-environment to exercise it.
-
-Sessions run on Fargate. Nothing in this work changes the Fargate path,
-authorization, audit, Trusted Actions or the customer-access policy.
+**Read this first.** The pool is disabled by default (`enable_ec2_session_pool
+= false`, `session_backend = "FARGATE"`), so staging and production keep
+running sessions on Fargate. With the pool enabled, `create-investigation`
+launches EC2 sessions only when the pool and the host-admission claim table
+are configured; otherwise it refuses the EC2 backend fail-closed with a
+retryable 503. See [How host isolation works](#how-host-isolation-works).
+Nothing here changes the Fargate path, authorization, audit, Trusted Actions
+or the customer-access policy.
 
 ## Scope and current state
 
@@ -25,48 +23,34 @@ authorization, audit, Trusted Actions or the customer-access policy.
 | EC2-compatible base task definition | Registered for review and canary reference |
 | **Routing sessions to EC2** | **Refused. Not implemented.** |
 
-## Why EC2 sessions are refused
+## How host isolation works
 
 Fargate gives per-task isolation for free. ECS on EC2 does not: AWS documents
 that [tasks on EC2 do not get per-task instance
 isolation](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html).
-Boundary therefore needs two separate guarantees before a session may run on a
-host:
+Boundary therefore enforces two guarantees — **one investigation per host at
+a time**, and **no second investigation ever on a host that has already
+carried one** — with a DynamoDB claim table (`ec2-host-admission.tf`,
+`lambda/common/host_admission.py`): a host is placeable iff a conditional
+write wins the `FRESH -> CLAIMED` claim; a missing or unreadable row is never
+placeable, so the mechanism fails closed. `CLAIMED -> USED -> RETIRED` is
+terminal and unclaimable, and the fleet controller retires (never resets)
+drained hosts, so a consumed host is never reused.
 
-1. **one investigation per host at a time**, and
-2. **no second investigation ever on a host that has already carried one.**
+Earlier candidate mechanisms were rejected: **ECS resource reservation** only
+excludes a *concurrent* second task (released the instant the task reaches
+`STOPPED`, while retirement is asynchronous); **ECS container-instance
+attributes and EC2 tags** carry no documented compare-and-set or
+read-after-write semantics, so concurrent launches could both believe they
+claimed the same host; **terminating a host after `STOPPED`** is only a
+liveness property and cannot deliver the safety guarantee.
 
-The mechanisms available do not establish the second one:
-
-- **ECS resource reservation** — sizing the task to consume the whole
-  instance stops ECS placing a *concurrent* second task, and that exclusion is
-  atomic because it happens inside the scheduler's own placement decision. But
-  the reservation is released the instant the task reaches `STOPPED`. The host
-  becomes a valid placement target again immediately, while retirement is
-  asynchronous. A stopped session leaves a reusable host behind for a window
-  that is unbounded if the controller is throttled, failing, or simply not due
-  to run.
-- **ECS container-instance attributes and EC2 tags** — a "consumed" marker
-  written into either would have to be applied exactly once and be visible to
-  the very next placement decision. Neither API documents compare-and-set or
-  read-after-write semantics, so under concurrent launches, retries or a stale
-  read two callers can both believe they claimed the same free host.
-- **Terminating a host after `STOPPED`** — this is a liveness property. It
-  cannot deliver a safety property, because a host whose termination is
-  delayed or fails must *still* never be reused.
-
-Shipping a mechanism that looks safe and is not would be worse than shipping
-none, so neither the claim mechanism nor the IAM it would need exists. The
-`create-investigation` handler refuses the EC2 backend with a retryable 503
-before it creates an access point, registers a task definition or launches
-anything — see `require_supported_session_backend` in
-`lambda/create-investigation/handler.py`, and the negative IAM assertions in
-`deploy/regional/tests/ec2-session-pool.tftest.hcl`.
-
-**What would unblock it:** a fail-closed, exactly-once host consumption record
-with documented semantics, surviving concurrency, retries, task stop, and
-stale or missed events, without a new coordination datastore. That design is
-not settled and is deliberately not guessed at here.
+A deployment that selects `session_backend = "EC2"` without the pool and the
+claim table is misconfigured; `require_supported_session_backend` in
+`lambda/create-investigation/handler.py` refuses it with a retryable 503
+before any resource is created. See the negative IAM assertions in
+`deploy/regional/tests/ec2-session-pool.tftest.hcl` and the design in
+`docs/architecture/ec2-session-isolation-design.md`.
 
 ## Architecture must stay x86_64
 

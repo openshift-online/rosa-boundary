@@ -60,7 +60,6 @@ variables {
   }
 }
 
-
 run "publishers_are_three_separate_identities_with_exact_subjects" {
   command = apply
   module { source = "./modules/shared-iam" }

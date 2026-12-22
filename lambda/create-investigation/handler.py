@@ -37,18 +37,15 @@ from investigation_store import (
 if TYPE_CHECKING:
     from aws_lambda_powertools.utilities.typing import LambdaContext
 
-
 class InvocationEvent(TypedDict, total=False):
     # The CLI sends a proxy-shaped invocation, and missing fields are validated.
     headers: dict[str, str]
     body: str | None
 
-
 class ProxyResponse(TypedDict):
     statusCode: int
     headers: dict[str, str]
     body: str
-
 
 def investigation_started_by(cluster_id: str, investigation_id: str) -> str:
     """
@@ -64,7 +61,6 @@ def investigation_started_by(cluster_id: str, investigation_id: str) -> str:
     """
     key = f"{cluster_id}:{investigation_id}"
     return hashlib.sha256(key.encode()).hexdigest()[:36]
-
 
 # Configure logging
 logger = observability.get_logger('boundary-create-investigation')
@@ -85,17 +81,10 @@ ECS_CLUSTER = os.environ.get('ECS_CLUSTER')
 TASK_DEFINITION = os.environ.get('TASK_DEFINITION')
 SUBNETS = os.environ.get('SUBNETS', '').split(',')
 SECURITY_GROUP = os.environ.get('SECURITY_GROUP')
-# ROSAENG-77370: regional backend selector for new sessions. FARGATE is the
-# default and currently the only backend that may launch a session; see
-# require_supported_session_backend below.
 SESSION_BACKEND = (os.environ.get('SESSION_BACKEND') or 'FARGATE').strip().upper()
 TASK_DEFINITION_EC2 = os.environ.get('TASK_DEFINITION_EC2', '')
 HOST_ADMISSION_TABLE = os.environ.get('HOST_ADMISSION_TABLE', '')
-# How many FRESH candidates to try before giving up and returning the retryable
-# 503. Bounds the work per request; a lost race just moves to the next host.
 HOST_CLAIM_MAX_ATTEMPTS = int(os.environ.get('HOST_CLAIM_MAX_ATTEMPTS', '10'))
-# A RETIRED row only needs to live long enough for the controller to observe it
-# and terminate the host; after that the row is pure history and may be purged.
 HOST_RETIRED_TTL_SECONDS = int(os.environ.get('HOST_RETIRED_TTL_SECONDS', str(7 * 24 * 3600)))
 EFS_FILESYSTEM_ID = os.environ.get('EFS_FILESYSTEM_ID')
 SHARED_ROLE_ARN = os.environ.get('SHARED_ROLE_ARN')
@@ -106,7 +95,6 @@ STAGE_KEYCLOAK_ISSUER_URL = os.environ.get('STAGE_KEYCLOAK_ISSUER_URL', '')
 STAGE_OIDC_CLIENT_ID = os.environ.get('STAGE_OIDC_CLIENT_ID', '')
 PROD_KEYCLOAK_ISSUER_URL = os.environ.get('PROD_KEYCLOAK_ISSUER_URL', '')
 PROD_OIDC_CLIENT_ID = os.environ.get('PROD_OIDC_CLIENT_ID', '')
-
 
 def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyResponse:
     """
@@ -300,10 +288,6 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
         if not skip_task:
             task_creation_outcome = 'failure'
 
-        # On EC2, win an exclusive host claim before anything is created, so the
-        # "claim before any resource" ordering holds and a used host is never
-        # reused. A failed launch retires the claimed host (never back to FRESH);
-        # a successful one promotes it to USED. Fargate keeps its path unchanged.
         session_backend = 'FARGATE' if skip_task else SESSION_BACKEND
         base_task_def = TASK_DEFINITION_EC2 if session_backend == 'EC2' else TASK_DEFINITION
         pinned_instance_id: Optional[str] = None
@@ -368,8 +352,6 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
         if task_creation_outcome is not None and e.status_code == 409:
             task_creation_outcome = 'blocked'
         elif task_creation_outcome is not None and isinstance(e, BackendUnavailableError):
-            # A configuration refusal, not a failed launch. Counting it as a
-            # failure would make a correctly-behaving deployment look broken.
             task_creation_outcome = 'refused'
         logger.error("Investigation handover failed")
         body = {'error': str(e), 'failed_tasks': e.failed_tasks}
@@ -384,20 +366,17 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
         if task_creation_outcome is not None:
             emit_task_creation_metric(task_creation_outcome, actor_uuid)
 
-
 def emit_task_creation_metric(outcome: str, actor_uuid: Optional[str] = None) -> None:
     """Emit a bounded EMF count without affecting the task-creation response."""
     observability.emit({'ECSCluster': ECS_CLUSTER, 'Outcome': outcome},
                        {'TaskCreationRequests': 1},
                        {'ActorUUID': actor_uuid} if actor_uuid is not None else {}, logger=logger)
 
-
 def _actor_metadata(username: object) -> dict[str, str]:
     # A malformed identity claim must not serialize an object into operational telemetry.
     if isinstance(username, str) and 0 < len(username) <= 256 and username.isprintable():
         return {'ActorUsername': username}
     return {}
-
 
 def emit_session_start_latency_ms(latency_ms: int) -> None:
     """Emit EC2 session start latency in milliseconds.
@@ -428,7 +407,6 @@ def emit_session_start_latency_ms(latency_ms: int) -> None:
     except Exception:
         logger.warning('Failed to emit session-start-latency metric')
 
-
 def emit_pool_saturation() -> None:
     """Emit EC2 session pool saturation signal when no FRESH host is available.
 
@@ -453,7 +431,6 @@ def emit_pool_saturation() -> None:
         print(json.dumps(metric), flush=True)
     except Exception:
         logger.warning('Failed to emit pool-saturation metric')
-
 
 def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
                         username: str) -> ProxyResponse:
@@ -499,7 +476,6 @@ def handle_close_action(action: str, body: Dict[str, Any], user_sub: str,
         logger.warning("Close action %s refused (%d)", action, error.status_code)
         return response(error.status_code, {'error': error.message, **error.extra})
 
-
 def close_marker(efs_filesystem_id: str, cluster_id: str, investigation_id: str) -> Optional[str]:
     """Return a reason when the investigation's EFS access point blocks admission.
 
@@ -519,7 +495,6 @@ def close_marker(efs_filesystem_id: str, cluster_id: str, investigation_id: str)
                 return reason
     return None
 
-
 def _discard_investigation_task_definition(task_def_arn: Optional[str]) -> None:
     """Best-effort cleanup of a definition registered for a launch we abandoned."""
     if not task_def_arn:
@@ -529,7 +504,6 @@ def _discard_investigation_task_definition(task_def_arn: Optional[str]) -> None:
     except Exception as error:
         logger.error("Failed to deregister abandoned task definition %s: %s",
                      task_def_arn, type(error).__name__)
-
 
 def validate_identifier(identifier: str, field_name: str) -> bool:
     """
@@ -561,7 +535,6 @@ def validate_identifier(identifier: str, field_name: str) -> bool:
 
     return True
 
-
 @lru_cache(maxsize=1)
 def _oidc_verifier():
     """Keep verifiers (and their JWKS caches) across warm invocations."""
@@ -578,7 +551,6 @@ def _oidc_verifier():
         for issuer, audience in dict.fromkeys(providers) if issuer
     ))
 
-
 def validate_oidc_token(token: str) -> Optional[Dict[str, Any]]:
     try:
         return _oidc_verifier().verify(token)
@@ -588,7 +560,6 @@ def validate_oidc_token(token: str) -> Optional[Dict[str, Any]]:
     except InvalidTokenError:
         logger.warning("OIDC token verification failed")
         return None
-
 
 def find_running_tasks_for_investigation(cluster: str, cluster_id: str, investigation_id: str) -> list:
     """
@@ -613,7 +584,6 @@ def find_running_tasks_for_investigation(cluster: str, cluster_id: str, investig
         matching.extend(page.get('taskArns', []))
     return matching
 
-
 def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username):
     """Keep human creation telemetry at EFS creation, before readiness checks."""
     def on_created(access_point):
@@ -627,7 +597,6 @@ def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_su
         efs, efs_filesystem_id, cluster_id, investigation_id,
         {'oidc_sub': oidc_sub, 'username': username}, on_created=on_created)
 
-
 class BackendUnavailableError(HandoverFailedError):
     """The configured session backend cannot launch sessions.
 
@@ -635,7 +604,6 @@ class BackendUnavailableError(HandoverFailedError):
     the task-creation metric does not report an operational error for a
     deployment that is simply pointed at an unfinished backend.
     """
-
 
 def require_supported_session_backend(backend: str) -> None:
     """Refuse to launch a session on a backend that is not fully configured.
@@ -676,7 +644,6 @@ def require_supported_session_backend(backend: str) -> None:
         status_code=503,
     )
 
-
 def acquire_host_claim(cluster_id: str, investigation_id: str) -> str:
     """Claim one FRESH pool host for this investigation, exactly once.
 
@@ -712,7 +679,6 @@ def acquire_host_claim(cluster_id: str, investigation_id: str) -> str:
         status_code=503,
     )
 
-
 def confirm_host_used(instance_id: str, investigation_id: str) -> None:
     """Promote a claimed host to USED after its task is launched (best effort).
 
@@ -724,7 +690,6 @@ def confirm_host_used(instance_id: str, investigation_id: str) -> None:
     except (ClientError, BotoCoreError) as error:
         logger.warning('Could not mark host %s USED (controller will reconcile): %s',
                        instance_id, error)
-
 
 def retire_host_claim(instance_id: str) -> None:
     """Retire a claimed host after a failed launch - never reuse it.
@@ -741,7 +706,6 @@ def retire_host_claim(instance_id: str) -> None:
     except (ClientError, BotoCoreError) as error:
         logger.error('Could not retire claimed host %s after launch failure: %s',
                      instance_id, error)
-
 
 def register_investigation_task_definition(
     task_def: str,
@@ -907,12 +871,6 @@ def register_investigation_task_definition(
         'memory': base_td['memory'],
     }
 
-    # Fargate implicitly defaults cpuArchitecture to X86_64; EC2 does not,
-    # because the instance decides. Carrying the base definition's
-    # runtimePlatform through keeps every per-investigation definition pinned
-    # to the architecture the published session image is actually built for -
-    # .tekton/rosa-boundary-push.yaml builds linux/x86_64 only, and the
-    # kube-proxy sidecar reuses the same image.
     if base_td.get('runtimePlatform'):
         register_kwargs['runtimePlatform'] = base_td['runtimePlatform']
 
@@ -920,7 +878,6 @@ def register_investigation_task_definition(
     task_def_arn = reg_response['taskDefinition']['taskDefinitionArn']
     logger.info(f"Registered per-investigation task definition: {task_def_arn}")
     return task_def_arn
-
 
 def verify_handover(cluster, investigation_id, task_arns, oidc_sub, abac_tag_key, abac_tag_value):
     """Require a known different owner and no active sessions on every candidate."""
@@ -986,7 +943,6 @@ def verify_handover(cluster, investigation_id, task_arns, oidc_sub, abac_tag_key
                 failed_tasks=[arn]
             )
 
-
 def create_investigation_task(
     cluster: str,
     task_def: str,
@@ -1022,13 +978,6 @@ def create_investigation_task(
     Returns:
         Dictionary with task ARN and access point ID
     """
-    # Fail closed before anything is created. Refusing an unconfigured backend
-    # here means no EFS access point, no per-investigation task definition and no
-    # task are produced, so there is nothing to leak or clean up. On EC2 the
-    # caller has already won an exclusive host claim (pinned_instance_id) before
-    # this point, preserving the same "claim before anything is created"
-    # ordering. skip_task launches nothing, so creating an investigation record
-    # stays available on either backend.
     if not skip_task:
         require_supported_session_backend(session_backend)
         if session_backend == 'EC2' and not pinned_instance_id:
@@ -1209,9 +1158,6 @@ def create_investigation_task(
             'tags': task_tags,
         }
         if session_backend == 'EC2':
-            # Pin to the exact claimed host, with no fallback: the claim is the
-            # authority on which host may carry this investigation, so ECS must
-            # place here or not at all. platformVersion is Fargate-only.
             run_kwargs['launchType'] = 'EC2'
             run_kwargs['placementConstraints'] = [{
                 'type': 'memberOf',
@@ -1291,7 +1237,6 @@ def create_investigation_task(
                 logger.error("Failed to stop task during cleanup")
         raise
 
-
 def get_config_response() -> ProxyResponse:
     """Return CLI configuration values from Lambda environment variables.
 
@@ -1314,7 +1259,6 @@ def get_config_response() -> ProxyResponse:
             'oidc_client_id': os.environ.get('KEYCLOAK_CLIENT_ID', ''),
         }
     })
-
 
 def response(status_code: int, body: Dict[str, Any]) -> ProxyResponse:
     """

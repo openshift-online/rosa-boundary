@@ -120,7 +120,6 @@ override_data {
   values = { region = "us-east-1" }
 }
 
-
 run "default_files_and_mounts" {
   command = apply
 
@@ -265,7 +264,6 @@ run "service_role_and_read_only_clients" {
     error_message = "Service synchronization must use content object prefixes and the regional S3 key, with EventBridge enabled."
   }
 }
-
 
 run "filesystem_principal_tls_and_network_boundary" {
   command = apply

@@ -593,18 +593,14 @@ variable "task_ephemeral_storage_gib" {
   }
 }
 
-#
-# The pool is disabled by default. Fargate remains the session backend; see
-# session_backend below and docs/runbooks/ec2-session-pool.md.
-
 variable "enable_ec2_session_pool" {
-  description = "Provision the private ECS-on-EC2 session pool (launch template, autoscaling group, fleet controller, AMI canary). Off by default. Enabling the pool does NOT move sessions onto it: session_backend selects the backend, and EC2 session launches are refused until host admission is implemented."
+  description = "Provision the private ECS-on-EC2 session pool (launch template, autoscaling group, fleet controller, AMI canary, host-admission table). Off by default. Enabling the pool does NOT move sessions onto it: session_backend selects the backend."
   type        = bool
   default     = false
 }
 
 variable "session_backend" {
-  description = "Backend for NEW investigation sessions. 'FARGATE' is the default and the only backend that currently launches sessions. 'EC2' is rejected by create-investigation because fail-closed one-session-per-host admission is not implemented; it is accepted here only so the selector can be reviewed and plumbed ahead of that work."
+  description = "Backend for NEW investigation sessions. 'FARGATE' is the default. 'EC2' launches only when the pool and the host-admission claim table are configured; otherwise create-investigation refuses it fail-closed with a retryable 503."
   type        = string
   default     = "FARGATE"
 
@@ -625,11 +621,6 @@ variable "ec2_pool_instance_type" {
   default     = "m7i.large"
 
   validation {
-    # Graviton families end their size prefix in "g" (m7g, c7g, r8g, t4g).
-    # An arm64 host boots fine and then cannot run any session, so reject the
-    # obvious cases at plan time rather than at first launch. This is a guard
-    # against a typo, not a substitute for the fleet controller's AMI
-    # architecture check.
     condition     = !can(regex("^[a-z]+[0-9]+g[a-z]*\\.", var.ec2_pool_instance_type))
     error_message = "ec2_pool_instance_type must be an x86_64 family: the published session image is built for linux/x86_64 only, so a Graviton (arm64) instance cannot run it."
   }
@@ -657,8 +648,6 @@ variable "ec2_pool_max_size" {
   }
 
   validation {
-    # desired_capacity is seeded from min_size, so an inverted range fails at
-    # apply rather than at plan without this.
     condition     = var.ec2_pool_max_size >= var.ec2_pool_min_size
     error_message = "ec2_pool_max_size must be greater than or equal to ec2_pool_min_size."
   }
@@ -804,8 +793,6 @@ variable "ec2_pool_start_latency_alarm_ms" {
   default     = 60000
 
   validation {
-    # Lower bound rejects a value so small it fires on normal provisioning;
-    # upper bound rejects a value so large the alarm is effectively disabled.
     condition     = var.ec2_pool_start_latency_alarm_ms >= 1000 && var.ec2_pool_start_latency_alarm_ms <= 600000
     error_message = "ec2_pool_start_latency_alarm_ms must be between 1000 and 600000 (1s to 10m)."
   }

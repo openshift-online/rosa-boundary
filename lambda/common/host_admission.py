@@ -23,14 +23,10 @@ CLAIMED = 'CLAIMED'
 USED = 'USED'
 RETIRED = 'RETIRED'
 
-# Only FRESH hosts may be placed on. Everything else (including a missing row)
-# fails closed.
 PLACEABLE_STATES = frozenset({FRESH})
-
 
 def _is_conditional_failure(error: ClientError) -> bool:
     return error.response.get('Error', {}).get('Code') == 'ConditionalCheckFailedException'
-
 
 def register_fresh(
     dynamodb: Any,
@@ -68,7 +64,6 @@ def register_fresh(
             return False
         raise
 
-
 def get_host(dynamodb: Any, table: str, instance_id: str) -> Optional[Dict[str, Any]]:
     """Return the raw item for a host, or None when no row exists.
 
@@ -82,13 +77,11 @@ def get_host(dynamodb: Any, table: str, instance_id: str) -> Optional[Dict[str, 
     )
     return response.get('Item')
 
-
 def host_state(item: Optional[Dict[str, Any]]) -> Optional[str]:
     """Return the state of a raw item, or None for a missing/stateless row."""
     if not item:
         return None
     return item.get('state', {}).get('S')
-
 
 def claimed_at_epoch(item: Optional[Dict[str, Any]]) -> Optional[int]:
     """Return the claimed_at epoch of a raw item, or None when absent."""
@@ -97,7 +90,6 @@ def claimed_at_epoch(item: Optional[Dict[str, Any]]) -> Optional[int]:
     raw = item.get('claimed_at', {}).get('N')
     return int(raw) if raw is not None else None
 
-
 def is_placeable(item: Optional[Dict[str, Any]]) -> bool:
     """A host is placeable iff it has a row in a placeable state (FRESH).
 
@@ -105,7 +97,6 @@ def is_placeable(item: Optional[Dict[str, Any]]) -> bool:
     record is treated as not fresh, fail-closed.
     """
     return host_state(item) in PLACEABLE_STATES
-
 
 def fresh_instance_ids(dynamodb: Any, table: str) -> List[str]:
     """Return the ids of hosts currently recorded as FRESH.
@@ -135,7 +126,6 @@ def fresh_instance_ids(dynamodb: Any, table: str) -> List[str]:
         if not last:
             return ids
         kwargs['ExclusiveStartKey'] = last
-
 
 def find_investigation_host(
     dynamodb: Any, table: str, investigation_id: str
@@ -168,7 +158,6 @@ def find_investigation_host(
             return None
         kwargs['ExclusiveStartKey'] = last
 
-
 def all_hosts(dynamodb: Any, table: str) -> Dict[str, Dict[str, Any]]:
     """Return every host row keyed by ec2_instance_id.
 
@@ -193,7 +182,6 @@ def all_hosts(dynamodb: Any, table: str) -> Dict[str, Dict[str, Any]]:
         if not last:
             return rows
         kwargs['ExclusiveStartKey'] = last
-
 
 def observe_task(dynamodb: Any, table: str, instance_id: str) -> bool:
     """Promote a host to USED once the controller observes a task on it.
@@ -220,7 +208,6 @@ def observe_task(dynamodb: Any, table: str, instance_id: str) -> bool:
         if _is_conditional_failure(error):
             return False
         raise
-
 
 def claim_host(
     dynamodb: Any,
@@ -258,7 +245,6 @@ def claim_host(
             return False
         raise
 
-
 def mark_used(dynamodb: Any, table: str, instance_id: str, investigation_id: str) -> bool:
     """Confirm a launched host as USED (CLAIMED -> USED).
 
@@ -285,7 +271,6 @@ def mark_used(dynamodb: Any, table: str, instance_id: str, investigation_id: str
         if _is_conditional_failure(error):
             return False
         raise
-
 
 def retire_host(
     dynamodb: Any,

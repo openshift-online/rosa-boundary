@@ -1,23 +1,3 @@
-# ROSAENG-77370: optional identities for the regional ECS-on-EC2 session pool.
-#
-# Identity and trust only. Every permission these roles carry is an inline
-# grant owned by the regional root, like all other grants on account-owned
-# roles - see deploy/regional/iam.tf and the ownership table in README.md.
-#
-# Off by default. With enable_ec2_session_pool_roles = false nothing is created
-# and this module is unchanged.
-#
-# Activation is sequenced: these roles must exist before a regional workspace
-# can enable its pool, because the regional root looks them up by name. The
-# instance profile lives here rather than regionally because an instance
-# profile is an account-global IAM resource and two regions creating the same
-# name would collide.
-#
-# These identities deliberately do NOT include a host-admission role. The
-# claim/consumption mechanism that would permit EC2 session placement is not
-# implemented (see deploy/regional/ecs-ec2.tf and
-# docs/runbooks/ec2-session-pool.md), so no principal is granted the ECS
-# container-instance attribute permissions it would have required.
 
 resource "aws_iam_role" "ec2_node" {
   count       = var.enable_ec2_session_pool_roles ? 1 : 0
@@ -61,8 +41,6 @@ resource "aws_iam_role" "ec2_fleet_lambda" {
   tags = local.common_tags
 }
 
-# Canary task identity. Separate from the investigation task role so a canary
-# can never reach investigation data, EFS workspaces or published content.
 resource "aws_iam_role" "ec2_canary_task" {
   count       = var.enable_ec2_session_pool_roles ? 1 : 0
   name        = "${var.role_name_prefix}-ec2-canary-task"
@@ -80,16 +58,6 @@ resource "aws_iam_role" "ec2_canary_task" {
   tags = local.common_tags
 }
 
-# S3 Files service role for the regional AMI canary file system.
-#
-# The regional analogue, content_files, predates the ownership boundary and is
-# the single carved-out exception in deploy/regional. New identities belong
-# here, so this one is account-owned like the rest of the set.
-#
-# Because the account root is not region-scoped, the SourceArn condition
-# wildcards the region. The confused-deputy protection is the SourceAccount
-# condition plus the s3files file-system ARN shape; only this account's
-# file systems can make the service assume it.
 resource "aws_iam_role" "ec2_canary_files" {
   count       = var.enable_ec2_session_pool_roles ? 1 : 0
   name        = "${var.role_name_prefix}-ec2-canary-files"

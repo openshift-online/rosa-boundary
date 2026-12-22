@@ -18,14 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests/localstack"))
 from check_ready import NotReady, require_ready
 
-
 def source_files(root=ROOT):
     """Include working-tree edits/new files, but never ignored secrets or state."""
     names = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=root
     ).decode().split("\0")
     return sorted({name for name in names if name and (root / name).is_file() and not (root / name).is_symlink()})
-
 
 def junit_status(path):
     """Distinguish test failures from incomplete execution, independently of policy."""
@@ -40,7 +38,6 @@ def junit_status(path):
         return "INCOMPLETE", f"{skipped}/{len(cases)} tests skipped; not verified (see JUnit report)"
     return "PASS", f"{len(cases)} tests recorded, none skipped"
 
-
 def transient_module_error(diagnostic):
     """Summarize retryable init errors without echoing signed download URLs."""
     for heading, pattern, stage in (
@@ -52,7 +49,6 @@ def transient_module_error(diagnostic):
             if match:
                 return f'{stage} HTTP {match[1]}'
     return None
-
 
 class Runner:
     def __init__(self, artifacts):
@@ -98,7 +94,6 @@ class Runner:
     def problem(self, name, message):
         self.report(name, "FAIL", message)
 
-
 def mocked_aws_only(source):
     """Conservative HCL scan: require a default mock and reject AWS overrides.
 
@@ -143,7 +138,6 @@ def mocked_aws_only(source):
             return False
     return default_mock and depth == 0
 
-
 def terraform_checks(runner, files):
     """Initialize/validate in a disposable source-only copy; never use live state."""
     with tempfile.TemporaryDirectory(prefix="rosa-terraform-check-") as temp:
@@ -180,7 +174,6 @@ def terraform_checks(runner, files):
                     continue
                 runner.run(f"terraform-test-{module}", ["terraform", "test", "-no-color"], cwd=directory, env=env)
 
-
 def localstack_check(runner):
     endpoint = os.environ.get("LOCALSTACK_ENDPOINT", "http://localhost:4566")
     try:
@@ -197,7 +190,6 @@ def localstack_check(runner):
         runner.report("localstack-coverage", status, message)
     except (OSError, ET.ParseError, DefusedXmlException):
         runner.problem("localstack-coverage", "missing or invalid JUnit report")
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -251,7 +243,6 @@ def main():
     print(f"Full logs: {artifacts}")
     print("Not included: deployments/publication, coverage/SARIF uploads, external CI scanners, or live AWS verification.")
     return int(any(result["status"] in ("FAIL", "BLOCKED") or (args.require_complete and result["status"] == "INCOMPLETE") for result in runner.results))
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

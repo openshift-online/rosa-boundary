@@ -1,40 +1,15 @@
-# ROSAENG-77370: AMI validation, promotion, host retirement and the unattended
-# S3 Files canary.
-#
-# Disabled by default with the rest of the pool.
-#
-# AWS publishes new ECS-optimized AL2023 AMIs through SSM public parameters,
-# but a new AMI does not touch an already-running self-managed host. The fleet
-# controller watches that parameter, proves the candidate with a disposable
-# canary, promotes a numbered launch-template version, then replaces hosts
-# session-aware. Nothing here promotes an AMI that has not passed a canary.
 
 locals {
   fleet_metric_namespace = "ROSABoundary"
 
   ec2_canary_name = "${var.project}-${var.stage}-ami-canary"
 
-  # AWS's official Amazon Linux 2023 base container. The moving tag is
-  # resolved to a digest at the start of each run and that digest is reused
-  # for every retry within the run, so a mid-run republish cannot change what
-  # was tested.
   ec2_canary_image = "public.ecr.aws/amazonlinux/amazonlinux:2023"
 
   ec2_canary_fixture_key  = "canary/fixture.txt"
   ec2_canary_fixture_body = "rosa-boundary-s3files-canary-v1\n"
 }
 
-
-# A dedicated cluster is the isolation boundary for canary hosts: a canary
-# instance registers here and therefore can never receive an investigation
-# session, regardless of the attributes its launch template sets.
-#
-# The controller launches the canary host from the exact numbered launch
-# template version under test and overrides only ECS_CLUSTER in user data.
-# The AMI, block devices, metadata options, instance profile and security
-# group - the things the canary exists to validate - come from the template
-# unmodified. That single override is a declared deviation, documented in
-# docs/runbooks/ec2-session-pool.md.
 resource "aws_ecs_cluster" "ami_canary" {
   count = local.ec2_pool_count
   name  = local.ec2_canary_name
@@ -42,8 +17,6 @@ resource "aws_ecs_cluster" "ami_canary" {
   tags = local.common_tags
 }
 
-# Dedicated fixture bucket. Separate from the content bucket so the canary
-# identity never reaches published investigation content.
 resource "aws_s3_bucket" "ec2_canary" {
   count         = local.ec2_pool_count
   bucket        = "${local.ec2_canary_name}-${data.aws_caller_identity.current.account_id}-${data.aws_region.current.region}"
@@ -83,9 +56,6 @@ resource "aws_s3_bucket_versioning" "ec2_canary" {
   }
 }
 
-# Synthetic fixture. Deterministic content so the canary can byte-compare what
-# it reads through the mount against what it expects. Carries no customer or
-# investigation data.
 resource "aws_s3_object" "ec2_canary_fixture" {
   count        = local.ec2_pool_count
   bucket       = aws_s3_bucket.ec2_canary[0].id
@@ -98,8 +68,6 @@ resource "aws_s3_object" "ec2_canary_fixture" {
   depends_on = [aws_s3_bucket_versioning.ec2_canary]
 }
 
-# Grant on the account-owned canary S3 Files service role. Identity lives in
-# deploy/account/modules/shared-iam; this state owns only the grant.
 resource "aws_iam_role_policy" "ec2_canary_files" {
   count = local.ec2_pool_count
   role  = data.aws_iam_role.ec2_canary_files[0].id
@@ -196,9 +164,6 @@ resource "aws_s3files_mount_target" "ec2_canary" {
   ]
 }
 
-# Only the canary task identity may mount, read-only, over TLS. The
-# investigation task role is not granted access here, and the canary role is
-# not granted access to the content file systems.
 resource "aws_s3files_file_system_policy" "ec2_canary" {
   count          = local.ec2_pool_count
   file_system_id = aws_s3files_file_system.ec2_canary[0].id
@@ -244,12 +209,6 @@ resource "aws_s3files_file_system_policy" "ec2_canary" {
   })
 }
 
-
-# Canary container logs. Separate from the controller's own group because on
-# the EC2 launch type the awslogs driver authenticates as the container
-# instance role, not the task execution role, unless
-# ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE is set - which the bootstrap
-# deliberately does not set. The node role is granted this group in iam.tf.
 resource "aws_cloudwatch_log_group" "ec2_canary" {
   count             = local.ec2_pool_count
   name              = "/ecs/${local.ec2_canary_name}"
@@ -281,12 +240,6 @@ data "archive_file" "ec2_fleet" {
     content  = file("${path.module}/../../lambda/common/host_admission.py")
   }
 
-  # The canary host must boot the SAME bootstrap a session host boots -
-  # including `dnf install amazon-cloudwatch-agent` and the ECS hardening
-  # flags, which are the steps most likely to break on an AMI bump. Only the
-  # cluster and the pool attribute differ, so a canary cannot receive a
-  # session. Shipping the rendered script in the package avoids both the
-  # Lambda environment size limit and a second copy of the template.
   source {
     filename = "canary_bootstrap.sh"
     content = templatefile("${path.module}/ec2-bootstrap.sh.tftpl", {
@@ -311,8 +264,6 @@ resource "aws_lambda_function" "ec2_fleet" {
   timeout          = 900
   memory_size      = 256
 
-  # One controller at a time. Concurrent reconciles would duplicate canary
-  # hosts and race each other's promotions.
   reserved_concurrent_executions = 1
 
   environment {
@@ -344,9 +295,6 @@ resource "aws_lambda_function" "ec2_fleet" {
       MAX_HOST_AGE_DAYS      = tostring(var.ec2_pool_max_host_age_days)
       POOL_MAX_SIZE          = tostring(var.ec2_pool_max_size)
       HOST_ADMISSION_TABLE   = aws_dynamodb_table.host_admission[0].name
-      # Session placement on EC2 is refused until fail-closed host admission
-      # exists. The controller reads this to keep promotion and retirement
-      # honest about what it is and is not protecting.
       SESSION_PLACEMENT_ENABLED = "false"
     }
   }
@@ -358,12 +306,6 @@ resource "aws_lambda_function" "ec2_fleet" {
 
   tags = local.common_tags
 }
-
-# Scheduler rather than an EventBridge rule: it gives per-schedule flexible
-# time windows and a single target role, and the candidate path needs one-off
-# invocations that a rate() rule cannot express. This is the repository's
-# first aws_scheduler_schedule; existing schedules use
-# aws_cloudwatch_event_rule (see lambda-reap-tasks.tf).
 
 resource "aws_iam_role_policy" "ec2_fleet_scheduler" {
   count = local.ec2_pool_count
@@ -380,9 +322,6 @@ resource "aws_iam_role_policy" "ec2_fleet_scheduler" {
   })
 }
 
-# Hourly baseline canary against the currently promoted AMI, whether or not it
-# changed. Baseline freshness is itself an alarm condition, so this schedule
-# running is part of the evidence.
 resource "aws_scheduler_schedule" "ec2_canary_baseline" {
   count       = local.ec2_pool_count
   name        = "${local.ec2_canary_name}-baseline"
@@ -402,10 +341,6 @@ resource "aws_scheduler_schedule" "ec2_canary_baseline" {
     input    = jsonencode({ action = "canary", run_type = "baseline" })
 
     retry_policy {
-      # reserved_concurrent_executions = 1 means a schedule landing during a
-      # long reconcile is throttled. Without retries that invocation is lost
-      # and the baseline-freshness alarm fires for a scheduling artefact
-      # rather than a real canary failure.
       maximum_retry_attempts = 3
     }
   }
@@ -430,20 +365,11 @@ resource "aws_scheduler_schedule" "ec2_fleet_reconcile" {
     input    = jsonencode({ action = "reconcile" })
 
     retry_policy {
-      # reserved_concurrent_executions = 1 means a schedule landing during a
-      # long reconcile is throttled. Without retries that invocation is lost
-      # and the baseline-freshness alarm fires for a scheduling artefact
-      # rather than a real canary failure.
       maximum_retry_attempts = 3
     }
   }
 }
 
-# Fast capacity loop. ReadySlots and OverdueHosts drive alarms with short
-# evaluation windows, so they must be emitted far more often than the 6-hourly
-# AMI reconcile. This invokes the same controller with a lightweight action that
-# only reaps, heartbeats, scales out, retires drained hosts and publishes the
-# capacity metrics - never AMI discovery or the candidate canary.
 resource "aws_scheduler_schedule" "ec2_capacity_reconcile" {
   count       = local.ec2_pool_count
   name        = "${local.ec2_pool_name}-capacity"
@@ -463,16 +389,11 @@ resource "aws_scheduler_schedule" "ec2_capacity_reconcile" {
     input    = jsonencode({ action = "capacity" })
 
     retry_policy {
-      # Reserved concurrency of one throttles a capacity run that lands during a
-      # canary or AMI reconcile; retry so a single short invocation is not lost
-      # and the capacity metrics stay fresh across the alarm window.
       maximum_retry_attempts = 3
     }
   }
 }
 
-# ASG termination lifecycle backstop. The controller normally retires a host
-# itself; this catches terminations it did not start.
 resource "aws_cloudwatch_event_rule" "ec2_pool_lifecycle" {
   count = local.ec2_pool_count
   name  = "${local.ec2_pool_name}-lifecycle"
@@ -504,9 +425,6 @@ resource "aws_lambda_permission" "ec2_pool_lifecycle" {
   source_arn    = aws_cloudwatch_event_rule.ec2_pool_lifecycle[0].arn
 }
 
-
-# Two consecutive failed baselines. CanaryFailure is 1 for a failed terminal
-# result and 0 for a pass, so a sustained 1 is two failures in a row.
 resource "aws_cloudwatch_metric_alarm" "ec2_canary_baseline_failing" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_canary_name}-baseline-failing"
@@ -529,8 +447,6 @@ resource "aws_cloudwatch_metric_alarm" "ec2_canary_baseline_failing" {
   tags = local.common_tags
 }
 
-# Baseline freshness. Dimensioned on RunType = baseline specifically so a
-# candidate result can never satisfy it.
 resource "aws_cloudwatch_metric_alarm" "ec2_canary_baseline_stale" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_canary_name}-baseline-stale"

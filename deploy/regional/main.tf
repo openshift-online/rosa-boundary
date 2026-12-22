@@ -55,9 +55,6 @@ data "aws_route_table" "subnet" {
   route_table_id = length(data.aws_route_tables.subnet[count.index].ids) > 0 ? data.aws_route_tables.subnet[count.index].ids[0] : data.aws_route_table.main.id
 }
 
-# Validate that all subnets have outbound routing for ECR access. This applies
-# to both session backends: Fargate task ENIs and EC2 container instances pull
-# images and reach the ECS and SSM endpoints the same way.
 check "subnet_outbound_routing" {
   assert {
     condition = alltrue([

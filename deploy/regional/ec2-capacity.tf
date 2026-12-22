@@ -1,9 +1,6 @@
-# Two independent target tracking policies scale OUT on either CPU or memory.
-# Neither scales in: disable_scale_in is true on both and the group carries
-# scale-in protection, so capacity is only ever removed by the fleet
-# controller, which is the only component that can tell whether a host is
-# carrying a session. An ECS managed-scaling capacity provider is deliberately
-# NOT attached to this group - two controllers writing desired capacity fight.
+# Scale OUT only; the fleet controller alone removes capacity (it knows which
+# hosts carry sessions). No ECS managed-scaling provider: two controllers
+# writing desired capacity fight.
 
 resource "aws_autoscaling_group" "ec2_session_pool" {
   count = local.ec2_pool_count
@@ -18,20 +15,15 @@ resource "aws_autoscaling_group" "ec2_session_pool" {
   health_check_grace_period = var.ec2_pool_warmup_seconds
   default_cooldown          = 0
 
-  # Every instance is protected from scale-in at launch. Protection is removed
-  # by the fleet controller only once a host is confirmed idle, so a scaling
-  # event can never terminate a host that is carrying a session.
+  # Scale-in protection is removed only for idle hosts (fleet controller).
   protect_from_scale_in = true
 
-  # On-Demand only. The pool runs interactive investigation sessions; a Spot
-  # interruption would kill a session mid-investigation.
+  # On-Demand only: Spot interruption would kill a live session.
   launch_template {
     id      = aws_launch_template.ec2_session_pool[0].id
     version = "$Default"
   }
 
-  # Terraform does not block on capacity: ECS registration is observed by the
-  # fleet controller's ReadySlots signal, not by the apply.
   wait_for_capacity_timeout = "0"
 
   dynamic "tag" {
@@ -47,27 +39,15 @@ resource "aws_autoscaling_group" "ec2_session_pool" {
   }
 
   lifecycle {
-    # desired_capacity is shared with the fleet controller's bounded
-    # ready-slot scale-out. Terraform must not snap it back on an unrelated
-    # apply and strand sessions waiting for capacity.
+    # Shared with the controller's scale-out; Terraform must not snap it back.
     ignore_changes = [desired_capacity]
   }
 }
 
-# Backstop for termination. The fleet controller normally drains and retires a
-# host itself; this hook catches terminations it did not initiate (a health
-# check, a console action, an ASG replacement) and buys time to wait for the
-# session task to reach STOPPED. The controller re-heartbeats busy hosts on
-# every reconcile, because EventBridge delivers the terminate event only once.
-#
-# Be clear about what this does NOT do: for EC2_INSTANCE_TERMINATING, AWS
-# treats both CONTINUE and ABANDON as permission to terminate - ABANDON only
-# skips the remaining hooks. The hook therefore DELAYS a termination, it does
-# not veto one, and an exhausted heartbeat budget still loses the host.
-# ABANDON is chosen so an expiry is distinguishable from a completed drain in
-# the activity history, not because it protects anything. This is one of the
-# reasons session placement on EC2 is disabled; see
-# docs/runbooks/ec2-session-pool.md.
+# Termination backstop: delays (never vetoes - both CONTINUE and ABANDON
+# permit termination) terminations the controller did not initiate until the
+# session task reaches STOPPED. The controller re-heartbeats busy hosts each
+# reconcile; EventBridge delivers the terminate event only once.
 resource "aws_autoscaling_lifecycle_hook" "ec2_session_pool_terminating" {
   count                  = local.ec2_pool_count
   name                   = "${local.ec2_pool_name}-terminating"
@@ -95,9 +75,6 @@ resource "aws_autoscaling_policy" "ec2_session_pool_cpu" {
   }
 }
 
-# Memory is not an EC2-published metric; this tracks the CloudWatch agent
-# series configured by ec2-bootstrap.sh.tftpl, rolled up by
-# AutoScalingGroupName so the policy reads one aggregate value.
 resource "aws_autoscaling_policy" "ec2_session_pool_memory" {
   count                     = local.ec2_pool_count
   name                      = "${local.ec2_pool_name}-memory"
@@ -123,8 +100,8 @@ resource "aws_autoscaling_policy" "ec2_session_pool_memory" {
 }
 
 
-# A silent CloudWatch agent disables the memory scale-out policy without any
-# other symptom, so missing data breaches rather than being ignored.
+# Breach on missing data: a silent CloudWatch agent would silently disable
+# memory scale-out.
 resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_memory_telemetry_missing" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_pool_name}-memory-telemetry-missing"
@@ -145,8 +122,6 @@ resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_memory_telemetry_missin
   tags = local.common_tags
 }
 
-# Instances stuck in pending mean capacity was requested and never arrived:
-# quota, subnet addresses, or an AMI that cannot boot.
 resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_launches_stalled" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_pool_name}-launches-stalled"
@@ -167,11 +142,8 @@ resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_launches_stalled" {
   tags = local.common_tags
 }
 
-# ReadySlots is published by the fast capacity loop (ec2_capacity_reconcile,
-# default rate(1 minute)), not by the 6-hourly AMI reconcile. The period below
-# must stay >= that cadence: with treat_missing_data = breaching, a metric
-# emitted less often than the window makes this alarm fire on the emission gap
-# instead of on a real ReadySlots < 1.
+# ReadySlots is emitted by the rate(1 minute) capacity loop; the period must
+# stay >= that cadence or breaching-on-missing-data fires on the emission gap.
 resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_no_ready_slots" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_pool_name}-no-ready-slots"
@@ -214,9 +186,8 @@ resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_hosts_overdue" {
   tags = local.common_tags
 }
 
-# Excessive session-start latency indicates placement is degraded: host claims
-# and launch confirmations are taking longer than the p90 threshold, suggesting
-# host initialization delays or DynamoDB contention.
+# Excessive session-start latency indicates degraded placement (host init
+# delays or DynamoDB contention).
 resource "aws_cloudwatch_metric_alarm" "ec2_session_pool_start_latency_high" {
   count               = local.ec2_pool_count
   alarm_name          = "${local.ec2_pool_name}-start-latency-high"

@@ -180,7 +180,6 @@ output "content_replication_rule_ids" {
   value       = local.content_replication_enabled ? sort([for rule in values(local.content_replication_rules) : rule.id]) : []
 }
 
-
 output "session_backend" {
   description = "Backend selected for new investigation sessions. EC2 session launches are refused by create-investigation until fail-closed host admission exists."
   value       = var.session_backend

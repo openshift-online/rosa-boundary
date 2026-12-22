@@ -90,6 +90,7 @@ func (t *sessionFileTransfer) upload(ctx context.Context, region string, session
 	buffer := make([]byte, 32*1024)
 	localHash := sha256.New()
 	readySent := false
+	inputClosed := false
 	var protocolErr error
 	for {
 		count, readErr := pluginOutput.Read(buffer)
@@ -126,12 +127,17 @@ func (t *sessionFileTransfer) upload(ctx context.Context, region string, session
 					cancel()
 					break
 				}
+				// Keep plugin stdin open: closing it lets Session Manager end the
+				// session before the receiver can report success.
+				readySent = true
+			}
+			if readySent && !inputClosed && successAt >= 0 && bytes.IndexByte(data[successAt:], '\n') >= 0 {
 				if err := inputWriter.Close(); err != nil {
 					protocolErr = errors.New("cannot close session upload input")
 					cancel()
 					break
 				}
-				readySent = true
+				inputClosed = true
 			}
 		}
 		if readErr != nil {

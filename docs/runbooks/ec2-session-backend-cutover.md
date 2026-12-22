@@ -1,14 +1,14 @@
 # EC2 Session Backend Cutover — Staged Regional Rollout
 
-**Scope: investigation session placement from Fargate to EC2 hosts.** This is the M8 implementation milestone following the M7 security sign-off (ROSAENG-77370). Sessions default to Fargate; this runbook controls the per-region `session_backend` variable to route NEW sessions to the EC2 session pool instead. In-flight Fargate sessions finish on their original backend; only new sessions created after a region transitions use EC2.
+**Scope: investigation session placement from Fargate to EC2 hosts.** This follows the security sign-off. Sessions default to Fargate; this runbook controls the per-region `session_backend` variable to route NEW sessions to the EC2 session pool instead. In-flight Fargate sessions finish on their original backend; only new sessions created after a region transitions use EC2.
 
-**Prerequisites:** Read [ec2-session-isolation-design.md](../architecture/ec2-session-isolation-design.md), [ec2-session-isolation-security-signoff.md](../architecture/ec2-session-isolation-security-signoff.md), and [ec2-session-pool.md](ec2-session-pool.md) before starting. Understand the host state machine, the DynamoDB compare-and-set claim mechanism, and the B2 alarms that govern readiness.
+**Prerequisites:** Read [ec2-session-isolation-design.md](../architecture/ec2-session-isolation-design.md), [ec2-session-isolation-security-signoff.md](../architecture/ec2-session-isolation-security-signoff.md), and [ec2-session-pool.md](ec2-session-pool.md) before starting. Understand the host state machine, the DynamoDB compare-and-set claim mechanism, and the pool-readiness alarms that govern rollout.
 
 ---
 
 ## Hard Gates Before Any Cutover
 
-### 1. M7 Security Sign-Off COMPLETE
+### 1. Security Sign-Off COMPLETE
 
 **Gate:** `docs/architecture/ec2-session-isolation-security-signoff.md` must be reviewed and **formally signed off** by security review. This is a **hard stop** — no region can transition to EC2 without it.
 
@@ -18,7 +18,7 @@
 
 Do not proceed until sign-off is recorded in the ticket (ROSAENG-77370) and the security reviewer acknowledges implementation completeness.
 
-### 2. B2 Alarms Live and Monitored
+### 2. Pool-Readiness Alarms Live and Monitored
 
 Both required alarms must be live, wired into regional dashboards, and owned by on-call rotation before the first region transitions.
 
@@ -126,9 +126,9 @@ variables = [
 1. Open a PR with the single change above.
 2. Title: "ROSAENG-77370: Set session_backend=EC2 for rosa-boundary-stage-regional (us-east-1)".
 3. Description:
-   - Link M7 sign-off and this runbook.
+   - Link the security sign-off and this runbook.
    - Confirm `enable_ec2_session_pool = true` is live in the workspace (cite the workspace definition or HCP link).
-   - Confirm B2 alarms are live and healthy.
+   - Confirm the pool-readiness alarms are live and healthy.
    - Reference the soak plan and go/no-go criteria below.
 4. Code review: confirm the edit, verify no other workspace variables are changed, check that the workspace already has `enable_ec2_session_pool = true`.
 5. **Before merging:** Verify HCP auto-apply settings for `rosa-boundary-stage-regional`:
@@ -302,7 +302,7 @@ If any sessions show `launchType FARGATE`, check whether they were created befor
 ### Go/No-Go Criteria
 
 **Green (proceed to next stage):**
-- Both B2 alarms remain `OK` throughout the soak window.
+- Both pool-readiness alarms remain `OK` throughout the soak window.
 - No `SessionPoolSaturated` or `SessionStartLatency` spikes.
 - `ReadySlots` minimum >= 1.
 - No DynamoDB or Lambda errors related to EC2 session placement.
@@ -310,7 +310,7 @@ If any sessions show `launchType FARGATE`, check whether they were created befor
 - No production incidents reported; existing customer workflows unaffected.
 
 **Red (halt and investigate):**
-- Either B2 alarm fires and doesn't recover within 15 minutes.
+- Either pool-readiness alarm fires and doesn't recover within 15 minutes.
 - `ReadySlots` drops to 0 (new sessions will be refused).
 - Persistent DynamoDB or Lambda errors.
 - Audit exports missing or corrupted.
@@ -410,8 +410,8 @@ A separate PR will remove Fargate resources only after all regions confirm stabl
 
 ### Pre-Cutover Checklist (All Regions)
 
-- [ ] M7 security sign-off completed and recorded in ROSAENG-77370.
-- [ ] B2 alarms (`SessionPoolSaturated`, `SessionStartLatency`) are live and wired.
+- [ ] Security sign-off (`docs/architecture/ec2-session-isolation-security-signoff.md`) completed and signed.
+- [ ] Pool-readiness alarms (`SessionPoolSaturated`, `SessionStartLatency`) are live and wired.
 - [ ] `enable_ec2_session_pool = true` is set for all four regional workspaces (Git-managed, in `hcp-terraform/rosa-boundary/main.tf`).
 - [ ] EC2 pool is provisioned and warm (`ReadySlots` > 0, no `-no-ready-slots` or `-hosts-overdue` alarms).
 - [ ] Session image includes host-admission code (DynamoDB integration).
@@ -431,8 +431,8 @@ A separate PR will remove Fargate resources only after all regions confirm stabl
 
 **Every 4 hours:**
 
-- [ ] B2 alarms: SessionPoolSaturated = `OK` (not `ALARM`).
-- [ ] B2 alarms: SessionStartLatency = `OK` (not `ALARM`).
+- [ ] SessionPoolSaturated alarm = `OK` (not `ALARM`).
+- [ ] SessionStartLatency alarm = `OK` (not `ALARM`).
 - [ ] `ReadySlots` minimum >= 1.
 - [ ] No DynamoDB or Lambda errors in CloudWatch Logs.
 - [ ] No customer incidents reported.

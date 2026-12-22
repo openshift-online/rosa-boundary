@@ -1,4 +1,4 @@
-# EC2 session isolation — security sign-off (M7, ROSAENG-77370)
+# EC2 session isolation — security sign-off
 
 **Document status:** DRAFT — awaiting final human security review and sign-off. This is a **hard gate before `session_backend=EC2` can be enabled in any environment.**
 
@@ -89,13 +89,13 @@ After `acquire_host_claim()` succeeds and returns `ec2InstanceId`, the task is l
 - **Function:** `create_investigation_task()` (lambda/create-investigation/handler.py)
 - **Cite:** handler.py:412 (`launchType`, `placementConstraints`)
 
-### 3.3 Task-scoped scratch isolation (M4)
+### 3.3 Task-scoped scratch isolation
 
 Credentials and cache (OCM tokens, kubeconfig, pip/Python wheels) are **kept off persistent storage and destroyed with the task**:
 
 **Problem:** The Containerfile bakes `/home/sre/.cache` with offline build artifacts. When Docker copies this into a freshly mounted per-investigation EFS access point, it runs `chown` to preserve ownership, but the access point's enforced UID rejects the operation (`CannotCreateContainerError ... operation not permitted`). Additionally, shared cache on persistent storage is a credential leak and audit violation.
 
-**Solution (M4):**
+**Solution:**
 1. **Empty home at build:** `RUN find /home/sre -mindepth 1 -delete` (Containerfile:506)
    - Removes baked `.cache` and any other home content.
    - Drops the `chown` error.
@@ -230,7 +230,7 @@ The conditional write enforces exactly-once claim semantics; `PutItem` does not.
 - **Result:** Both hosts transitioned `USED` → `RETIRED`. No attempt to reuse either host. No `FRESH` row was ever re-created for a used instance.
 - **Assertion:** Fail-closed; leak is preferred to reuse.
 
-### 7.4 Containers reached RUNNING (M4 scratch isolation verified)
+### 7.4 Containers reached RUNNING (scratch isolation verified)
 
 - **Test:** Both sessions' containers started and reached the prompt without `CannotCreateContainerError`.
 - **Result:** Credential mount verification passed; home repopulation succeeded; no `chown` failures.
@@ -247,7 +247,7 @@ The conditional write enforces exactly-once claim semantics; `PutItem` does not.
 
 ## 8. Open Items Before Sign-Off
 
-### 8.1 B2 — required alarms and latency metric (DONE)
+### 8.1 Required alarms and latency metric (DONE)
 
 The ticket requires pool-saturation and session-start-latency alarms before placement is enabled. Both are now implemented:
 - **Pool-saturation:** `SessionPoolSaturated` EMF metric emitted when `acquire_host_claim()` can claim no FRESH host (the retryable 503 path), wired to the `${pool}-saturated` alarm (`emit_pool_saturation()`, handler.py; `aws_cloudwatch_metric_alarm.ec2_session_pool_saturated`, ec2-capacity.tf). The existing `-no-ready-slots` alarm remains as a complementary capacity signal.
@@ -267,9 +267,9 @@ A final check should compare CloudWatch transcripts and S3 artifacts from a live
 
 **Status:** Terraform code is identical between backends; live test showed both sessions in CloudWatch and S3. Explicit side-by-side comparison is a final acceptance step.
 
-### 8.3 B1 — Launch-template `$Default` reconciliation
+### 8.3 Launch-template `$Default` reconciliation (follow-up, not on the critical path)
 
-The isolation work ships entirely via Lambda code, DynamoDB table, IAM, and container image — **none of which touch host bootstrap**. If a future change must land in the launch-template bootstrap, B1 (reconciling `$Default`) must be completed first. This is **not on the isolation critical path** but is listed here for completeness.
+The isolation work ships entirely via Lambda code, DynamoDB table, IAM, and container image — **none of which touch host bootstrap**. If a future change must land in the launch-template bootstrap, reconciling `$Default` must be completed first.
 
 **Reference:** docs/architecture/ec2-session-isolation-progress-handoff.md, "Known issues / pitfalls to carry forward" and "Remaining work".
 
@@ -288,8 +288,8 @@ The isolation work ships entirely via Lambda code, DynamoDB table, IAM, and cont
 | **Termination failure = leak, not reuse** | ✅ Verified | Personal-dev; RETIRED rows prevent reuse. |
 | **Test suites (113+225+15)** | ✅ Verified | All green; covers failure paths. |
 | **Audit parity (CloudWatch + S3)** | ⚠️ Partial | Transcripts visible; explicit side-by-side encryption/TTL comparison still needed (§8.2). |
-| **Pool-saturation alarm (B2)** | ✅ Done | `SessionPoolSaturated` metric + `ec2_session_pool_saturated` alarm wired; `terraform test` green. |
-| **Session-start-latency alarm (B2)** | ✅ Done | `SessionStartLatency` metric + p90 `ec2_session_pool_start_latency_high` alarm wired; `terraform test` green. |
+| **Pool-saturation alarm** | ✅ Done | `SessionPoolSaturated` metric + `ec2_session_pool_saturated` alarm wired; `terraform test` green. |
+| **Session-start-latency alarm** | ✅ Done | `SessionStartLatency` metric + p90 `ec2_session_pool_start_latency_high` alarm wired; `terraform test` green. |
 
 ---
 
@@ -300,7 +300,7 @@ The isolation work ships entirely via Lambda code, DynamoDB table, IAM, and cont
 | **Security Reviewer** | *(TBD — name and title)* |
 | **Review Date** | *(TBD)* |
 | **Decision** | *(TBD — Approved / Approved with Conditions / Rejected)* |
-| **Conditions (if any)** | *(TBD — e.g., "Approved pending completion of B2 alarms")* |
+| **Conditions (if any)** | *(TBD — e.g., "Approved pending completion of the pool-readiness alarms")* |
 | **Sign-off Date** | *(TBD)* |
 
 ---
@@ -335,5 +335,5 @@ DynamoDB on-demand billing scales with pool size and claim rate; for a 10–100-
 
 ---
 
-**Document prepared for M7 (security sign-off, hard gate before cutover).**
+**This document is a hard gate: no region may move sessions onto the EC2 pool until a named security reviewer has signed off below.**
 **All section arguments grounded in source code, test results, and live-verified evidence from personal-dev.**

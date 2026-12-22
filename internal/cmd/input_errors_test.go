@@ -61,10 +61,10 @@ func TestCLIInputErrorsAreActionableBeforeAuthentication(t *testing.T) {
 		{"config init unknown flag", []string{"config", "init", "--unknown"}, "rosa-boundary config init", "rosa-boundary config init", "unknown flag"},
 		{"invalid ocm url", []string{"session", "create", "cluster", "--with-credentials", "ocm", "--ocm-url", "not-an-environment"}, "rosa-boundary session create", "create <cluster-id>", "not-an-environment"},
 		{"empty cluster", []string{"investigation", "create", ""}, "rosa-boundary investigation create", "create <cluster-id>", "arguments must not be empty"},
-		{"old start", []string{"session", "start", "cluster"}, "rosa-boundary session", "rosa-boundary session", "session create <cluster-id>"},
-		{"old stop", []string{"session", "stop", "task"}, "rosa-boundary session", "rosa-boundary session", "session close <session-id>"},
-		{"old config list", []string{"config", "list"}, "rosa-boundary config", "rosa-boundary config", "config list-profiles"},
-		{"old config use", []string{"config", "use", "profile"}, "rosa-boundary config", "rosa-boundary config", "config use-profile <name>"},
+		{"start alias missing ID", []string{"session", "start"}, "rosa-boundary session create", "create <cluster-id>", "missing required argument <cluster-id>"},
+		{"stop alias missing ID", []string{"session", "stop"}, "rosa-boundary session close", "close [session-id]", "missing required argument [session-id]"},
+		{"config list alias extra", []string{"config", "list", "extra"}, "rosa-boundary config list-profiles", "list-profiles", "unknown"},
+		{"config use alias missing name", []string{"config", "use"}, "rosa-boundary config use-profile", "use-profile <name>", "missing required argument <name>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stdout, err := runTestCLI(t, tc.args...)

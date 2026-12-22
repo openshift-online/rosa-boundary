@@ -23,21 +23,11 @@ var profileName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
 func buildConfigCommand() *cobra.Command {
 	group := commandGroup("config", "Manage Boundary deployment profiles")
-	group.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
-		if len(args) > 0 {
-			switch args[0] {
-			case "list":
-				return fmt.Errorf("config list is no longer supported; use 'rosa-boundary config list-profiles' (see 'rosa-boundary config list-profiles --help')")
-			case "use":
-				return fmt.Errorf("config use is no longer supported; use 'rosa-boundary config use-profile <name>' (see 'rosa-boundary config use-profile --help')")
-			}
-		}
-		return cobra.NoArgs(cmd, args)
-	})
+	group.Aliases = []string{"configs"}
 	init := commandLeaf("init", "Add a deployment profile", cobra.NoArgs, runConfigInit)
 	for _, flag := range []struct{ name, help string }{
 		{"name", "Profile name (required without a terminal)"}, {"account-id", "AWS account containing Boundary"}, {"region", "Boundary deployment region"},
-		{"project", "Deployment project (default rosa-boundary)"}, {"environment", "Deployment environment (default prod)"},
+		{"project", "Deployment project (default rosa-boundary)"}, {"environment", "Deployment environment: dev, stage, prod, or an alias (production/prd, staging/stg; default prod)"},
 		{"keycloak-url", "OIDC provider base URL"}, {"realm", "OIDC realm (default EmployeeIDP)"}, {"client-id", "OIDC client ID (default rosa-boundary-sre)"},
 		{"lambda-function-name", "Create-investigation Lambda"}, {"invoker-role-arn", "Lambda invoker role ARN"}, {"sre-role-arn", "SRE role ARN"},
 		{"ocm-url", "OCM environment or approved canonical URL (optional)"},
@@ -49,8 +39,8 @@ func buildConfigCommand() *cobra.Command {
 	init.Flags().Bool("use", false, "Make the profile active")
 	init.Flags().Bool("overwrite", false, "Allow replacing an existing profile")
 	init.Flags().Bool("yes", false, "Skip replacement confirmation (requires --overwrite)")
-	list := &cobra.Command{Use: "list-profiles", Short: "List saved profiles and the active profile", Args: commandArgs(cobra.NoArgs), RunE: runConfigList}
-	use := &cobra.Command{Use: "use-profile <name>", Short: "Set the active profile", Args: commandArgs(nonEmptyArgs(1)), RunE: runConfigUse}
+	list := &cobra.Command{Use: "list-profiles", Aliases: []string{"list"}, Short: "List saved profiles and the active profile", Args: commandArgs(cobra.NoArgs), RunE: runConfigList}
+	use := &cobra.Command{Use: "use-profile <name>", Aliases: []string{"use"}, Short: "Set the active profile", Args: commandArgs(nonEmptyArgs(1)), RunE: runConfigUse}
 	get := &cobra.Command{Use: "get [key]", Short: "Read a saved profile or one key", Args: commandArgs(cobra.MaximumNArgs(1)), RunE: runConfigGet}
 	group.AddCommand(init, list, use, get, buildConfigSyncCommand())
 	return group
@@ -150,6 +140,11 @@ func runConfigInit(cmd *cobra.Command, _ []string) error {
 	if !regexp.MustCompile(`^[0-9]{12}$`).MatchString(values["account-id"]) {
 		return inputError(cmd, fmt.Errorf("--account-id must be a 12-digit AWS account ID"))
 	}
+	environment, err := config.NormalizeEnvironment(values["environment"])
+	if err != nil {
+		return inputError(cmd, fmt.Errorf("--environment: %w", err))
+	}
+	values["environment"] = environment
 	// Persist only an explicitly selected, approved destination, never local tokens.
 	if values["ocm-url"] != "" {
 		environment, err := ocmcredentials.ResolveEnvironment(values["ocm-url"])

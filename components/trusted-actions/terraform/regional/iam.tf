@@ -43,6 +43,13 @@ resource "aws_iam_role_policy" "task_app" {
         Action   = ["s3:PutObject"]
         Resource = ["${aws_s3_bucket.app.arn}/trusted-actions/*"]
       },
+      # The config-init container reads only the object uploaded by this
+      # regional workspace; it has no S3 write permission to the config bucket.
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = [aws_s3_object.workspace_config.arn]
+      },
       {
         Effect   = "Allow"
         Action   = ["cloudwatch:PutMetricData"]

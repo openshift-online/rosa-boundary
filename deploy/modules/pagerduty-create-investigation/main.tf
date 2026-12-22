@@ -114,8 +114,9 @@ data "archive_file" "creator" {
 
   dynamic "source" {
     for_each = {
-      "handler.py"             = "${local.lambda_dir}/pagerduty-create-investigation/handler.py"
-      "investigation_store.py" = "${local.lambda_dir}/common/investigation_store.py"
+      "handler.py"                = "${local.lambda_dir}/pagerduty-create-investigation/handler.py"
+      "boundary_observability.py" = "${local.lambda_dir}/common/boundary_observability.py"
+      "investigation_store.py"    = "${local.lambda_dir}/common/investigation_store.py"
     }
     content {
       filename = source.key
@@ -130,6 +131,8 @@ resource "aws_lambda_function" "creator" {
   role             = aws_iam_role.creator.arn
   handler          = "handler.lambda_handler"
   runtime          = "python3.14"
+  architectures    = ["x86_64"]
+  layers           = var.powertools_layer_revision == null ? [] : ["arn:aws:lambda:${local.region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:${var.powertools_layer_revision}"]
   filename         = data.archive_file.creator.output_path
   source_code_hash = data.archive_file.creator.output_base64sha256
   timeout          = 30
@@ -139,6 +142,13 @@ resource "aws_lambda_function" "creator" {
   # invocations. This does not serialize the separate human entrypoint.
   # shortcut: one machine creator per region, add per-investigation coordination if throughput requires it.
   reserved_concurrent_executions = 1
+
+  lifecycle {
+    precondition {
+      condition     = var.powertools_layer_revision != null && contains(["us-east-1", "us-east-2", "us-west-2"], local.region)
+      error_message = "A qualified regional Python 3.14 Powertools layer is required."
+    }
+  }
 
   environment {
     variables = {

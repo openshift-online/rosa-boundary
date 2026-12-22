@@ -57,9 +57,16 @@ session-manager-plugin --version
 
 For other platforms, see the [AWS installation instructions](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
 
-### 2. Build the rosa-boundary CLI
+### 2. Install the rosa-boundary CLI
 
-Install the Go version required by [the root Go module](../../go.mod).
+Download the archive for your OS and architecture from
+[GitHub Releases](https://github.com/openshift-online/rosa-boundary/releases)
+and verify its SHA-256 against the published `sha256sum.txt`. Extract the
+`rosa-boundary` binary into `./bin` to follow the examples below, or place it
+on your PATH and run `rosa-boundary` directly.
+
+To build from source instead, install the Go version required by
+[the root Go module](../../go.mod).
 
 ```bash
 # From the repo root
@@ -68,6 +75,19 @@ make build-cli
 # Or install into the configured Go binary directory
 make install-cli
 ```
+
+The CLI accepts these exact alternate spellings, prints the canonical command
+to stderr, and runs it with the same arguments and flags:
+
+| Also accepted | Canonical spelling |
+| --- | --- |
+| `sessions`, `investigations`, `configs`, `audits` | `session`, `investigation`, `config`, `audit` |
+| `session start`, `session stop`, `session credential` | `session create`, `session close`, `session credentials` |
+| `audit artifact`, `audit log`, `audit metric` | `audit artifacts`, `audit logs`, `audit metrics` |
+| `config list`, `config use` | `config list-profiles`, `config use-profile` |
+
+Aliases can be combined: `sessions stop <session-id>` closes only that session
+and leaves its investigation open. No alias implies `--all` or skips a confirmation.
 
 ### 3. Configure CLI
 
@@ -89,6 +109,12 @@ environment `stage`:
 ./bin/rosa-boundary config list-profiles
 ./bin/rosa-boundary config get --profile stage-east
 ```
+
+`--environment` names the deployed stage Boundary uses in its resource names and
+is saved as the canonical token (`prod`, `stage`, or `dev`). The aliases
+`production`/`prd` and `staging`/`stg` are accepted and normalized, matching the
+`--ocm-url` environment spellings. An unrecognized value fails immediately
+instead of deriving a nonexistent invoker role or Lambda.
 
 The example uses the browser. **For headless discovery**, add
 `--use-device-code` to that same init command before running it. Open the URL

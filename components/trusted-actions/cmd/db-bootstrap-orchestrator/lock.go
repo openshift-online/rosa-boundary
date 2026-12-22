@@ -12,29 +12,16 @@ import (
 	dynamodbtypes "github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
-// The single-run lock: a DynamoDB item whose absence means "no bootstrap in
-// progress". acquire uses a conditional put, so two concurrent invocations
-// (a retried apply, an interrupted apply's successor) cannot both win; the
-// loser fails the invocation and therefore the apply, instead of silently
-// running overlapping bootstraps.
+// The single-run lock is a DynamoDB item keyed by cluster (preventing
+// cross-region contention) whose absence means no bootstrap is in progress.
+// acquire uses a conditional put so concurrent invocations fail rather than
+// overlap, storing holder attributes for operator recovery (see README.md).
 //
-// The lock is keyed by cluster, so per-region deployments never contend with
-// each other. The item's attributes identify the holder for the operator
-// recovery path (see README.md in this directory).
-//
-// release deletes the item. Release runs only when the invocation's outcome
-// is confirmed inside the function:
-//   - on success, and
-//   - on a bootstrap failure the function itself observed (a SQL or
-//     connection error) — the SQL is idempotent, so a re-run is safe.
-//
-// It deliberately does NOT run when the outcome is uncertain — the
-// invocation timed out mid-run, or the function died before finishing:
-// the lock stays held, so the next apply fails loudly instead of running a
-// second concurrent bootstrap. The operator resolves it per the README
-// (check the function's logs, then delete the lock item) — the bootstrap
-// SQL is idempotent, so the re-run is safe once the logs show the previous
-// run either finished or never started applying SQL.
+// release deletes the item only on a confirmed outcome—success or an observed
+// bootstrap error, both safe to retry because the SQL is idempotent. On
+// uncertain outcomes like timeouts or crashes, the lock stays held so the
+// next apply fails loudly until an operator checks logs and clears it per
+// the README.
 
 const (
 	lockKeyAttribute = "cluster_name"

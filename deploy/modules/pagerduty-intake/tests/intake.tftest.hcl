@@ -40,6 +40,14 @@ variables {
   routes               = { example = "arn:aws:lambda:us-east-2:123456789012:function:boundary-dev-creator" }
 }
 
+run "intake_has_matching_layer" {
+  command = plan
+  assert {
+    condition     = one(aws_lambda_function.intake.layers) == "arn:aws:lambda:us-east-1:017000801446:layer:AWSLambdaPowertoolsPythonV3-python311-x86_64:44" && aws_lambda_function.intake.runtime == "python3.11"
+    error_message = "Intake's layer must match its qualified Python runtime."
+  }
+}
+
 run "intake_accepts_only_its_eventbridge_rule" {
   command = plan
 

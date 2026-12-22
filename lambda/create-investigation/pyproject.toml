@@ -3,13 +3,15 @@ name = "create-investigation"
 version = "0.1.0"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "aws-lambda-powertools[jwt]==3.41.0",
+    "aws-lambda-powertools[jwt]==3.42.0",
     "boto3>=1.43.118",
 ]
 
 [dependency-groups]
 typecheck = ["ty>=1,<2"]
 dev = [
+    # The PagerDuty creator suite shares this project for moto/pytest.
+    "aws-lambda-powertools[validation]==3.42.0",
     "PyJWT>=2.15.1",
     "cryptography>=50.0.2",
     "moto[ecs,efs,iam,kms,s3,sts]>=5.2.4",

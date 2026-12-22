@@ -229,14 +229,14 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 		"config":        map[string]any{"init": nil, "list-profiles": nil, "use-profile": nil, "get": nil, "sync-profiles": nil},
 		"investigation": map[string]any{"create": nil, "list": nil, "close": nil},
 		"session": map[string]any{
-			"create": nil, "list": nil, "join": nil, "upload": nil, "close": nil,
+			"create": nil, "list": nil, "join": nil, "exec": nil, "upload": nil, "close": nil,
 			"credentials": map[string]any{
 				"configure": map[string]any{"ocm": nil},
 				"clear":     map[string]any{"ocm": nil},
 			},
 		},
 		"audit": map[string]any{"artifacts": nil, "logs": nil, "metrics": nil},
-		"login": nil, "version": nil,
+		"login": nil, "skill": nil, "version": nil,
 	})
 	for _, args := range [][]string{
 		{"session", "create"},
@@ -245,6 +245,8 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 		{"session", "create", "cluster", "--session-timeout", "-1s"},
 		{"session", "create", "cluster", "--session-timeout", "8h1s"},
 		{"session", "create", "cluster", "--with-credentials", "bogus"},
+		{"session", "exec"},
+		{"session", "exec", "session-id"},
 		{"session", "upload"},
 		{"session", "upload", "task-1"},
 		{"session", "upload", "task-1", "file", "bad\npath"},
@@ -286,18 +288,6 @@ func TestConfigureOCMAutoRenewRequiresSessionID(t *testing.T) {
 	args := []string{"--profile", "does-not-exist", "session", "credentials", "configure", "ocm", "--auto-renew"}
 	if _, err := runTestCLI(t, args...); err == nil || !strings.Contains(err.Error(), "--auto-renew requires a session ID") {
 		t.Fatalf("expected --auto-renew to require a session ID before authentication, got %v", err)
-	}
-}
-
-func TestSessionOldVerbsRejectedWithMigrationGuidance(t *testing.T) {
-	for _, tc := range []struct{ old, replacement string }{
-		{"start", "create"},
-		{"stop", "close"},
-	} {
-		_, err := runTestCLI(t, "session", tc.old, "task")
-		if err == nil || !strings.Contains(err.Error(), "no longer supported") || !strings.Contains(err.Error(), "session "+tc.replacement) {
-			t.Errorf("session %s: expected rejection with %s guidance, got %v", tc.old, tc.replacement, err)
-		}
 	}
 }
 

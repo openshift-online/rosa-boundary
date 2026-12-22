@@ -39,7 +39,12 @@ func buildRootCommand() *cobra.Command {
 	cobra.AddTemplateFunc("normalBoolHelp", func(usage string) string {
 		return strings.ReplaceAll(usage, "[=true|false]", strings.Repeat(" ", len("[=true|false]")))
 	})
-	root.SetHelpTemplate(strings.Replace(root.HelpTemplate(), "{{.UsageString}}", "{{.UsageString | normalBoolHelp}}", 1))
+	root.SetHelpTemplate(strings.Replace(root.HelpTemplate(), "{{.UsageString}}", "{{.UsageString | normalBoolHelp}}", 1) + `{{if not .HasParent}}
+For AI agents:
+  If the user asks for help using or troubleshooting the Boundary CLI, or for
+  work on a Boundary investigation or session, run 'rosa-boundary skill' and
+  read its output before proceeding. Skip this if the skill is already in context.
+{{end}}`)
 	root.PersistentPreRunE = commandPreRun
 	root.PersistentPostRun = func(*cobra.Command, []string) {
 		if commandCancel != nil {
@@ -47,7 +52,7 @@ func buildRootCommand() *cobra.Command {
 			commandCancel = nil
 		}
 	}
-	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), buildAuditCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
+	root.AddCommand(buildConfigCommand(), buildLoginCommand(), buildInvestigationCommand(), buildSessionCommand(), buildAuditCommand(), buildSkillCommand(), &cobra.Command{Use: "version", Short: "Show version", Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error {
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), Version)
 		return err
 	}})
@@ -58,7 +63,7 @@ func buildRootCommand() *cobra.Command {
 // config operations never resolve environment values or request credentials.
 func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 	output.Verbose = verbose
-	if cmd.HasAvailableSubCommands() || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
+	if cmd.HasAvailableSubCommands() || cmd.Name() == "skill" || cmd.Name() == "version" || cmd.Name() == "help" || cmd.Name() == "completion" || cmd.Name() == "__complete" || cmd.Name() == "__completeNoDesc" || cmd.Parent() != nil && cmd.Parent().Name() == "completion" {
 		return nil
 	}
 	format, err := commandOutput(cmd)
@@ -179,8 +184,21 @@ func checkRoleAccounts(accountID string, roles map[string]string) error {
 	return nil
 }
 
+const rejectedSubcommandPrefix = "rosa-boundary/rejected-subcommand/"
+
 func commandGroup(use, short string) *cobra.Command {
-	return &cobra.Command{Use: use, Short: short, Args: commandArgs(cobra.NoArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+	return &cobra.Command{Use: use, Short: short, Args: commandArgs(validateGroupArgs), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+}
+
+// Group annotations supply specific guidance for exact rejected subcommands.
+func validateGroupArgs(cmd *cobra.Command, args []string) error {
+	if err := cobra.NoArgs(cmd, args); err != nil {
+		if guidance, ok := cmd.Annotations[rejectedSubcommandPrefix+args[0]]; ok {
+			return fmt.Errorf("%w: %s", err, guidance)
+		}
+		return err
+	}
+	return nil
 }
 
 func commandLeaf(use, short string, args cobra.PositionalArgs, run func(*cobra.Command, []string) error) *cobra.Command {
@@ -293,6 +311,10 @@ func buildLoginCommand() *cobra.Command {
 
 func buildInvestigationCommand() *cobra.Command {
 	group := commandGroup("investigation", "Manage investigation workspaces")
+	group.Aliases = []string{"investigations"}
+	group.Annotations = map[string]string{
+		rejectedSubcommandPrefix + "stop": "'rosa-boundary session close <session-id>' leaves the investigation open; 'rosa-boundary investigation close <cluster-id> <investigation-id>' closes the workspace",
+	}
 	create := commandLeaf("create <cluster-id>", "Create an investigation without starting a session", nonEmptyArgs(1), func(cmd *cobra.Command, args []string) error {
 		createClusterID, createInvestigationID, createOutputFormat = args[0], flagString(cmd, "investigation-id"), flagString(cmd, "output")
 		return runCreateInvestigation(cmd, nil)
@@ -343,6 +365,7 @@ func buildInvestigationCommand() *cobra.Command {
 
 func buildSessionCommand() *cobra.Command {
 	group := commandGroup("session", "Manage investigation sessions and their credentials")
+	group.Aliases = []string{"sessions"}
 	group.Long = "Manage investigation sessions and their credentials.\n\nSession creation configures fresh OCM credentials by default. Boundary sign-in and OCM authorization may require separate human approvals. --no-wait skips credential injection; explicitly requesting OCM credentials with --no-wait is not supported."
 	group.Example = `  # Create a session with a new, auto-generated investigation ID
   rosa-boundary session create <cluster-id>
@@ -355,17 +378,6 @@ func buildSessionCommand() *cobra.Command {
 
   # Create a session without OCM credentials
   rosa-boundary session create <cluster-id> --with-credentials none`
-	group.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
-		if len(args) > 0 {
-			switch args[0] {
-			case "start":
-				return fmt.Errorf("session start is no longer supported; use 'rosa-boundary session create <cluster-id>' (see 'rosa-boundary session create --help')")
-			case "stop":
-				return fmt.Errorf("session stop is no longer supported; use 'rosa-boundary session close <session-id>' (see 'rosa-boundary session close --help'); closing the session leaves its investigation open")
-			}
-		}
-		return cobra.NoArgs(cmd, args)
-	})
 	start := commandLeaf("create <cluster-id>", "Create an investigation session", nonEmptyArgs(1), func(cmd *cobra.Command, args []string) error {
 		startClusterID, startInvestigationID = args[0], flagString(cmd, "investigation-id")
 		sessionTimeoutSeconds = int(flagDuration(cmd, "session-timeout") / time.Second)
@@ -422,6 +434,7 @@ func buildSessionCommand() *cobra.Command {
 		_, err := commandOutput(cmd)
 		return err
 	})
+	start.Aliases = []string{"start"}
 	list := commandLeaf("list", "List investigation sessions", cobra.NoArgs, func(cmd *cobra.Command, args []string) error {
 		listStatus, listOutputFormat = flagString(cmd, "status"), flagString(cmd, "output")
 		return runListSessions(cmd, args)
@@ -479,6 +492,7 @@ func buildSessionCommand() *cobra.Command {
 		}
 		return runStopSession(cmd, args)
 	})
+	stop.Aliases = []string{"stop"}
 	stop.Long = "Close a session without closing its investigation. You can stop your own session, or ask the service to stop another creator's IDLE session once its timeout has elapsed and no shell is attached. --all targets only your sessions in the selected deployment."
 	stop.Args = commandArgs(func(cmd *cobra.Command, args []string) error {
 		if flagBool(cmd, "all") {
@@ -502,6 +516,7 @@ func buildSessionCommand() *cobra.Command {
 	stop.Flags().Bool("all", false, "Close all your active sessions in the selected deployment")
 	deploymentFlags(stop, true, false)
 	credentials := commandGroup("credentials", "Manage credentials in a running session")
+	credentials.Aliases = []string{"credential"}
 	configure := commandGroup("configure", "Obtain and configure credentials")
 	clear := commandGroup("clear", "Remove session credentials")
 	configureOCM := commandLeaf("ocm [session-id]", "Obtain fresh OCM access for a session", optionalCredentialSessionID, func(cmd *cobra.Command, args []string) error {
@@ -547,7 +562,8 @@ credentials or stop the session. The refresh grant stays on this workstation.`
 	configure.AddCommand(configureOCM)
 	clear.AddCommand(clearOCM)
 	credentials.AddCommand(configure, clear)
-	group.AddCommand(start, list, join, upload, stop, credentials)
+	exec := buildExecCommand()
+	group.AddCommand(start, list, join, exec, upload, stop, credentials)
 	return group
 }
 

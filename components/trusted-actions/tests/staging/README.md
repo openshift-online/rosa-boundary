@@ -132,8 +132,9 @@ that is deliberate, not leftover friction:
   same shell, right where the failure happened.
 - **You control the target.** The profile selects account and region; the
   arguments select the clusters. Note that `RTA_SERVER` is the same URL in
-  every region — each regional deployment resolves it through its own private
-  DNS/VPC path, so per-region runs do exercise per-region networking.
+  every region of a deployment — each regional deployment resolves it through
+  its own private DNS/VPC path, so per-region runs do exercise per-region
+  networking.
 
 Working inside the session:
 
@@ -165,11 +166,14 @@ the manual session is the right shape.
   payer-account assume-role chain to be granted credentials.
 - Known stage findings (2026-12, reasons surfaced by the smoke output):
   `describe-nodes` fails because the kube executor deliberately treats every
-  target as namespaced and nodes are cluster-scoped; `get-pull-secret-email`
-  needs `openshift-config/pull-secret` in `allowed_secrets` (stage sets it
-  empty); `list-alerts` defaults to `openshift-monitoring`, which the stage
+  target as namespaced and nodes are cluster-scoped; `list-alerts` defaults
+  to `openshift-monitoring`, which the stage
   namespace allowlist does not include (only `openshift-customer-monitoring`).
   These are Trusted Actions server findings, not smoke-test bugs — the
   suite working as intended.
+- `get-pull-secret-email` uses a fixed Secret read grant in the server
+  catalog. Do not add the pull Secret to the shared `allowed_secrets` list.
+  Older server images still deny the action at the shared allowlist; a
+  Backplane denial after server authorization is a separate policy check.
 - `get` targets `openshift-monitoring`; if a deployment's
   `ROSA_TA_ALLOWED_NAMESPACES` differs, change it (e.g. to `kube-system`).

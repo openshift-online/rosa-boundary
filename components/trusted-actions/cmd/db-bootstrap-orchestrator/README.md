@@ -72,13 +72,17 @@ pipeline (`.tekton/rosa-trusted-actions-lambda-*.yaml`) to
 Delivery continues through an approved Konflux release into the account's
 ECR repository (`rosa-trusted-actions/rosa-trusted-actions-lambda`, created
 by `terraform/global/ecr-lambda.tf` and replicated to other regions by the
-Boundary account root's registry-wide replication configuration); the
-deployment pin is the ECR digest, never the quay tag.
+Boundary account root's registry-wide replication configuration). Lambda can
+pull only from ECR in its own account and region. Pin the Lambda image by its
+immutable `@sha256` digest; never use a mutable tag or a Quay URI.
 
-The regional Terraform root creates the Lambda from the image digest — the
-`db_bootstrap_lambda_image` variable — so every deployment runs an immutable,
-provenance-verified artifact. The variable is required in **every** apply,
-not just the bootstrap one: Terraform manages the function even with
+Konflux pull-request images use `image-expires-after: 5d`; do not deploy an
+`on-pr-*` image. Use the approved ECR image promptly, verify it exists in the
+target region, and refresh the pin from a new approved release if the image
+expires.
+
+The `db_bootstrap_lambda_image` variable is required in **every** apply, not
+just the bootstrap one: Terraform manages the function even with
 `db_bootstrap_enabled = false`, and an empty image fails mid-apply.
 
 ## Tests

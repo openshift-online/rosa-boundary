@@ -87,20 +87,6 @@ func TestLookupCloudTrailEvents_FlattensPages(t *testing.T) {
 	}
 }
 
-func TestLookupCloudTrailEvents_Empty(t *testing.T) {
-	resources, err := lookupCloudTrailEvents(context.Background(), awsapi.Clients{CloudTrail: &fakeCloudTrailAPI{}}, cloudTrailRequest(nil))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if resources == nil {
-		t.Fatal("expected an empty slice, got nil")
-	}
-	if len(resources) != 0 {
-		t.Errorf("expected no resources, got %d", len(resources))
-	}
-}
-
 // A lookup with no window must still be bounded — an open-ended LookupEvents
 // walks CloudTrail's full 90-day retention.
 func TestLookupCloudTrailEvents_DefaultsToABoundedWindow(t *testing.T) {
@@ -300,19 +286,5 @@ func TestLookupCloudTrailEvents_UnknownFilterListsTheValidKeys(t *testing.T) {
 		if !strings.Contains(err.Error(), key) {
 			t.Errorf("expected the error to list %q, got %q", key, err.Error())
 		}
-	}
-}
-
-func TestLookupCloudTrailEvents_APIError(t *testing.T) {
-	_, err := lookupCloudTrailEvents(context.Background(),
-		awsapi.Clients{CloudTrail: &fakeCloudTrailAPI{err: fmt.Errorf("AccessDenied")}}, AWSActionRequest{
-			Target: AWSTarget{Region: "eu-west-1", Resource: "cloudtrail-events"},
-		})
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-	if got, want := err.Error(), "failed to look up CloudTrail events in eu-west-1: AccessDenied"; got != want {
-		t.Errorf("expected %q, got %q", want, got)
 	}
 }

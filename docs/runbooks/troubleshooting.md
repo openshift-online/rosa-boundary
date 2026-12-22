@@ -171,10 +171,7 @@ Follow [User not found in group](#user-not-found-in-group) above.
 
 When inspecting the configured `/aws/lambda/<project>-<stage>-create-investigation`
 log group, correlate messages to one invocation and treat subject/user fields as
-sensitive. Current handler messages include `Token validated for user:`
-(token validation), `User <name> not in any required group` (group
-rejection), `Launched ECS task:` (launch), and `Task launch failures:` or
-`Failed to launch ECS task:` (launch error). The Lambda uses the shared SRE role;
+sensitive. In Logs Insights, filter on `function_request_id` and display `@timestamp, level, message`. Look for `Token validated` or `Required group not present`; the authenticated username is not part of those messages. `ECS reported task launch failures` and `Failed to launch ECS task` indicate launch errors without dumping the AWS response. The Lambda uses the shared SRE role;
 there is no per-user role-creation event. For the actual outcome metric and the
 limits of what it measures, see [operations metrics](../configuration/operations-metrics.md).
 

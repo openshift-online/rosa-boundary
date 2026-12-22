@@ -16,6 +16,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/awsapi"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 	"github.com/openshift-online/rosa-trusted-actions/internal/executor"
 )
 
@@ -79,12 +80,11 @@ func main() {
 				return fmt.Errorf("unknown action %q, must be one of: %s", action, strings.Join(actions.GetActionsNames(), ", "))
 			}
 
-			// AWS write actions are the exception: each one fixes the kind of
-			// object it acts on, and AWSScope refuses any --resource that differs
-			// from it. Requiring the flag here would oblige the caller to repeat
-			// an internal constant whose only accepted value no help text names.
-			_, isAWSWrite := act.(actions.AWSWriteAction)
-			if resource == "" && !isAWSWrite {
+			def, ok := catalog.New().Get(action)
+			if !ok {
+				return fmt.Errorf("action %q has no catalog definition", action)
+			}
+			if resource == "" && def.RequiresExplicitParam("resource") {
 				return fmt.Errorf("--resource is required for action %q", action)
 			}
 
@@ -146,7 +146,7 @@ func main() {
 				}
 				authz := authorization.New(logger, nsList, splitCSV(allowedSecrets))
 				bp := backplane.NewKubeconfigProvider(logger, kubeconfig)
-				exec = executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp))
+				exec = executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp, catalog.New()))
 
 				target = actions.ResourceTarget{
 					Group:         group,
@@ -206,7 +206,7 @@ func main() {
 	runCmd.Flags().StringVar(&namespace, "namespace", "", "target namespace")
 	runCmd.Flags().StringVar(&group, "group", "", "API group (empty for core)")
 	runCmd.Flags().StringVar(&version, "version", "v1", "API version")
-	runCmd.Flags().StringVar(&resource, "resource", "", "resource type: Kubernetes plural (e.g. configmaps) or AWS resource (e.g. ec2-instances); not required by aws-reboot/aws-terminate, which fix their own")
+	runCmd.Flags().StringVar(&resource, "resource", "", "resource type: Kubernetes plural (e.g. configmaps) or AWS resource (e.g. ec2-instances); required only when the action has no fixed or default resource and requires one")
 	runCmd.Flags().StringVar(&name, "name", "", "resource name (empty for list)")
 	runCmd.Flags().StringVar(&patchBody, "patch", "", "JSON merge patch body (for patch action)")
 	runCmd.Flags().StringVar(&clusterID, "cluster-id", "local", "cluster identifier for audit")

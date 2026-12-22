@@ -219,16 +219,24 @@ Authorization runs **before** the action executes
   `ROSA_TA_ALLOWED_NAMESPACES` are denied. If your action targets a new
   namespace, it must be added to the allowlist (env var or `config.yaml`
   `actions.allowed_namespaces`) in the relevant environments, or the action will
-  be denied in production. (With no allowlist configured the authorizer runs in
-  permissive mode — local/dev only.)
+  be denied in production. With no namespace allowlist configured (local/dev),
+  the namespace check is skipped, but the Secret policy still applies.
 - **Secret allowlist** — access to `secrets` is denied unless the exact
   `namespace/name` is in `ROSA_TA_ALLOWED_SECRETS` / `actions.allowed_secrets`.
-  An action that reads a secret must have that secret allowlisted. This is
-  necessary but not sufficient on its own: the check validates the
-  caller-supplied target, not the resources `RequiredRBAC` actually grants, and
-  it is skipped entirely in permissive mode (no namespace allowlist
-  configured). An action whose `RequiredRBAC` can reach a secret other than its
-  declared target bypasses this check.
+  This shared list authorizes the target of generic actions; it does not
+  authorize arbitrary additional RBAC rules. For a dedicated action that
+  reads one fixed Secret and returns a specific field or derived value,
+  use a reviewed catalog grant instead of adding it to the shared list:
+  1. Implement `FixedTargetAction` and return the exact core `v1` Secret
+     from `FixedTarget()`. Do not accept target overrides.
+  2. Set `FixedSecretRead` on that action's `ActionDefinition` in
+     `internal/catalog/catalog.go`. The grant is limited to a read-only
+     Kubernetes action with one RBAC rule: `get` on that exact named Secret.
+     The executor denies mismatched targets or wider rules before sending
+     them to Backplane.
+  3. Return only the intended field or derived value, never the Secret object
+     or its credential values. Test the output and verify generic actions
+     cannot use the grant. Role, namespace, and Backplane checks still apply.
 - **Cluster-scoped targets** — claimed executions are always treated as
   namespaced (`ClusterScoped` is never derived from a missing namespace; see the
   comment in `internal/executor/kube.go`). Keep this in mind for actions whose

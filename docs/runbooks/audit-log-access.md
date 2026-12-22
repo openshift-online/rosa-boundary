@@ -2,16 +2,16 @@
 
 ## Overview
 
-Use `rosa-boundary audit` with the approved audit-reader SAML session to inspect a stopped task’s workspace upload, related CloudWatch logs, and Boundary metrics. CloudWatch access requires the separately security-approved policy expansion to be deployed; the CLI does not grant access.
+Use `rosa-boundary audit` with the approved audit-reader SAML session to inspect a stopped task’s workspace upload, related CloudWatch logs, and Boundary metrics. The CLI does not grant access; every retrieval uses the permissions of the authenticated AWS session.
 
 ## Access Model
 
 Audit access is controlled by the `rosa-boundary-audit-reader` IAM role, which provides:
 
 - Read-only S3 access to regional Boundary audit buckets (not Bedrock payload buckets).
-- After the CloudWatch policy rollout, read-only event access to Boundary container, ECS Exec session, and Lambda log groups in `us-east-1` and `us-west-2`.
-- CloudWatch log group discovery and classic metric reads are account-wide in those two regions, although the CLI selects only Boundary sources. The role grants no write or admin permissions.
-
+- Read-only event access to Boundary container, ECS Exec session, and Lambda log groups.
+- CloudWatch log group discovery (`logs:DescribeLogGroups`) and classic metric reads (`cloudwatch:ListMetrics`, `cloudwatch:GetMetricData`) are account-wide, although the CLI selects only Boundary sources. Log *content* access stays scoped to the Boundary log groups above.
+- The CloudWatch policies apply across all AWS Regions. The role grants no write or admin permissions.
 Available environments:
 - **Stage**: Account 150100906299 (`rosa-boundary-stage`)
 - **Production**: Account 514903006123 (`rosa-boundary-prod`)
@@ -31,8 +31,8 @@ Access is granted through explicit user assignment in `app-interface`. To add yo
 User files are located at `data/teams/{team}/users/{kerberos-id}.yml` in the `app-interface` repository.
 
 Common team directories:
-- `data/teams/sd-sre/users/` — SD-SRE team members
-- `data/teams/ocm/users/` — OCM team members
+- `data/teams/sd-sre/users/` - SD-SRE team members
+- `data/teams/ocm/users/` - OCM team members
 
 Example: If your Kerberos ID is `jdoe` and you're on the OCM team, your file is:
 ```
@@ -191,11 +191,14 @@ not appear in audit artifacts.
 
 ## CloudWatch Session Logs
 
-The expanded audit-reader policy includes the ECS Exec session log group. Until that policy is approved and deployed, session logs still require separately authorized access. Treat transcripts as sensitive: they can contain commands, terminal output, customer identifiers, and accidental secrets. Bedrock invocation logs and payloads are outside this grant.
+The audit-reader policy includes the ECS Exec session log group. Treat transcripts as sensitive: they can contain commands, terminal output, customer identifiers, and accidental secrets. Bedrock invocation logs and payloads are outside this grant.
 
-Session logs are stored in:
-- SSM session log group: Configured per deployment
-- Container log group: Configured per deployment
+Readable log content is limited to three patterns, where `<env>` is `stage` or `prod`:
+- `/ecs/rosa-boundary-<env>` — container logs
+- `/ecs/rosa-boundary-<env>/ssm-sessions` - ECS Exec session transcripts
+- `/aws/lambda/rosa-boundary-<env>-*` - Boundary Lambda logs
+
+Because group discovery is account-wide, a log group can appear in a listing without its events being readable.
 
 Obtain exact log group names from the deployment's Terraform outputs or the deployed HCP Terraform workspace; `deploy/regional/outputs.tf` defines the regional outputs.
 

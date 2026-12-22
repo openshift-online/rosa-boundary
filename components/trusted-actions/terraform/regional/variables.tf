@@ -29,6 +29,12 @@ variable "ignored_tag_keys" {
   default     = []
 }
 
+variable "cloudwatch_log_retention_days" {
+  description = "Retention period for the application CloudWatch log group."
+  type        = number
+  default     = 30
+}
+
 variable "vpc_id" {
   description = "ID of an existing VPC. When set, vpc.tf resources are skipped and private_subnet_ids must also be provided."
   type        = string
@@ -62,13 +68,13 @@ variable "environment" {
 # ── Storage ───────────────────────────────────────────────────────────────────
 
 variable "s3_bucket_name_suffix" {
-  description = "Suffix segment of the S3 bucket name (ACCOUNT-ENVIRONMENT-SUFFIX-REGION). Must match the global workspace's s3_bucket_name_suffix so its IAM wildcard ARN covers this bucket."
+  description = "Suffix segment of the regional application/audit bucket name (ACCOUNT-ENVIRONMENT-SUFFIX-REGION). The config bucket uses ACCOUNT-ENVIRONMENT-config-SUFFIX-REGION. Must match the global workspace so its IAM patterns cover both."
   type        = string
   default     = "rosa-trusted-actions"
 }
 
 variable "enable_worm" {
-  description = "Enable WORM object lock retention (COMPLIANCE mode). The bucket is always created with object_lock_enabled = true, but without a retention rule objects are freely deletable. Set true for production."
+  description = "Enable WORM object-lock retention (COMPLIANCE mode) on the application/audit bucket. The config bucket is always created with object_lock_enabled = false. Set true for production."
   type        = bool
   default     = false
 }

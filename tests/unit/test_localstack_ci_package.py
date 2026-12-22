@@ -37,7 +37,7 @@ def test_direct_dependencies_are_pinned_to_locked_versions():
     versions = {package['name']: package['version'] for package in lock['package']}
     for requirement in manifest['project']['dependencies'] + manifest['dependency-groups']['localstack']:
         name, version = requirement.split('==')
-        assert versions[name.lower().replace('_', '-')] == version
+        assert versions[name.partition('[')[0].lower().replace('_', '-')] == version
 
 
 def test_ci_package_reads_real_root_group(monkeypatch):

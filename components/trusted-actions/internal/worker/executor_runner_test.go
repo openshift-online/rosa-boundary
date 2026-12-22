@@ -21,6 +21,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/audit"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
 	"github.com/openshift-online/rosa-trusted-actions/internal/backplane"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 	"github.com/openshift-online/rosa-trusted-actions/internal/executor"
 	"github.com/openshift-online/rosa-trusted-actions/internal/models"
 )
@@ -59,7 +60,7 @@ func newTestRunner(namespaces []string, bp backplane.ClientProvider) *ExecutorRu
 	logger.SetOutput(io.Discard)
 	authz := authorization.New(logger, namespaces, nil)
 	auditor := audit.NewMockLogger(logger)
-	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp))
+	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, bp, catalog.New()))
 	return NewExecutorRunner(logger, exec, 5*time.Second)
 }
 
@@ -145,71 +146,41 @@ func TestExecutorRunner_Run_Success(t *testing.T) {
 	}
 }
 
-func TestExecutorRunner_Run_Denied(t *testing.T) {
-	bp := &fakeClientProvider{client: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
-	runner := newTestRunner([]string{"openshift-logging"}, bp)
-
-	exec := testExecution("get", map[string]string{
-		"version":   "v1",
-		"resource":  "configmaps",
-		"namespace": "customer-namespace",
-		"name":      "cluster-config",
-	})
-
-	result := runner.Run(context.Background(), exec)
-
-	if result.Status != "failed" {
-		t.Errorf("expected status %q, got %q", "failed", result.Status)
+func TestExecutorRunner_Run_Fails(t *testing.T) {
+	tests := []struct {
+		name      string
+		allowedNS string
+		params    map[string]string
+	}{
+		{"Denied", "openshift-logging", map[string]string{
+			"version": "v1", "resource": "configmaps", "namespace": "customer-namespace", "name": "cluster-config",
+		}},
+		// MissingNamespaceDenied guards against inferring ClusterScoped from an
+		// omitted namespace param: a caller targeting a namespaced resource
+		// without a namespace must be denied by the namespace allowlist, not
+		// silently treated as a cluster-scoped (and thus allowlist-exempt)
+		// request.
+		{"MissingNamespaceDenied", "openshift-monitoring", map[string]string{
+			"version": "v1", "resource": "configmaps", "name": "cluster-config",
+		}},
+		{"ActionError", "openshift-monitoring", map[string]string{
+			"version": "v1", "resource": "configmaps", "namespace": "openshift-monitoring", "name": "nonexistent",
+		}},
 	}
-	if result.Reason == "" {
-		t.Error("expected non-empty reason on denial")
-	}
-}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bp := &fakeClientProvider{client: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
+			runner := newTestRunner([]string{tc.allowedNS}, bp)
 
-// TestExecutorRunner_Run_MissingNamespaceDenied guards against inferring
-// ClusterScoped from an omitted namespace param: a caller targeting a
-// namespaced resource without a namespace must be denied by the namespace
-// allowlist, not silently treated as a cluster-scoped (and thus
-// allowlist-exempt) request.
-func TestExecutorRunner_Run_MissingNamespaceDenied(t *testing.T) {
-	bp := &fakeClientProvider{client: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
-	runner := newTestRunner([]string{"openshift-monitoring"}, bp)
+			result := runner.Run(context.Background(), testExecution("get", tc.params))
 
-	exec := testExecution("get", map[string]string{
-		"version":  "v1",
-		"resource": "configmaps",
-		// namespace intentionally omitted
-		"name": "cluster-config",
-	})
-
-	result := runner.Run(context.Background(), exec)
-
-	if result.Status != "failed" {
-		t.Errorf("expected status %q (denied, not treated as cluster-scoped), got %q", "failed", result.Status)
-	}
-	if result.Reason == "" {
-		t.Error("expected non-empty reason on denial")
-	}
-}
-
-func TestExecutorRunner_Run_ActionError(t *testing.T) {
-	bp := &fakeClientProvider{client: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
-	runner := newTestRunner([]string{"openshift-monitoring"}, bp)
-
-	exec := testExecution("get", map[string]string{
-		"version":   "v1",
-		"resource":  "configmaps",
-		"namespace": "openshift-monitoring",
-		"name":      "nonexistent",
-	})
-
-	result := runner.Run(context.Background(), exec)
-
-	if result.Status != "failed" {
-		t.Errorf("expected status %q, got %q", "failed", result.Status)
-	}
-	if result.Reason == "" {
-		t.Error("expected non-empty reason on action error")
+			if result.Status != "failed" {
+				t.Errorf("expected status %q, got %q", "failed", result.Status)
+			}
+			if result.Reason == "" {
+				t.Error("expected non-empty reason")
+			}
+		})
 	}
 }
 
@@ -251,7 +222,7 @@ func TestExecutorRunner_Run_RespectsExecutionTimeout(t *testing.T) {
 	logger.SetOutput(io.Discard)
 	authz := authorization.New(logger, []string{"openshift-monitoring"}, nil)
 	auditor := audit.NewMockLogger(logger)
-	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, &slowClientProvider{}))
+	exec := executor.New(logger, auditor, nil, nil, executor.NewKubeScope(authz, &slowClientProvider{}, catalog.New()))
 	runner := NewExecutorRunner(logger, exec, 20*time.Millisecond)
 
 	e := testExecution("get", map[string]string{

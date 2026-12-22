@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/term"
 )
@@ -88,6 +90,41 @@ func TestNoTerminalSettingsAreRestoredWithoutAReadableTerminal(t *testing.T) {
 				t.Fatalf("restored %v without a saved state", tc.fake.restored)
 			}
 		})
+	}
+}
+
+// The terminal sends Ctrl+C and Ctrl+\ to the whole foreground process group,
+// which includes the CLI as well as the plugin that forwards them to the
+// remote shell. Without a handler the default action would kill this test
+// binary, so surviving the signals is the assertion.
+func TestTheInteractiveShellSurvivesTerminalInterrupts(t *testing.T) {
+	fake := &fakeTerminalState{isTerminal: true}
+	fake.install(t)
+	tty, err := os.CreateTemp(t.TempDir(), "tty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := tty.Close(); err != nil {
+			t.Errorf("close tty: %v", err)
+		}
+	})
+
+	err = runInteractiveShell(tty, func() error {
+		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGQUIT} {
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				return fmt.Errorf("send %v: %w", sig, err)
+			}
+		}
+		// Signal delivery is asynchronous; give it time to arrive while the
+		// session is still attached. The test cannot wait on its own
+		// signal.Notify channel: any registration disables the default
+		// action process-wide, so the test would pass without the fix.
+		time.Sleep(200 * time.Millisecond)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("interactive shell: %v", err)
 	}
 }
 

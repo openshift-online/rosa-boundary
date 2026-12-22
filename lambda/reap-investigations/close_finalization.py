@@ -28,7 +28,7 @@ directory stays with its reason recorded.
 from datetime import timedelta
 import hashlib
 import json
-import logging
+import boundary_observability as observability
 import os
 import re
 import shutil
@@ -36,7 +36,7 @@ import stat
 import time
 import uuid
 
-from contextlib import closing
+from contextlib import closing, suppress
 
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -45,7 +45,7 @@ import close_observability as telemetry
 import investigation_sessions as sessions
 import workspace_verification
 
-logger = logging.getLogger(__name__)
+logger = observability.get_logger('boundary-reap-investigations')
 
 # Credential material is excluded from escrow and from close evidence alike.
 EXCLUDED_TOP_LEVEL = ('.kube',)
@@ -388,7 +388,8 @@ class Finalizer:
             records.TAG_REQUEST: request_token,
             records.TAG_BUCKET: self.audit_bucket,
         })
-        logger.info('Applied managed close seal to %s', access_point['id'])
+        with suppress(Exception):
+            logger.info('Applied managed close seal to %s', access_point['id'])
         return seal
 
     def drain(self, observation, stop_scope, stop_task_ids, context):
@@ -472,7 +473,8 @@ class Finalizer:
                     raise AttemptInvalid('a measured file changed before it was copied')
                 self.upload_workspace_file(handle, prefix + entry['key'], entry['length'], context)
             uploaded += 1
-        logger.info('Copied %d file(s) into attempt %s', uploaded, attempt_id)
+        with suppress(Exception):
+            logger.info('Copied %d file(s) into attempt %s', uploaded, attempt_id)
         return f's3://{self.audit_bucket}/{prefix}'
 
     def verify_copy(self, destination_uri, manifest_bytes):
@@ -504,13 +506,13 @@ class Finalizer:
                                   context=context, sleep=sleep)
         except Retained as stop:
             logger.info('Close for %s/%s %s: %s', cluster_id, investigation_id,
-                        stop.status, stop.reason)
+                        stop.status, stop.reason_class)
             return self._write_outcome(cluster_id, investigation_id, access_point,
                                        request_token, stop.status, stop.phase, stop.reason,
                                        stop.retryable, stop.reason_class)
         except AttemptInvalid as invalid:
             logger.warning('Close attempt for %s/%s invalidated: %s', cluster_id,
-                           investigation_id, invalid)
+                           investigation_id, invalid.reason_class)
             return self._write_outcome(cluster_id, investigation_id, access_point,
                                        request_token, records.STATUS_RETAINED, 'verify',
                                        str(invalid), True, invalid.reason_class)
@@ -518,7 +520,7 @@ class Finalizer:
             # A malformed or oversized record retains one workspace; it must
             # never abort the invocation and stop every other close.
             logger.error('Close for %s/%s could not be recorded: %s', cluster_id,
-                         investigation_id, invalid)
+                         investigation_id, type(invalid).__name__)
             return self._write_outcome(cluster_id, investigation_id, access_point,
                                        request_token, records.STATUS_RETAINED, 'record',
                                        str(invalid), True,
@@ -526,7 +528,7 @@ class Finalizer:
                                        else 'record_invalid')
         except (ClientError, BotoCoreError, OSError) as error:
             logger.error('Close for %s/%s could not continue: %s', cluster_id,
-                         investigation_id, type(error).__name__, exc_info=True)
+                         investigation_id, type(error).__name__)
             return self._write_outcome(
                 cluster_id, investigation_id, access_point, request_token,
                 records.STATUS_RETAINED, 'error',

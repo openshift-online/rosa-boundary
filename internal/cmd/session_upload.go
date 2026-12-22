@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -89,6 +90,7 @@ func (t *sessionFileTransfer) upload(ctx context.Context, region string, session
 	buffer := make([]byte, 32*1024)
 	localHash := sha256.New()
 	readySent := false
+	inputClosed := false
 	var protocolErr error
 	for {
 		count, readErr := pluginOutput.Read(buffer)
@@ -125,12 +127,17 @@ func (t *sessionFileTransfer) upload(ctx context.Context, region string, session
 					cancel()
 					break
 				}
+				// Keep plugin stdin open: closing it lets Session Manager end the
+				// session before the receiver can report success.
+				readySent = true
+			}
+			if readySent && !inputClosed && successAt >= 0 && bytes.IndexByte(data[successAt:], '\n') >= 0 {
 				if err := inputWriter.Close(); err != nil {
 					protocolErr = errors.New("cannot close session upload input")
 					cancel()
 					break
 				}
-				readySent = true
+				inputClosed = true
 			}
 		}
 		if readErr != nil {
@@ -272,7 +279,7 @@ func validateSessionUploadPath(path string) error {
 	return nil
 }
 
-func runSessionUpload(cmd *cobra.Command, args []string) error {
+func runSessionUpload(cmd *cobra.Command, args []string) (retErr error) {
 	format, err := commandOutput(cmd)
 	if err != nil {
 		return err
@@ -285,11 +292,15 @@ func runSessionUpload(cmd *cobra.Command, args []string) error {
 	if err := validateSessionUploadPath(remotePath); err != nil {
 		return err
 	}
-	file, err := os.Open(localPath)
+	file, err := os.OpenFile(localPath, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- The operator explicitly selects the local upload source.
 	if err != nil {
 		return fmt.Errorf("cannot open local file: %w", err)
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("cannot close local upload source: %w", err))
+		}
+	}()
 	info, err := file.Stat()
 	if err != nil {
 		return fmt.Errorf("cannot inspect local file: %w", err)

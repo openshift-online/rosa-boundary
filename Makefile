@@ -21,8 +21,13 @@ CLI_BIN := bin/rosa-boundary
 CLI_VERSION ?= dev
 CLI_LDFLAGS := -ldflags "-X github.com/openshift-online/rosa-boundary/internal/cmd.Version=$(CLI_VERSION)"
 
+CLI_SCAN_GOOS ?= $(shell go env GOHOSTOS)
+CLI_SCAN_GOARCH ?= $(shell go env GOHOSTARCH)
+# Build the scanner for the host; apply release target settings only when running it.
+CLI_SCAN_EXEC = env GOOS=$(CLI_SCAN_GOOS) GOARCH=$(CLI_SCAN_GOARCH) CGO_ENABLED=0 GOFLAGS=-mod=readonly
+
 .PHONY: all build build-amd64 build-arm64 manifest clean help \
-        build-cli install-cli test-cli test-coverage codecov fmt lint \
+        build-cli install-cli test-cli scan-cli-sast scan-cli-sca test-coverage codecov fmt lint \
         validate-findings convert-sarif upload-sarif \
         test-github-dl verify-image-tools verify-image-context test test-shell test-all check lint-shell pre-commit
 
@@ -191,21 +196,27 @@ test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigat
 
 .PHONY: typecheck-lambda test-lambda-pagerduty-create-investigation test-lambda-pagerduty-intake
 # Use the locked Lambda tooling projects, not the root development Python.
-LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck uv run --locked --python 3.14 --no-dev --group typecheck
+LAMBDA_PY = 3.14
+LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck-$(LAMBDA_PY) uv run --locked --python $(LAMBDA_PY) --no-dev --group typecheck
+# Intake uses a different managed runtime. Never share the 3.14 virtualenv.
+test-lambda-pagerduty-intake typecheck-lambda-intake: LAMBDA_PY = 3.11
 # Match the Terraform ZIP inputs. The Prow test image need not contain .git.
-LAMBDA_CREATE_SOURCE = $(addprefix lambda/create-investigation/,handler.py close_requests.py investigation_store.py host_admission.py)
+LAMBDA_CREATE_SOURCE = $(addprefix lambda/create-investigation/,handler.py close_requests.py investigation_store.py boundary_observability.py host_admission.py)
 LAMBDA_REAP_TASKS_SOURCE = $(addprefix lambda/reap-tasks/,handler.py task_observability.py)
 LAMBDA_REAP_INVESTIGATIONS_SOURCE = $(filter-out $(wildcard lambda/reap-investigations/test_*.py),$(wildcard lambda/reap-investigations/*.py))
 
 # Keep existing datetime serialization unchanged; deprecations are not type errors.
-TY_CHECK = ty check --ignore deprecated
+TY_CHECK = ty check --ignore deprecated --python-version $(LAMBDA_PY)
 
-typecheck-lambda: ## Type-check Lambda production source against each managed runtime
+typecheck-lambda: typecheck-lambda-intake ## Type-check Lambda production source against each managed runtime
 	$(LAMBDA_TY) --project lambda/create-investigation $(TY_CHECK) $(LAMBDA_CREATE_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --extra-search-path lambda/common lambda/pagerduty-create-investigation/handler.py lambda/common
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_TASKS_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_INVESTIGATIONS_SOURCE)
-	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --python-version 3.11 lambda/pagerduty-intake/handler.py
+
+.PHONY: typecheck-lambda-intake
+typecheck-lambda-intake:
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) lambda/pagerduty-intake/handler.py lambda/pagerduty-intake/boundary_observability.py
 
 test-lambda-pagerduty-create-investigation: ## Run PagerDuty creator Lambda unit tests
 	uv run --project lambda/create-investigation --locked --python 3.14 pytest lambda/pagerduty-create-investigation
@@ -223,7 +234,7 @@ test-lambda-reap-investigations: ## Run reap-investigations Lambda unit tests
 
 test-lambda-create-investigation: ## Run create-investigation Lambda unit tests
 	@echo "Running create-investigation unit tests..."
-	cd lambda/create-investigation && uv run --locked --python 3.14 pytest test_handler.py test_close_requests.py -v
+	cd lambda/create-investigation && uv run --locked --python 3.14 pytest test_handler.py test_close_requests.py test_invocation_transports.py -v
 
 test-lambda-ec2-fleet: ## Run ec2-fleet Lambda unit tests
 	@echo "Running ec2-fleet unit tests..."
@@ -262,6 +273,12 @@ install-cli: ## Install the rosa-boundary CLI to GOBIN
 test-cli: ## Run Go unit tests for the CLI
 	@echo "Running CLI unit tests..."
 	go test ./...
+
+scan-cli-sast: ## Scan Boundary CLI source with gosec
+	GOOS= GOARCH= go run -exec '$(CLI_SCAN_EXEC)' github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -fmt=golint ./cmd/rosa-boundary/... ./internal/...
+
+scan-cli-sca: ## Scan Boundary CLI dependencies with govulncheck
+	GOOS= GOARCH= go run -exec '$(CLI_SCAN_EXEC)' golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/rosa-boundary/...
 
 test-coverage: ## Run Go unit tests with coverage report
 	@echo "Running Go tests with coverage..."

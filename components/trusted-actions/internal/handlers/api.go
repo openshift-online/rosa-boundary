@@ -3,10 +3,8 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"path"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +18,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/models"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
 	"github.com/openshift-online/rosa-trusted-actions/internal/store"
+	"github.com/openshift-online/rosa-trusted-actions/internal/timefilter"
 )
 
 // ExecutionNotifier is notified when a new execution is ready to be
@@ -92,7 +91,8 @@ func (h *APIHandler) Describe(w http.ResponseWriter, r *http.Request, action str
 func (h *APIHandler) CreateExecution(w http.ResponseWriter, r *http.Request, action string) {
 	h.logger.WithField("action", action).Info("Creating execution for trusted action")
 
-	if _, ok := h.catalog.Get(action); !ok {
+	def, ok := h.catalog.Get(action)
+	if !ok {
 		h.respondError(w, r, http.StatusNotFound, "Unknown action", fmt.Errorf("action %q not found in catalog", action))
 		return
 	}
@@ -100,6 +100,11 @@ func (h *APIHandler) CreateExecution(w http.ResponseWriter, r *http.Request, act
 	var req openapi.ExecutionRequest
 	if err := render.DecodeJSON(r.Body, &req); err != nil {
 		h.respondError(w, r, http.StatusBadRequest, "Invalid request body", err)
+		return
+	}
+	// The worker doesn't implement previews. Never enqueue a write as a dry run.
+	if def.Type == openapi.Write && req.DryRun != nil && *req.DryRun {
+		h.respondError(w, r, http.StatusBadRequest, "write action does not support dry run", nil)
 		return
 	}
 	if strings.TrimSpace(req.AuditReferenceLink) == "" {
@@ -155,49 +160,13 @@ func (h *APIHandler) ListAuditEntries(w http.ResponseWriter, r *http.Request, pa
 		Target: params.Target,
 	}
 
-	if params.Operator != nil {
-		filter.Operator = params.Operator
-	}
-	if params.Method != nil {
-		m := string(*params.Method)
-		filter.Method = &m
-	}
-	if params.ApprovalState != nil {
-		a := string(*params.ApprovalState)
-		filter.ApprovalState = &a
-	}
+	filter.Operator = params.Operator
+	filter.Method = stringPtr(params.Method)
+	filter.ApprovalState = stringPtr(params.ApprovalState)
 
-	// Resolve effective limit first (store default: 50)
-	effectiveLimit := 50
-	if params.Limit != nil {
-		effectiveLimit = *params.Limit
-	}
-	filter.Limit = effectiveLimit
-
-	// Validate and compute offset
-	if params.Page != nil {
-		page := *params.Page
-		if page < 1 {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page must be >= 1, got %d", page))
-			return
-		}
-		if page > 1 {
-			// Check for overflow: (page-1) * effectiveLimit
-			if page-1 > (1<<31-1)/effectiveLimit {
-				h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page %d too large", page))
-				return
-			}
-			filter.Offset = (page - 1) * effectiveLimit
-		}
-	}
-
-	if params.Since != nil {
-		t, err := parseSince(*params.Since)
-		if err != nil {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
-			return
-		}
-		filter.Since = t
+	var ok bool
+	if filter.Limit, filter.Offset, filter.Since, ok = h.pageFilter(w, r, params.Limit, params.Page, params.Since, 50); !ok {
+		return
 	}
 
 	result, err := h.store.ListAuditEntries(r.Context(), filter)
@@ -232,25 +201,11 @@ func (h *APIHandler) ListExecutions(w http.ResponseWriter, r *http.Request, para
 		Target: params.Target,
 	}
 
-	if params.Operator != nil {
-		filter.Operator = params.Operator
-	}
-	if params.Status != nil {
-		s := string(*params.Status)
-		filter.Status = &s
-	}
-	if params.Scope != nil {
-		s := string(*params.Scope)
-		filter.Scope = &s
-	}
-	if params.Type != nil {
-		t := string(*params.Type)
-		filter.Type = &t
-	}
-	if params.ApprovalState != nil {
-		a := string(*params.ApprovalState)
-		filter.ApprovalState = &a
-	}
+	filter.Operator = params.Operator
+	filter.Status = stringPtr(params.Status)
+	filter.Scope = stringPtr(params.Scope)
+	filter.Type = stringPtr(params.Type)
+	filter.ApprovalState = stringPtr(params.ApprovalState)
 	if params.DryRun != nil {
 		b := *params.DryRun == openapi.ListExecutionsParamsDryRunTrue
 		filter.DryRun = &b
@@ -260,37 +215,9 @@ func (h *APIHandler) ListExecutions(w http.ResponseWriter, r *http.Request, para
 		filter.Force = &b
 	}
 
-	// Resolve effective limit first (store default: 20)
-	effectiveLimit := 20
-	if params.Limit != nil {
-		effectiveLimit = *params.Limit
-	}
-	filter.Limit = effectiveLimit
-
-	// Validate and compute offset
-	if params.Page != nil {
-		page := *params.Page
-		if page < 1 {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page must be >= 1, got %d", page))
-			return
-		}
-		if page > 1 {
-			// Check for overflow: (page-1) * effectiveLimit
-			if page-1 > (1<<31-1)/effectiveLimit {
-				h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page %d too large", page))
-				return
-			}
-			filter.Offset = (page - 1) * effectiveLimit
-		}
-	}
-
-	if params.Since != nil {
-		t, err := parseSince(*params.Since)
-		if err != nil {
-			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
-			return
-		}
-		filter.Since = t
+	var ok bool
+	if filter.Limit, filter.Offset, filter.Since, ok = h.pageFilter(w, r, params.Limit, params.Page, params.Since, 20); !ok {
+		return
 	}
 
 	result, err := h.store.ListExecutions(r.Context(), filter)
@@ -386,6 +313,48 @@ func (h *APIHandler) GetExecutionOutput(w http.ResponseWriter, r *http.Request, 
 
 // Helper functions
 
+func stringPtr[T ~string](v *T) *string {
+	if v == nil {
+		return nil
+	}
+	s := string(*v)
+	return &s
+}
+
+// pageFilter resolves the list limit (defaultLimit when unset), the offset of
+// the requested 1-based page, and the since filter. It responds with 400 and
+// reports false when the page or since parameter is invalid.
+func (h *APIHandler) pageFilter(w http.ResponseWriter, r *http.Request, limitParam, pageParam *int, sinceParam *string, defaultLimit int) (limit, offset int, since *time.Time, ok bool) {
+	limit = defaultLimit
+	if limitParam != nil {
+		limit = *limitParam
+	}
+	if pageParam != nil {
+		page := *pageParam
+		if page < 1 {
+			h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page must be >= 1, got %d", page))
+			return 0, 0, nil, false
+		}
+		if page > 1 {
+			// Check for overflow: (page-1) * limit
+			if page-1 > (1<<31-1)/limit {
+				h.respondError(w, r, http.StatusBadRequest, "Invalid page parameter", fmt.Errorf("page %d too large", page))
+				return 0, 0, nil, false
+			}
+			offset = (page - 1) * limit
+		}
+	}
+	if sinceParam != nil {
+		t, err := timefilter.ParseSince(*sinceParam)
+		if err != nil {
+			h.respondError(w, r, http.StatusBadRequest, "Invalid since parameter", err)
+			return 0, 0, nil, false
+		}
+		since = t
+	}
+	return limit, offset, since, true
+}
+
 func (h *APIHandler) respondError(w http.ResponseWriter, r *http.Request, status int, message string, err error) {
 	h.logger.WithError(err).Error(message)
 
@@ -397,48 +366,4 @@ func (h *APIHandler) respondError(w http.ResponseWriter, r *http.Request, status
 
 	w.WriteHeader(status)
 	render.JSON(w, r, errorResp)
-}
-
-func parseSince(since string) (*time.Time, error) {
-	if t, err := time.Parse(time.RFC3339, since); err == nil {
-		return &t, nil
-	}
-
-	since = strings.TrimSpace(since)
-	if len(since) < 2 {
-		return nil, fmt.Errorf("invalid duration: %s", since)
-	}
-
-	unit := since[len(since)-1]
-	numStr := since[:len(since)-1]
-	num, err := strconv.Atoi(numStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid duration: %s", since)
-	}
-	if num <= 0 {
-		return nil, fmt.Errorf("duration must be positive: %s", since)
-	}
-
-	var multiplier int64
-	switch unit {
-	case 's':
-		multiplier = int64(time.Second)
-	case 'm':
-		multiplier = int64(time.Minute)
-	case 'h':
-		multiplier = int64(time.Hour)
-	case 'd':
-		multiplier = 24 * int64(time.Hour)
-	default:
-		return nil, fmt.Errorf("unknown duration unit: %c", unit)
-	}
-
-	const maxDurationNs = int64(math.MaxInt64)
-	if int64(num) > maxDurationNs/multiplier {
-		return nil, fmt.Errorf("duration too large: %s", since)
-	}
-	d := time.Duration(int64(num) * multiplier)
-
-	t := time.Now().UTC().Add(-d)
-	return &t, nil
 }

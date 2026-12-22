@@ -262,14 +262,18 @@ func exchangeCode(ctx context.Context, tokenEndpoint, clientID, redirectURI, cod
 
 // OpenBrowser opens the given URL in the user's default browser.
 func OpenBrowser(ctx context.Context, urlStr string) error {
+	u, err := url.Parse(urlStr)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return fmt.Errorf("browser URL must be an absolute HTTP or HTTPS URL")
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.CommandContext(ctx, "open", urlStr)
+		cmd = exec.CommandContext(ctx, "open", u.String()) // #nosec G204 -- Validated URL is a single argument, not an option.
 	case "linux":
-		cmd = exec.CommandContext(ctx, "xdg-open", urlStr)
+		cmd = exec.CommandContext(ctx, "xdg-open", u.String()) // #nosec G204 -- Validated URL is a single argument, not an option.
 	case "windows":
-		cmd = exec.CommandContext(ctx, "rundll32", "url.dll,FileProtocolHandler", urlStr)
+		cmd = exec.CommandContext(ctx, "rundll32", "url.dll,FileProtocolHandler", u.String()) // #nosec G204 -- Fixed handler receives only the validated URL.
 	default:
 		return fmt.Errorf("unsupported platform: %s", runtime.GOOS)
 	}

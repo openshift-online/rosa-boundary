@@ -38,6 +38,20 @@ func (o *ec2Op[In]) next(in *In) ([]string, *string) {
 	return o.pages[index], token
 }
 
+// serve records the call and builds this page's objects from their IDs, or
+// fails with err.
+func serve[In, T any](o *ec2Op[In], in *In, err error, object func(id *string) T) ([]T, *string, error) {
+	ids, token := o.next(in)
+	if err != nil {
+		return nil, nil, err
+	}
+	objects := make([]T, 0, len(ids))
+	for _, id := range ids {
+		objects = append(objects, object(aws.String(id)))
+	}
+	return objects, token, nil
+}
+
 // fakeEC2API implements the whole EC2API surface. Each operation keeps its own
 // pages and call log, so a test for one resource cannot pass on another's
 // fixtures. A non-nil err fails every operation.
@@ -90,66 +104,41 @@ func (f *fakeEC2API) DescribeInstances(_ context.Context, in *ec2.DescribeInstan
 }
 
 func (f *fakeEC2API) DescribeSecurityGroups(_ context.Context, in *ec2.DescribeSecurityGroupsInput, _ ...func(*ec2.Options)) (*ec2.DescribeSecurityGroupsOutput, error) {
-	ids, token := f.securityGroups.next(in)
-	if f.err != nil {
-		return nil, f.err
-	}
-
-	groups := make([]ec2types.SecurityGroup, 0, len(ids))
-	for _, id := range ids {
-		groups = append(groups, ec2types.SecurityGroup{GroupId: aws.String(id)})
+	groups, token, err := serve(&f.securityGroups, in, f.err, func(id *string) ec2types.SecurityGroup { return ec2types.SecurityGroup{GroupId: id} })
+	if err != nil {
+		return nil, err
 	}
 	return &ec2.DescribeSecurityGroupsOutput{SecurityGroups: groups, NextToken: token}, nil
 }
 
 func (f *fakeEC2API) DescribeSubnets(_ context.Context, in *ec2.DescribeSubnetsInput, _ ...func(*ec2.Options)) (*ec2.DescribeSubnetsOutput, error) {
-	ids, token := f.subnets.next(in)
-	if f.err != nil {
-		return nil, f.err
-	}
-
-	subnets := make([]ec2types.Subnet, 0, len(ids))
-	for _, id := range ids {
-		subnets = append(subnets, ec2types.Subnet{SubnetId: aws.String(id)})
+	subnets, token, err := serve(&f.subnets, in, f.err, func(id *string) ec2types.Subnet { return ec2types.Subnet{SubnetId: id} })
+	if err != nil {
+		return nil, err
 	}
 	return &ec2.DescribeSubnetsOutput{Subnets: subnets, NextToken: token}, nil
 }
 
 func (f *fakeEC2API) DescribeRouteTables(_ context.Context, in *ec2.DescribeRouteTablesInput, _ ...func(*ec2.Options)) (*ec2.DescribeRouteTablesOutput, error) {
-	ids, token := f.routeTables.next(in)
-	if f.err != nil {
-		return nil, f.err
-	}
-
-	tables := make([]ec2types.RouteTable, 0, len(ids))
-	for _, id := range ids {
-		tables = append(tables, ec2types.RouteTable{RouteTableId: aws.String(id)})
+	tables, token, err := serve(&f.routeTables, in, f.err, func(id *string) ec2types.RouteTable { return ec2types.RouteTable{RouteTableId: id} })
+	if err != nil {
+		return nil, err
 	}
 	return &ec2.DescribeRouteTablesOutput{RouteTables: tables, NextToken: token}, nil
 }
 
 func (f *fakeEC2API) DescribeVpcs(_ context.Context, in *ec2.DescribeVpcsInput, _ ...func(*ec2.Options)) (*ec2.DescribeVpcsOutput, error) {
-	ids, token := f.vpcs.next(in)
-	if f.err != nil {
-		return nil, f.err
-	}
-
-	vpcs := make([]ec2types.Vpc, 0, len(ids))
-	for _, id := range ids {
-		vpcs = append(vpcs, ec2types.Vpc{VpcId: aws.String(id)})
+	vpcs, token, err := serve(&f.vpcs, in, f.err, func(id *string) ec2types.Vpc { return ec2types.Vpc{VpcId: id} })
+	if err != nil {
+		return nil, err
 	}
 	return &ec2.DescribeVpcsOutput{Vpcs: vpcs, NextToken: token}, nil
 }
 
 func (f *fakeEC2API) DescribeDhcpOptions(_ context.Context, in *ec2.DescribeDhcpOptionsInput, _ ...func(*ec2.Options)) (*ec2.DescribeDhcpOptionsOutput, error) {
-	ids, token := f.dhcpOptions.next(in)
-	if f.err != nil {
-		return nil, f.err
-	}
-
-	options := make([]ec2types.DhcpOptions, 0, len(ids))
-	for _, id := range ids {
-		options = append(options, ec2types.DhcpOptions{DhcpOptionsId: aws.String(id)})
+	options, token, err := serve(&f.dhcpOptions, in, f.err, func(id *string) ec2types.DhcpOptions { return ec2types.DhcpOptions{DhcpOptionsId: id} })
+	if err != nil {
+		return nil, err
 	}
 	return &ec2.DescribeDhcpOptionsOutput{DhcpOptions: options, NextToken: token}, nil
 }
@@ -366,6 +355,14 @@ type recordedEC2Call struct {
 	filters []ec2types.Filter
 }
 
+func recordCalls[In any](calls []*In, record func(*In) recordedEC2Call) []recordedEC2Call {
+	recorded := make([]recordedEC2Call, 0, len(calls))
+	for _, in := range calls {
+		recorded = append(recorded, record(in))
+	}
+	return recorded
+}
+
 // The five non-instance EC2 reads are the same code path with different input
 // and output field names, so they are covered by one table rather than five
 // near-identical copies of the same assertions — which would make the reads
@@ -385,11 +382,9 @@ var ec2ResourceCases = []struct {
 			c.securityGroups.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			calls := make([]recordedEC2Call, 0, len(c.securityGroups.calls))
-			for _, in := range c.securityGroups.calls {
-				calls = append(calls, recordedEC2Call{ids: in.GroupIds, filters: in.Filters})
-			}
-			return calls
+			return recordCalls(c.securityGroups.calls, func(in *ec2.DescribeSecurityGroupsInput) recordedEC2Call {
+				return recordedEC2Call{in.GroupIds, in.Filters}
+			})
 		},
 		idKey:       "GroupId",
 		errorPrefix: "failed to describe EC2 security groups in",
@@ -401,11 +396,7 @@ var ec2ResourceCases = []struct {
 			c.subnets.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			calls := make([]recordedEC2Call, 0, len(c.subnets.calls))
-			for _, in := range c.subnets.calls {
-				calls = append(calls, recordedEC2Call{ids: in.SubnetIds, filters: in.Filters})
-			}
-			return calls
+			return recordCalls(c.subnets.calls, func(in *ec2.DescribeSubnetsInput) recordedEC2Call { return recordedEC2Call{in.SubnetIds, in.Filters} })
 		},
 		idKey:       "SubnetId",
 		errorPrefix: "failed to describe EC2 subnets in",
@@ -417,11 +408,9 @@ var ec2ResourceCases = []struct {
 			c.routeTables.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			calls := make([]recordedEC2Call, 0, len(c.routeTables.calls))
-			for _, in := range c.routeTables.calls {
-				calls = append(calls, recordedEC2Call{ids: in.RouteTableIds, filters: in.Filters})
-			}
-			return calls
+			return recordCalls(c.routeTables.calls, func(in *ec2.DescribeRouteTablesInput) recordedEC2Call {
+				return recordedEC2Call{in.RouteTableIds, in.Filters}
+			})
 		},
 		idKey:       "RouteTableId",
 		errorPrefix: "failed to describe EC2 route tables in",
@@ -433,11 +422,7 @@ var ec2ResourceCases = []struct {
 			c.vpcs.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			calls := make([]recordedEC2Call, 0, len(c.vpcs.calls))
-			for _, in := range c.vpcs.calls {
-				calls = append(calls, recordedEC2Call{ids: in.VpcIds, filters: in.Filters})
-			}
-			return calls
+			return recordCalls(c.vpcs.calls, func(in *ec2.DescribeVpcsInput) recordedEC2Call { return recordedEC2Call{in.VpcIds, in.Filters} })
 		},
 		idKey:       "VpcId",
 		errorPrefix: "failed to describe EC2 VPCs in",
@@ -449,11 +434,9 @@ var ec2ResourceCases = []struct {
 			c.dhcpOptions.pages = pages
 		},
 		recorded: func(c *fakeEC2API) []recordedEC2Call {
-			calls := make([]recordedEC2Call, 0, len(c.dhcpOptions.calls))
-			for _, in := range c.dhcpOptions.calls {
-				calls = append(calls, recordedEC2Call{ids: in.DhcpOptionsIds, filters: in.Filters})
-			}
-			return calls
+			return recordCalls(c.dhcpOptions.calls, func(in *ec2.DescribeDhcpOptionsInput) recordedEC2Call {
+				return recordedEC2Call{in.DhcpOptionsIds, in.Filters}
+			})
 		},
 		idKey:       "DhcpOptionsId",
 		errorPrefix: "failed to describe EC2 DHCP options in",

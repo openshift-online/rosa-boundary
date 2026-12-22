@@ -13,27 +13,43 @@ An explicit user request to run this smoke test (including `@smoke-test-boundary
 
 ## Preflight before questions or resource creation
 
-Run the bundled local, read-only preflight; do not reconstruct its checks:
+An environment-only request such as “smoke test prod” covers **all deployed regions** in that environment. If the user names a region, test only that region; never silently substitute a different region for an invalid or unmatched one.
+
+Run the bundled local, read-only helper; do not reconstruct its checks. For an environment-only request, discover distinct saved regions first:
 
 ```sh
 bash <skill-directory>/scripts/preflight.sh --environment staging
 ```
 
-Replace the environment with the requested deployment; pass `--region REGION` if the user specified one. The script selects by saved environment/region, including region-specific profiles such as `stage-us-east-1`, `prod-eu-west-1` and `devel-us-west-2`. Without a requested region, it selects the lexically first available region in that environment. It reports account/region/OCM, compares environment overrides without printing their values, and checks required saved settings, installed CLI close capabilities and Session Manager plugin. It does not sign in, change configuration or contact AWS/OCM.
+Without `--region`, `TARGET_REGION=` lines are discovery only, not passed preflights. Cross-check saved regions against the deployment's documented region inventory when available. Include known deployed regions without a saved profile as blocked; do not silently shrink the scope or claim all-region readiness if coverage is incomplete or cannot be confirmed.
+
+Run full preflight with an explicit region for every discovered or otherwise known target, or for just the region the user specified:
+
+```sh
+bash <skill-directory>/scripts/preflight.sh --environment staging --region REGION
+```
+
+Use the requested environment in both commands. Regional preflight selects by saved environment/region, reports account/region/OCM, compares environment overrides without printing their values, and checks required settings, installed CLI close capabilities and the Session Manager plugin. Neither mode signs in, changes configuration, or contacts AWS/OCM.
 
 If multiple profiles match the selected region, ask only which listed profile to use and rerun with `--profile NAME`. If the installed CLI is missing or lacks required flags (especially async-close `--status`), stop and tell the user what is missing and to run `make install-cli` from a local checkout, then rerun preflight. A `dev` version string alone does not establish capabilities. Do not install, rebuild or switch binaries as part of the smoke test; never modify the active profile.
 
-Use the reported profile and OCM URL rather than asking for discoverable values. Verify the resolved environment and account match the request and that the region matches if specified. If the request did not specify a region, use preflight's default without asking. Ask only to resolve genuine target ambiguity, not to reconfirm the run. Treat TA as expected unless the operator explicitly identifies it as intentionally absent.
+Use the reported profile and OCM URL rather than asking for discoverable values. Verify the resolved environment, account and region for each target. Ask only to resolve genuine target ambiguity, not to reconfirm the run. Treat TA as expected unless the operator explicitly identifies it as intentionally absent.
 
 Do not modify CLI profiles, provision or repair deployments, or touch resources outside this run. The invocation authorizes only the scoped smoke test, not remediation.
 
 Keep the target cluster untouched: do not log in to it or submit a Trusted Action, including a dry run. If a check fails, report what was observed and follow the runbook’s cleanup guidance. Treat any proposed fix as a separate task requiring explicit approval.
 
+## Run multiple targets serially
+
+- Regional preflights may be batched. Then run the live steps **one preflight-passed target at a time**, from login through cleanup and the single close-status check (or a documented cleanup blocker). Record blocked targets and pending closures and move on without waiting for the reaper.
+- Do not run the same live step across profiles in parallel or delegate targets to concurrent sessions on the same workstation. Browser sign-in shares the local callback port `127.0.0.1:8400` across profiles. Later CLI commands can initiate sign-in again even after `login` succeeds, so serializing only explicit logins is not enough.
+- If a callback reports `address already in use` or `state mismatch`, record the exact authentication error separately from any deployment finding. Do not proceed while another sign-in is active. If it happened during a create, reconcile and clean up that target as below instead of replaying the create.
+
 ## Execute the runbook, not an automated smoke-test wrapper
 
-- Run `bash <skill-directory>/scripts/generate-cluster-id.sh` once and retain its output as the synthetic cluster ID for both investigations; do not discover a real cluster through OCM. OCM authentication for TA discovery is still required.
+- Run `bash <skill-directory>/scripts/generate-cluster-id.sh` once per target and retain its output as the synthetic cluster ID for both investigations on that target; do not discover a real cluster through OCM. OCM authentication for TA discovery is still required.
 - Interpret “TA catalog” as `rta action list` and `rta action describe get`, never `rta catalog` or `rta action run get`. No expected-action question is needed.
-- Keep a ledger of the selected CLI/profile, cluster, and A/B investigation, session and access-point IDs as they are returned. Shell variables do not persist across separate tool calls; explicitly supply saved values without guessing IDs.
+- Keep a separate ledger per target of the selected CLI/profile, cluster, and A/B investigation, session and access-point IDs as they are returned. Shell variables do not persist across separate tool calls; explicitly supply saved values without guessing IDs.
 - Run the actual CLI steps individually and interpret their results. Capture exit status before parsing JSON; use `set -o pipefail` for pipelines and do not interpret failed authentication as empty data. Handle the deliberate duplicate's expected nonzero exit explicitly.
 - Use the bounded PTY helper below for the runbook's join/in-session commands from a headless shell; do not infer attachment failure from the workstation's TTY state.
 - On failure or unknown create outcome, stop new creates, reconcile exact run resources using lists, and perform scoped cleanup. Never retry an uncertain create, close unrelated resources, edit verification tags, or force cleanup.

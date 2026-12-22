@@ -1,0 +1,39 @@
+name: Build-helper tests
+
+# build/test_rta_build.py pins the Boundary image inputs — Containerfile COPY
+# sources and the Trusted Actions packages `go build ./cmd/rta` compiles — to
+# the `.tekton/rosa-boundary-*` path filters. Without this run, a new rta
+# dependency or a utils/ COPY can merge without extending the trigger, and the
+# image silently keeps shipping the old scripts and CLI.
+#
+# Tide blocks on this context only if openshift/release lists it under this
+# repository's `required-if-present-contexts`; until then the run is advisory.
+# The suite is offline: container-backed tests skip when their image is unset.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-helper-tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build-helper-tests:
+    name: Build-helper tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same entrypoint contributors run locally; it creates a temporary venv
+      # and runs pytest over build/.
+      - name: Run build-helper unit and contract tests
+        run: make test-github-dl

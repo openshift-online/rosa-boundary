@@ -93,19 +93,11 @@ func userAgent() string {
 }
 
 func (c *Client) Catalog(ctx context.Context) (*openapi.TrustedActionCatalog, error) {
-	var catalog openapi.TrustedActionCatalog
-	if err := c.get(ctx, "/", nil, &catalog); err != nil {
-		return nil, err
-	}
-	return &catalog, nil
+	return getAs[openapi.TrustedActionCatalog](ctx, c, "/", nil)
 }
 
 func (c *Client) Describe(ctx context.Context, action string) (*openapi.TrustedAction, error) {
-	var ta openapi.TrustedAction
-	if err := c.get(ctx, "/"+url.PathEscape(action), nil, &ta); err != nil {
-		return nil, err
-	}
-	return &ta, nil
+	return getAs[openapi.TrustedAction](ctx, c, "/"+url.PathEscape(action), nil)
 }
 
 func (c *Client) CreateExecution(ctx context.Context, action string, req openapi.ExecutionRequest) (*openapi.Execution, error) {
@@ -117,35 +109,28 @@ func (c *Client) CreateExecution(ctx context.Context, action string, req openapi
 }
 
 func (c *Client) ListExecutions(ctx context.Context, params url.Values) (*openapi.ExecutionList, error) {
-	var list openapi.ExecutionList
-	if err := c.get(ctx, "/runs", params, &list); err != nil {
-		return nil, err
-	}
-	return &list, nil
+	return getAs[openapi.ExecutionList](ctx, c, "/runs", params)
 }
 
 func (c *Client) GetExecution(ctx context.Context, id string) (*openapi.Execution, error) {
-	var exec openapi.Execution
-	if err := c.get(ctx, "/runs/"+url.PathEscape(id), nil, &exec); err != nil {
-		return nil, err
-	}
-	return &exec, nil
+	return getAs[openapi.Execution](ctx, c, "/runs/"+url.PathEscape(id), nil)
 }
 
 func (c *Client) GetExecutionOutput(ctx context.Context, id string) (*openapi.ExecutionOutput, error) {
-	var output openapi.ExecutionOutput
-	if err := c.get(ctx, "/runs/"+url.PathEscape(id)+"/output", nil, &output); err != nil {
-		return nil, err
-	}
-	return &output, nil
+	return getAs[openapi.ExecutionOutput](ctx, c, "/runs/"+url.PathEscape(id)+"/output", nil)
 }
 
 func (c *Client) ListAuditEntries(ctx context.Context, params url.Values) (*openapi.AuditList, error) {
-	var list openapi.AuditList
-	if err := c.get(ctx, "/audit", params, &list); err != nil {
+	return getAs[openapi.AuditList](ctx, c, "/audit", params)
+}
+
+// getAs fetches path and decodes the response into a new T.
+func getAs[T any](ctx context.Context, c *Client, path string, query url.Values) (*T, error) {
+	var out T
+	if err := c.get(ctx, path, query, &out); err != nil {
 		return nil, err
 	}
-	return &list, nil
+	return &out, nil
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {

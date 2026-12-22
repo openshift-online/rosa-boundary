@@ -14,9 +14,16 @@ provider "tfe" {
 }
 
 locals {
-  # Populate the same client hostname in every regional workspace.
-  # Regional private DNS/networking determines which TA endpoint it reaches.
-  rta_server_url = "https://rosa-trusted-actions.dev0.rosav1.devshift.net"
+  # TA publishes one private FQDN per environment. Every regional workspace
+  # uses its own environment's endpoint: the hostname is not shared between
+  # stage and production, because prod TA uses the rosav1.devshift.net zone
+  # while stage uses the dev0.rosav1.devshift.net zone. Within an environment
+  # the hostname is identical in every region; private DNS and networking
+  # determine which regional ALB it reaches.
+  rta_server_url = {
+    stage = "https://rosa-trusted-actions.dev0.rosav1.devshift.net"
+    prod  = "https://rosa-trusted-actions.rosav1.devshift.net"
+  }
 
   # Pass this same configuration to account and regional roots. Destination
   # keys drive ECR; content metadata activates S3 only after replica bootstrap.
@@ -61,7 +68,7 @@ module "rosa_boundary" {
       working_directory      = "deploy/network"
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
-      auto_apply             = false
+      auto_apply             = true
       auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds"]
       variables = [
@@ -170,7 +177,7 @@ module "rosa_boundary" {
       working_directory      = "hcp-terraform/aws-creds/rosa-boundary-stage"
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
-      auto_apply             = false
+      auto_apply             = true
       auto_apply_run_trigger = false
       variable_set_names = [
         "rosa-boundary-tfe-creds",
@@ -362,7 +369,7 @@ module "rosa_boundary" {
       working_directory      = "deploy/regional"
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
-      auto_apply             = false
+      auto_apply             = true
       auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds"]
       variables = [
@@ -452,12 +459,12 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.stage
           category = "terraform"
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0bfe53fb42bc643abe86f2263cd22640c087b240"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0f4e38db1e89a235bd3df50b07b94363911d1bc1"
           category = "terraform"
         },
         {
@@ -539,7 +546,7 @@ module "rosa_boundary" {
       working_directory      = "deploy/regional"
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
-      auto_apply             = false
+      auto_apply             = true
       auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds"]
       variables = [
@@ -627,12 +634,12 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.stage
           category = "terraform"
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0bfe53fb42bc643abe86f2263cd22640c087b240"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0f4e38db1e89a235bd3df50b07b94363911d1bc1"
           category = "terraform"
         },
         {
@@ -685,6 +692,20 @@ module "rosa_boundary" {
       ]
     }
 
+    # Bootstrap with temporary member-account credentials before attaching OIDC variable sets.
+    rosa-boundary-monitoring-aws-creds = {
+      terraform_version      = "1.16.0"
+      working_directory      = "hcp-terraform/aws-creds/rosa-boundary-monitoring"
+      github_repo_org        = "openshift-online"
+      github_repo_name       = "rosa-boundary"
+      execution_mode         = "local"
+      auto_apply             = false
+      auto_apply_run_trigger = false
+      source_workspaces      = []
+      variable_set_names     = []
+      variables              = []
+    }
+
     # AWS OIDC/IAM bootstrap is complete; switch to remote execution.
     rosa-boundary-prod-aws-creds = {
       terraform_version      = "1.16.0"
@@ -692,7 +713,7 @@ module "rosa_boundary" {
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
       execution_mode         = "remote"
-      auto_apply             = false
+      auto_apply             = true
       auto_apply_run_trigger = false
       variable_set_names = [
         "rosa-boundary-tfe-creds",
@@ -948,7 +969,7 @@ module "rosa_boundary" {
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
       execution_mode         = "remote"
-      auto_apply             = false
+      auto_apply             = true
       auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-prod-default-aws-dynamic-creds"]
       variables = [
@@ -1045,12 +1066,12 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.prod
           category = "terraform"
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0f4e38db1e89a235bd3df50b07b94363911d1bc1"
           category = "terraform"
         },
         {
@@ -1193,7 +1214,7 @@ module "rosa_boundary" {
       github_repo_org        = "openshift-online"
       github_repo_name       = "rosa-boundary"
       execution_mode         = "remote"
-      auto_apply             = false
+      auto_apply             = true
       auto_apply_run_trigger = false
       variable_set_names     = ["rosa-boundary-rosa-boundary-prod-default-aws-dynamic-creds"]
       variables = [
@@ -1284,12 +1305,12 @@ module "rosa_boundary" {
         },
         {
           key      = "rta_server_url"
-          value    = local.rta_server_url
+          value    = local.rta_server_url.prod
           category = "terraform"
         },
         {
           key      = "container_image"
-          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:5b4fe743aad668fb6f007c7dfe4cba90501c0be5"
+          value    = "quay.io/redhat-user-workloads/rosa-tenant/rosa-boundary:0f4e38db1e89a235bd3df50b07b94363911d1bc1"
           category = "terraform"
         },
         {

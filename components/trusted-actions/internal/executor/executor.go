@@ -20,8 +20,8 @@ type Request struct {
 	ClusterID      string
 	ClusterVersion string
 	Action         actions.Action
-	// Target is what the action acts upon. When nil, the resolved Scope
-	// derives it from Params.
+	// Target is what the action acts upon. The scope derives it from Params
+	// when nil; a fixed-target action always supplies its own target.
 	Target actions.Target
 	Params map[string]string
 }
@@ -122,17 +122,20 @@ func (e *Executor) Execute(ctx context.Context, req Request) (result *Result) {
 		ClusterID: req.ClusterID,
 	}
 	defer func() { e.auditor.Log(rec) }()
-
-	scope := e.scopeFor(req.Action)
-	if scope == nil {
-		reason := fmt.Sprintf("no execution scope configured for action %q", req.Action.Name())
+	deny := func(reason string) *Result {
 		rec.Decision = audit.DecisionDenied
 		rec.DenyReason = reason
 		rec.Outcome = audit.OutcomeSkipped
-		return &Result{
-			Allowed: false,
-			Reason:  reason,
-		}
+		return &Result{Allowed: false, Reason: reason}
+	}
+	fail := func(err error) {
+		rec.Outcome = audit.OutcomeFailure
+		rec.Error = auditedCause(err).Error()
+	}
+
+	scope := e.scopeFor(req.Action)
+	if scope == nil {
+		return deny(fmt.Sprintf("no execution scope configured for action %q", req.Action.Name()))
 	}
 
 	// Region gate: once a deployment names the cluster regions it may act on,
@@ -140,29 +143,24 @@ func (e *Executor) Execute(ctx context.Context, req Request) (result *Result) {
 	if len(e.allowedClusterRegions) > 0 {
 		region, err := e.regions.DefaultRegion(ctx, req.ClusterID)
 		if err != nil {
-			rec.Outcome = audit.OutcomeFailure
-			rec.Error = auditedCause(err).Error()
+			fail(err)
 			return &Result{Error: err}
 		}
 		rec.ClusterRegion = region
 		if !slices.Contains(e.allowedClusterRegions, region) {
-			reason := fmt.Sprintf("cluster region %q is outside the regions this deployment may act on (%s)",
-				region, strings.Join(e.allowedClusterRegions, ", "))
-			rec.Decision = audit.DecisionDenied
-			rec.DenyReason = reason
-			rec.Outcome = audit.OutcomeSkipped
-			return &Result{Allowed: false, Reason: reason}
+			return deny(fmt.Sprintf("cluster region %q is outside the regions this deployment may act on (%s)",
+				region, strings.Join(e.allowedClusterRegions, ", ")))
 		}
 	}
 
-	if req.Target == nil {
+	// Authorization, execution, and audit must all see the same fixed target.
+	if _, fixed := req.Action.(actions.FixedTargetAction); req.Target == nil || fixed {
 		target, err := scope.DeriveTarget(ctx, req)
 		if err != nil {
 			// Not a denial: authorization never got to run, because there was
 			// no target to judge. Reported as a failure so the caller is not
 			// told they were refused something they were never refused.
-			rec.Outcome = audit.OutcomeFailure
-			rec.Error = auditedCause(err).Error()
+			fail(err)
 			return &Result{Error: err}
 		}
 		req.Target = target
@@ -172,34 +170,19 @@ func (e *Executor) Execute(ctx context.Context, req Request) (result *Result) {
 	authResult := scope.Authorize(req)
 
 	if !authResult.Allowed {
-		rec.Decision = audit.DecisionDenied
-		rec.DenyReason = authResult.Reason
-		rec.Outcome = audit.OutcomeSkipped
-		return &Result{
-			Allowed: false,
-			Reason:  authResult.Reason,
-		}
+		return deny(authResult.Reason)
 	}
 
 	rec.Decision = audit.DecisionAllowed
 
 	output, err := scope.Run(ctx, req)
 	if err != nil {
-		rec.Outcome = audit.OutcomeFailure
-		rec.Error = auditedCause(err).Error()
-		return &Result{
-			Allowed: true,
-			Reason:  authResult.Reason,
-			Error:   err,
-		}
+		fail(err)
+		return &Result{Allowed: true, Reason: authResult.Reason, Error: err}
 	}
 
 	rec.Outcome = audit.OutcomeSuccess
-	return &Result{
-		Allowed: true,
-		Reason:  authResult.Reason,
-		Output:  output,
-	}
+	return &Result{Allowed: true, Reason: authResult.Reason, Output: output}
 }
 
 func (e *Executor) scopeFor(action actions.Action) Scope {

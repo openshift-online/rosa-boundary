@@ -107,6 +107,20 @@ func TestAPIHandler_Describe(t *testing.T) {
 	}
 }
 
+func TestWriteActionsRejectDryRun(t *testing.T) {
+	for _, action := range []string{"rollout-restart", "delete", "aws-reboot"} {
+		t.Run(action, func(t *testing.T) {
+			handler := newTestHandler(t)
+			req := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(`{"audit_reference_link":"test", "dry_run":true}`))
+			w := httptest.NewRecorder()
+			handler.CreateExecution(w, req, action)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "does not support dry run") {
+				t.Fatalf("unexpected response: %d %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
 func TestAPIHandler_CreateExecution(t *testing.T) {
 	handler := newTestHandler(t)
 	const incidentURL = "https://example.pagerduty.com/incidents/PABC123"
@@ -578,44 +592,24 @@ func TestAPIHandler_ListAuditEntries_Empty(t *testing.T) {
 	}
 }
 
-func TestAPIHandler_ListExecutions_NegativeSince(t *testing.T) {
-	handler := newTestHandler(t)
+func TestAPIHandler_List_InvalidSince(t *testing.T) {
+	for _, since := range []string{"-24h", "0h", "999999999999d"} {
+		t.Run(since, func(t *testing.T) {
+			handler := newTestHandler(t)
 
-	since := "-24h"
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?since=-24h", nil)
-	w := httptest.NewRecorder()
+			w := httptest.NewRecorder()
+			handler.ListExecutions(w, httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil),
+				openapi.ListExecutionsParams{Since: &since})
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("runs: expected status 400, got %d", w.Code)
+			}
 
-	handler.ListExecutions(w, req, openapi.ListExecutionsParams{Since: &since})
-
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("Expected status 400, got %d", w.Code)
-	}
-}
-
-func TestAPIHandler_ListExecutions_ZeroSince(t *testing.T) {
-	handler := newTestHandler(t)
-
-	since := "0h"
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?since=0h", nil)
-	w := httptest.NewRecorder()
-
-	handler.ListExecutions(w, req, openapi.ListExecutionsParams{Since: &since})
-
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("Expected status 400, got %d", w.Code)
-	}
-}
-
-func TestAPIHandler_ListExecutions_OverflowSince(t *testing.T) {
-	handler := newTestHandler(t)
-
-	since := "999999999999d"
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil)
-	w := httptest.NewRecorder()
-
-	handler.ListExecutions(w, req, openapi.ListExecutionsParams{Since: &since})
-
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("Expected status 400, got %d", w.Code)
+			w = httptest.NewRecorder()
+			handler.ListAuditEntries(w, httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/audit", nil),
+				openapi.ListAuditEntriesParams{Since: &since})
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("audit: expected status 400, got %d", w.Code)
+			}
+		})
 	}
 }

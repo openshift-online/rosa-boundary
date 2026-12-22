@@ -110,177 +110,69 @@ func TestGetPullSecretEmailAction_Execute_Success(t *testing.T) {
 	}
 }
 
-func TestGetPullSecretEmailAction_Execute_SecretNotFound(t *testing.T) {
-	client := newPullSecretFakeClient()
-	action := NewGetPullSecretEmailAction()
-
-	_, err := action.Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
-	if err == nil {
-		t.Fatal("expected error for missing secret, got nil")
+// pullSecretWithData returns the pull secret carrying data, or no data field
+// when data is nil.
+func pullSecretWithData(data map[string]interface{}) *unstructured.Unstructured {
+	secret := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata":   map[string]interface{}{"name": "pull-secret", "namespace": "openshift-config"},
+	}}
+	if data != nil {
+		secret.Object["data"] = data
 	}
+	return secret
 }
 
-func TestGetPullSecretEmailAction_Execute_NoDockerConfigJSON(t *testing.T) {
-	secret := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]interface{}{
-				"name":      "pull-secret",
-				"namespace": "openshift-config",
-			},
-			"data": map[string]interface{}{
-				"other-key": "value",
-			},
-		},
-	}
-	client := newPullSecretFakeClient(secret)
-	action := NewGetPullSecretEmailAction()
-
-	_, err := action.Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
-	if err == nil {
-		t.Fatal("expected error for missing .dockerconfigjson, got nil")
-	}
-}
-
-func TestGetPullSecretEmailAction_Execute_NoCloudOpenShiftEntry(t *testing.T) {
-	dockerConfig := map[string]interface{}{
+func encodedDockerConfig(t *testing.T, registry, email string) string {
+	t.Helper()
+	raw, err := json.Marshal(map[string]interface{}{
 		"auths": map[string]interface{}{
-			"registry.redhat.io": map[string]interface{}{
-				"auth":  "dGVzdDp0ZXN0",
-				"email": "user@example.com",
-			},
+			registry: map[string]interface{}{"auth": "dGVzdDp0ZXN0", "email": email},
 		},
-	}
-	raw, err := json.Marshal(dockerConfig)
+	})
 	if err != nil {
 		t.Fatalf("failed to marshal dockerConfig fixture: %v", err)
 	}
-	encoded := base64.StdEncoding.EncodeToString(raw)
-
-	secret := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]interface{}{
-				"name":      "pull-secret",
-				"namespace": "openshift-config",
-			},
-			"data": map[string]interface{}{
-				".dockerconfigjson": encoded,
-			},
-		},
-	}
-	client := newPullSecretFakeClient(secret)
-	action := NewGetPullSecretEmailAction()
-
-	_, err = action.Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
-	if err == nil {
-		t.Fatal("expected error for missing cloud.openshift.com entry, got nil")
-	}
+	return base64.StdEncoding.EncodeToString(raw)
 }
 
-func TestGetPullSecretEmailAction_Execute_EmptyEmail(t *testing.T) {
-	dockerConfig := map[string]interface{}{
-		"auths": map[string]interface{}{
-			"cloud.openshift.com": map[string]interface{}{
-				"auth":  "dGVzdDp0ZXN0",
-				"email": "",
-			},
-		},
+func TestGetPullSecretEmailAction_Execute_Errors(t *testing.T) {
+	tests := []struct {
+		name    string
+		objects func(t *testing.T) []runtime.Object
+	}{
+		{"SecretNotFound", func(*testing.T) []runtime.Object { return nil }},
+		{"NoDockerConfigJSON", func(*testing.T) []runtime.Object {
+			return []runtime.Object{pullSecretWithData(map[string]interface{}{"other-key": "value"})}
+		}},
+		{"NoCloudOpenShiftEntry", func(t *testing.T) []runtime.Object {
+			return []runtime.Object{pullSecretWithData(map[string]interface{}{
+				".dockerconfigjson": encodedDockerConfig(t, "registry.redhat.io", "user@example.com"),
+			})}
+		}},
+		{"EmptyEmail", func(t *testing.T) []runtime.Object {
+			return []runtime.Object{pullSecretWithData(map[string]interface{}{
+				".dockerconfigjson": encodedDockerConfig(t, "cloud.openshift.com", ""),
+			})}
+		}},
+		{"InvalidBase64", func(*testing.T) []runtime.Object {
+			return []runtime.Object{pullSecretWithData(map[string]interface{}{".dockerconfigjson": "not-valid-base64!@#$"})}
+		}},
+		{"InvalidJSON", func(*testing.T) []runtime.Object {
+			return []runtime.Object{pullSecretWithData(map[string]interface{}{
+				".dockerconfigjson": base64.StdEncoding.EncodeToString([]byte("not json")),
+			})}
+		}},
+		{"NoDataField", func(*testing.T) []runtime.Object { return []runtime.Object{pullSecretWithData(nil)} }},
 	}
-	raw, err := json.Marshal(dockerConfig)
-	if err != nil {
-		t.Fatalf("failed to marshal dockerConfig fixture: %v", err)
-	}
-	encoded := base64.StdEncoding.EncodeToString(raw)
-
-	secret := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]interface{}{
-				"name":      "pull-secret",
-				"namespace": "openshift-config",
-			},
-			"data": map[string]interface{}{
-				".dockerconfigjson": encoded,
-			},
-		},
-	}
-	client := newPullSecretFakeClient(secret)
-	action := NewGetPullSecretEmailAction()
-
-	_, err = action.Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
-	if err == nil {
-		t.Fatal("expected error for empty email, got nil")
-	}
-}
-
-func TestGetPullSecretEmailAction_Execute_InvalidBase64(t *testing.T) {
-	secret := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]interface{}{
-				"name":      "pull-secret",
-				"namespace": "openshift-config",
-			},
-			"data": map[string]interface{}{
-				".dockerconfigjson": "not-valid-base64!@#$",
-			},
-		},
-	}
-	client := newPullSecretFakeClient(secret)
-	action := NewGetPullSecretEmailAction()
-
-	_, err := action.Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
-	if err == nil {
-		t.Fatal("expected error for invalid base64, got nil")
-	}
-}
-
-func TestGetPullSecretEmailAction_Execute_InvalidJSON(t *testing.T) {
-	encoded := base64.StdEncoding.EncodeToString([]byte("not json"))
-
-	secret := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]interface{}{
-				"name":      "pull-secret",
-				"namespace": "openshift-config",
-			},
-			"data": map[string]interface{}{
-				".dockerconfigjson": encoded,
-			},
-		},
-	}
-	client := newPullSecretFakeClient(secret)
-	action := NewGetPullSecretEmailAction()
-
-	_, err := action.Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
-	if err == nil {
-		t.Fatal("expected error for invalid JSON, got nil")
-	}
-}
-
-func TestGetPullSecretEmailAction_Execute_NoDataField(t *testing.T) {
-	secret := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]interface{}{
-				"name":      "pull-secret",
-				"namespace": "openshift-config",
-			},
-		},
-	}
-	client := newPullSecretFakeClient(secret)
-	action := NewGetPullSecretEmailAction()
-
-	_, err := action.Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
-	if err == nil {
-		t.Fatal("expected error for missing data field, got nil")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newPullSecretFakeClient(tc.objects(t)...)
+			_, err := NewGetPullSecretEmailAction().Execute(context.Background(), KubeClients{Dynamic: client}, KubeActionRequest{})
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+		})
 	}
 }

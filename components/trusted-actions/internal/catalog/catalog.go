@@ -27,6 +27,30 @@ type ActionDefinition struct {
 	DryRunAction         string
 	WriteCooldownSeconds int
 	Approval             string
+	// FixedSecretRead grants this action alone one get on a named core Secret.
+	// It is server policy, not part of the API catalog or deployment config.
+	FixedSecretRead *actions.ResourceTarget
+}
+
+func (a *ActionDefinition) RequiresExplicitParam(name string) bool {
+	for _, param := range a.Params {
+		if param.Name == name {
+			return param.Required && param.Default == ""
+		}
+	}
+	return false
+}
+
+// resourceParams returns the target params shared by the generic Kubernetes
+// actions, followed by the action's name param and any extras.
+func resourceParams(name ParamDefinition, extra ...ParamDefinition) []ParamDefinition {
+	return append([]ParamDefinition{
+		{Name: "group", Description: "API group (empty for core resources)"},
+		{Name: "version", Description: "API version", Required: true, Default: "v1"},
+		{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
+		{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
+		name,
+	}, extra...)
 }
 
 type Catalog struct {
@@ -47,13 +71,7 @@ func New() *Catalog {
 		Type:         openapi.Read,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
-		Params: []ParamDefinition{
-			{Name: "group", Description: "API group (empty for core resources)"},
-			{Name: "version", Description: "API version", Required: true, Default: "v1"},
-			{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
-			{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
-			{Name: "name", Description: "Resource name (empty to list all)"},
-		},
+		Params:       resourceParams(ParamDefinition{Name: "name", Description: "Resource name (empty to list all)"}),
 	})
 
 	c.register(&ActionDefinition{
@@ -62,13 +80,19 @@ func New() *Catalog {
 		Type:         openapi.Write,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
+		Params: resourceParams(ParamDefinition{Name: "name", Description: "Resource name", Required: true},
+			ParamDefinition{Name: "patch", Description: "JSON merge patch body", Required: true}),
+	})
+
+	c.register(&ActionDefinition{
+		Name:        "rollout-restart",
+		Description: "Request a rollout restart of one named workload; does not wait for pods to become ready",
+		Type:        openapi.Write, Scope: openapi.KubeApi,
+		AllowedRoles: allRoles,
 		Params: []ParamDefinition{
-			{Name: "group", Description: "API group (empty for core resources)"},
-			{Name: "version", Description: "API version", Required: true, Default: "v1"},
-			{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
-			{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
-			{Name: "name", Description: "Resource name", Required: true},
-			{Name: "patch", Description: "JSON merge patch body", Required: true},
+			{Name: "resource", Description: "Workload type: deployments, statefulsets or daemonsets", Default: "deployments"},
+			{Name: "namespace", Description: "Target workload namespace", Required: true},
+			{Name: "name", Description: "Target workload name", Required: true},
 		},
 	})
 
@@ -78,13 +102,7 @@ func New() *Catalog {
 		Type:         openapi.Write,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
-		Params: []ParamDefinition{
-			{Name: "group", Description: "API group (empty for core resources)"},
-			{Name: "version", Description: "API version", Required: true, Default: "v1"},
-			{Name: "resource", Description: "Resource type (plural, e.g. configmaps)", Required: true},
-			{Name: "namespace", Description: "Target namespace (empty for cluster-scoped resources)"},
-			{Name: "name", Description: "Resource name", Required: true},
-		},
+		Params:       resourceParams(ParamDefinition{Name: "name", Description: "Resource name", Required: true}),
 	})
 
 	c.register(&ActionDefinition{
@@ -104,6 +122,9 @@ func New() *Catalog {
 		Type:         openapi.Read,
 		Scope:        openapi.KubeApi,
 		AllowedRoles: allRoles,
+		FixedSecretRead: &actions.ResourceTarget{
+			Version: "v1", Resource: "secrets", Namespace: "openshift-config", Name: "pull-secret",
+		},
 	})
 
 	c.register(&ActionDefinition{

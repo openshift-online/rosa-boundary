@@ -36,53 +36,39 @@ func writeRequest(id string) AWSActionRequest {
 	}}
 }
 
-func TestAWSRebootAction_Identity(t *testing.T) {
-	action := NewAWSRebootAction()
-
-	if action.Name() != "aws-reboot" {
-		t.Errorf("Name() = %q, want %q", action.Name(), "aws-reboot")
+func TestAWSWriteAction_Identity(t *testing.T) {
+	tests := []struct {
+		action   AWSWriteAction
+		name, op string
+	}{
+		{NewAWSRebootAction(), "aws-reboot", AWSOperationReboot},
+		{NewAWSTerminateAction(), "aws-terminate", AWSOperationTerminate},
 	}
-	if action.Operation() != AWSOperationReboot {
-		t.Errorf("Operation() = %q, want %q", action.Operation(), AWSOperationReboot)
-	}
-	// The resource is the action's to decide, and must be the same name
-	// aws-get uses, so "ec2-instances" means one thing across the API.
-	if action.Resource() != "ec2-instances" {
-		t.Errorf("Resource() = %q, want %q", action.Resource(), "ec2-instances")
-	}
-	if _, ok := awsResources[action.Resource()]; !ok {
-		t.Errorf("Resource() = %q, which aws-get does not know about", action.Resource())
-	}
-
-	services := action.RequiredServices(AWSTarget{})
-	if len(services) != 1 || services[0] != awsapi.ServiceEC2 {
-		t.Errorf("RequiredServices() = %v, want [ec2]", services)
-	}
-}
-
-func TestAWSTerminateAction_Identity(t *testing.T) {
-	action := NewAWSTerminateAction()
-
-	if action.Name() != "aws-terminate" {
-		t.Errorf("Name() = %q, want %q", action.Name(), "aws-terminate")
-	}
-	if action.Operation() != AWSOperationTerminate {
-		t.Errorf("Operation() = %q, want %q", action.Operation(), AWSOperationTerminate)
-	}
-	if action.Resource() != "ec2-instances" {
-		t.Errorf("Resource() = %q, want %q", action.Resource(), "ec2-instances")
-	}
-	if _, ok := awsResources[action.Resource()]; !ok {
-		t.Errorf("Resource() = %q, which aws-get does not know about", action.Resource())
-	}
-
-	// Checked here as well as on reboot: the scope builds only the clients an
-	// action declares, so naming the wrong service would hand this one a client
-	// it cannot terminate with, and the failure would surface at run time
-	// against a real instance rather than here.
-	services := action.RequiredServices(AWSTarget{})
-	if len(services) != 1 || services[0] != awsapi.ServiceEC2 {
-		t.Errorf("RequiredServices() = %v, want [ec2]", services)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			action := tc.action
+			if action.Name() != tc.name {
+				t.Errorf("Name() = %q, want %q", action.Name(), tc.name)
+			}
+			if action.Operation() != tc.op {
+				t.Errorf("Operation() = %q, want %q", action.Operation(), tc.op)
+			}
+			// The resource is the action's to decide, and must be the same name
+			// aws-get uses, so "ec2-instances" means one thing across the API.
+			if action.Resource() != "ec2-instances" {
+				t.Errorf("Resource() = %q, want %q", action.Resource(), "ec2-instances")
+			}
+			if _, ok := awsResources[action.Resource()]; !ok {
+				t.Errorf("Resource() = %q, which aws-get does not know about", action.Resource())
+			}
+			// The scope builds only the clients an action declares, so naming
+			// the wrong service would hand it a client it cannot act with, and
+			// the failure would surface at run time against a real instance.
+			services := action.RequiredServices(AWSTarget{})
+			if len(services) != 1 || services[0] != awsapi.ServiceEC2 {
+				t.Errorf("RequiredServices() = %v, want [ec2]", services)
+			}
+		})
 	}
 }
 

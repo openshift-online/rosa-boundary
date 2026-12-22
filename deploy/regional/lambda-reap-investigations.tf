@@ -227,21 +227,26 @@ resource "aws_security_group" "reaper_lambda" {
   })
 }
 
-# Archive the Lambda function code. The reaper is several standard-library
-# modules now (the finalization pipeline, the record contract, the ownership
-# observation and the shared workspace comparator), so the whole directory is
-# packaged with its tests excluded.
+# Package only production modules, dereferencing shared sources at plan time.
 data "archive_file" "reap_investigations_lambda" {
   type        = "zip"
-  source_dir  = "${path.module}/../../lambda/reap-investigations"
   output_path = "${path.module}/.terraform/lambda/reap-investigations.zip"
 
-  excludes = [
-    "test_handler.py",
-    "test_close_finalization.py",
-    "__pycache__",
-    ".pytest_cache",
-  ]
+  dynamic "source" {
+    for_each = {
+      "handler.py"                = "${path.module}/../../lambda/reap-investigations/handler.py"
+      "boundary_close_records.py" = "${path.module}/../../lambda/reap-investigations/boundary_close_records.py"
+      "close_finalization.py"     = "${path.module}/../../lambda/reap-investigations/close_finalization.py"
+      "close_observability.py"    = "${path.module}/../../lambda/reap-investigations/close_observability.py"
+      "investigation_sessions.py" = "${path.module}/../../lambda/reap-investigations/investigation_sessions.py"
+      "workspace_verification.py" = "${path.module}/../../lambda/reap-investigations/workspace_verification.py"
+      "boundary_observability.py" = "${path.module}/../../lambda/common/boundary_observability.py"
+    }
+    content {
+      filename = source.key
+      content  = file(source.value)
+    }
+  }
 }
 
 # Lambda function
@@ -253,8 +258,18 @@ resource "aws_lambda_function" "reap_investigations" {
   handler          = "handler.lambda_handler"
   source_code_hash = data.archive_file.reap_investigations_lambda.output_base64sha256
   runtime          = "python3.14"
-  timeout          = 300 # 5 minutes (enough to process many investigations)
-  memory_size      = 256 # Need more memory than task reaper for directory operations
+  architectures    = ["x86_64"]
+  layers           = local.powertools_python314_layers
+
+  timeout     = 300 # 5 minutes (enough to process many investigations)
+  memory_size = 256 # Need more memory than task reaper for directory operations
+
+  lifecycle {
+    precondition {
+      condition     = var.powertools_layer_revision != null && contains(["us-east-1", "us-west-2"], var.aws_region)
+      error_message = "The reaper requires a qualified Python 3.14 Powertools layer."
+    }
+  }
 
   # Finalization is serialized to one invocation per deployment. This is an
   # operational constraint on finalizers so two of them cannot interleave

@@ -55,180 +55,71 @@ func setupActionAuthzTest(t *testing.T, catalog ActionCatalog) *chi.Mux {
 	return r
 }
 
-func TestActionAuthz_SREPCanRunPodRestart(t *testing.T) {
-	r := setupActionAuthzTest(t, newTestCatalog())
-
-	req := httptest.NewRequest(http.MethodPost, "/pod-restart/run", nil)
-	ctx := SetRoleInContext(req.Context(), "SREP")
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	r.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusAccepted {
-		t.Fatalf("expected 202, got %d; body: %s", rr.Code, rr.Body.String())
+func TestActionAuthz(t *testing.T) {
+	const cad = "ConfigurationAnomalyDetection"
+	tests := []struct {
+		name, method, path, role string
+		want                     int
+	}{
+		{"SREPCanRunPodRestart", http.MethodPost, "/pod-restart/run", "SREP", http.StatusAccepted},
+		{"CADCannotRunPodRestart", http.MethodPost, "/pod-restart/run", cad, http.StatusForbidden},
+		{"CADCanRunClusterInfo", http.MethodPost, "/cluster-info/run", cad, http.StatusAccepted},
+		{"UnknownAction_Returns404", http.MethodPost, "/nonexistent/run", "SREP", http.StatusNotFound},
+		{"GETActionChecksRole", http.MethodGet, "/pod-restart", cad, http.StatusForbidden},
+		{"GETActionAllowedWithRole", http.MethodGet, "/cluster-info", cad, http.StatusOK},
+		{"NonActionEndpointPassesThrough", http.MethodGet, "/", "", http.StatusOK},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := setupActionAuthzTest(t, newTestCatalog())
+			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
+			if tc.role != "" {
+				req = req.WithContext(SetRoleInContext(req.Context(), tc.role))
+			}
+			rr := httptest.NewRecorder()
+			r.ServeHTTP(rr, req)
+			if rr.Code != tc.want {
+				t.Fatalf("expected %d, got %d; body: %s", tc.want, rr.Code, rr.Body.String())
+			}
+		})
 	}
 }
 
-func TestActionAuthz_CADCannotRunPodRestart(t *testing.T) {
-	r := setupActionAuthzTest(t, newTestCatalog())
-
-	req := httptest.NewRequest(http.MethodPost, "/pod-restart/run", nil)
-	ctx := SetRoleInContext(req.Context(), "ConfigurationAnomalyDetection")
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	r.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d; body: %s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestActionAuthz_CADCanRunClusterInfo(t *testing.T) {
-	r := setupActionAuthzTest(t, newTestCatalog())
-
-	req := httptest.NewRequest(http.MethodPost, "/cluster-info/run", nil)
-	ctx := SetRoleInContext(req.Context(), "ConfigurationAnomalyDetection")
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	r.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusAccepted {
-		t.Fatalf("expected 202, got %d; body: %s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestActionAuthz_UnknownAction_Returns404(t *testing.T) {
-	r := setupActionAuthzTest(t, newTestCatalog())
-
-	req := httptest.NewRequest(http.MethodPost, "/nonexistent/run", nil)
-	ctx := SetRoleInContext(req.Context(), "SREP")
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	r.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d; body: %s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestActionAuthz_GETActionChecksRole(t *testing.T) {
-	r := setupActionAuthzTest(t, newTestCatalog())
-
-	req := httptest.NewRequest(http.MethodGet, "/pod-restart", nil)
-	ctx := SetRoleInContext(req.Context(), "ConfigurationAnomalyDetection")
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	r.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for GET on action without required role, got %d; body: %s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestActionAuthz_GETActionAllowedWithRole(t *testing.T) {
-	r := setupActionAuthzTest(t, newTestCatalog())
-
-	req := httptest.NewRequest(http.MethodGet, "/cluster-info", nil)
-	ctx := SetRoleInContext(req.Context(), "ConfigurationAnomalyDetection")
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	r.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200 for GET on action with required role, got %d; body: %s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestActionAuthz_NonActionEndpointPassesThrough(t *testing.T) {
-	r := setupActionAuthzTest(t, newTestCatalog())
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	rr := httptest.NewRecorder()
-
-	r.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200 for non-action endpoint, got %d; body: %s", rr.Code, rr.Body.String())
-	}
-}
-func TestRoleAuthzMiddleware_GrantsSREP(t *testing.T) {
-	logger := logrus.New()
-	logger.SetLevel(logrus.DebugLevel)
-
-	mockAuthz := &ocm.ConfigurableMockAuthorization{
-		Permissions: map[string][]string{
-			"srep-user": {"BackplaneOsdSrepResource"},
-		},
-	}
-
+func TestRoleAuthzMiddleware_Grants(t *testing.T) {
 	roles := []config.RoleMapping{
 		{ID: "SREP", AMSResource: "BackplaneOsdSrepResource"},
 		{ID: "ConfigurationAnomalyDetection", AMSResource: "BackplaneOsdCadResource"},
 	}
-
-	middleware := NewRoleAuthzMiddleware(roles, mockAuthz, logger)
-
-	var capturedRole string
-	handler := middleware.AuthorizeAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedRole = GetRoleFromContext(r.Context())
-		w.WriteHeader(http.StatusOK)
-	}))
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	ctx := SetCallerIdentityContext(req.Context(), &CallerIdentity{Username: "srep-user"})
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rr.Code)
+	tests := []struct{ name, user, resource, wantRole string }{
+		{"SREP", "srep-user", "BackplaneOsdSrepResource", "SREP"},
+		{"CAD", "cad-service", "BackplaneOsdCadResource", "ConfigurationAnomalyDetection"},
 	}
-	if capturedRole != "SREP" {
-		t.Errorf("expected role 'SREP', got %q", capturedRole)
-	}
-}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := logrus.New()
+			logger.SetLevel(logrus.DebugLevel)
+			mockAuthz := &ocm.ConfigurableMockAuthorization{
+				Permissions: map[string][]string{tc.user: {tc.resource}},
+			}
+			middleware := NewRoleAuthzMiddleware(roles, mockAuthz, logger)
 
-func TestRoleAuthzMiddleware_GrantsCAD(t *testing.T) {
-	logger := logrus.New()
+			var capturedRole string
+			handler := middleware.AuthorizeAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				capturedRole = GetRoleFromContext(r.Context())
+				w.WriteHeader(http.StatusOK)
+			}))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			req = req.WithContext(SetCallerIdentityContext(req.Context(), &CallerIdentity{Username: tc.user}))
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, req)
 
-	mockAuthz := &ocm.ConfigurableMockAuthorization{
-		Permissions: map[string][]string{
-			"cad-service": {"BackplaneOsdCadResource"},
-		},
-	}
-
-	roles := []config.RoleMapping{
-		{ID: "SREP", AMSResource: "BackplaneOsdSrepResource"},
-		{ID: "ConfigurationAnomalyDetection", AMSResource: "BackplaneOsdCadResource"},
-	}
-
-	middleware := NewRoleAuthzMiddleware(roles, mockAuthz, logger)
-
-	var capturedRole string
-	handler := middleware.AuthorizeAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedRole = GetRoleFromContext(r.Context())
-		w.WriteHeader(http.StatusOK)
-	}))
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	ctx := SetCallerIdentityContext(req.Context(), &CallerIdentity{Username: "cad-service"})
-	req = req.WithContext(ctx)
-	rr := httptest.NewRecorder()
-
-	handler.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rr.Code)
-	}
-	if capturedRole != "ConfigurationAnomalyDetection" {
-		t.Errorf("expected role 'ConfigurationAnomalyDetection', got %q", capturedRole)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d", rr.Code)
+			}
+			if capturedRole != tc.wantRole {
+				t.Errorf("expected role %q, got %q", tc.wantRole, capturedRole)
+			}
+		})
 	}
 }
 

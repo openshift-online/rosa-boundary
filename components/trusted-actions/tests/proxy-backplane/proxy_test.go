@@ -57,86 +57,41 @@ func TestHandler_Proxy_GET(t *testing.T) {
 	}
 }
 
-func TestHandler_Proxy_POST(t *testing.T) {
-	ts, instanceID := setupProxyTest(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			t.Errorf("upstream got method %q, want POST", r.Method)
-		}
-		body, _ := io.ReadAll(r.Body)
-		w.WriteHeader(http.StatusCreated)
-		if _, err := w.Write(body); err != nil {
-			t.Errorf("failed to write response: %v", err)
-		}
-	})
-
-	resp := doRequest(t, http.MethodPost, ts.URL+"/backplane/trustedaction/cluster-1/"+instanceID+"/api/v1/namespaces", `{"name":"test-ns"}`)
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusCreated)
+// Mutating methods reach the upstream unchanged, with the request body
+// forwarded and the upstream status and body passed back.
+func TestHandler_Proxy_Methods(t *testing.T) {
+	tests := []struct {
+		method, path, body string
+		status             int
+	}{
+		{http.MethodPost, "/api/v1/namespaces", `{"name":"test-ns"}`, http.StatusCreated},
+		{http.MethodPut, "/api/v1/configmaps/test", `{"data":"updated"}`, http.StatusOK},
+		{http.MethodPatch, "/api/v1/pods/test", `{"spec":{}}`, http.StatusOK},
+		{http.MethodDelete, "/api/v1/pods/test", "", http.StatusOK},
 	}
-	body, _ := io.ReadAll(resp.Body)
-	if string(body) != `{"name":"test-ns"}` {
-		t.Errorf("got body %q, want request body forwarded", string(body))
-	}
-}
+	for _, tc := range tests {
+		t.Run(tc.method, func(t *testing.T) {
+			ts, instanceID := setupProxyTest(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != tc.method {
+					t.Errorf("upstream got method %q, want %s", r.Method, tc.method)
+				}
+				body, _ := io.ReadAll(r.Body)
+				w.WriteHeader(tc.status)
+				if _, err := w.Write(body); err != nil {
+					t.Errorf("failed to write response: %v", err)
+				}
+			})
 
-func TestHandler_Proxy_PUT(t *testing.T) {
-	ts, instanceID := setupProxyTest(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPut {
-			t.Errorf("upstream got method %q, want PUT", r.Method)
-		}
-		body, _ := io.ReadAll(r.Body)
-		w.WriteHeader(http.StatusOK)
-		if _, err := w.Write(body); err != nil {
-			t.Errorf("failed to write response: %v", err)
-		}
-	})
+			resp := doRequest(t, tc.method, ts.URL+"/backplane/trustedaction/cluster-1/"+instanceID+tc.path, tc.body)
+			defer resp.Body.Close()
 
-	resp := doRequest(t, http.MethodPut, ts.URL+"/backplane/trustedaction/cluster-1/"+instanceID+"/api/v1/configmaps/test", `{"data":"updated"}`)
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusOK)
-	}
-}
-
-func TestHandler_Proxy_PATCH(t *testing.T) {
-	ts, instanceID := setupProxyTest(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPatch {
-			t.Errorf("upstream got method %q, want PATCH", r.Method)
-		}
-		body, _ := io.ReadAll(r.Body)
-		w.WriteHeader(http.StatusOK)
-		if _, err := w.Write(body); err != nil {
-			t.Errorf("failed to write response: %v", err)
-		}
-	})
-
-	resp := doRequest(t, http.MethodPatch, ts.URL+"/backplane/trustedaction/cluster-1/"+instanceID+"/api/v1/pods/test", `{"spec":{}}`)
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusOK)
-	}
-}
-
-func TestHandler_Proxy_DELETE(t *testing.T) {
-	ts, instanceID := setupProxyTest(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodDelete {
-			t.Errorf("upstream got method %q, want DELETE", r.Method)
-		}
-		w.WriteHeader(http.StatusOK)
-		if _, err := w.Write([]byte(`{"status":"deleted"}`)); err != nil {
-			t.Errorf("failed to write response: %v", err)
-		}
-	})
-
-	resp := doRequest(t, http.MethodDelete, ts.URL+"/backplane/trustedaction/cluster-1/"+instanceID+"/api/v1/pods/test", "")
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("got status %d, want %d", resp.StatusCode, http.StatusOK)
+			if resp.StatusCode != tc.status {
+				t.Fatalf("got status %d, want %d", resp.StatusCode, tc.status)
+			}
+			if body, _ := io.ReadAll(resp.Body); string(body) != tc.body {
+				t.Errorf("got body %q, want request body forwarded", string(body))
+			}
+		})
 	}
 }
 

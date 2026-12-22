@@ -178,17 +178,7 @@ func TestConfigUseProfileMissingAndMalformed(t *testing.T) {
 	}
 }
 
-func TestConfigProfileHelpAndOldVerbMigration(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, tc := range []struct{ old, replacement string }{
-		{"list", "list-profiles"},
-		{"use", "use-profile <name>"},
-	} {
-		got, err := runTestCLI(t, "config", tc.old)
-		if err == nil || got != "" || !strings.Contains(err.Error(), "no longer supported") || !strings.Contains(err.Error(), "config "+tc.replacement) {
-			t.Errorf("config %s: stdout %q, error %v", tc.old, got, err)
-		}
-	}
+func TestConfigProfileHelp(t *testing.T) {
 	for _, tc := range []struct{ verb, syntax string }{
 		{"list-profiles", "list-profiles"},
 		{"use-profile", "use-profile <name>"},

@@ -12,6 +12,50 @@ PIPELINES = [
     ROOT / '.tekton/rosa-boundary-pull-request.yaml',
     ROOT / '.tekton/rosa-boundary-push.yaml',
 ]
+TA_MODULE = 'github.com/openshift-online/rosa-trusted-actions'
+TA_ROOT = ROOT / 'components/trusted-actions'
+
+
+def trigger_patterns(pipeline):
+    """Checked-in RE2-compatible CEL regexes, unescaped for Python's re."""
+    text = pipeline.read_text()
+    return [p.replace('\\\\', '\\') for p in re.findall(r"x\.matches\('([^']+)'\)", text)]
+
+
+def go_imports(path):
+    """Module imports declared by one Go source file (tests excluded by caller)."""
+    imports = []
+    block = False
+    for line in path.read_text().splitlines():
+        stripped = line.strip()
+        if block:
+            if stripped.startswith(')'):
+                block = False
+            elif match := re.match(r'(?:[\w.]+\s+)?"([^"]+)"', stripped):
+                imports.append(match[1])
+        elif stripped.startswith('import ('):
+            block = True
+        elif match := re.match(r'import\s+(?:[\w.]+\s+)?"([^"]+)"', stripped):
+            imports.append(match[1])
+    return imports
+
+
+def ta_packages_linked_into_rta():
+    """Transitive TA packages compiled by `go build ./cmd/rta` (test files skipped)."""
+    pending = [TA_ROOT / 'cmd/rta']
+    seen = set()
+    while pending:
+        directory = pending.pop()
+        if directory in seen:
+            continue
+        seen.add(directory)
+        for go_file in directory.glob('*.go'):
+            if go_file.name.endswith('_test.go'):
+                continue
+            for imported in go_imports(go_file):
+                if imported == TA_MODULE or imported.startswith(TA_MODULE + '/'):
+                    pending.append(TA_ROOT / imported.removeprefix(TA_MODULE + '/'))
+    return seen
 
 
 def test_cli_is_built_from_nested_source_and_only_binary_ships():
@@ -68,9 +112,16 @@ def test_resolved_clone_commit_is_forwarded(pipeline):
     ('components/trusted-actions/terraform/regional/ecs.tf', False),
     ('components/trusted-actions/docs/deployment.md', False),
     ('components/trusted-actions/cmd/server/main.go', False),
+    ('components/trusted-actions/internal/actions/logs.go', False),
+    ('components/trusted-actions/internal/handlers/investigations.go', False),
+    ('components/trusted-actions/internal/worker/worker.go', False),
+    ('components/trusted-actions/internal/rtacache/cache.go', False),
     ('components/trusted-actions/go.mod.backup', False),
     ('docs/testing.md', False),
     ('Containerfile', True),
+    ('utils/neighbors', True),
+    ('utils/rosa-boundary-backplane-expiry.sh', True),
+    ('utils/rosa-boundary-backplane-expiry.sh.bak', False),
     ('utils/rosa-boundary-credential-helper', True),
     ('utils/rosa-boundary-skill-sync.sh', True),
     ('utils/rosa-boundary-agent-defaults.py', True),
@@ -79,10 +130,39 @@ def test_resolved_clone_commit_is_forwarded(pipeline):
 def test_boundary_trigger_includes_cli_build_inputs(pipeline, path, expected):
     # files.all is PaC's changed-path list; exists(x, ...) matches ANY path.
     # Exercise the checked-in RE2-compatible regexes, not a second allowlist.
-    text = pipeline.read_text()
-    patterns = [p.replace('\\\\', '\\') for p in re.findall(r"x\.matches\('([^']+)'\)", text)]
+    patterns = trigger_patterns(pipeline)
     assert patterns
     assert any(re.search(pattern, path) for pattern in patterns) == expected
+
+
+@pytest.mark.parametrize('pipeline', PIPELINES, ids=lambda p: p.stem)
+def test_boundary_trigger_covers_every_utils_file_copied_into_the_image(pipeline):
+    # The Containerfile is the source of truth: adding a utils/ COPY without
+    # extending the trigger would ship untested script changes.
+    patterns = trigger_patterns(pipeline)
+    copied = {token for line in SOURCE.splitlines() if line.startswith('COPY ')
+              for token in line.split() if token.startswith('utils/')}
+    assert copied
+    for path in sorted(copied):
+        assert any(re.search(pattern, path) for pattern in patterns), path
+
+
+@pytest.mark.parametrize('pipeline', PIPELINES, ids=lambda p: p.stem)
+def test_boundary_trigger_matches_exactly_the_packages_linked_into_rta(pipeline):
+    # Both directions derived, no second allowlist:
+    #  - a new rta dependency must extend the trigger in the same PR;
+    #  - a server-only package must not creep back into the trigger.
+    patterns = trigger_patterns(pipeline)
+    compiled = ta_packages_linked_into_rta()
+    assert TA_ROOT / 'internal/rta' in compiled
+    internal = TA_ROOT / 'internal'
+    present = {path.parent for path in internal.rglob('*.go')
+               if not path.name.endswith('_test.go')}
+    assert present
+    for directory in sorted(compiled | present):
+        path = directory.relative_to(ROOT).as_posix() + '/placeholder.go'
+        matched = any(re.search(pattern, path) for pattern in patterns)
+        assert matched == (directory in compiled), path
 
 
 def test_make_stamps_both_platforms_and_checks_image_revision():

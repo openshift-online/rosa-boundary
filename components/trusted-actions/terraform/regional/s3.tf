@@ -1,13 +1,14 @@
-# ── S3 bucket ─────────────────────────────────────────────────────────────────
+# ── Regional S3 buckets ────────────────────────────────────────────────────────
 #
-# One bucket per regional deployment. The global workspace's IAM policies
-# (terraform/global/iam.tf) grant access via a wildcard ARN that matches this
-# naming pattern — s3_bucket_name_suffix must match the global workspace's
-# value for that wildcard to cover this bucket.
+# One application/audit bucket and one configuration bucket per regional
+# deployment. The global workspace's IAM policies use distinct naming patterns
+# for both; s3_bucket_name_suffix must match in the global and regional roots.
 
 locals {
-  # Globally unique bucket name: account + environment + logical suffix + region.
+  # Application/audit bucket: account + environment + suffix + region.
   s3_bucket_name = "${data.aws_caller_identity.current.account_id}-${var.environment}-${var.s3_bucket_name_suffix}-${var.aws_region}"
+  # Config bucket has a distinct prefix so app-data grants cannot write to it.
+  config_bucket_name = "${data.aws_caller_identity.current.account_id}-${var.environment}-config-${var.s3_bucket_name_suffix}-${var.aws_region}"
 }
 
 # Object lock must be enabled at bucket creation — it cannot be added to an
@@ -75,6 +76,55 @@ resource "aws_s3_bucket_policy" "app" {
       Resource = [
         aws_s3_bucket.app.arn,
         "${aws_s3_bucket.app.arn}/*",
+      ]
+      Condition = {
+        Bool = { "aws:SecureTransport" = "false" }
+      }
+    }]
+  })
+}
+
+# Regional workspace configuration is mutable during normal Terraform updates,
+# so its bucket is deliberately created without Object Lock.
+resource "aws_s3_bucket" "config" {
+  bucket              = local.config_bucket_name
+  object_lock_enabled = false
+
+  tags = { Name = local.config_bucket_name, Environment = var.environment }
+}
+
+resource "aws_s3_bucket_public_access_block" "config" {
+  bucket                  = aws_s3_bucket.config.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "config" {
+  bucket = aws_s3_bucket.config.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_policy" "config" {
+  bucket = aws_s3_bucket.config.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "DenyNonTLS"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource = [
+        aws_s3_bucket.config.arn,
+        "${aws_s3_bucket.config.arn}/*",
       ]
       Condition = {
         Bool = { "aws:SecureTransport" = "false" }

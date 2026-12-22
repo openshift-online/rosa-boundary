@@ -9,6 +9,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
 	"github.com/openshift-online/rosa-trusted-actions/internal/audit"
 	"github.com/openshift-online/rosa-trusted-actions/internal/authorization"
+	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
 )
 
 // TestScopes_CoverEveryRegisteredAction guards against an action being
@@ -24,7 +25,7 @@ func TestScopes_CoverEveryRegisteredAction(t *testing.T) {
 		logger,
 		audit.NewMockLogger(logger),
 		nil, nil,
-		NewKubeScope(authorization.New(logger, nil, nil), &fakeClientProvider{}),
+		NewKubeScope(authorization.New(logger, nil, nil), &fakeClientProvider{}, catalog.New()),
 		NewAWSScope(authorization.NewAWS(logger, authorization.AWSPolicy{}), &fakeAWSProvider{}),
 	)
 

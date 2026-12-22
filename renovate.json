@@ -240,6 +240,13 @@
       "groupName": "trusted-actions gomod dependencies"
     },
     {
+      "description": "Keep Trusted Actions on JWT v4 while the OCM SDK exposes v4 token types",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["components/trusted-actions/go.mod"],
+      "matchDepNames": ["github.com/golang-jwt/jwt/v4"],
+      "allowedVersions": "<5.0.0"
+    },
+    {
       "description": "Do not update Trusted Actions' pinned go-yit dependency",
       "matchManagers": ["gomod"],
       "matchFileNames": ["components/trusted-actions/go.mod"],
@@ -260,13 +267,6 @@
       "matchPackageNames": ["registry.access.redhat.com/hi/core-runtime"],
       "minimumReleaseAge": "7 days",
       "matchUpdateTypes": ["digest"],
-      "automerge": false,
-      "platformAutomerge": false
-    },
-    {
-      "description": "Temporarily stop automerge for TA terraform PRs to test automatic stage deployment",
-      "matchManagers": ["terraform"],
-      "matchFileNames": ["hcp-terraform/rosa-trusted-actions/main.tf"],
       "automerge": false,
       "platformAutomerge": false
     },

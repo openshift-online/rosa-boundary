@@ -11,7 +11,7 @@ post:
     - name: action
       in: path
       required: true
-      description: Trusted Action name (e.g. get_pods, rollout_restart)
+      description: Trusted Action name (e.g. get, rollout-restart)
       schema:
         type: string
   requestBody:
@@ -74,7 +74,7 @@ post:
               value:
                 kind: Error
                 code: write-cooldown
-                reason: "action 'rollout_restart' was executed on 'mc-useast1-1' recently (cooldown: 300s); use force=true to bypass"
+                reason: "action 'rollout-restart' was executed on 'mc-useast1-1' recently (cooldown: 300s); use force=true to bypass"
             max-concurrent:
               summary: Max concurrent limit reached
               value:

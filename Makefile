@@ -193,7 +193,7 @@ test-lambda: typecheck-lambda test-lambda-reap-tasks test-lambda-reap-investigat
 # Use the locked Lambda tooling projects, not the root development Python.
 LAMBDA_TY = env -u VIRTUAL_ENV UV_PROJECT_ENVIRONMENT=.venv-typecheck uv run --locked --python 3.14 --no-dev --group typecheck
 # Match the Terraform ZIP inputs. The Prow test image need not contain .git.
-LAMBDA_CREATE_SOURCE = $(addprefix lambda/create-investigation/,handler.py close_requests.py investigation_store.py)
+LAMBDA_CREATE_SOURCE = $(addprefix lambda/create-investigation/,handler.py close_requests.py investigation_store.py host_admission.py)
 LAMBDA_REAP_TASKS_SOURCE = $(addprefix lambda/reap-tasks/,handler.py task_observability.py)
 LAMBDA_REAP_INVESTIGATIONS_SOURCE = $(filter-out $(wildcard lambda/reap-investigations/test_*.py),$(wildcard lambda/reap-investigations/*.py))
 

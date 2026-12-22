@@ -128,6 +128,26 @@ eventual design, steady-state demand means roughly one instance launch per
 session, and `ReadySlots` rather than CPU or memory becomes the practical
 scaling signal. Model cost on that basis, not on average utilisation.
 
+`ReadySlots` and `OverdueHosts` are published by a **fast capacity loop**
+(`ec2_capacity_reconcile_schedule`, default `rate(1 minute)`) that also handles
+scale-out and retirement of already-draining hosts. It is deliberately separate
+from the 6-hourly AMI reconcile: the `-no-ready-slots` alarm evaluates a short
+window with missing data treated as breaching, so the metric must be emitted at
+least as often as the alarm period or the alarm fires on the emission gap rather
+than on real saturation. If you lengthen this schedule, widen the alarm period
+to match. AMI discovery, the candidate canary and promotion stay on the slow
+`ec2_ami_refresh_schedule`.
+
+Reserved concurrency is one, so a capacity run landing during a canary or AMI
+reconcile is throttled; its scheduler retries, and a gap only long enough to
+empty two consecutive alarm periods means the controller is genuinely stuck,
+which is worth the alarm.
+
+> **Enabling session placement:** this fast cadence is what makes the
+> `-no-ready-slots` (and a future session-start-latency) alarm meaningful. The
+> ticket also calls for *pool saturation* and *excessive session-start latency*
+> alarms; confirm those are wired before flipping `SESSION_PLACEMENT_ENABLED`.
+
 ## AMI rotation
 
 AWS publishes new ECS-optimized AL2023 AMIs through SSM public parameters. A

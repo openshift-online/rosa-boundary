@@ -164,7 +164,7 @@ run "default_files_and_mounts" {
   }
   assert {
     condition = (
-      length(aws_ecs_task_definition.rosa_boundary.volume) == length(var.content_prefixes) + 3 &&
+      length(aws_ecs_task_definition.rosa_boundary.volume) == length(var.content_prefixes) + 4 &&
       alltrue([for key, prefix in var.content_prefixes :
         one([for v in aws_ecs_task_definition.rosa_boundary.volume : v if v.name == "content-${key}"]).s3files_volume_configuration[0].file_system_arn == aws_s3files_file_system.content[key].arn
       ]) &&
@@ -202,9 +202,10 @@ run "default_files_and_mounts" {
       alltrue([for mount in [
         { sourceVolume = "sre-home", containerPath = "/home/sre", readOnly = false },
         { sourceVolume = "ocm-config", containerPath = "/home/sre/.config/ocm", readOnly = false },
-        { sourceVolume = "kubeconfig", containerPath = "/home/sre/.kube", readOnly = false }
+        { sourceVolume = "kubeconfig", containerPath = "/home/sre/.kube", readOnly = false },
+        { sourceVolume = "cache", containerPath = "/home/sre/.cache", readOnly = false }
       ] : contains(one(jsondecode(aws_ecs_task_definition.rosa_boundary.container_definitions)).mountPoints, mount)]) &&
-      length(one(jsondecode(aws_ecs_task_definition.rosa_boundary.container_definitions)).mountPoints) == length(var.content_prefixes) + 3
+      length(one(jsondecode(aws_ecs_task_definition.rosa_boundary.container_definitions)).mountPoints) == length(var.content_prefixes) + 4
     )
     error_message = "Content migration must preserve the EFS home and writable task-scoped credential overlays."
   }
@@ -321,7 +322,7 @@ run "custom_nested_prefix_and_proxy" {
     condition = (
       length(aws_s3files_file_system.content) == 1 &&
       aws_s3files_file_system.content["publisher"].prefix == "custom/nested/" &&
-      length(aws_ecs_task_definition.rosa_boundary.volume) == 5 &&
+      length(aws_ecs_task_definition.rosa_boundary.volume) == 6 &&
       one([for v in aws_ecs_task_definition.rosa_boundary.volume : v if v.name == "content-publisher"]).s3files_volume_configuration[0].file_system_arn == aws_s3files_file_system.content["publisher"].arn &&
       contains(one([for c in jsondecode(aws_ecs_task_definition.rosa_boundary.container_definitions) : c if c.name == "rosa-boundary"]).mountPoints,
       { sourceVolume = "content-publisher", containerPath = "/opt/rosa-content/custom/nested", readOnly = true }) &&

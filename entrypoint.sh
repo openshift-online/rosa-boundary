@@ -40,7 +40,7 @@ sync_to_s3() {
     dest="${base%/}/attempts/${attempt}/workspace/"
     printf 'audit_sync event=start investigation=%s task=%s attempt=%s destination=%q\n' "$investigation" "$task" "$attempt" "$dest"
     timeout --foreground --kill-after=2 "$(sync_seconds)" aws s3 sync /home/sre "$dest" \
-        --exclude ".config/ocm/*" --exclude ".kube/*" --no-follow-symlinks --quiet || rc=$?
+        --exclude ".config/ocm/*" --exclude ".kube/*" --exclude ".cache/*" --no-follow-symlinks --quiet || rc=$?
     # Other tasks and ECS Exec sessions can write throughout the transfer.
     # No task-writable S3 object is authoritative evidence for close.
     printf 'audit_sync result=unverified transfer_rc=%d investigation=%s task=%s attempt=%s destination=%q\n' "$rc" "$investigation" "$task" "$attempt" "$dest"
@@ -106,7 +106,7 @@ stop_skill_reconciler() {
 verify_credential_mounts() {
     local credential_dir filesystem_type
 
-    for credential_dir in /home/sre/.config/ocm /home/sre/.kube; do
+    for credential_dir in /home/sre/.config/ocm /home/sre/.kube /home/sre/.cache; do
         if ! mountpoint --quiet "${credential_dir}"; then
             echo "Error: credential path is not a task-scoped mount: ${credential_dir}" >&2
             return 1
@@ -129,7 +129,7 @@ verify_credential_mounts() {
 initialize_credential_mounts() {
     local credential_dir
 
-    for credential_dir in /home/sre/.config/ocm /home/sre/.kube; do
+    for credential_dir in /home/sre/.config/ocm /home/sre/.kube /home/sre/.cache; do
         mkdir --parents "${credential_dir}"
         chown sre:sre "${credential_dir}"
         chmod 0700 "${credential_dir}"

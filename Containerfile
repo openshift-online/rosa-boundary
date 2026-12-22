@@ -496,6 +496,16 @@ RUN --network=none --mount=type=bind,source=.,target=/verify-context,ro \
         --rta-commit "${RTA_COMMIT}" \
     && rm --recursive /verify-src
 
+# Leave /home/sre empty in the image. The entrypoint repopulates it from
+# /etc/skel-sre at runtime onto the mounted EFS access point, so baked content is
+# redundant. It is also incompatible with the EC2 launch type: Docker copies
+# baked home content into the freshly mounted per-investigation EFS access point
+# and preserves ownership with chown, which the access point's enforced uid
+# refuses (CannotCreateContainerError ... operation not permitted). This also
+# drops the build-time .cache the offline sre verifier leaves behind. The
+# directory itself stays (owned sre:sre from useradd) as the mount point.
+RUN find /home/sre -mindepth 1 -delete
+
 # The entrypoint runs as root for privileged setup (alternatives --set, chown,
 # runuser). ECS Exec sessions drop to the sre user via the CLI's default
 # command: "runuser -u sre -- sh -c 'cd ~ && exec bash --login'"

@@ -276,6 +276,11 @@ data "archive_file" "ec2_fleet" {
     content  = file("${path.module}/../../lambda/ec2-fleet/handler.py")
   }
 
+  source {
+    filename = "host_admission.py"
+    content  = file("${path.module}/../../lambda/common/host_admission.py")
+  }
+
   # The canary host must boot the SAME bootstrap a session host boots -
   # including `dnf install amazon-cloudwatch-agent` and the ECS hardening
   # flags, which are the steps most likely to break on an AMI bump. Only the
@@ -338,6 +343,7 @@ resource "aws_lambda_function" "ec2_fleet" {
       ROLLOUT_BATCH          = tostring(var.ec2_pool_rollout_batch)
       MAX_HOST_AGE_DAYS      = tostring(var.ec2_pool_max_host_age_days)
       POOL_MAX_SIZE          = tostring(var.ec2_pool_max_size)
+      HOST_ADMISSION_TABLE   = aws_dynamodb_table.host_admission[0].name
       # Session placement on EC2 is refused until fail-closed host admission
       # exists. The controller reads this to keep promotion and retirement
       # honest about what it is and is not protecting.
@@ -428,6 +434,38 @@ resource "aws_scheduler_schedule" "ec2_fleet_reconcile" {
       # long reconcile is throttled. Without retries that invocation is lost
       # and the baseline-freshness alarm fires for a scheduling artefact
       # rather than a real canary failure.
+      maximum_retry_attempts = 3
+    }
+  }
+}
+
+# Fast capacity loop. ReadySlots and OverdueHosts drive alarms with short
+# evaluation windows, so they must be emitted far more often than the 6-hourly
+# AMI reconcile. This invokes the same controller with a lightweight action that
+# only reaps, heartbeats, scales out, retires drained hosts and publishes the
+# capacity metrics - never AMI discovery or the candidate canary.
+resource "aws_scheduler_schedule" "ec2_capacity_reconcile" {
+  count       = local.ec2_pool_count
+  name        = "${local.ec2_pool_name}-capacity"
+  description = "Publish ReadySlots/OverdueHosts and maintain pool capacity frequently enough to drive the capacity alarms."
+  group_name  = "default"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  schedule_expression          = var.ec2_capacity_reconcile_schedule
+  schedule_expression_timezone = "UTC"
+
+  target {
+    arn      = aws_lambda_function.ec2_fleet[0].arn
+    role_arn = data.aws_iam_role.ec2_fleet_scheduler[0].arn
+    input    = jsonencode({ action = "capacity" })
+
+    retry_policy {
+      # Reserved concurrency of one throttles a capacity run that lands during a
+      # canary or AMI reconcile; retry so a single short invocation is not lost
+      # and the capacity metrics stay fresh across the alarm window.
       maximum_retry_attempts = 3
     }
   }

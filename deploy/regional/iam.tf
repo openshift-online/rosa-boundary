@@ -698,6 +698,7 @@ resource "aws_iam_role_policy" "ec2_fleet_lambda" {
           "ecs:RegisterTaskDefinition",
           "ecs:DeregisterTaskDefinition",
           "ecs:DescribeTaskDefinition",
+          "ecs:ListTaskDefinitions",
         ]
         Resource = "*"
       },
@@ -751,6 +752,45 @@ resource "aws_iam_role_policy" "ec2_fleet_lambda" {
         Condition = {
           StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" }
         }
+      },
+      {
+        # Controller owns the host-row lifecycle (writes FRESH, sweeps to
+        # USED/RETIRED). The node role gets none of this, keeping hosts
+        # unprivileged.
+        Sid    = "HostAdmissionLifecycle"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
+          "dynamodb:Scan",
+        ]
+        Resource = aws_dynamodb_table.host_admission[0].arn
+      },
+    ]
+  })
+}
+
+# The claim path: read FRESH candidates and perform the conditional claim/
+# transition. No PutItem/DeleteItem on purpose - only the controller creates
+# rows, and exactly-once comes from the conditional write, not this grant.
+resource "aws_iam_role_policy" "create_investigation_lambda_host_admission" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "host-admission-claim${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.create_investigation_lambda.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ClaimFreshHost"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem",
+        ]
+        Resource = aws_dynamodb_table.host_admission[0].arn
       },
     ]
   })

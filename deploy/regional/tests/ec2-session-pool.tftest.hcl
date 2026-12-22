@@ -248,6 +248,42 @@ run "enabled_pool_is_private_and_hardened" {
   }
 }
 
+run "host_admission_table_present_when_enabled" {
+  command = plan
+
+  variables {
+    enable_ec2_session_pool = true
+  }
+
+  assert {
+    condition     = length(aws_dynamodb_table.host_admission) == 1
+    error_message = "The host-admission table must be created when enable_ec2_session_pool = true."
+  }
+
+  assert {
+    condition     = one(aws_dynamodb_table.host_admission).hash_key == "ec2_instance_id"
+    error_message = "The host-admission table hash key must be ec2_instance_id."
+  }
+
+  assert {
+    condition     = one(aws_dynamodb_table.host_admission).billing_mode == "PAY_PER_REQUEST"
+    error_message = "The host-admission table must use PAY_PER_REQUEST billing."
+  }
+}
+
+run "host_admission_table_absent_when_disabled" {
+  command = plan
+
+  variables {
+    enable_ec2_session_pool = false
+  }
+
+  assert {
+    condition     = length(aws_dynamodb_table.host_admission) == 0
+    error_message = "The host-admission table must not be created when enable_ec2_session_pool = false."
+  }
+}
+
 run "enabled_pool_scales_out_on_both_signals_and_never_scales_in" {
   command = plan
 
@@ -323,7 +359,7 @@ run "enabled_pool_task_definition_matches_the_published_image" {
   }
 }
 
-run "enabled_pool_grants_no_host_admission_permissions" {
+run "enabled_pool_host_admission_iam_is_scoped" {
   # apply, not plan: each rendered policy embeds resource ARNs that are
   # unknown during a mocked plan, so strcontains would receive an unknown
   # string and the whole run would error instead of asserting anything.
@@ -333,14 +369,11 @@ run "enabled_pool_grants_no_host_admission_permissions" {
     enable_ec2_session_pool = true
   }
 
-  # The claim/consumption mechanism that would permit EC2 session placement
-  # is not implemented, because neither ECS resource reservation nor
-  # attribute and tag writes give documented exactly-once semantics across
-  # concurrency, retries, task stop and stale or missed events. Its IAM must
-  # not be granted in advance.
+  # No role may hold ecs:PutAttributes; the rejected ECS-attribute approach
+  # was never adopted. We use DynamoDB CAS instead.
   assert {
     condition     = !strcontains(one(aws_iam_role_policy.ec2_fleet_lambda).policy, "ecs:PutAttributes")
-    error_message = "No role may hold ecs:PutAttributes while host admission is unimplemented; granting it would widen the blast radius for a mechanism that does not exist."
+    error_message = "No role may hold ecs:PutAttributes; the ECS-attribute claim mechanism was never adopted."
   }
 
   assert {
@@ -356,5 +389,88 @@ run "enabled_pool_grants_no_host_admission_permissions" {
   assert {
     condition     = strcontains(one(aws_iam_role_policy.ec2_canary_task).policy, "s3files:ClientMount")
     error_message = "The canary identity must be able to mount exactly its own file system."
+  }
+
+  # Host admission implementation: the fleet controller grants DynamoDB
+  # write access for host-row lifecycle (FRESH, CLAIMED, RETIRED).
+  assert {
+    condition     = strcontains(one(aws_iam_role_policy.ec2_fleet_lambda).policy, "dynamodb:UpdateItem")
+    error_message = "The fleet controller role must hold dynamodb:UpdateItem for host-admission lifecycle."
+  }
+
+  assert {
+    condition     = strcontains(one(aws_iam_role_policy.ec2_fleet_lambda).policy, aws_dynamodb_table.host_admission[0].arn)
+    error_message = "The fleet controller role policy must reference the host-admission table ARN."
+  }
+
+  # The claim path: create-investigation reads FRESH candidates and performs
+  # the conditional claim. No PutItem or DeleteItem: only the controller
+  # creates rows; exactly-once comes from the conditional write.
+  assert {
+    condition     = strcontains(one(aws_iam_role_policy.create_investigation_lambda_host_admission).policy, "dynamodb:UpdateItem")
+    error_message = "The create-investigation role must hold dynamodb:UpdateItem for the claim transaction."
+  }
+
+  assert {
+    condition     = strcontains(one(aws_iam_role_policy.create_investigation_lambda_host_admission).policy, "dynamodb:Scan")
+    error_message = "The create-investigation role must hold dynamodb:Scan to find FRESH hosts."
+  }
+
+  assert {
+    condition     = !strcontains(one(aws_iam_role_policy.create_investigation_lambda_host_admission).policy, "dynamodb:PutItem")
+    error_message = "The create-investigation role must NOT hold dynamodb:PutItem; only the controller creates rows."
+  }
+
+  assert {
+    condition     = !strcontains(one(aws_iam_role_policy.create_investigation_lambda_host_admission).policy, "dynamodb:DeleteItem")
+    error_message = "The create-investigation role must NOT hold dynamodb:DeleteItem; row cleanup is not in scope."
+  }
+}
+
+run "enabled_pool_has_session_metrics_alarms" {
+  command = plan
+
+  variables {
+    enable_ec2_session_pool = true
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.ec2_session_pool_start_latency_high) == 1
+    error_message = "When EC2 pool is enabled, the session-start-latency alarm must exist."
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.ec2_session_pool_saturated) == 1
+    error_message = "When EC2 pool is enabled, the pool-saturation alarm must exist."
+  }
+
+  assert {
+    condition     = one(aws_cloudwatch_metric_alarm.ec2_session_pool_start_latency_high).namespace == "ROSABoundary"
+    error_message = "Session-start-latency alarm must use the ROSABoundary namespace."
+  }
+
+  assert {
+    condition     = one(aws_cloudwatch_metric_alarm.ec2_session_pool_start_latency_high).metric_name == "SessionStartLatency"
+    error_message = "Session-start-latency alarm must track the SessionStartLatency metric."
+  }
+
+  assert {
+    condition     = one(aws_cloudwatch_metric_alarm.ec2_session_pool_start_latency_high).extended_statistic == "p90"
+    error_message = "Session-start-latency alarm must use p90 extended statistic."
+  }
+
+  assert {
+    condition     = one(aws_cloudwatch_metric_alarm.ec2_session_pool_saturated).namespace == "ROSABoundary"
+    error_message = "Pool-saturation alarm must use the ROSABoundary namespace."
+  }
+
+  assert {
+    condition     = one(aws_cloudwatch_metric_alarm.ec2_session_pool_saturated).metric_name == "SessionPoolSaturated"
+    error_message = "Pool-saturation alarm must track the SessionPoolSaturated metric."
+  }
+
+  assert {
+    condition     = one(aws_cloudwatch_metric_alarm.ec2_session_pool_saturated).statistic == "Sum"
+    error_message = "Pool-saturation alarm must use Sum statistic."
   }
 }

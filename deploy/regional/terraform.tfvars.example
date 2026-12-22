@@ -191,9 +191,15 @@ required_groups = ["ai-sd-sre"]
 # ec2_pool_root_volume_gib = 100
 # ec2_pool_ebs_kms_key_arn = ""  # Empty uses the AWS managed aws/ebs key.
 
+# Fast capacity loop: publishes ReadySlots/OverdueHosts, scales out and retires
+# drained hosts. Keep it at least as frequent as the no-ready-slots alarm period
+# (300s), or that alarm fires on the emission gap instead of real saturation.
+# ec2_capacity_reconcile_schedule = "rate(1 minute)"
+
 # AMI rotation and the unattended S3 Files canary.
-# ec2_ami_refresh_schedule     = "rate(6 hours)"
-# ec2_canary_baseline_schedule = "rate(1 hour)"
-# ec2_canary_max_retries       = 3
-# ec2_pool_rollout_batch       = 1
-# ec2_pool_max_host_age_days   = 30
+# ec2_ami_refresh_schedule         = "rate(6 hours)"
+# ec2_canary_baseline_schedule     = "rate(1 hour)"
+# ec2_canary_max_retries           = 3
+# ec2_pool_rollout_batch           = 1
+# ec2_pool_max_host_age_days       = 30
+# ec2_pool_start_latency_alarm_ms  = 60000

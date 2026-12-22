@@ -753,6 +753,12 @@ variable "ec2_ami_refresh_schedule" {
   default     = "rate(6 hours)"
 }
 
+variable "ec2_capacity_reconcile_schedule" {
+  description = "EventBridge Scheduler expression for the fast capacity loop (ReadySlots/OverdueHosts emission, scale-out and retirement of drained hosts). Must be at least as frequent as the no-ready-slots alarm period, or that alarm fires on the emission gap rather than on real saturation."
+  type        = string
+  default     = "rate(1 minute)"
+}
+
 variable "ec2_canary_baseline_schedule" {
   description = "EventBridge Scheduler expression for the unattended S3 Files baseline canary. Alarm thresholds assume an hourly baseline."
   type        = string
@@ -789,5 +795,18 @@ variable "ec2_pool_max_host_age_days" {
   validation {
     condition     = var.ec2_pool_max_host_age_days >= 1
     error_message = "ec2_pool_max_host_age_days must be at least 1."
+  }
+}
+
+variable "ec2_pool_start_latency_alarm_ms" {
+  description = "Threshold in milliseconds for the SessionStartLatency p90 alarm. The measured window spans the DynamoDB host claim, per-investigation EFS access-point and task-definition creation, and the ECS RunTask call, so the default allows for legitimate provisioning time. Tune this down once a real p90 baseline is observed in a region; a too-loose value defeats early detection and a too-tight one fires on normal provisioning."
+  type        = number
+  default     = 60000
+
+  validation {
+    # Lower bound rejects a value so small it fires on normal provisioning;
+    # upper bound rejects a value so large the alarm is effectively disabled.
+    condition     = var.ec2_pool_start_latency_alarm_ms >= 1000 && var.ec2_pool_start_latency_alarm_ms <= 600000
+    error_message = "ec2_pool_start_latency_alarm_ms must be between 1000 and 600000 (1s to 10m)."
   }
 }

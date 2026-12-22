@@ -48,11 +48,13 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import boto3
 from botocore.config import Config as BotocoreConfig
 from botocore.exceptions import BotoCoreError, ClientError
+
+import host_admission
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -69,6 +71,7 @@ ec2 = boto3.client('ec2', endpoint_url=_ENDPOINT, config=_RETRY_CONFIG)
 ecs = boto3.client('ecs', endpoint_url=_ENDPOINT, config=_RETRY_CONFIG)
 ssm = boto3.client('ssm', endpoint_url=_ENDPOINT, config=_RETRY_CONFIG)
 autoscaling = boto3.client('autoscaling', endpoint_url=_ENDPOINT, config=_RETRY_CONFIG)
+dynamodb = boto3.client('dynamodb', endpoint_url=_ENDPOINT, config=_RETRY_CONFIG)
 
 METRIC_NAMESPACE = os.environ.get('METRIC_NAMESPACE', 'ROSABoundary')
 ENVIRONMENT = os.environ.get('ENVIRONMENT', 'dev')
@@ -100,6 +103,12 @@ MAX_HOST_AGE_DAYS = int(os.environ.get('MAX_HOST_AGE_DAYS', '30'))
 POOL_MAX_SIZE = int(os.environ.get('POOL_MAX_SIZE', '4'))
 CANARY_MAX_RETRIES = int(os.environ.get('CANARY_MAX_RETRIES', '3'))
 SESSION_PLACEMENT_ENABLED = os.environ.get('SESSION_PLACEMENT_ENABLED', 'false').lower() == 'true'
+HOST_ADMISSION_TABLE = os.environ.get('HOST_ADMISSION_TABLE', '')
+# A host claimed this long ago that still carries no task is treated as an
+# orphaned claim (create-investigation died between claim and launch) and is
+# retired. Comfortably longer than a launch so a mid-launch host is never swept.
+CLAIM_STALE_SECONDS = int(os.environ.get('CLAIM_STALE_SECONDS', str(15 * 60)))
+HOST_RETIRED_TTL_SECONDS = int(os.environ.get('HOST_RETIRED_TTL_SECONDS', str(7 * 24 * 3600)))
 
 CANARY_TAG_KEY = 'BoundaryCanary'
 
@@ -631,6 +640,32 @@ def reap_orphaned_canary_hosts() -> int:
     return terminated
 
 
+def reap_orphaned_canary_task_defs() -> int:
+    """Deregister canary task definitions left ACTIVE by an interrupted run.
+
+    teardown_canary deregisters the per-run task def on every normal path, but a
+    controller killed between registration and teardown leaks an ACTIVE def, and
+    reap_orphaned_canary_hosts only reaped the hosts. With reserved concurrency 1
+    no canary is in flight when this runs (and the candidate canary registers its
+    def later in the same invocation), so any ACTIVE canary-family def observed
+    here is orphaned. Canary families are prefixed with the canary cluster name.
+    """
+    deregistered = 0
+    try:
+        paginator = ecs.get_paginator('list_task_definitions')
+        for page in paginator.paginate(familyPrefix=f'{CANARY_CLUSTER}-', status='ACTIVE'):
+            for arn in page.get('taskDefinitionArns', []):
+                try:
+                    ecs.deregister_task_definition(taskDefinition=arn)
+                    deregistered += 1
+                    logger.info('Deregistered orphaned canary task def %s', arn)
+                except (ClientError, BotoCoreError) as error:
+                    logger.error('Could not deregister canary task def %s: %s', arn, error)
+    except (ClientError, BotoCoreError) as error:
+        logger.warning('Could not enumerate canary task defs: %s', error)
+    return deregistered
+
+
 def run_canary(run_type: str, template_version: int) -> Dict[str, Any]:
     """Run one logical canary and emit exactly one terminal result.
 
@@ -754,13 +789,145 @@ def instance_task_count(instance: Dict[str, Any]) -> int:
     return instance.get('runningTasksCount', 0) + instance.get('pendingTasksCount', 0)
 
 
-def ready_slot_count(instances: List[Dict[str, Any]]) -> int:
-    """Hosts that are active, registered and carrying no task."""
+def register_fresh_hosts(instances: List[Dict[str, Any]]) -> int:
+    """Record newly observed pool hosts as FRESH (controller-owned, idempotent).
+
+    A host must have a FRESH row before create-investigation can claim it; a host
+    with no row is never placeable. The write is conditional on the row not yet
+    existing, so re-observation never resets a CLAIMED/USED/RETIRED host, and a
+    failure here only delays a host becoming placeable (fail-closed), never
+    makes a used host reusable. Only ACTIVE, agent-connected hosts are
+    registered; anything else is not a candidate for placement.
+    """
+    if not HOST_ADMISSION_TABLE:
+        return 0
+    created = 0
+    for instance in instances:
+        if instance.get('status') != 'ACTIVE' or not instance.get('agentConnected'):
+            continue
+        instance_id = instance.get('ec2InstanceId')
+        if not instance_id:
+            continue
+        try:
+            if host_admission.register_fresh(
+                dynamodb, HOST_ADMISSION_TABLE, instance_id, cluster_id=ECS_CLUSTER
+            ):
+                created += 1
+        except (ClientError, BotoCoreError) as error:
+            logger.warning('Could not register FRESH host %s: %s', instance_id, error)
+    return created
+
+
+def host_admission_rows() -> Optional[Dict[str, Dict[str, Any]]]:
+    """Return every host-admission row, or None when admission is not active.
+
+    A read failure fails closed to an empty mapping: no host is proven FRESH, so
+    none is advertised as ready and none is swept on a guess. That can over-scale
+    (leak capacity) but never reuses a host or terminates one on bad data.
+    """
+    if not HOST_ADMISSION_TABLE:
+        return None
+    try:
+        return host_admission.all_hosts(dynamodb, HOST_ADMISSION_TABLE)
+    except (ClientError, BotoCoreError) as error:
+        logger.error('Could not read host-admission rows; treating none as FRESH: %s', error)
+        return {}
+
+
+def fresh_ids_from_rows(rows: Optional[Dict[str, Dict[str, Any]]]) -> Optional[Set[str]]:
+    """Derive the set of FRESH instance ids from scanned rows."""
+    if rows is None:
+        return None
+    return {
+        instance_id for instance_id, item in rows.items()
+        if host_admission.host_state(item) == host_admission.FRESH
+    }
+
+
+def sweep_host_lifecycle(
+    instances: List[Dict[str, Any]],
+    rows: Dict[str, Dict[str, Any]],
+    now: Optional[float] = None,
+) -> int:
+    """Advance host-admission state and retire hosts that are done, fail-closed.
+
+    For each live pool host:
+      * carrying a task while CLAIMED -> promote to USED (backstops the creator's
+        best-effort confirmation; a busy host is never retired here);
+      * USED with no task -> the session has ended: write RETIRED, then retire;
+      * CLAIMED with no task, claimed long enough ago to be an orphaned claim ->
+        RETIRED, then retire;
+      * already RETIRED -> terminate (idempotent; the row stays RETIRED).
+
+    FRESH hosts, busy hosts and recently CLAIMED (still-launching) hosts are left
+    alone. Retirement is authorized by the RETIRED row, and a termination failure
+    leaves the row RETIRED - a leak, never a reuse.
+    """
+    now = now if now is not None else time.time()
+    retired = 0
+    by_arn = {
+        i['ec2InstanceId']: i for i in instances
+        if i.get('ec2InstanceId') and i.get('status') in ('ACTIVE', 'DRAINING')
+    }
+    for instance_id, instance in by_arn.items():
+        item = rows.get(instance_id)
+        state = host_admission.host_state(item)
+        busy = instance_task_count(instance) > 0
+
+        if state == host_admission.CLAIMED and busy:
+            if host_admission.observe_task(dynamodb, HOST_ADMISSION_TABLE, instance_id):
+                logger.info('Promoted host %s CLAIMED -> USED (task observed)', instance_id)
+            continue
+        if busy:
+            continue
+
+        retire_this = False
+        if state == host_admission.USED:
+            retire_this = True
+        elif state == host_admission.RETIRED:
+            retire_this = True
+        elif state == host_admission.CLAIMED:
+            claimed_at = host_admission.claimed_at_epoch(item) or 0
+            retire_this = (now - claimed_at) >= CLAIM_STALE_SECONDS
+
+        if not retire_this:
+            continue
+
+        # Authorize termination with a RETIRED row before terminating; a failed
+        # write leaves the host unplaceable anyway (not FRESH) and is retried.
+        if state != host_admission.RETIRED:
+            try:
+                host_admission.retire_host(
+                    dynamodb, HOST_ADMISSION_TABLE, instance_id,
+                    ttl_epoch=int(now) + HOST_RETIRED_TTL_SECONDS)
+            except (ClientError, BotoCoreError) as error:
+                logger.error('Could not mark host %s RETIRED: %s', instance_id, error)
+                continue
+        if retire_instance(instance):
+            retired += 1
+    return retired
+
+
+def ready_slot_count(
+    instances: List[Dict[str, Any]],
+    fresh_ids: Optional[Set[str]] = None,
+) -> int:
+    """Hosts that are active, registered, idle and still FRESH.
+
+    When host-admission is active (``fresh_ids`` provided) a host only counts as
+    ready if the admission table still records it FRESH. This closes the reuse
+    window: a host whose session has stopped is CLAIMED/USED/RETIRED, not FRESH,
+    so it never re-advertises as a ready slot even though ECS shows zero tasks.
+    A host with no row is not in ``fresh_ids`` and so is never ready (fail
+    closed). With ``fresh_ids`` None (pool/admission off) the legacy count
+    applies and nothing changes.
+    """
     return sum(
         1 for instance in instances
         if instance.get('status') == 'ACTIVE'
         and instance.get('agentConnected')
         and instance_task_count(instance) == 0
+        and (fresh_ids is None or instance.get('ec2InstanceId') in fresh_ids)
     )
 
 
@@ -910,16 +1077,20 @@ def retire_instance(instance: Dict[str, Any]) -> bool:
     return True
 
 
-def maintain_ready_slots(instances: List[Dict[str, Any]]) -> int:
+def maintain_ready_slots(
+    instances: List[Dict[str, Any]],
+    fresh_ids: Optional[Set[str]] = None,
+) -> int:
     """Raise desired capacity when too few hosts are ready to take work.
 
     CPU and memory target tracking cannot see a burst of low-utilisation
     sessions or a pool with no free host, so this adds a bounded slot signal.
     The increase is deduplicated against capacity that is already on its way
     (desired minus in-service) and capped by the group's maximum, so a slow
-    launch cannot drive runaway scale-out.
+    launch cannot drive runaway scale-out. The ready signal is free-FRESH, not
+    free-of-tasks, so a pool of used hosts still scales out fresh capacity.
     """
-    ready = ready_slot_count(instances)
+    ready = ready_slot_count(instances, fresh_ids)
     if ready >= READY_SLOT_FLOOR:
         return 0
 
@@ -1087,28 +1258,75 @@ def handle_lifecycle(event: Dict[str, Any]) -> Dict[str, Any]:
     return {'handled': True, 'instance_id': instance_id, 'busy': 0, 'completed': True}
 
 
-def reconcile(context: Any = None) -> Dict[str, Any]:
-    """Validate the published AMI, prove and promote candidates, retire hosts."""
+def maintain_capacity() -> Dict[str, Any]:
+    """Fast control loop: reap, heartbeat, sample capacity, scale out, retire.
+
+    Runs on the short ec2_capacity_reconcile_schedule so ReadySlots and
+    OverdueHosts are published often enough to drive their alarms. A metric
+    emitted once per slow AMI reconcile cannot satisfy a short alarm window, and
+    treating those gaps as breaching makes the no-ready-slots alarm fire on the
+    emission cadence rather than on real saturation. The slow reconcile calls
+    this first, then handles AMI promotion.
+
+    Capacity is only ever added here (and in the slow reconcile); scale-in stays
+    the retirement path's job, so running this every minute can never remove a
+    host that is carrying work.
+    """
     result: Dict[str, Any] = {
-        'promoted': False,
-        'promotion_blocked': False,
+        'orphans_reaped': reap_orphaned_canary_hosts(),
+        'canary_task_defs_reaped': reap_orphaned_canary_task_defs(),
+        'heartbeats': heartbeat_terminating_hosts(),
         'retired': 0,
-        'drained': 0,
-        'scaled_out': 0,
-        'orphans_reaped': 0,
     }
 
-    result['orphans_reaped'] = reap_orphaned_canary_hosts()
-    result['heartbeats'] = heartbeat_terminating_hosts()
-
     instances = _safe_pool_instances()
-    ready = ready_slot_count(instances)
+    result['registered_fresh'] = register_fresh_hosts(instances)
+    rows = host_admission_rows()
+    fresh_ids = fresh_ids_from_rows(rows)
+    if rows is not None:
+        result['retired'] += sweep_host_lifecycle(instances, rows)
+    ready = ready_slot_count(instances, fresh_ids)
     overdue = overdue_host_count(instances)
-    result['scaled_out'] = maintain_ready_slots(instances)
+    result['scaled_out'] = maintain_ready_slots(instances, fresh_ids)
 
     for instance in [i for i in instances if i.get('status') == 'DRAINING'][:ROLLOUT_BATCH]:
         if retire_instance(instance):
             result['retired'] += 1
+
+    emit_metrics(
+        {'ReadySlots': ready, 'OverdueHosts': overdue},
+        {'Environment': ENVIRONMENT, 'Region': REGION},
+        {'event': 'fleet_capacity', 'SessionPlacementEnabled': SESSION_PLACEMENT_ENABLED},
+    )
+
+    result['ready_slots'] = ready
+    result['overdue'] = overdue
+    return result
+
+
+def reconcile(context: Any = None) -> Dict[str, Any]:
+    """Validate the published AMI, prove and promote candidates, retire hosts.
+
+    The fast capacity loop (reap, heartbeat, scale out, retire, and the
+    ReadySlots/OverdueHosts metrics) runs in maintain_capacity; this adds the
+    slow, 6-hourly work: AMI discovery, the candidate canary, promotion and
+    AMI-driven draining.
+    """
+    capacity = maintain_capacity()
+    result: Dict[str, Any] = {
+        'promoted': False,
+        'promotion_blocked': False,
+        'drained': 0,
+        'retired': capacity['retired'],
+        'scaled_out': capacity['scaled_out'],
+        'orphans_reaped': capacity['orphans_reaped'],
+        'heartbeats': capacity['heartbeats'],
+    }
+    # Re-read instances after maintain_capacity: it may have scaled out or
+    # retired hosts, and AMI-driven draining below must act on the post-capacity
+    # view. The extra DescribeContainerInstances is negligible at the 6-hourly
+    # reconcile cadence (maintain_capacity runs standalone on the fast loop).
+    instances = _safe_pool_instances()
 
     current_version: Optional[int] = None
     current_image: Optional[str] = None
@@ -1122,7 +1340,7 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
     except (ClientError, BotoCoreError, ValueError, KeyError) as error:
         logger.error('Could not determine AMI state: %s', error)
         emit_metrics(
-            {'ReadySlots': ready, 'PromotionBlocked': 1, 'OverdueHosts': overdue},
+            {'PromotionBlocked': 1},
             {'Environment': ENVIRONMENT, 'Region': REGION},
             {'event': 'fleet_reconcile', 'Error': str(error)},
         )
@@ -1162,11 +1380,7 @@ def reconcile(context: Any = None) -> Dict[str, Any]:
         logger.error('Could not select hosts to drain: %s', error)
 
     emit_metrics(
-        {
-            'ReadySlots': ready,
-            'PromotionBlocked': 1 if result['promotion_blocked'] else 0,
-            'OverdueHosts': overdue,
-        },
+        {'PromotionBlocked': 1 if result['promotion_blocked'] else 0},
         {'Environment': ENVIRONMENT, 'Region': REGION},
         {
             'event': 'fleet_reconcile',
@@ -1206,6 +1420,9 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             logger.error('Could not read the promoted launch template version: %s', error)
             return {'error': str(error)}
         return run_canary('baseline', version)
+
+    if action == 'capacity':
+        return maintain_capacity()
 
     if action == 'reconcile':
         return reconcile(context)

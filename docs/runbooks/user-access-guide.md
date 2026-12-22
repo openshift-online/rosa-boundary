@@ -189,10 +189,49 @@ join a task. The profile selects the deployment, not the target ROSA cluster.
 Follow your identity provider’s MFA and password policy, lock the workstation
 when unattended, and never share cached tokens.
 
+### Unattended authentication with an offline token
+
+CI and other unattended callers authenticate as an ordinary realm user with an
+**offline token**: a long-lived refresh token a human approves once, which the
+CLI then exchanges for a short-lived ID token on every run. This is the only
+supported unattended path; there is no password or client-secret flow.
+
+Mint it once, as the account the automation will run as:
+
+```bash
+rosa-boundary --profile stage login --mint-offline-token > offline-token.txt
+```
+
+The command prints a device code on stderr, waits for approval — including any
+MFA the realm enforces — and writes the offline token on stdout alone, so it
+can be piped straight into a secret store. It is not cached and cannot be
+retrieved again; mint a new one if it is lost.
+
+Then, wherever the automation runs:
+
+```bash
+export ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN="$(cat /secrets/boundary-ci/offline-token)"
+rosa-boundary --profile stage session create <cluster-id> --investigation-id ci-123 --with-credentials none
+```
+
+With the variable set, a fresh Boundary ID token is obtained whenever the cache
+is empty — during `login`, before any session command, and on the automatic
+retry after an STS rejection. No browser opens and no device code is issued;
+the offline token takes precedence over the `--use-device-code` preference and
+the browser default. It is sent only to the realm's token endpoint and never
+appears in command output, URLs, or the token cache.
+
+Treat the offline token as a credential for the account that minted it: scope
+the secret to the jobs that need it, and revoke the session in the realm rather
+than changing a password if it is exposed. Keycloak expires an unused offline
+session after an idle period, so a secret that goes unused for long enough must
+be re-minted.
+
 ### Script-driven, human-approved login
 
-Automation can surface approval challenges, but **cannot issue user credentials
-unattended**: a human must approve each fresh device request. Pass `-o json` to
+Interactive sign-in flows can surface approval challenges to a script, but
+**cannot issue user credentials unattended**: a human must approve each fresh
+device request. For genuinely unattended runs, use the offline token above. Pass `-o json` to
 the **leaf command** whose result you want — another command may still see an
 expired token or an STS retry. Human-readable approval guidance appears on
 **stderr**; result JSON stays on **stdout**. Do not capture a device challenge

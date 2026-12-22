@@ -805,6 +805,7 @@ def register_investigation_task_definition(
     family = f"{base_td['family']}-{cluster_id}-{investigation_id}-{timestamp}"
 
     credential_volumes = {
+        'cache': '/home/sre/.cache',
         'ocm-config': '/home/sre/.config/ocm',
         'kubeconfig': '/home/sre/.kube',
     }

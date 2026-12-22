@@ -2250,7 +2250,7 @@ class TestPerInvestigationTaskDef:
 
         call_kwargs = mock_ecs.register_task_definition.call_args[1]
         volumes = call_kwargs['volumes']
-        assert len(volumes) == 4
+        assert len(volumes) == 5
         sre_vol = next(v for v in volumes if v['name'] == 'sre-home')
         proxy_vol = next(v for v in volumes if v['name'] == 'proxy-tmp')
         efs_config = sre_vol['efsVolumeConfiguration']
@@ -2260,7 +2260,7 @@ class TestPerInvestigationTaskDef:
         assert efs_config['authorizationConfig']['iam'] == 'ENABLED'
         assert 'efsVolumeConfiguration' not in proxy_vol
 
-        for name in ('ocm-config', 'kubeconfig'):
+        for name in ('cache', 'ocm-config', 'kubeconfig'):
             assert next(v for v in volumes if v['name'] == name) == {'name': name}
 
     def test_credential_mounts_overlay_efs_home_on_sre_container_only(self):
@@ -2293,13 +2293,58 @@ class TestPerInvestigationTaskDef:
 
         assert sre_mounts == {
             'sre-home': ('/home/sre', False),
+            'cache': ('/home/sre/.cache', False),
             'ocm-config': ('/home/sre/.config/ocm', False),
             'kubeconfig': ('/home/sre/.kube', False),
         }
         assert all(
-            mount.get('sourceVolume') not in {'ocm-config', 'kubeconfig'}
+            mount.get('sourceVolume') not in {'cache', 'ocm-config', 'kubeconfig'}
             for mount in proxy_cd.get('mountPoints', [])
         )
+
+    def test_cache_overlay_is_mounted_after_efs_home(self):
+        """The base def mounts cache before sre-home; Fargate's EFS home mount
+        shadows earlier nested mounts, so the rebuild must re-append cache
+        after sre-home or the entrypoint's credential-mount check fails closed."""
+        import copy
+
+        base_task_def = copy.deepcopy(self.BASE_TASK_DEF)
+        base_td = base_task_def['taskDefinition']
+        sre_cd = next(cd for cd in base_td['containerDefinitions'] if cd['name'] == 'rosa-boundary')
+        sre_cd['mountPoints'] = [
+            {'sourceVolume': 'cache', 'containerPath': '/home/sre/.cache', 'readOnly': False},
+            {'sourceVolume': 'sre-home', 'containerPath': '/home/sre', 'readOnly': False},
+        ]
+        base_td['volumes'].extend([
+            {'name': 'cache', 'host': {}},
+            {
+                'name': 'sre-home',
+                'efsVolumeConfiguration': {'fileSystemId': 'fs-base'},
+            },
+        ])
+
+        with patch('handler.ecs') as mock_ecs:
+            mock_ecs.describe_task_definition.return_value = base_task_def
+            mock_ecs.register_task_definition.return_value = {
+                'taskDefinition': {'taskDefinitionArn': 'arn:aws:ecs:us-east-1:123:task-definition/test:1'}
+            }
+
+            handler.register_investigation_task_definition(
+                task_def='rosa-boundary-dev',
+                cluster_id='cluster1',
+                investigation_id='inv1',
+                access_point_id='fsap-123',
+                efs_filesystem_id='fs-123',
+                task_timeout=3600,
+                s3_audit_bucket='bucket',
+                aws_region='us-east-1',
+                aws_account_id='123456789012'
+            )
+
+        container_defs = mock_ecs.register_task_definition.call_args[1]['containerDefinitions']
+        sre_cd = next(cd for cd in container_defs if cd['name'] == 'rosa-boundary')
+        sources = [mount['sourceVolume'] for mount in sre_cd['mountPoints']]
+        assert sources.index('sre-home') < sources.index('cache')
 
     @pytest.mark.parametrize('volume,path', [
         ({'name': 'task-cache'}, '/var/cache/task'),
@@ -2785,8 +2830,8 @@ class TestKubeProxySidecar:
         sre_mounts = {mount['sourceVolume'] for mount in sre_cd['mountPoints']}
         proxy_mounts = {mount['sourceVolume'] for mount in proxy_cd['mountPoints']}
 
-        assert {'ocm-config', 'kubeconfig'} <= sre_mounts
-        assert {'ocm-config', 'kubeconfig'}.isdisjoint(proxy_mounts)
+        assert {'cache', 'ocm-config', 'kubeconfig'} <= sre_mounts
+        assert {'cache', 'ocm-config', 'kubeconfig'}.isdisjoint(proxy_mounts)
 
     def test_rosa_boundary_depend_on_preserved(self):
         """Test that dependsOn from the base task def is preserved on the SRE container."""

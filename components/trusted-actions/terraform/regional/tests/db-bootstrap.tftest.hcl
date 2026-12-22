@@ -4,8 +4,8 @@
 # These assertions prove what Terraform renders: gating, reinvocation
 # triggers, invocation payload shape, and IAM scope. They prove nothing
 # about real Fargate execution, Lambda behavior, or HCP applies — those are
-# covered by the Go unit tests (cmd/db-bootstrap-orchestrator) and deferred
-# live validation.
+# covered by the Python unit tests (cmd/db-bootstrap-orchestrator) and
+# deferred live validation.
 
 mock_provider "aws" {
   mock_resource "aws_ecs_cluster" {
@@ -14,6 +14,7 @@ mock_provider "aws" {
   mock_resource "aws_rds_cluster" {
     defaults = {
       cluster_resource_id = "cluster-RRRRRRRRRRRRRRRRRRRRRRRRRRR"
+      arn                 = "arn:aws:rds:us-east-1:123456789012:cluster:rosa-trusted-actions"
       endpoint            = "rosa-trusted-actions.cluster.us-east-1.rds.amazonaws.com"
       port                = 5432
       master_user_secret  = [{ secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!db-RRRRRRRRRRRRRRRRRRRRRRRRRRR-AAAAAA" }]
@@ -92,9 +93,8 @@ variables {
   public_subnet_ids  = ["subnet-22222222222222222", "subnet-33333333333333333"]
   container_image    = "quay.io/example/rosa-trusted-actions@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
-  enable_aurora             = true
-  db_bootstrap_enabled      = false
-  db_bootstrap_lambda_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  enable_aurora        = true
+  db_bootstrap_enabled = false
 }
 
 # The production workspace keeps the deployed log retention and service tag.
@@ -102,7 +102,7 @@ run "production_cloudwatch_log_group_settings" {
   command = plan
 
   variables {
-    environment                 = "prod"
+    environment                   = "prod"
     cloudwatch_log_retention_days = 90
   }
 
@@ -215,21 +215,20 @@ run "enabled_invokes_and_gates_service" {
       db_host           = "rosa-trusted-actions.cluster.us-east-1.rds.amazonaws.com"
       db_port           = "5432"
       db_name           = "trusted_actions"
-      ssl_rootcert_path = "/etc/ssl/certs/rds-global-bundle.pem"
     }
-    error_message = "The invocation input must carry exactly cluster, secret ARN, coordinates, CA path, and lock table."
+    error_message = "The invocation input must carry connection coordinates and identifiers only, never the master password."
   }
 
-  # Reinvocation triggers: cluster resource ID, username, db name, image —
+  # Reinvocation triggers: cluster resource ID, username, db name, code hash —
   # and nothing that rotates with the master secret.
   assert {
     condition = alltrue([
       aws_lambda_invocation.db_bootstrap[0].triggers.master_username == "trusted_actions",
       aws_lambda_invocation.db_bootstrap[0].triggers.db_name == "trusted_actions",
-      aws_lambda_invocation.db_bootstrap[0].triggers.bootstrap_image == "123456789012.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      aws_lambda_invocation.db_bootstrap[0].triggers.bootstrap_code_hash == local.db_bootstrap_package_hash,
       !contains(keys(aws_lambda_invocation.db_bootstrap[0].triggers), "master_secret_arn"),
     ])
-    error_message = "Triggers must cover username, db name, image — and exclude the secret ARN."
+    error_message = "Triggers must cover username, database name, and code hash, excluding the master-secret ARN."
   }
 }
 
@@ -251,41 +250,33 @@ run "enabled_with_default_counts_keeps_service_running" {
 }
 
 
-# ── Lambda artifact must be a digest reference in every apply ────────────────
+run "orchestrator_uses_aws_managed_python_runtime" {
+  command = apply
 
-run "non_digest_image_is_rejected" {
-  command = plan
-
-  variables {
-    db_bootstrap_lambda_image = "quay.io/example/lambda:latest"
+  assert {
+    condition = (
+      aws_lambda_function.db_bootstrap_orchestrator[0].runtime == "python3.13" &&
+      aws_lambda_function.db_bootstrap_orchestrator[0].package_type == "Zip" &&
+      aws_lambda_function.db_bootstrap_orchestrator[0].handler == "handler.lambda_handler" &&
+      aws_lambda_function.db_bootstrap_orchestrator[0].filename == local.db_bootstrap_package_zip_path &&
+      aws_lambda_function.db_bootstrap_orchestrator[0].source_code_hash == local.db_bootstrap_package_hash &&
+      filebase64sha256(local.db_bootstrap_package_zip_path) != "" &&
+      length(aws_lambda_function.db_bootstrap_orchestrator[0].vpc_config) == 1 &&
+      length(aws_iam_role_policy_attachment.db_bootstrap_orchestrator_vpc) == 1 &&
+      contains(fileset(local.db_bootstrap_package_dir, "**"), "pg8000/dbapi.py") &&
+      contains(fileset(local.db_bootstrap_package_dir, "**"), "pg8000-1.31.8.dist-info/METADATA") &&
+      contains(fileset(local.db_bootstrap_package_dir, "**"), "scramp/core.py") &&
+      contains(fileset(local.db_bootstrap_package_dir, "**"), "asn1crypto/core.py") &&
+      contains(fileset(local.db_bootstrap_package_dir, "**"), "dateutil/parser/_parser.py") &&
+      contains(fileset(local.db_bootstrap_package_dir, "**"), "six.py") &&
+      file("${local.db_bootstrap_package_dir}/requirements.txt") == file("${path.module}/../../cmd/db-bootstrap-orchestrator/requirements.txt") &&
+      file("${local.db_bootstrap_package_dir}/handler.py") == file("${path.module}/../../cmd/db-bootstrap-orchestrator/handler.py") &&
+      file("${local.db_bootstrap_package_dir}/bootstrap.sql") == file("${path.module}/../../internal/store/migrations/postgres/bootstrap.sql") &&
+      file("${local.db_bootstrap_package_dir}/bootstrap2.sql") == file("${path.module}/../../internal/store/migrations/postgres/bootstrap2.sql") &&
+      startswith(file("${local.db_bootstrap_package_dir}/rds-global-bundle.pem"), "-----BEGIN CERTIFICATE-----")
+    )
+    error_message = "The function must deploy a Terraform-packaged AWS-managed Python ZIP with its PostgreSQL driver and VPC connection."
   }
-
-  expect_failures = [var.db_bootstrap_lambda_image]
-}
-
-run "quay_image_is_rejected" {
-  command = plan
-
-  variables {
-    db_bootstrap_lambda_image = "quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda@sha256:1111111111111111111111111111111111111111111111111111111111111111"
-  }
-
-  # Lambda pulls container images from ECR only; a quay digest is a valid
-  # digest but not a deployable URI.
-  expect_failures = [var.db_bootstrap_lambda_image]
-}
-
-run "disabled_without_image_is_rejected" {
-  command = plan
-
-  variables {
-    db_bootstrap_enabled      = false
-    db_bootstrap_lambda_image = ""
-  }
-
-  # The function is managed even with the gate off; an empty image would
-  # make UpdateFunctionCode fail with a ValidationException mid-apply.
-  expect_failures = [var.db_bootstrap_lambda_image]
 }
 
 # ── Least privilege ──────────────────────────────────────────────────────────
@@ -307,6 +298,14 @@ run "orchestrator_role_is_least_privilege" {
   }
 
   # No ECS permissions remain: the function no longer launches tasks.
+  assert {
+    condition = !anytrue([
+      for stmt in jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run[0].policy).Statement :
+      contains(stmt.Action, "rds-data:ExecuteStatement")
+    ])
+    error_message = "The orchestrator uses a direct PostgreSQL connection and must not hold RDS Data API permissions."
+  }
+
   assert {
     condition = !anytrue([
       for stmt in jsondecode(aws_iam_role_policy.db_bootstrap_orchestrator_run[0].policy).Statement :

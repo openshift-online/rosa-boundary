@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/openshift-online/rosa-trusted-actions/internal/roles"
 )
 
 type AuthPolicy string
@@ -217,6 +219,20 @@ func Load(configFilePath string) (*Config, error) {
 	configFile, err := readConfigFile(configFilePath)
 	if err != nil {
 		return nil, err
+	}
+
+	seenRoles := make(map[string]bool, len(configFile.Roles))
+	for i, role := range configFile.Roles {
+		if !roles.IsKnownID(role.ID) {
+			return nil, fmt.Errorf("roles[%d]: unknown role ID %q", i, role.ID)
+		}
+		if role.AMSResource == "" {
+			return nil, fmt.Errorf("roles[%d] (%s): amsResource is required", i, role.ID)
+		}
+		if seenRoles[role.ID] {
+			return nil, fmt.Errorf("roles[%d]: duplicate role ID %q", i, role.ID)
+		}
+		seenRoles[role.ID] = true
 	}
 
 	authPolicy := AuthPolicy(getEnv("ROSA_TA_AUTH", ""))

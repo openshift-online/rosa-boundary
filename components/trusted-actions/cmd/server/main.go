@@ -162,11 +162,6 @@ func runServer(cmd *cobra.Command, args []string) error {
 		if len(cfg.Roles) == 0 {
 			logger.Fatal("No roles configured — set the 'roles' key in the config file when auth is enabled")
 		}
-		for i, r := range cfg.Roles {
-			if r.ID == "" || r.AMSResource == "" {
-				logger.Fatalf("Role entry %d has empty id or amsResource", i)
-			}
-		}
 
 		authnMiddleware = auth.NewAuthMiddleware(logger)
 

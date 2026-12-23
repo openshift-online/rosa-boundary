@@ -114,17 +114,21 @@ func TestAPIHandler_CatalogFiltersByRole(t *testing.T) {
 			if got.Total != len(got.Items) {
 				t.Fatalf("total = %d, items = %d", got.Total, len(got.Items))
 			}
-			seen := map[string]bool{}
-			for _, item := range got.Items {
-				seen[item.Name] = true
-				def, ok := handler.catalog.Get(item.Name)
-				if !ok || !auth.CanRunAction(tc.role, def.AllowedRoles) {
-					t.Fatalf("listed unauthorized action %q for %s", item.Name, tc.role)
+			want := map[string]bool{}
+			for _, def := range handler.catalog.All() {
+				if auth.CanRunAction(tc.role, def.AllowedRoles) {
+					want[def.Name] = true
 				}
 			}
-			if !seen["get"] || (tc.role == "SREP" && (!seen["logs"] || !seen["aws-terminate"])) ||
-				(tc.role != "SREP" && (seen["logs"] || seen["aws-terminate"])) {
-				t.Fatalf("unexpected actions for %s: %v", tc.role, seen)
+			seen := map[string]bool{}
+			for _, item := range got.Items {
+				if !want[item.Name] || seen[item.Name] {
+					t.Fatalf("unexpected or duplicate action %q for %s", item.Name, tc.role)
+				}
+				seen[item.Name] = true
+			}
+			if len(seen) != len(want) {
+				t.Fatalf("listed %d of %d permitted actions for %s: %v", len(seen), len(want), tc.role, seen)
 			}
 		})
 	}
@@ -774,23 +778,30 @@ func TestAPIHandler_ListAuditEntries_Empty(t *testing.T) {
 
 func TestAPIHandler_AuditAccessByAction(t *testing.T) {
 	handler := newTestHandler(t)
+	allowedIDs := map[uuid.UUID]bool{}
 	for _, entry := range []struct {
 		action, path string
+		generic      bool
 	}{
-		{"get", "/api/v0/trusted-actions/get/run"},
-		{"logs", "/api/v0/trusted-actions/logs/run"},
-		{"", "/api/v0/trusted-actions/runs/secret-execution-id/output"},
-		{"", "/api/v0/trusted-actions/audit"},
+		{"get", "/api/v0/trusted-actions/get/run", false},
+		{"logs", "/api/v0/trusted-actions/logs/run", false},
+		{"", "/api/v0/trusted-actions/runs/secret-execution-id/output", false},
+		{"", "/api/v0/trusted-actions/runs/missing-id", false},
+		{"", "/api/v0/trusted-actions/audit", false},
+		{"", "/api/v0/trusted-actions/audit", true},
 	} {
 		a := &models.AuditEntry{
 			ID: uuid.New(), Timestamp: time.Now().UTC(), Method: "GET",
-			Path: entry.path, Username: "another-user", StatusCode: http.StatusOK,
+			Path: entry.path, Username: "another-user", StatusCode: http.StatusOK, Generic: entry.generic,
 		}
 		if entry.action != "" {
 			a.Action = &entry.action
 		}
 		if err := handler.store.CreateAuditEntry(t.Context(), a); err != nil {
 			t.Fatal(err)
+		}
+		if entry.action == "get" || entry.generic {
+			allowedIDs[a.ID] = true
 		}
 	}
 	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/audit", nil), "ConfigurationAnomalyDetection")
@@ -807,9 +818,13 @@ func TestAPIHandler_AuditAccessByAction(t *testing.T) {
 		t.Fatalf("visible audit entries = %d (%d items), want 2", list.Total, len(list.Items))
 	}
 	for _, item := range list.Items {
-		if strings.Contains(item.Path, "secret-execution-id") || (item.Action != nil && *item.Action == "logs") {
+		if !allowedIDs[item.Id] {
 			t.Fatalf("leaked audit row: %+v", item)
 		}
+		delete(allowedIDs, item.Id)
+	}
+	if len(allowedIDs) != 0 {
+		t.Fatalf("missing permitted audit rows: %v", allowedIDs)
 	}
 	logs := "logs"
 	w = httptest.NewRecorder()
@@ -822,6 +837,54 @@ func TestAPIHandler_AuditAccessByAction(t *testing.T) {
 	}
 	if list.Total != 0 {
 		t.Fatalf("disallowed action filter total = %d", list.Total)
+	}
+}
+
+func TestAPIHandler_OnlyActionIndependentRequestsMarkGenericAudit(t *testing.T) {
+	for _, endpoint := range []struct {
+		name, path string
+		call       func(*APIHandler, http.ResponseWriter, *http.Request)
+	}{
+		{"catalog", "/", func(h *APIHandler, w http.ResponseWriter, r *http.Request) { h.Catalog(w, r) }},
+		{"runs", "/runs", func(h *APIHandler, w http.ResponseWriter, r *http.Request) {
+			h.ListExecutions(w, r, openapi.ListExecutionsParams{})
+		}},
+		{"audit", "/audit", func(h *APIHandler, w http.ResponseWriter, r *http.Request) {
+			h.ListAuditEntries(w, r, openapi.ListAuditEntriesParams{})
+		}},
+	} {
+		t.Run(endpoint.name, func(t *testing.T) {
+			h := newTestHandler(t)
+			path := "/api/v0/trusted-actions" + endpoint.path
+			audited := middleware.NewAuditLogger(h.store, logrus.New())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				endpoint.call(h, w, r)
+			}))
+			req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", path, nil), "SREP")
+			w := httptest.NewRecorder()
+			audited.ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+			}
+			id := uuid.New()
+			readPath := "/api/v0/trusted-actions/runs/" + id.String()
+			missing := middleware.NewAuditLogger(h.store, logrus.New())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				h.GetExecution(w, r, id)
+			}))
+			req = withRole(httptest.NewRequestWithContext(t.Context(), "GET", readPath, nil), "SREP")
+			w = httptest.NewRecorder()
+			missing.ServeHTTP(w, req)
+			if w.Code != http.StatusNotFound {
+				t.Fatalf("missing execution status = %d", w.Code)
+			}
+			visible, err := h.store.ListAuditEntries(t.Context(), store.AuditFilter{AllowedActions: []string{"get"}})
+			if err != nil || visible.Total != 1 || !visible.Items[0].Generic || visible.Items[0].Path != path {
+				t.Fatalf("visible audits = %+v, error = %v", visible, err)
+			}
+			all, err := h.store.ListAuditEntries(t.Context(), store.AuditFilter{})
+			if err != nil || all.Total != 2 {
+				t.Fatalf("recorded audits = %+v, error = %v", all, err)
+			}
+		})
 	}
 }
 

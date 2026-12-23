@@ -4,9 +4,9 @@ get:
   summary: List API call audit log entries
   description: >-
     List audit entries for actions the caller's resolved role may run, plus
-    entries not tied to a specific execution or action. Historical execution
-    reads without an action are omitted. Every API call is recorded, but
-    entries for inaccessible actions are not returned. Entries are sorted
+    entries explicitly classified as action-independent. Historical unclassified
+    actionless entries and current execution-read 404s without a stored action
+    are omitted from the list, though they remain recorded. Entries are sorted
     by timestamp descending (most recent first).
   operationId: listAuditEntries
   parameters:

@@ -482,6 +482,7 @@ func testCreateAuditEntry(t *testing.T, s Store) {
 		Path:               "/api/v0/trusted-actions/cluster-info/run",
 		Username:           "test-user",
 		StatusCode:         202,
+		Generic:            true,
 		AuditReferenceLink: new("https://example.pagerduty.com/incidents/PABC123"),
 	}
 	if err := s.CreateAuditEntry(ctx, entry); err != nil {
@@ -500,6 +501,9 @@ func testCreateAuditEntry(t *testing.T, s Store) {
 	}
 	if result.Items[0].Method != "POST" {
 		t.Errorf("Method: got %s, want POST", result.Items[0].Method)
+	}
+	if !result.Items[0].Generic {
+		t.Error("Generic audit classification did not round-trip")
 	}
 	if got := result.Items[0].AuditReferenceLink; got == nil || *got != *entry.AuditReferenceLink {
 		t.Errorf("audit reference did not round-trip: %v", got)
@@ -533,15 +537,20 @@ func testListAuditEntriesFilterByAction(t *testing.T, s Store) {
 func testListAuditEntriesAllowedActions(t *testing.T, s Store) {
 	t.Helper()
 	ctx := t.Context()
-	for _, tc := range []struct{ action, path string }{
-		{"get", "/get/run"},
-		{"logs", "/logs/run"},
-		{"", "/runs/sensitive-id/output"},
-		{"", "/audit"},
+	for _, tc := range []struct {
+		action, path string
+		generic      bool
+	}{
+		{"get", "/get/run", false},
+		{"logs", "/logs/run", false},
+		{"", "/runs/sensitive-id/output", false},
+		{"", "/runs/missing-id", false},
+		{"", "/audit", false}, // Legacy actionless row: fail closed even on a generic path.
+		{"", "/audit", true},  // Explicitly classified action-independent request.
 	} {
 		a := &models.AuditEntry{
 			ID: uuid.New(), Timestamp: time.Now().UTC(), Method: "GET",
-			Path: tc.path, Username: "other-user", StatusCode: 200,
+			Path: tc.path, Username: "other-user", StatusCode: 200, Generic: tc.generic,
 		}
 		if tc.action != "" {
 			a.Action = &tc.action
@@ -572,7 +581,7 @@ func testListAuditEntriesAllowedActions(t *testing.T, s Store) {
 			t.Fatalf("filter %+v: result %+v", tc.filter, result)
 		}
 		for _, item := range result.Items {
-			if item.Path == "/runs/sensitive-id/output" || (item.Action != nil && *item.Action == "logs") {
+			if item.Action == nil && !item.Generic || item.Action != nil && *item.Action == "logs" {
 				t.Fatalf("inaccessible audit entry: %+v", item)
 			}
 		}

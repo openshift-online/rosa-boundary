@@ -62,6 +62,7 @@ func (h *APIHandler) Catalog(w http.ResponseWriter, r *http.Request) {
 		h.respondError(w, r, http.StatusForbidden, "Access denied", nil)
 		return
 	}
+	h.markGenericAudit(r)
 	all := h.catalog.All()
 	items := make([]openapi.TrustedActionSummary, 0, len(all))
 	for _, a := range all {
@@ -167,6 +168,7 @@ func (h *APIHandler) ListAuditEntries(w http.ResponseWriter, r *http.Request, pa
 		h.respondError(w, r, http.StatusForbidden, "Access denied", nil)
 		return
 	}
+	h.markGenericAudit(r)
 	filter := store.AuditFilter{
 		Action:         params.Action,
 		Target:         params.Target,
@@ -214,6 +216,7 @@ func (h *APIHandler) ListExecutions(w http.ResponseWriter, r *http.Request, para
 		h.respondError(w, r, http.StatusForbidden, "Access denied", nil)
 		return
 	}
+	h.markGenericAudit(r)
 	filter := store.ExecutionFilter{
 		Action:         params.Action,
 		Target:         params.Target,
@@ -352,6 +355,12 @@ func (h *APIHandler) GetExecutionOutput(w http.ResponseWriter, r *http.Request, 
 }
 
 // Helper functions
+
+func (h *APIHandler) markGenericAudit(r *http.Request) {
+	if ac := middleware.GetAuditContext(r.Context()); ac != nil {
+		ac.Generic = true
+	}
+}
 
 func (h *APIHandler) canRunAction(role, action string) bool {
 	def, ok := h.catalog.Get(action)

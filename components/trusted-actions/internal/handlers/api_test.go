@@ -8,12 +8,15 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	. "github.com/onsi/gomega"
 	"github.com/sirupsen/logrus"
 
+	"github.com/openshift-online/rosa-trusted-actions/internal/auth"
 	"github.com/openshift-online/rosa-trusted-actions/internal/catalog"
+	"github.com/openshift-online/rosa-trusted-actions/internal/middleware"
 	"github.com/openshift-online/rosa-trusted-actions/internal/models"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
 	"github.com/openshift-online/rosa-trusted-actions/internal/store"
@@ -51,10 +54,14 @@ func newTestHandler(t *testing.T) *APIHandler {
 	return NewAPIHandler(logrus.New(), catalog.New(), s, &fakeNotifier{})
 }
 
+func withRole(req *http.Request, role string) *http.Request {
+	return req.WithContext(auth.SetRoleInContext(req.Context(), role))
+}
+
 func TestAPIHandler_Catalog(t *testing.T) {
 	handler := newTestHandler(t)
 
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/", nil), "SREP")
 	w := httptest.NewRecorder()
 
 	handler.Catalog(w, req)
@@ -68,8 +75,7 @@ func TestAPIHandler_Catalog(t *testing.T) {
 		t.Fatalf("Failed to parse response: %v", err)
 	}
 
-	// Derived from the catalog rather than hardcoded: the endpoint's job is to
-	// expose every registered action, so adding one should not fail this test.
+	// SREP has access to every currently registered action.
 	want := len(catalog.New().All())
 
 	if body.Total != want {
@@ -78,6 +84,49 @@ func TestAPIHandler_Catalog(t *testing.T) {
 
 	if len(body.Items) != want {
 		t.Errorf("Expected %d items, got %d", want, len(body.Items))
+	}
+}
+
+func TestAPIHandler_CatalogFiltersByRole(t *testing.T) {
+	handler := newTestHandler(t)
+	for _, tc := range []struct {
+		role string
+		want int
+	}{
+		{"ConfigurationAnomalyDetection", http.StatusOK},
+		{"SREP", http.StatusOK},
+		{"", http.StatusForbidden},
+	} {
+		t.Run(tc.role, func(t *testing.T) {
+			req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/", nil), tc.role)
+			w := httptest.NewRecorder()
+			handler.Catalog(w, req)
+			if w.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", w.Code, tc.want, w.Body.String())
+			}
+			if tc.want != http.StatusOK {
+				return
+			}
+			var got openapi.TrustedActionCatalog
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Total != len(got.Items) {
+				t.Fatalf("total = %d, items = %d", got.Total, len(got.Items))
+			}
+			seen := map[string]bool{}
+			for _, item := range got.Items {
+				seen[item.Name] = true
+				def, ok := handler.catalog.Get(item.Name)
+				if !ok || !auth.CanRunAction(tc.role, def.AllowedRoles) {
+					t.Fatalf("listed unauthorized action %q for %s", item.Name, tc.role)
+				}
+			}
+			if !seen["get"] || (tc.role == "SREP" && (!seen["logs"] || !seen["aws-terminate"])) ||
+				(tc.role != "SREP" && (seen["logs"] || seen["aws-terminate"])) {
+				t.Fatalf("unexpected actions for %s: %v", tc.role, seen)
+			}
+		})
 	}
 }
 
@@ -259,7 +308,7 @@ func TestAPIHandler_GetExecution_NotFound(t *testing.T) {
 	handler := newTestHandler(t)
 
 	id := uuid.New()
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+id.String(), nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+id.String(), nil), "SREP")
 	w := httptest.NewRecorder()
 
 	handler.GetExecution(w, req, id)
@@ -290,7 +339,7 @@ func TestAPIHandler_GetExecution_Found(t *testing.T) {
 		t.Fatalf("Failed to parse create response: %v", err)
 	}
 
-	getReq := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+created.Id.String(), nil)
+	getReq := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+created.Id.String(), nil), "SREP")
 	getW := httptest.NewRecorder()
 	handler.GetExecution(getW, getReq, created.Id)
 
@@ -315,7 +364,7 @@ func TestAPIHandler_GetExecutionOutput_NotFound(t *testing.T) {
 	handler := newTestHandler(t)
 
 	id := uuid.New()
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+id.String()+"/output", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+id.String()+"/output", nil), "SREP")
 	w := httptest.NewRecorder()
 
 	handler.GetExecutionOutput(w, req, id)
@@ -362,7 +411,7 @@ func TestAPIHandler_GetExecutionOutput_Found(t *testing.T) {
 	})
 	g.Expect(err).ToNot(HaveOccurred())
 
-	getOutputReq := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+created.Id.String()+"/output", nil)
+	getOutputReq := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs/"+created.Id.String()+"/output", nil), "SREP")
 	getOutputW := httptest.NewRecorder()
 	handler.GetExecutionOutput(getOutputW, getOutputReq, created.Id)
 	g.Expect(getOutputW.Code).To(Equal(http.StatusOK))
@@ -374,10 +423,141 @@ func TestAPIHandler_GetExecutionOutput_Found(t *testing.T) {
 	g.Expect(got.Resources).To(Equal(resources))
 }
 
+func TestAPIHandler_ExecutionAccessByAction(t *testing.T) {
+	handler := newTestHandler(t)
+	created := map[string][]*models.Execution{}
+	for i, action := range []string{"get", "logs", "get", "aws-terminate", "removed-action"} {
+		exec := models.ExecutionFromRequest(action, openapi.ExecutionRequest{
+			TargetCluster: "cluster", AuditReferenceLink: "OHSS-123",
+		}, "another-user")
+		exec.CreatedAt = time.Now().UTC().Add(time.Duration(i) * time.Second)
+		exec.UpdatedAt = exec.CreatedAt
+		if err := handler.store.CreateExecution(t.Context(), exec); err != nil {
+			t.Fatal(err)
+		}
+		if err := handler.store.UpdateExecutionWithResult(t.Context(), exec.ID, "succeeded", "", nil,
+			&models.ExecutionOutput{Message: "private " + action}); err != nil {
+			t.Fatal(err)
+		}
+		created[action] = append(created[action], exec)
+	}
+
+	for _, tc := range []struct {
+		role, action string
+		want         int
+	}{
+		{"ConfigurationAnomalyDetection", "get", http.StatusOK},
+		{"ConfigurationAnomalyDetection", "logs", http.StatusNotFound},
+		{"ConfigurationAnomalyDetection", "aws-terminate", http.StatusNotFound},
+		{"SREP", "logs", http.StatusOK},
+		{"SREP", "removed-action", http.StatusNotFound},
+		{"", "get", http.StatusNotFound},
+	} {
+		t.Run(tc.role+"/"+tc.action, func(t *testing.T) {
+			id := created[tc.action][0].ID
+			base := "/api/v0/trusted-actions/runs/" + id.String()
+			for _, endpoint := range []string{"metadata", "output"} {
+				t.Run(endpoint, func(t *testing.T) {
+					path := base
+					if endpoint == "output" {
+						path += "/output"
+					}
+					req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", path, nil), tc.role)
+					w := httptest.NewRecorder()
+					if endpoint == "output" {
+						handler.GetExecutionOutput(w, req, id)
+					} else {
+						handler.GetExecution(w, req, id)
+					}
+					if w.Code != tc.want {
+						t.Fatalf("status = %d, want %d: %s", w.Code, tc.want, w.Body.String())
+					}
+					if tc.want == http.StatusOK {
+						if endpoint == "output" && !strings.Contains(w.Body.String(), "private "+tc.action) {
+							t.Fatalf("missing output: %s", w.Body.String())
+						}
+						if endpoint == "metadata" && !strings.Contains(w.Body.String(), "another-user") {
+							t.Fatalf("missing creator: %s", w.Body.String())
+						}
+					} else if strings.Contains(w.Body.String(), "private ") || strings.Contains(w.Body.String(), "another-user") {
+						t.Fatalf("denied response exposed execution: %s", w.Body.String())
+					}
+				})
+			}
+		})
+	}
+
+	list := func(role string, params openapi.ListExecutionsParams) openapi.ExecutionList {
+		t.Helper()
+		req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil), role)
+		w := httptest.NewRecorder()
+		handler.ListExecutions(w, req, params)
+		if w.Code != http.StatusOK {
+			t.Fatalf("list status = %d: %s", w.Code, w.Body.String())
+		}
+		var result openapi.ExecutionList
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	limit, page := 1, 1
+	first := list("ConfigurationAnomalyDetection", openapi.ListExecutionsParams{Limit: &limit, Page: &page})
+	if first.Total != 2 || len(first.Items) != 1 || first.Items[0].Action != "get" || !first.HasMore {
+		t.Fatalf("first authorized page: %+v", first)
+	}
+	page = 2
+	second := list("ConfigurationAnomalyDetection", openapi.ListExecutionsParams{Limit: &limit, Page: &page})
+	if second.Total != 2 || len(second.Items) != 1 || second.Items[0].Action != "get" || second.HasMore {
+		t.Fatalf("second authorized page: %+v", second)
+	}
+	disallowed := "logs"
+	filtered := list("ConfigurationAnomalyDetection", openapi.ListExecutionsParams{Action: &disallowed})
+	if filtered.Total != 0 || len(filtered.Items) != 0 {
+		t.Fatalf("disallowed action filter exposed runs: %+v", filtered)
+	}
+	srep := list("SREP", openapi.ListExecutionsParams{})
+	if srep.Total != 4 {
+		t.Fatalf("SREP total = %d, want 4", srep.Total)
+	}
+}
+
+func TestAPIHandler_ExecutionReadAuditsCarryAction(t *testing.T) {
+	handler := newTestHandler(t)
+	exec := models.ExecutionFromRequest("logs", openapi.ExecutionRequest{
+		TargetCluster: "cluster", AuditReferenceLink: "OHSS-123",
+	}, "another-user")
+	if err := handler.store.CreateExecution(t.Context(), exec); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v0/trusted-actions/runs/" + exec.ID.String()
+	audited := middleware.NewAuditLogger(handler.store, logrus.New())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.GetExecution(w, r, exec.ID)
+	}))
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", path, nil), "ConfigurationAnomalyDetection")
+	w := httptest.NewRecorder()
+	audited.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("denied execution status = %d", w.Code)
+	}
+	allowed := "get"
+	result, err := handler.store.ListAuditEntries(t.Context(), store.AuditFilter{AllowedActions: []string{allowed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 0 {
+		t.Fatalf("denied read audit visible to CAD: %+v", result)
+	}
+	result, err = handler.store.ListAuditEntries(t.Context(), store.AuditFilter{AllowedActions: []string{"logs"}})
+	if err != nil || result.Total != 1 || result.Items[0].Action == nil || *result.Items[0].Action != "logs" {
+		t.Fatalf("read audit missing stored action: %+v, err %v", result, err)
+	}
+}
+
 func TestAPIHandler_ListExecutions_Empty(t *testing.T) {
 	handler := newTestHandler(t)
 
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil), "SREP")
 	w := httptest.NewRecorder()
 
 	handler.ListExecutions(w, req, openapi.ListExecutionsParams{})
@@ -413,7 +593,7 @@ func TestAPIHandler_ListExecutions_WithResults(t *testing.T) {
 		}
 	}
 
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil), "SREP")
 	w := httptest.NewRecorder()
 	handler.ListExecutions(w, req, openapi.ListExecutionsParams{})
 
@@ -450,7 +630,7 @@ func TestAPIHandler_ListExecutions_Pagination(t *testing.T) {
 
 	limit := 2
 	page1 := 1
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?limit=2&page=1", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?limit=2&page=1", nil), "SREP")
 	w := httptest.NewRecorder()
 	handler.ListExecutions(w, req, openapi.ListExecutionsParams{Limit: &limit, Page: &page1})
 
@@ -476,7 +656,7 @@ func TestAPIHandler_ListExecutions_Pagination(t *testing.T) {
 	}
 
 	page2 := 2
-	req2 := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?limit=2&page=2", nil)
+	req2 := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?limit=2&page=2", nil), "SREP")
 	w2 := httptest.NewRecorder()
 	handler.ListExecutions(w2, req2, openapi.ListExecutionsParams{Limit: &limit, Page: &page2})
 
@@ -519,7 +699,7 @@ func TestAPIHandler_ListExecutions_PageWithoutLimit(t *testing.T) {
 
 	// Request page 1 without limit (should use default 20, return all 3 items)
 	page1 := 1
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?page=1", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?page=1", nil), "SREP")
 	w := httptest.NewRecorder()
 	handler.ListExecutions(w, req, openapi.ListExecutionsParams{Page: &page1})
 
@@ -550,7 +730,7 @@ func TestAPIHandler_ListExecutions_InvalidPage(t *testing.T) {
 
 	// Test page < 1
 	page0 := 0
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?page=0", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?page=0", nil), "SREP")
 	w := httptest.NewRecorder()
 	handler.ListExecutions(w, req, openapi.ListExecutionsParams{Page: &page0})
 
@@ -561,7 +741,7 @@ func TestAPIHandler_ListExecutions_InvalidPage(t *testing.T) {
 	// Test page overflow (large page * limit would overflow int)
 	largeLimit := 100
 	largePage := 25000000 // 25M * 100 = 2.5B > maxint32
-	req2 := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?page=25000000&limit=100", nil)
+	req2 := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs?page=25000000&limit=100", nil), "SREP")
 	w2 := httptest.NewRecorder()
 	handler.ListExecutions(w2, req2, openapi.ListExecutionsParams{Page: &largePage, Limit: &largeLimit})
 
@@ -573,7 +753,7 @@ func TestAPIHandler_ListExecutions_InvalidPage(t *testing.T) {
 func TestAPIHandler_ListAuditEntries_Empty(t *testing.T) {
 	handler := newTestHandler(t)
 
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/audit", nil)
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/audit", nil), "SREP")
 	w := httptest.NewRecorder()
 
 	handler.ListAuditEntries(w, req, openapi.ListAuditEntriesParams{})
@@ -592,20 +772,73 @@ func TestAPIHandler_ListAuditEntries_Empty(t *testing.T) {
 	}
 }
 
+func TestAPIHandler_AuditAccessByAction(t *testing.T) {
+	handler := newTestHandler(t)
+	for _, entry := range []struct {
+		action, path string
+	}{
+		{"get", "/api/v0/trusted-actions/get/run"},
+		{"logs", "/api/v0/trusted-actions/logs/run"},
+		{"", "/api/v0/trusted-actions/runs/secret-execution-id/output"},
+		{"", "/api/v0/trusted-actions/audit"},
+	} {
+		a := &models.AuditEntry{
+			ID: uuid.New(), Timestamp: time.Now().UTC(), Method: "GET",
+			Path: entry.path, Username: "another-user", StatusCode: http.StatusOK,
+		}
+		if entry.action != "" {
+			a.Action = &entry.action
+		}
+		if err := handler.store.CreateAuditEntry(t.Context(), a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/audit", nil), "ConfigurationAnomalyDetection")
+	w := httptest.NewRecorder()
+	handler.ListAuditEntries(w, req, openapi.ListAuditEntriesParams{})
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
+	var list openapi.AuditList
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 2 || len(list.Items) != 2 {
+		t.Fatalf("visible audit entries = %d (%d items), want 2", list.Total, len(list.Items))
+	}
+	for _, item := range list.Items {
+		if strings.Contains(item.Path, "secret-execution-id") || (item.Action != nil && *item.Action == "logs") {
+			t.Fatalf("leaked audit row: %+v", item)
+		}
+	}
+	logs := "logs"
+	w = httptest.NewRecorder()
+	handler.ListAuditEntries(w, req, openapi.ListAuditEntriesParams{Action: &logs})
+	if w.Code != http.StatusOK {
+		t.Fatalf("filtered status = %d: %s", w.Code, w.Body.String())
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 0 {
+		t.Fatalf("disallowed action filter total = %d", list.Total)
+	}
+}
+
 func TestAPIHandler_List_InvalidSince(t *testing.T) {
 	for _, since := range []string{"-24h", "0h", "999999999999d"} {
 		t.Run(since, func(t *testing.T) {
 			handler := newTestHandler(t)
 
 			w := httptest.NewRecorder()
-			handler.ListExecutions(w, httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil),
+			handler.ListExecutions(w, withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/runs", nil), "SREP"),
 				openapi.ListExecutionsParams{Since: &since})
 			if w.Code != http.StatusBadRequest {
 				t.Errorf("runs: expected status 400, got %d", w.Code)
 			}
 
 			w = httptest.NewRecorder()
-			handler.ListAuditEntries(w, httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/audit", nil),
+			handler.ListAuditEntries(w, withRole(httptest.NewRequestWithContext(t.Context(), "GET", "/api/v0/trusted-actions/audit", nil), "SREP"),
 				openapi.ListAuditEntriesParams{Since: &since})
 			if w.Code != http.StatusBadRequest {
 				t.Errorf("audit: expected status 400, got %d", w.Code)

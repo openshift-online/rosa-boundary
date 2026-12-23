@@ -262,6 +262,30 @@ func addEq[T any](w *whereClauses, column string, value *T) {
 	}
 }
 
+func addAllowedActions(w *whereClauses, actions []string, includeActionless bool) {
+	if actions == nil {
+		return
+	}
+	if len(actions) == 0 {
+		w.clauses = append(w.clauses, "1 = 0")
+		return
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(actions)), ",")
+	clause := "action IN (" + placeholders + ")"
+	if includeActionless {
+		// Old execution-read audits have no action. Exclude those paths rather
+		// than exposing an inaccessible execution ID through their audit rows.
+		clause = "(" + clause + " OR (action IS NULL AND execution_id IS NULL AND path NOT LIKE ?))"
+	}
+	w.clauses = append(w.clauses, clause)
+	for _, action := range actions {
+		w.args = append(w.args, action)
+	}
+	if includeActionless {
+		w.args = append(w.args, "%/runs/%")
+	}
+}
+
 // CreateExecution inserts one execution row. Params are stored as raw JSON
 // text when set, and every timestamp goes through the dialect.
 func (s *sqlStore) CreateExecution(ctx context.Context, exec *models.Execution) error {
@@ -396,6 +420,7 @@ func (s *sqlStore) ListExecutions(ctx context.Context, filter ExecutionFilter) (
 	var w whereClauses
 	addEq(&w, "status", filter.Status)
 	addEq(&w, "action", filter.Action)
+	addAllowedActions(&w, filter.AllowedActions, false)
 	addEq(&w, "target_cluster", filter.Target)
 	addEq(&w, "username", filter.Operator)
 	addEq(&w, "scope", filter.Scope)
@@ -452,6 +477,7 @@ func (s *sqlStore) CreateAuditEntry(ctx context.Context, entry *models.AuditEntr
 func (s *sqlStore) ListAuditEntries(ctx context.Context, filter AuditFilter) (*AuditListResult, error) {
 	var w whereClauses
 	addEq(&w, "action", filter.Action)
+	addAllowedActions(&w, filter.AllowedActions, true)
 	addEq(&w, "target_cluster", filter.Target)
 	addEq(&w, "username", filter.Operator)
 	addEq(&w, "method", filter.Method)

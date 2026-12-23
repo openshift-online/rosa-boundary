@@ -3,10 +3,11 @@ get:
     - Audit
   summary: List API call audit log entries
   description: >-
-    List audit log entries for the authenticated account. Every API call
-    (except catalog and describe) is recorded. Entries are sorted by
-    timestamp descending (most recent first). All entries share a uniform
-    schema; fields not applicable to a given call type are empty strings.
+    List audit entries for actions the caller's resolved role may run, plus
+    entries not tied to a specific execution or action. Historical execution
+    reads without an action are omitted. Every API call is recorded, but
+    entries for inaccessible actions are not returned. Entries are sorted
+    by timestamp descending (most recent first).
   operationId: listAuditEntries
   parameters:
     - name: page

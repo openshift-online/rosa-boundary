@@ -19,6 +19,7 @@ type auditContextKey struct{}
 
 // AuditContext holds fields that handlers can attach to enrich the audit entry.
 type AuditContext struct {
+	Action             string
 	ExecutionID        string
 	AuditReferenceLink string
 	ApprovalState      string
@@ -54,6 +55,9 @@ func NewAuditLogger(s store.Store, logger *logrus.Logger) func(next http.Handler
 			}
 
 			action := chi.URLParam(r, "action")
+			if ac.Action != "" {
+				action = ac.Action
+			}
 
 			entry := &models.AuditEntry{
 				ID:         uuid.New(),

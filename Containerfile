@@ -355,7 +355,7 @@ RUN curl --silent --location --fail \
 # Build only the CLI from the nested module in this exact source context.
 # The compiler, source and module cache never enter the final image.
 # Go version and multi-arch manifest digest checked 2026-11-19.
-FROM registry.access.redhat.com/hi/go:1.27.5@sha256:7f0709a31e0a23d7ffe78ede391fc1929e39f2137ad1838d52c97ad0638efc17 AS rta-builder
+FROM registry.access.redhat.com/hi/go:1.27.5@sha256:39fb585ea0def9d30235b716ec8c0f2ebac8f642b4b72a2f138eeb6e787fbc9a AS rta-builder
 
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/trusted-actions

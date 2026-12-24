@@ -9,13 +9,13 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.1
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
 	github.com/aws/aws-sdk-go-v2/service/cloudwatch v1.79.1
-	github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs v1.94.1
-	github.com/aws/aws-sdk-go-v2/service/ecs v1.108.1
+	github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs v1.95.0
+	github.com/aws/aws-sdk-go-v2/service/ecs v1.109.0
 	github.com/aws/aws-sdk-go-v2/service/efs v1.55.1
-	github.com/aws/aws-sdk-go-v2/service/lambda v1.121.1
+	github.com/aws/aws-sdk-go-v2/service/lambda v1.122.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.1
-	github.com/aws/smithy-go v1.31.0
+	github.com/aws/smithy-go v1.31.1
 	github.com/dustinkirkland/golang-petname v0.0.0-20261016130456-fdd95a3d0543
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/oauth2 v0.38.0

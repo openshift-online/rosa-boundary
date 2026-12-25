@@ -8,8 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLUSTER_NAME=${ROSA_TA_KIND_CLUSTER_NAME:-"rosa-ta"}
 KIND_IMAGE="kindest/node:v1.33.1"
 KUBECONFIG_PATH="$SCRIPT_DIR/.kind-kubeconfig"
-COMPOSE_FILE="$SCRIPT_DIR/podman-compose.yml"
-LOCALSTACK_CONTAINER="rosa-ta-localstack"
+DB_SCRIPT="$SCRIPT_DIR/../scripts/localstack-db.sh"
 FIXTURES_DIR="$SCRIPT_DIR/fixtures"
 WAIT_TIMEOUT=${ROSA_TA_ITEST_WAIT_TIMEOUT:-120}
 
@@ -26,7 +25,7 @@ fail() {
     exit 1
 }
 
-for bin in kind kubectl podman podman-compose jq; do
+for bin in kind kubectl jq openssl curl go; do
     command -v "$bin" >/dev/null 2>&1 || fail "'$bin' is required but not found on PATH"
 done
 
@@ -47,22 +46,16 @@ log "Waiting for kube-system pods to be ready"
 kubectl --kubeconfig "$KUBECONFIG_PATH" wait --for=condition=Ready pods --all -n kube-system --timeout "${WAIT_TIMEOUT}s"
 ok "kind cluster '$CLUSTER_NAME' is ready (kubeconfig: $KUBECONFIG_PATH)"
 
-# --- localstack ---
-log "Starting localstack via podman-compose"
-podman-compose -f "$COMPOSE_FILE" up -d
-
-log "Waiting for localstack to report healthy"
-elapsed=0
-while true; do
-    status=$(podman inspect --format '{{.State.Health.Status}}' "$LOCALSTACK_CONTAINER" 2>/dev/null || echo "unknown")
-    [ "$status" = "healthy" ] && break
-    if [ "$elapsed" -ge "$WAIT_TIMEOUT" ]; then
-        fail "localstack did not become healthy within ${WAIT_TIMEOUT}s (status: $status; check: podman logs $LOCALSTACK_CONTAINER)"
-    fi
-    sleep 2
-    elapsed=$((elapsed + 2))
-done
-ok "localstack is healthy"
+# --- localstack (licensed, with RDS) ---
+# The itest shares the development database stack provisioned by
+# scripts/localstack-db.sh (ticket 03): one LocalStack for everything — the
+# RDS PostgreSQL instance the server authenticates to with IAM tokens, and
+# the AWS fixtures the aws-get actions read. RDS is a Pro feature, so this
+# requires LOCALSTACK_AUTH_TOKEN in the environment; the token goes to the
+# container only, never to the repo or any log.
+log "Provisioning the LocalStack database stack (licensed, RDS)"
+"$DB_SCRIPT" up
+ok "LocalStack database stack is healthy (container rosa-ta-localstack-db)"
 
 # --- fixtures ---
 log "Applying test fixtures"

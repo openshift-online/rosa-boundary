@@ -7,9 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLUSTER_NAME=${ROSA_TA_KIND_CLUSTER_NAME:-"rosa-ta"}
 KUBECONFIG_PATH="$SCRIPT_DIR/.kind-kubeconfig"
-COMPOSE_FILE="$SCRIPT_DIR/podman-compose.yml"
-LOCALSTACK_CONTAINER="rosa-ta-localstack"
-DB_PATH="$SCRIPT_DIR/.trusted_actions.db"
+DB_SCRIPT="$SCRIPT_DIR/../scripts/localstack-db.sh"
 SERVER_LOG="$SCRIPT_DIR/.server.log"
 BOUNDARY_SERVER_LOG="$SCRIPT_DIR/.server-boundary.log"
 
@@ -26,18 +24,14 @@ fail() {
     exit 1
 }
 
-for bin in kind podman podman-compose; do
-    command -v "$bin" >/dev/null 2>&1 || fail "'$bin' is required but not found on PATH"
-done
+command -v kind >/dev/null 2>&1 || fail "'kind' is required but not found on PATH"
 
-# --- localstack ---
-if podman container exists "$LOCALSTACK_CONTAINER" 2>/dev/null; then
-    log "Stopping localstack"
-    podman-compose -f "$COMPOSE_FILE" down
-    ok "localstack stopped"
-else
-    log "localstack container not found, nothing to stop"
-fi
+# --- localstack database stack ---
+# scripts/localstack-db.sh down tears down whichever runtime it provisioned
+# (no license token needed) and removes the generated env file.
+log "Stopping the LocalStack database stack"
+"$DB_SCRIPT" down
+ok "LocalStack database stack stopped"
 
 # --- kind cluster ---
 if kind get clusters 2>/dev/null | grep -Fqx "$CLUSTER_NAME"; then
@@ -49,7 +43,7 @@ else
 fi
 
 # --- generated artifacts ---
-rm -f "$KUBECONFIG_PATH" "$DB_PATH" "$DB_PATH-shm" "$DB_PATH-wal" "$SERVER_LOG" "$BOUNDARY_SERVER_LOG"
+rm -f "$KUBECONFIG_PATH" "$SERVER_LOG" "$BOUNDARY_SERVER_LOG"
 ok "removed generated local artifacts"
 
 echo

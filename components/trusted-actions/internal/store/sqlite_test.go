@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 )
 
@@ -48,11 +50,33 @@ func TestSQLiteStore_RollbackLastMigration(t *testing.T) {
 	}
 
 	var count int
-	if err := s.db.Get(&count, "SELECT COUNT(*) FROM schema_migrations WHERE version = '002_execution_reason'"); err != nil {
+	if err := s.db.Get(&count, "SELECT COUNT(*) FROM schema_migrations WHERE version = '003_audit_generic'"); err != nil {
 		t.Fatalf("querying schema_migrations: %v", err)
 	}
 	if count != 0 {
-		t.Errorf("expected 002_execution_reason to be removed from schema_migrations after rollback, got count %d", count)
+		t.Errorf("expected 003_audit_generic to be removed from schema_migrations after rollback, got count %d", count)
+	}
+}
+
+func TestSQLiteStore_MigrationKeepsLegacyAuditUnclassified(t *testing.T) {
+	s := newTestSQLiteStore(t)
+	ctx := t.Context()
+	if err := RollbackLastMigration(ctx, s.db, "sqlite"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO audit_entries
+		(id, timestamp, method, path, username, status_code)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		uuid.New().String(), time.Now().UTC().Format(timeLayout), "GET", "/audit", "other-user", 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runMigrations(ctx, s.db, "sqlite"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListAuditEntries(ctx, AuditFilter{AllowedActions: []string{"get"}})
+	if err != nil || list.Total != 0 {
+		t.Fatalf("legacy unclassified audit visible after migration: %+v, error = %v", list, err)
 	}
 }
 

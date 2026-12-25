@@ -15,18 +15,20 @@ import (
 var ErrNotFound = errors.New("not found")
 
 type ExecutionFilter struct {
-	Status        *string
-	Action        *string
-	Target        *string
-	Operator      *string
-	Scope         *string
-	Type          *string
-	ApprovalState *string
-	DryRun        *bool
-	Force         *bool
-	Since         *time.Time
-	Limit         int
-	Offset        int
+	Status *string
+	Action *string
+	// AllowedActions restricts the list before counting/pagination; nil disables the restriction.
+	AllowedActions []string
+	Target         *string
+	Operator       *string
+	Scope          *string
+	Type           *string
+	ApprovalState  *string
+	DryRun         *bool
+	Force          *bool
+	Since          *time.Time
+	Limit          int
+	Offset         int
 }
 
 type ExecutionListResult struct {
@@ -50,14 +52,16 @@ type ExecutionCountStatusTotal struct {
 }
 
 type AuditFilter struct {
-	Action        *string
-	Target        *string
-	Operator      *string
-	Method        *string
-	ApprovalState *string
-	Since         *time.Time
-	Limit         int
-	Offset        int
+	Action *string
+	// AllowedActions restricts the list before counting/pagination; nil disables the restriction.
+	AllowedActions []string
+	Target         *string
+	Operator       *string
+	Method         *string
+	ApprovalState  *string
+	Since          *time.Time
+	Limit          int
+	Offset         int
 }
 
 type AuditListResult struct {

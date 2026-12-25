@@ -53,6 +53,11 @@ func NewActionAuthzMiddleware(catalog ActionCatalog, logger *logrus.Logger) *Act
 	}
 }
 
+// CanRunAction is the role policy shared by action routes and execution reads.
+func CanRunAction(role string, allowedRoles []string) bool {
+	return role != "" && slices.Contains(allowedRoles, role)
+}
+
 // CheckActionAccess is a chi MiddlewareFunc that enforces per-action role requirements.
 // Requests without an {action} URL param pass through (protected by upstream authn/authz).
 func (m *ActionAuthzMiddleware) CheckActionAccess(next http.Handler) http.Handler {
@@ -75,7 +80,7 @@ func (m *ActionAuthzMiddleware) CheckActionAccess(next http.Handler) http.Handle
 			return
 		}
 
-		if !slices.Contains(action.AllowedRoles, role) {
+		if !CanRunAction(role, action.AllowedRoles) {
 			m.logger.WithFields(logrus.Fields{
 				"action": actionName,
 				"role":   role,

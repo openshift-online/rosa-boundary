@@ -1,10 +1,11 @@
 terraform {
-  required_version = ">= 1.9"
+  required_version = ">= 1.11, < 2.0"
 
   required_providers {
     aws = {
+      # The plan role relies on metadata-only refresh for write-only secret versions.
       source  = "hashicorp/aws"
-      version = "~> 6.0"
+      version = "6.75.0"
     }
   }
 }

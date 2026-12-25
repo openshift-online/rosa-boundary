@@ -200,11 +200,15 @@ environment's identity. Supply them at plan/apply time as
 `TF_VAR_<name>` environment variables or with a var-file stored outside the
 repository.
 
-The client **secrets** are set as sensitive workspace variables directly on
-the `*-global` workspaces, which write them to Secrets Manager; regional ECS
-task definitions consume the secret by ARN and declare no secret variables.
-This keeps secrets out of the meta root's Terraform state and repository.
-Never put them in committed `terraform.auto.tfvars`.
+The client **secrets** are set as sensitive workspace variables directly on the
+`*-global` workspaces, which write them to Secrets Manager; regional ECS task
+definitions consume each JSON key by ARN and pin it to the current secret
+version ID from global state. A changed global version therefore changes the
+regional task definition and rolls the service after the global apply queues
+its regional runs. Terraform passes no secret values across state; the
+regional plan does not read the secret value. This keeps secret values out
+of the meta root's Terraform state and repository. Never put them in committed
+`terraform.auto.tfvars`.
 
 ---
 

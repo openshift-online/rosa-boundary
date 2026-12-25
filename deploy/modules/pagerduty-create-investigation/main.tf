@@ -145,8 +145,8 @@ resource "aws_lambda_function" "creator" {
 
   lifecycle {
     precondition {
-      condition     = var.powertools_layer_revision != null && contains(["us-east-1", "us-east-2", "us-west-2"], local.region)
-      error_message = "A qualified regional Python 3.14 Powertools layer is required."
+      condition     = var.powertools_layer_revision != null && (var.allow_additional_powertools_regions || contains(["us-east-1", "us-east-2", "us-west-2"], local.region))
+      error_message = "Set a qualified Python 3.14 x86_64 Powertools revision for the deployment region. Additional regions are only supported for development."
     }
   }
 

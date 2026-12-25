@@ -101,6 +101,8 @@ required_groups = ["ai-sd-sre"]
 # prod_oidc_client_id      = "rosa-boundary-sre"
 
 # Required for all Python 3.14 service Lambdas: set the approved layer revision for this region.
+# For dev outside us-east-1/us-west-2, verify the exact regional ARN as described in
+# docs/runbooks/personal-dev-bootstrap.md; do not reuse another region's pin blindly.
 # powertools_layer_revision = 44  # Example only; confirm approval before use.
 
 # Optional CloudWatch read grant for an external metrics collector.

@@ -16,7 +16,7 @@ dependencies = [
 localstack = [
     "aws-lambda-powertools[jwt,validation]==3.42.1",
     "pytest==9.2.0",
-    "boto3==1.45.2",
+    "boto3==1.45.3",
     "requests==2.34.2",
     "PyJWT==2.15.1",
     "defusedxml==0.7.1",

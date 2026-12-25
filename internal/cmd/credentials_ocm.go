@@ -10,7 +10,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/openshift-online/rosa-boundary/internal/auth"
 	awsclient "github.com/openshift-online/rosa-boundary/internal/aws"
 	"github.com/openshift-online/rosa-boundary/internal/config"
 	ocmcredentials "github.com/openshift-online/rosa-boundary/internal/credentials/ocm"
@@ -202,7 +201,7 @@ func maintainOCMForSession(ctx context.Context, ecs *awsclient.ECSClient, authRe
 		grant.Release()
 		return err
 	}
-	authorization := newRenewalAWS(cfg, authResult.Credentials, cfg.SRERoleARN, "rosa-boundary-session", authResult.IDToken, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
+	authorization := newRenewalAWS(cfg, authResult.Credentials, cfg.SRERoleARN, "rosa-boundary-session", authResult.IDToken, authOptions(cfg))
 	progress.phase(3, "Installing OCM credentials")
 	renewal, err := installAttachmentOCM(ctx, ecs, cfg.AWSRegion, authResult.Credentials, cfg.ClusterName, sessionID, setup, token, grant, a, authorization)
 	if err != nil {

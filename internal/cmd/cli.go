@@ -160,7 +160,7 @@ func commandPreRun(cmd *cobra.Command, args []string) (resultErr error) {
 	}
 	pkce := auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}
 	progress.phase(0, "Authenticating to Boundary")
-	idToken, creds, err := assumeRoleWithRetryOptions(cmd.Context(), pkce, cfg.AWSRegion, role, session, durationSeconds, false, auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
+	idToken, creds, err := assumeRoleWithRetryOptions(cmd.Context(), pkce, cfg.AWSRegion, role, session, durationSeconds, false, authOptions(cfg))
 	if err != nil {
 		return err
 	}
@@ -306,6 +306,7 @@ func buildLoginCommand() *cobra.Command {
 		return runLogin(cmd)
 	})
 	cmd.Flags().Bool("force", false, "Sign in again rather than reuse a valid session")
+	cmd.Flags().Bool("mint-offline-token", false, "Approve once and print an offline token for unattended use; store it as ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN")
 	return cmd
 }
 

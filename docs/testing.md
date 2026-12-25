@@ -360,6 +360,10 @@ writable `ARTIFACT_DIR`; it does not load `tests/localstack/.env`. For the
 locally to match its create-investigation-only check. The
 [Prow follow-up](https://github.com/openshift/release/pull/90171) switches the job
 to `make test-lambda`, which also runs ty and the other Lambda suites.
+`make test-lambda-ec2-fleet` runs the ECS-on-EC2 fleet controller suite on its
+own; `make test-lambda` runs all of them. These are mocked unit tests: they prove
+the controller's decisions given AWS's answers, not ASG scaling, AMI rotation
+or S3 Files mount behaviour, which need live verification.
 
 The remaining sections are acceptance checks for specific image changes. Skip
 them unless working on those changes.

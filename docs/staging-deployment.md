@@ -176,7 +176,7 @@ against the current staging deployment.
 | **Purpose** | Core infrastructure: ECS, EFS, Lambda, IAM, KMS, S3, CloudWatch |
 | **Variable sets** | `rosa-boundary-rosa-boundary-stage-default-aws-dynamic-creds` |
 
-The primary regional workload workspace. Deploys the ECS Fargate cluster, EFS filesystem, S3 audit bucket, Lambda functions (create-investigation, reap-tasks), regional IAM permission policies, KMS keys, CloudWatch log groups, EventBridge rules, and security groups. After the ownership handoff it looks up the shared IAM roles and OIDC providers managed by the account workspace.
+The primary regional workload workspace. Deploys the ECS Fargate cluster, EFS filesystem, S3 audit bucket, Lambda functions (create-investigation, reap-tasks, and the optional ec2-fleet controller), regional IAM permission policies, KMS keys, CloudWatch log groups, EventBridge rules, and security groups. After the ownership handoff it looks up the shared IAM roles and OIDC providers managed by the account workspace.
 
 The regional root retains resource-scoped IAM policies; shared roles, OIDC
 providers, the Bedrock budget, and model agreements were released to the account

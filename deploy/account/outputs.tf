@@ -40,3 +40,8 @@ output "github_actions_oidc_provider_arn" {
   description = "ARN of the account's GitHub Actions OIDC provider, whether this state created it or referenced an existing one, so consumers need not know which."
   value       = local.github_actions_provider_arn
 }
+
+output "ec2_node_instance_profile" {
+  description = "Instance profile for the regional ECS-on-EC2 session pool. Null while enable_ec2_session_pool_roles is false."
+  value       = module.shared_iam.ec2_node_instance_profile
+}

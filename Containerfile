@@ -22,7 +22,6 @@
 # Base image pinned by digest for reproducibility. Renovate updates this.
 ARG BASE_IMAGE=registry.access.redhat.com/ubi9/ubi@sha256:1e9f0ed9fceafb40878bc1705ff124aa150e3fed873f18c42cdc2dded319e0a8
 
-
 # Stage 1: tools-base
 # Shared build environment for all builder stages.
 FROM ${BASE_IMAGE} AS tools-base
@@ -52,7 +51,6 @@ RUN chmod +x /usr/local/bin/platform_convert /usr/local/bin/github_dl
 # The pinned base must actually support the requested target architecture.
 ARG TARGETARCH
 RUN test "$(platform_convert "@@PLATFORM@@" --amd64 --arm64)" = "${TARGETARCH}"
-
 
 # Stage 2: sre-tools
 # Exact, verified SRE releases. Keys and verification tooling never ship.
@@ -124,7 +122,6 @@ RUN --network=none python3 /usr/local/share/sre-tools/sre_tools.py aws \
 
 RUN python3 /usr/local/share/sre-tools/verify_sre_tools.py combine /opt/inventory /opt/tool-versions.json
 
-
 # Stage 3: claude-builder
 # Claude Code downloaded via github_dl with SHASUMS256.txt verification.
 FROM tools-base AS claude-builder
@@ -152,7 +149,6 @@ RUN --mount=type=secret,id=GITHUB_TOKEN \
 RUN mkdir --parents /opt/claude \
     && tar --extract --gzip --file ./claude-linux-*.tar.gz --directory=/opt/claude \
     && chmod +x /opt/claude/claude
-
 
 # Stage 4: opencode-builder
 # OpenCode downloaded via github_dl with SHA256SUMS verification.
@@ -188,7 +184,6 @@ RUN mkdir --parents /opt/opencode \
     && tar --extract --gzip --no-same-owner --no-same-permissions \
         --file ./opencode-linux-*.tar.gz --directory=/opt/opencode \
     && chmod 0755 /opt/opencode/opencode
-
 
 # Stage 5: codex-builder
 # OpenAI Codex CLI downloaded via github_dl with codex-package_SHA256SUMS
@@ -237,7 +232,6 @@ RUN mkdir --parents /opt/codex \
     && chmod 0755 /opt/codex/bin/* /opt/codex/codex-path/rg /opt/codex/codex-resources/bwrap \
     && ln --symbolic --no-target-directory bin/codex /opt/codex/codex
 
-
 # Stage 6: pi-builder
 # pi coding agent downloaded via github_dl with SHA256SUMS verification.
 FROM tools-base AS pi-builder
@@ -269,7 +263,6 @@ RUN mkdir --parents /opt/pi \
     && tar --extract --gzip --no-same-owner --no-same-permissions \
         --file ./pi-linux-*.tar.gz --directory=/opt/pi --strip-components=1 \
     && chmod 0755 /opt/pi/pi
-
 
 # Stage 7: search-builder
 # Pi uses fd and rg from PATH. Neither is available in the UBI9 repositories.
@@ -310,7 +303,6 @@ RUN arch="$(platform_convert "@@PLATFORM@@" --x86_64 --aarch64)" \
         "ripgrep-${RIPGREP_VERSION}-${arch}-unknown-linux-musl/rg" > /opt/search/rg \
     && chmod 0755 /opt/search/fd /opt/search/rg
 
-
 # Stage 8: tmux-builder
 # tmux is not in UBI9 repos (it's in RHEL 9 BaseOS, which requires a
 # subscription). Build from source against UBI9's libevent and ncurses.
@@ -350,7 +342,6 @@ RUN curl --silent --location --fail \
     && make install DESTDIR=/build/out \
     && strip --strip-all /build/out/usr/bin/tmux
 
-
 # Stage 9: rta-builder
 # Build only the CLI from the nested module in this exact source context.
 # The compiler, source and module cache never enter the final image.
@@ -380,7 +371,6 @@ RUN version="$(cat VERSION)" \
     && GOOS=linux GOARCH="${TARGETARCH}" go build -mod=readonly -trimpath \
         -ldflags="-s -w -X github.com/openshift-online/rosa-trusted-actions/internal/rta.Version=${version} -X github.com/openshift-online/rosa-trusted-actions/internal/rta.Commit=${RTA_COMMIT} -X github.com/openshift-online/rosa-trusted-actions/internal/rta.BuildDate=${RTA_BUILD_DATE}" \
         -o /out/rta ./cmd/rta
-
 
 # Stage 10: final
 # Production image. Only this stage ships.
@@ -495,6 +485,8 @@ RUN --network=none --mount=type=bind,source=.,target=/verify-context,ro \
         --rta-version-file /verify-src/components/trusted-actions/VERSION \
         --rta-commit "${RTA_COMMIT}" \
     && rm --recursive /verify-src
+
+RUN find /home/sre -mindepth 1 -delete
 
 # The entrypoint runs as root for privileged setup (alternatives --set, chown,
 # runuser). ECS Exec sessions drop to the sre user via the CLI's default

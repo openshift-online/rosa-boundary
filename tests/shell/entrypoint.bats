@@ -172,7 +172,10 @@ STUB
     [ "${lines[3]}" = "mkdir:--parents /home/sre/.kube" ]
     [ "${lines[4]}" = "chown:sre:sre /home/sre/.kube" ]
     [ "${lines[5]}" = "chmod:0700 /home/sre/.kube" ]
-    [ "${#lines[@]}" -eq 6 ]
+    [ "${lines[6]}" = "mkdir:--parents /home/sre/.cache" ]
+    [ "${lines[7]}" = "chown:sre:sre /home/sre/.cache" ]
+    [ "${lines[8]}" = "chmod:0700 /home/sre/.cache" ]
+    [ "${#lines[@]}" -eq 9 ]
 }
 
 @test "explicit and generated destinations use fresh attempts, exclusions and correlated reports" {
@@ -196,7 +199,7 @@ STUB
                 [[ $uri == s3://audit/cluster-test/inv-test/????????/"$TASK/attempts/$attempt/workspace/" ]]
             fi
             jq -e --arg t "$TASK" '.schema_version == 1 and .status == "unverified" and .task_id == $t and .investigation_id == "inv-test" and .transfer_rc == 0' "$REPORT"
-            [ "$(head -1 "$TRACE")" = "s3 sync /home/sre $uri --exclude .config/ocm/* --exclude .kube/* --no-follow-symlinks --quiet" ]
+            [ "$(head -1 "$TRACE")" = "s3 sync /home/sre $uri --exclude .config/ocm/* --exclude .kube/* --exclude .cache/* --no-follow-symlinks --quiet" ]
             [ "$(tail -1 "$TRACE")" = "s3 cp - ${uri%workspace/}report.json --content-type application/json --quiet" ]
             [ "$(wc -l <"$TRACE")" -eq 2 ]
         done

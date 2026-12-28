@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
-	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.19
+	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.20
 	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.67.2
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.2
 	github.com/aws/aws-sdk-go-v2/service/ec2 v1.356.1
@@ -24,7 +24,7 @@ require (
 	github.com/jmoiron/sqlx v1.4.0
 	github.com/oapi-codegen/oapi-codegen/v2 v2.9.0
 	github.com/oapi-codegen/runtime v1.10.0
-	github.com/onsi/gomega v1.46.0
+	github.com/onsi/gomega v1.47.2
 	github.com/openshift-online/ocm-cli v1.0.18
 	github.com/openshift-online/ocm-sdk-go v0.1.522
 	github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3

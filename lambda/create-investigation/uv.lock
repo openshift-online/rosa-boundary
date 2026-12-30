@@ -8,15 +8,15 @@ exclude-newer-span = "P7D"
 
 [[package]]
 name = "aws-lambda-powertools"
-version = "3.42.1"
+version = "3.42.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jmespath" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1e/3d/a8f48477d7a5cda6249fc407c732acd5b28efe1b5bb3578f902f6f293cbf/aws_lambda_powertools-3.42.1.tar.gz", hash = "sha256:b277b47738af3da87de44de67c6ad63061f123b2d1235bf93a1afa6ac530337a", size = 850892, upload-time = "2026-12-16T13:41:07.765Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/48/9a/5cd3a0c28f88c6dea8599f827911a6cdd60bae1b9d56a2562cd2b99be7cf/aws_lambda_powertools-3.42.2.tar.gz", hash = "sha256:2594d79e9dfc343cf993b1ae65f60bc5491790d4121a20a9bc0cba9e036cb22c", size = 854542, upload-time = "2026-12-23T09:25:45.272Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/c0/7fa2adbd7cfda11cb2f53b3492f38c240291f165fba2772e5a27b7f9f385/aws_lambda_powertools-3.42.1-py3-none-any.whl", hash = "sha256:a6c625329d8e3cc01b83b2971e04c043ccbe5db8b687917283836229cc313c12", size = 1028858, upload-time = "2026-12-16T13:41:05.982Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/37/6cc199f7d7a3de6e768ac867b47b999632160434b964c7cb646ad6a7de08/aws_lambda_powertools-3.42.2-py3-none-any.whl", hash = "sha256:11cca1f954ca502fea57aaeaed6121139daa95207529693b2f9a42c04fba4a01", size = 1032780, upload-time = "2026-12-23T09:25:43.063Z" },
 ]
 
 [package.optional-dependencies]
@@ -240,13 +240,13 @@ typecheck = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aws-lambda-powertools", extras = ["jwt"], specifier = "==3.42.1" },
+    { name = "aws-lambda-powertools", extras = ["jwt"], specifier = "==3.42.2" },
     { name = "boto3", specifier = ">=1.43.118" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "aws-lambda-powertools", extras = ["validation"], specifier = "==3.42.1" },
+    { name = "aws-lambda-powertools", extras = ["validation"], specifier = "==3.42.2" },
     { name = "cryptography", specifier = ">=50.0.2" },
     { name = "moto", extras = ["ecs", "efs", "iam", "kms", "s3", "sts"], specifier = ">=5.2.4" },
     { name = "pyjwt", specifier = ">=2.15.1" },

@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.21
 	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.67.3
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.3
-	github.com/aws/aws-sdk-go-v2/service/ec2 v1.357.0
+	github.com/aws/aws-sdk-go-v2/service/ec2 v1.358.0
 	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing v1.44.3
 	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2 v1.68.3
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.76.2
@@ -24,9 +24,9 @@ require (
 	github.com/jmoiron/sqlx v1.4.0
 	github.com/oapi-codegen/oapi-codegen/v2 v2.9.0
 	github.com/oapi-codegen/runtime v1.10.0
-	github.com/onsi/gomega v1.47.3
+	github.com/onsi/gomega v1.47.4
 	github.com/openshift-online/ocm-cli v1.0.18
-	github.com/openshift-online/ocm-sdk-go v0.1.522
+	github.com/openshift-online/ocm-sdk-go v0.1.523
 	github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3
 	github.com/openshift/backplane-cli v1.1.1
 	github.com/sirupsen/logrus v1.10.2
@@ -113,8 +113,8 @@ require (
 	github.com/oasdiff/yaml v0.1.3 // indirect
 	github.com/oasdiff/yaml3 v0.0.16 // indirect
 	github.com/olekukonko/tablewriter v0.0.5 // indirect
-	github.com/openshift-online/ocm-api-model/clientapi v0.0.474 // indirect
-	github.com/openshift-online/ocm-api-model/model v0.0.474 // indirect
+	github.com/openshift-online/ocm-api-model/clientapi v0.0.476 // indirect
+	github.com/openshift-online/ocm-api-model/model v0.0.476 // indirect
 	github.com/openshift-online/ocm-common v0.0.50 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/peterbourgon/diskv/v3 v3.0.1 // indirect

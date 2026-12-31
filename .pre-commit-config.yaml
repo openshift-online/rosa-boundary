@@ -11,7 +11,7 @@ repos:
         name: Type-check Python Lambdas
         entry: make typecheck-lambda
         language: system
-        files: ^(lambda/|Makefile$|\.pre-commit-config\.yaml$)
+        files: ^(lambda/|components/seed-context/|Makefile$|\.pre-commit-config\.yaml$)
         pass_filenames: false
       - id: boundary-cli-sast
         name: Boundary CLI source scan (gosec)

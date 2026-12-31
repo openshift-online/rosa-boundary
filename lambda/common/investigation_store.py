@@ -14,6 +14,8 @@ from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
+import boto3
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 import boundary_observability as observability
@@ -160,8 +162,30 @@ def find_existing_access_point(efs, efs_filesystem_id: str, cluster_id: str, inv
     raise HandoverFailedError('Investigation access point is not ready; retry', status_code=503)
 
 
+def _dispatch_seed_context(cluster_id: str, investigation_id: str, access_point_id: str) -> None:
+    """Queue optional context collection without retrying or blocking admission on failure."""
+    function_name = os.environ.get('SEED_CONTEXT_FUNCTION_NAME')
+    if not function_name:
+        return
+    try:
+        client = boto3.client('lambda', config=Config(
+            connect_timeout=1, read_timeout=1, retries={'total_max_attempts': 1}))
+        client.invoke(
+            FunctionName=function_name,
+            InvocationType='Event',
+            Payload=json.dumps({
+                'cluster_id': cluster_id,
+                'investigation_id': investigation_id,
+                'access_point_id': access_point_id,
+            }).encode(),
+        )
+    except Exception:
+        with suppress(Exception):
+            logger.warning('Failed to dispatch investigation context seeding')
+
+
 def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, investigation_id, provenance,
-                                      on_created=None):
+                                      on_created=None, *, seed_context=True):
     """Use the same EFS client token from both entrypoints, then verify the result.
 
     The token is not a cross-entrypoint lock. Do not delete the AP on failure:
@@ -169,6 +193,7 @@ def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, invest
     best-effort observer runs after successful creation, before readiness checks.
     """
     key = json.dumps([efs_filesystem_id, cluster_id, investigation_id], separators=(',', ':'))
+    created_at = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
     try:
         ap_response = efs.create_access_point(
             FileSystemId=efs_filesystem_id,
@@ -192,7 +217,7 @@ def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, invest
                 {'Key': 'InvestigationID', 'Value': investigation_id},
                 *({'Key': key, 'Value': value} for key, value in provenance.items()),
                 {'Key': 'ManagedBy', 'Value': MANAGED_BY_LAMBDA},
-                {'Key': 'CreatedAt', 'Value': datetime.utcnow().isoformat() + 'Z'}
+                {'Key': 'CreatedAt', 'Value': created_at}
             ]
         )
         expected_id = ap_response['AccessPointId']
@@ -210,4 +235,11 @@ def create_investigation_access_point(efs, efs_filesystem_id, cluster_id, invest
         if not expected_id:
             raise HandoverFailedError('Investigation access point creation in progress; retry', status_code=503) from error
 
-    return find_existing_access_point(efs, efs_filesystem_id, cluster_id, investigation_id, expected_id)
+        seed_context = False
+
+    # Wait for availability before dispatch. EFS may return another creator's
+    # AP for the same token; preserve the winner's seeding decision.
+    point = find_existing_access_point(efs, efs_filesystem_id, cluster_id, investigation_id, expected_id)
+    if seed_context and point and {'Key': 'CreatedAt', 'Value': created_at} in point.get('Tags', []):
+        _dispatch_seed_context(cluster_id, investigation_id, expected_id)
+    return point

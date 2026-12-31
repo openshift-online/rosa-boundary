@@ -35,6 +35,14 @@ resource "aws_security_group" "efs" {
     security_groups = [aws_security_group.reaper_lambda.id]
   }
 
+  ingress {
+    description     = "NFS from seed-context Lambda"
+    from_port       = 2049
+    to_port         = 2049
+    protocol        = "tcp"
+    security_groups = [aws_security_group.seed_context.id]
+  }
+
   tags = merge(local.common_tags, {
     Name = "${var.project}-${var.stage}-efs-sg"
   })
@@ -145,7 +153,17 @@ resource "aws_efs_file_system_policy" "sre_home" {
             "elasticfilesystem:AccessPointArn" = aws_efs_access_point.reaper.arn
           }
         }
-      }
+      },
+      merge(local.seed_context_mount, {
+        Sid       = "AllowSeedContextViaDedicatedAccessPoint"
+        Principal = { AWS = aws_iam_role.seed_context.arn }
+      }),
+      merge(local.seed_context_mount, {
+        Sid       = "DenyWorkloadUseOfSeedContextAccessPoint"
+        Effect    = "Deny"
+        Principal = { AWS = data.aws_iam_role.task.arn }
+        Condition = { StringEquals = local.seed_context_mount.Condition.StringEquals }
+      }),
     ]
   })
 }

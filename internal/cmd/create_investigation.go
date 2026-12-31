@@ -19,6 +19,14 @@ var (
 	createOutputFormat    string
 )
 
+func investigationRequest(cmd *cobra.Command, clusterID, investigationID string) lambda.InvestigationRequest {
+	return lambda.InvestigationRequest{
+		ClusterID:       clusterID,
+		InvestigationID: investigationID,
+		NoSeedContext:   flagBool(cmd, "no-seed-context"),
+	}
+}
+
 func runCreateInvestigation(cmd *cobra.Command, args []string) (resultErr error) {
 	switch createOutputFormat {
 	case "text", "json":
@@ -44,10 +52,7 @@ func runCreateInvestigation(cmd *cobra.Command, args []string) (resultErr error)
 
 	invokerCredProvider := awsclient.StaticCredentialsProvider(authRes.Credentials)
 	lambdaClient := lambda.New(cfg.LambdaFunctionName, cfg.AWSRegion, invokerCredProvider)
-	lambdaResp, err := lambdaClient.CreateInvestigationOnly(cmd.Context(), authRes.IDToken, lambda.InvestigationRequest{
-		ClusterID:       clusterID,
-		InvestigationID: investigationID,
-	})
+	lambdaResp, err := lambdaClient.CreateInvestigationOnly(cmd.Context(), authRes.IDToken, investigationRequest(cmd, clusterID, investigationID))
 	if err != nil {
 		return fmt.Errorf("lambda call failed (outcome may be unknown for %s/%s; inspect with rosa-boundary --profile %q investigation list --cluster-id %q --region %q before retrying): %w", clusterID, investigationID, selectedProfile, clusterID, cfg.AWSRegion, err)
 	}

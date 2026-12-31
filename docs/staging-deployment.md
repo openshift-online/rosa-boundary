@@ -109,6 +109,15 @@ separately in the meta-workspace.
 
 > **Fork PRs do not trigger speculative plans.** HCP Terraform only runs plans for PRs from branches on the connected repository (`openshift-online/rosa-boundary`), not from forks. External contributors must have their changes pushed to an upstream branch for speculative plans to run.
 
+### Context seeder updates
+
+The regional workspace packages `components/seed-context/handler.py` from
+outside `deploy/regional/`. For handler-only changes, check for a run at the
+expected commit in each target regional workspace. If path filters skipped it,
+queue a manual HCP plan for that revision and verify the `seed_context` Lambda
+source hash changes. Follow the same approval and rollout gates as other
+regional changes. No container build is required.
+
 ### Container Image Updates
 
 For ECS, verify the Konflux build, released Quay image and commit SHA. Update `container_image` in the intended Git-managed workspace declarations, review the meta-workspace and downstream regional plans, then verify the deployed task definition and runtime. A release alone does not deploy an image.

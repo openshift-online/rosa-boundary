@@ -320,6 +320,7 @@ func buildInvestigationCommand() *cobra.Command {
 		return runCreateInvestigation(cmd, nil)
 	})
 	create.Flags().String("investigation-id", "", "Requested investigation ID")
+	create.Flags().Bool("no-seed-context", false, "Skip context seeding for a new investigation (no effect on resume)")
 	deploymentFlags(create, false, false)
 	list := commandLeaf("list", "List investigation workspaces, including idle ones", cobra.NoArgs, func(cmd *cobra.Command, args []string) error {
 		listInvClusterID, listInvOutputFormat = flagString(cmd, "cluster-id"), flagString(cmd, "output")
@@ -389,6 +390,7 @@ func buildSessionCommand() *cobra.Command {
 		return runStartSession(cmd, nil)
 	})
 	start.Flags().String("investigation-id", "", "Investigation to use (generated if omitted)")
+	start.Flags().Bool("no-seed-context", false, "Skip context seeding for a new investigation (no effect on resume)")
 	start.Flags().Duration("session-timeout", time.Hour, "Age at which a shell-less session is eligible for reaping (maximum 8h; at 8h even an attached shell is eligible)")
 	start.Flags().Bool("no-connect", false, "Do not join the session after it starts (connecting is the default)")
 	start.Flags().Bool("no-wait", false, "Return without waiting for RUNNING; skip connecting and OCM credential injection")

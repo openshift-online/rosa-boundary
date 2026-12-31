@@ -20,6 +20,15 @@ locals {
   region     = data.aws_region.current.region
   partition  = data.aws_partition.current.partition
   lambda_dir = "${path.module}/../../../lambda"
+  seed_context_permissions = var.seed_context_function_arn == null ? [] : [{
+    Sid      = "InvokeSeedContext"
+    Effect   = "Allow"
+    Action   = "lambda:InvokeFunction"
+    Resource = var.seed_context_function_arn
+  }]
+  seed_context_environment = var.seed_context_function_arn == null ? {} : {
+    SEED_CONTEXT_FUNCTION_NAME = var.seed_context_function_arn
+  }
   investigation_tags = {
     "aws:RequestTag/BoundaryResource" = "investigation"
     "aws:RequestTag/ManagedBy"        = "rosa-boundary-lambda"
@@ -61,7 +70,7 @@ resource "aws_iam_role_policy" "creator" {
   role = aws_iam_role.creator.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Sid      = "DescribeAccessPoints"
         Effect   = "Allow"
@@ -104,7 +113,7 @@ resource "aws_iam_role_policy" "creator" {
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "arn:${local.partition}:logs:${local.region}:${var.account_id}:log-group:${aws_cloudwatch_log_group.creator.name}:log-stream:*"
       },
-    ]
+    ], local.seed_context_permissions)
   })
 }
 
@@ -151,12 +160,12 @@ resource "aws_lambda_function" "creator" {
   }
 
   environment {
-    variables = {
+    variables = merge({
       EFS_FILESYSTEM_ID          = split("/", var.filesystem_arn)[1]
       S3_AUDIT_BUCKET            = split(":", var.audit_bucket_arn)[5]
       AWS_ACCOUNT_ID             = var.account_id
       INVESTIGATION_EXPIRY_HOURS = tostring(var.investigation_expiry_hours)
-    }
+    }, local.seed_context_environment)
   }
 
   depends_on = [aws_iam_role_policy.creator]

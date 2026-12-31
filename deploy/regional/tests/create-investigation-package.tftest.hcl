@@ -80,6 +80,22 @@ run "zip" {
   }
   assert {
     condition = (
+      aws_lambda_function.seed_context.timeout == 30 &&
+      aws_lambda_function.seed_context.package_type == "Zip" &&
+      aws_lambda_function.seed_context.handler == "handler.lambda_handler" &&
+      aws_lambda_function.seed_context.runtime == "python3.14" &&
+      aws_lambda_function.seed_context.layers == aws_lambda_function.create_investigation.layers &&
+      aws_lambda_function.seed_context.filename == data.archive_file.seed_context.output_path &&
+      aws_lambda_function.seed_context.source_code_hash == data.archive_file.seed_context.output_base64sha256 &&
+      { for member in data.archive_file.seed_context.source : member.filename => member.content } == {
+        "handler.py"                = file("${path.module}/../../components/seed-context/handler.py")
+        "boundary_observability.py" = file("${path.module}/../../lambda/common/boundary_observability.py")
+      }
+    )
+    error_message = "Seed-context requires its own 30s ZIP with shared observability and the creator's Powertools layer."
+  }
+  assert {
+    condition = (
       aws_lambda_function.create_investigation.package_type == "Zip" &&
       aws_lambda_function.create_investigation.layers == tolist(["arn:aws:lambda:us-east-1:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:7"]) &&
       one(aws_lambda_function.create_investigation.architectures) == "x86_64" &&

@@ -11,7 +11,7 @@ variables {
   legacy_policy_region = "us-east-1"
   container_image      = "example.com/rosa-boundary:test"
   vpc_id               = "vpc-00000000000000000"
-  subnet_ids           = ["subnet-00000000000000000"]
+  subnet_ids           = ["subnet-00000000000000000", "subnet-11111111111111111"]
   keycloak_issuer_url  = "https://auth.example.com/realms/test"
   required_groups      = ["test-sre"]
 }

@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 LAMBDA = ROOT / 'lambda'
 MODULES = {
+    'seed-context': {'handler'},
     'create-investigation': {'handler', 'investigation_store', 'close_requests'},
     'pagerduty-create-investigation': {'handler', 'investigation_store'},
     'pagerduty-intake': {'handler'},
@@ -29,11 +30,12 @@ def test_zip_sources_and_imports(service):
     entries += re.findall(r'"([^"]+\.py)"\s*=\s*"([^"]+)"', archive)
     expected = MODULES[service] | {'boundary_observability'}
     assert sorted(name for name, _ in entries) == sorted(f'{module}.py' for module in expected)
-    assert (LAMBDA / service / 'boundary_observability.py').samefile(LAMBDA / 'common/boundary_observability.py')
+    source_dir = (ROOT / 'components' if service == 'seed-context' else LAMBDA) / service
+    assert (source_dir / 'boundary_observability.py').samefile(LAMBDA / 'common/boundary_observability.py')
     for name, source in entries:
         path = Path(source.replace('${path.module}', str(tf.parent)).replace('${local.lambda_dir}', str(LAMBDA)))
-        directory = 'common' if name in {'boundary_observability.py', 'investigation_store.py'} else service
-        assert path.samefile(LAMBDA / directory / name)
+        directory = LAMBDA / 'common' if name in {'boundary_observability.py', 'investigation_store.py'} else source_dir
+        assert path.samefile(directory / name)
         imports = set()
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):

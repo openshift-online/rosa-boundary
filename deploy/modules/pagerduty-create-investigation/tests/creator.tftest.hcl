@@ -18,6 +18,27 @@ variables {
   investigation_expiry_hours = 120
 }
 
+run "regional_context_seeding" {
+  command = plan
+
+  variables {
+    seed_context_function_arn = "arn:aws:lambda:us-east-2:123456789012:function:boundary-dev-seed-context"
+  }
+
+  assert {
+    condition     = aws_lambda_function.creator.environment[0].variables["SEED_CONTEXT_FUNCTION_NAME"] == var.seed_context_function_arn
+    error_message = "The creator must dispatch to the configured regional seeder."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(aws_iam_role_policy.creator.policy).Statement : statement.Resource
+      if statement.Effect == "Allow" && contains(flatten([statement.Action]), "lambda:InvokeFunction")
+    ]) == var.seed_context_function_arn
+    error_message = "Only the configured seed function may be invoked."
+  }
+}
+
 run "private_investigation_creator" {
   command = plan
 

@@ -147,6 +147,18 @@ Use `investigation list` to find its ID, then pass the same cluster and
 investigation IDs to `session create` when a task is needed. The workspace can
 also outlive a stopped task and be reused by a later session.
 
+### Investigation context
+
+When Boundary creates a new investigation, it starts a background Lambda even
+if no session starts. Check `~/context/INDEX.md` in the workspace. It lists
+`cluster.json`, which records the supplied cluster ID and UTC capture time,
+not a live cluster lookup. These files are part of the audited workspace.
+
+Use `--no-seed-context` with `investigation create` or `session create` to
+skip seeding a new investigation. Reusing an investigation never reseeds it.
+The Lambda has a 30-second timeout. Sessions don't wait for it, and missing
+context doesn't block an investigation.
+
 ## Phase 4: Connect to Container
 
 ```bash

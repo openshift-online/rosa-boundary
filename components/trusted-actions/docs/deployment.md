@@ -215,7 +215,7 @@ the RDS CA bundle baked into the image at `/etc/ssl/certs/rds-global-bundle.pem`
 | Principal | What it holds |
 |---|---|
 | `APP_NAME-task-REGION` (regional task role) | Runtime grants (application/audit S3 data, read-only access to the regional config object, CloudWatch, ECS Exec) plus an inline `rds-db:connect` policy scoped to `dbuser:<this cluster's resource ID>/trusted_actions_app` only — structural cross-region isolation |
-| `APP_NAME-db-bootstrap-orchestrator-REGION` (Lambda role) | Runtime grants (logs, VPC networking) plus the sole read of this cluster's exact master-secret ARN and the bootstrap lock table; nothing else |
+| `APP_NAME-db-bootstrap-orchestrator-REGION` (Lambda role) | Runtime grants (logs and VPC ENIs), exact master-secret access, and bootstrap-lock operations; no broad database or ECS permissions |
 | `trusted_actions` (Aurora master user) | Password fully RDS-managed (`manage_master_user_password = true`): RDS creates the secret, rotates it every 7 days, and deletes it with the cluster. Reserved for bootstrap and break-glass |
 | `trusted_actions_app` (application user) | Created by the bootstrap; owns the database and schema, holds `rds_iam` and `CREATEDB` |
 
@@ -254,132 +254,115 @@ is deliberately **no `db_password` variable**.
 ### `db_bootstrap_enabled` and the bootstrap gate
 
 For a new PostgreSQL region or an SQLite-to-PostgreSQL cutover, set
-`enable_aurora = true`, pin `db_engine_version` and `db_instance_class`, and
-provide `db_bootstrap_lambda_image` from that account and region's ECR
-repository. Production should also set `db_deletion_protection = true` and
-`db_skip_final_snapshot = false`. Set `hcp_apply_role_arn` to the regional
-workspace's dynamic-credential apply role so HCP can invoke the bootstrap
-Lambda. Keep `db_bootstrap_desired_count` at the steady-state service count
-(currently 2) unless intentionally holding a new service at zero.
+`enable_aurora = true`, pin a region-supported `db_engine_version` and
+`db_instance_class`, and set `hcp_apply_role_arn` to the regional workspace's
+dynamic-credential apply role so HCP can invoke the bootstrap Lambda.
+The Python function connects directly to Aurora through its VPC attachment;
+no database-class change is required. Production should also set
+`db_deletion_protection = true` and `db_skip_final_snapshot = false.
+Keep `db_bootstrap_desired_count` at the steady-state service count (currently
+2) unless intentionally holding a new service at zero.
 
 The **first apply must have `db_bootstrap_enabled = true`**: it creates the
 application database role and transfers schema ownership before the service
-starts. Keep the gate enabled until that invocation succeeds; disabling it is
-a separate follow-up change and apply. Then set it to `false` so the
-one-shot invocation is removed while the Lambda, lock table, and database
-remain. The bootstrap SQL is idempotent, so a deliberate rerun is safe.
+starts. Terraform packages the Python handler plus the canonical bootstrap SQL
+files into a Lambda ZIP and uploads it directly to the function; no ECR image
+or per-account image push is involved. Keep the gate enabled until that
+invocation succeeds; disabling it is a separate follow-up apply. Then set it
+to `false` so the one-shot invocation resource is removed while the Lambda,
+lock table, and database remain. The bootstrap SQL is idempotent, so a
+deliberate rerun is safe.
 
 An Aurora enablement is not a SQLite data migration. The regional root removes
 the EC2/EBS SQLite resources and creates a new Aurora cluster; Terraform does
 not copy SQLite records. Review the regional plan and arrange any required
 data export/import and service cutover before applying.
 
-### Lambda image delivery: quay → ECR
+### AWS-managed Python Lambda package
 
-AWS Lambda can pull container images only from ECR in the function's own
-account and region. The Konflux pipeline
-(`.tekton/rosa-trusted-actions-lambda-push.yaml`) publishes to
-`quay.io/redhat-user-workloads/rosa-tenant/rosa-trusted-actions-lambda`; an
-approved release pushes the image into the account's ECR:
+Boundary's regional Terraform roots already use AWS-managed Python runtimes
+with ZIP artifacts, but they package first-party Python files and rely on
+runtime-provided boto3 plus an AWS Powertools layer. Trusted Actions follows
+the same `archive_file` / `aws_lambda_function` deployment pattern with
+Python 3.13, but its direct Aurora PostgreSQL connection also needs a driver.
+Terraform packages `handler.py`, the canonical SQL files, the RDS CA bundle,
+and the pinned pure-Python requirements into the ZIP. `source_code_hash`
+updates Lambda code when any packaged file changes.
 
-- **us-east-1:** stage release destination is
-  `150100906299.dkr.ecr.us-east-1.amazonaws.com/rosa-trusted-actions/rosa-trusted-actions-lambda`;
-  production uses the corresponding repository in account `514903006123`.
-- **Other regions:** images arrive through ECR cross-region replication. The
-  regional repository and replication rule must exist before the release;
-  replication is asynchronous and does not backfill earlier images.
+The handler uses boto3 for Secrets Manager and DynamoDB, and pg8000 for the
+database protocol. It fetches the RDS-managed master secret at invocation time,
+uses its credentials only in process memory, and connects to the private
+cluster over TLS with hostname verification using the RDS global CA bundle.
+The function is VPC-attached to the existing application security group;
+the role needs the Lambda VPC ENI policy and has no RDS Data API or
+`rds-db:connect` permissions. The invocation event and Lambda response carry
+identifiers and connection coordinates only, never a password or DSN.
 
-Pin `db_bootstrap_lambda_image` to an ECR image by its immutable `@sha256`
-digest. Do not use a tag, a Quay URI, or a temporary pull-request image.
-Verify the exact digest in the function's account and region before planning:
+`cmd/db-bootstrap-orchestrator/requirements.txt` pins pg8000 and its
+transitive dependencies. Terraform uses `terraform_data` to run
+`package-lambda.sh` during apply only when the package inputs change. The script installs dependencies with `pip --no-deps`, fetches AWS's current RDS
+global CA bundle over HTTPS, and creates the ZIP in an ignored `.terraform/`
+build directory. Neither generated dependencies, the CA bundle, nor the archive
+are committed. The HCP Terraform apply worker must provide Python 3, pip, PyPI
+egress, and HTTPS egress to AWS's RDS truststore when the function is first
+created or its package inputs change. The package rebuild downloads and validates
+the currently published bundle; a no-op apply does not refresh the CA bundle.
 
-```bash
-aws ecr describe-images \
-  --repository-name rosa-trusted-actions/rosa-trusted-actions-lambda \
-  --image-ids imageDigest=sha256:<digest> \
-  --region <region>
-```
+The previous image-build and ECR replication pipelines are not used for this
+function. Existing Trusted Actions ECR repositories and lifecycle policies are
+detached from Terraform state without deletion to preserve possible rollback
+artifacts; remove them only after the rollout and rollback window are reviewed.
 
-Konflux pull-request images are configured to expire after **5 days**
-(`image-expires-after: 5d` in
-`.tekton/rosa-trusted-actions-lambda-pull-request.yaml`). Do not build a
-production apply around an `on-pr-*` image. Treat any supplied time-limited
-ECR image as urgent: merge and apply promptly; if it expires, use a newly
-approved release and update the Git-managed pin before applying. ECR's
-repository lifecycle policy retains a bounded number of tagged images; it is
-not a guarantee that a particular time-limited tag will remain available.
+The gate is off by default (`db_bootstrap_enabled = false`). Two applies are
+the normal workflow:
 
-The bootstrap (`terraform/regional/bootstrap.tf`) applies the idempotent
-bootstrap SQL directly from the **db-bootstrap-orchestrator Lambda**
-(`cmd/db-bootstrap-orchestrator`), invoked from Terraform through
-`aws_lambda_invocation`: it creates `trusted_actions_app`, grants it
-`rds_iam` and `CREATEDB`, and transfers database/schema ownership. The SQL
-is idempotent — re-running is a no-op. The SQL runs inside the Lambda
-because Terraform's only synchronous, error-propagating call into the
-account is `aws_lambda_invocation` (there is no native one-off-job
-resource, and an apply machine cannot be assumed to have the AWS CLI);
-the function runs in-account with a least-privilege role. It fetches the
-RDS-managed master secret itself (the sole reader of that exact ARN),
-composes the master DSN in Go, and connects
-to Aurora through its VPC attachment with `sslmode=verify-full`. The secret
-never passes through Terraform, the invocation payload, or any log: it
-exists only in the function's memory for one connection.
+1. **Bootstrap apply.** Set `db_bootstrap_enabled = true`. The apply invokes
+   the Lambda, which applies the bootstrap SQL and fails loudly on any error.
+   While the gate is on, the ECS service's desired count is
+   `db_bootstrap_desired_count`; a fresh deployment can hold at zero tasks
+   until the bootstrap is verified by setting that variable to `0`.
+2. **Steady state.** Set `db_bootstrap_enabled = false`. The service returns
+   to `service_desired_count` and no invocation resource exists.
 
-The gate is off by default (`db_bootstrap_enabled = false`). Two applies
-are the normal workflow:
+The invocation triggers (cluster resource ID, username, database name, and
+Python package hash) deliberately exclude the master-secret ARN so RDS's
+seven-day rotation never re-triggers a bootstrap run. The handler fetches the
+current managed secret on each invocation. A **rebuilt database** produces a
+new cluster resource ID, which changes the trigger and re-runs bootstrap
+before the service can start against the rebuilt cluster.
 
-1. **Bootstrap apply.** Set `db_bootstrap_enabled = true` (and
-   `db_bootstrap_lambda_image` to the pipeline-published orchestrator
-   digest). The apply invokes the Lambda, which applies the bootstrap SQL
-   and fails loudly on any error. While the gate is on, the ECS
-   service's desired count is `db_bootstrap_desired_count` and the service
-   depends on the successful invocation — a fresh deployment can hold at
-   zero tasks until the bootstrap is verified by setting that variable to
-   0.
-2. **Steady state.** Set `db_bootstrap_enabled = false`. The service
-   returns to `service_desired_count` and no invocation resource exists.
+**Migration for an existing deployment:** `db_bootstrap_desired_count` defaults
+to the steady-state count, so enabling the gate does not stop a running service.
+Only set it to `0` when a fresh deployment must stay down until bootstrap is
+verified.
 
-The invocation's triggers (cluster resource ID, username, db name, image)
-deliberately exclude the master-secret ARN so RDS's 7-day rotation never
-re-triggers a bootstrap run. A post-rotation bootstrap run succeeds anyway
-— the function reads the current secret value and every statement is
-idempotent. A **rebuilt database** produces a new cluster resource ID,
-which changes the trigger and re-runs the bootstrap before the service can
-start against the rebuilt cluster.
+**Concurrency and recovery.** The Lambda holds a single-run lock (conditional
+DynamoDB `PutItem` in `APP_NAME-db-bootstrap-locks-REGION`, TTL one hour) so
+retried or interrupted applies cannot run overlapping bootstraps. Confirmed
+success or SQL/API errors release the lock. A hard Lambda timeout or
+termination leaves the lock held; another apply fails until the one-hour
+lease expires. After expiry, the next invocation can replace the stale item
+without waiting for DynamoDB's asynchronous TTL deletion. Resolve it earlier
+with the operator runbook in
+`cmd/db-bootstrap-orchestrator/README.md`: check CloudWatch logs, delete the
+lock item, then re-apply.
 
-**Migration for an existing deployment:** the defaults preserve a running
-service. `db_bootstrap_desired_count` defaults to the steady-state count,
-so flipping `db_bootstrap_enabled` to `true` does not stop the service; the
-bootstrap simply runs during the apply. Only set
-`db_bootstrap_desired_count = 0` when you want a fresh deployment held at
-zero until the bootstrap is verified.
+**Rollback.** To roll back the gate, set `db_bootstrap_enabled = false` and
+apply: the invocation resource is destroyed (the lock table and Lambda remain
+inert) and the service returns to `service_desired_count`. The database keeps
+whatever the last successful idempotent bootstrap applied. Roll back handler
+code by reverting the source change and applying Terraform; the package hash
+updates the function code. The old ECR images remain available during the
+rollback review, but reverting to an image-based function requires restoring
+the prior image configuration as well.
 
-**Concurrency and recovery.** The Lambda holds a single-run lock (a
-conditional DynamoDB `PutItem` in `APP_NAME-db-bootstrap-locks-REGION`,
-TTL 1 hour) so retried or interrupted applies cannot run overlapping
-bootstraps. Confirmed outcomes release the lock automatically. An
-uncertain outcome — the invocation timed out mid-run, or the Lambda
-itself died — leaves the lock held so the next apply fails loudly instead
-of running concurrently. Resolve it with the operator runbook in
-`cmd/db-bootstrap-orchestrator/README.md`: check the function's logs,
-delete the lock item, re-apply.
-
-**Rollback.** To roll back the gate itself, set `db_bootstrap_enabled =
-false` and apply: the invocation resource is destroyed (the lock table and
-Lambda remain — they are inert without an invocation) and the service
-returns to `service_desired_count`. The database keeps whatever the last
-successful bootstrap applied; there is nothing to undo, the SQL is
-idempotent. Rolling back the orchestrator code means setting
-`db_bootstrap_lambda_image` back to the previous immutable ECR reference.
-
-**HCP Terraform.** Git-managed `db_bootstrap_enabled`,
-`db_bootstrap_lambda_image`, and `db_bootstrap_desired_count` are set on each
-regional workspace through a PR, never the HCP UI. The image is required in
-every apply while `enable_aurora = true`, even when the gate is off, because
-Terraform always manages the Lambda function. HCP applies need
-`lambda:InvokeFunction` permission; set `hcp_apply_role_arn` to that regional
-workspace's dynamic-credential role. Keep the first PostgreSQL apply gated on
-the bootstrap, then make disabling it a separate follow-up after success.
+**HCP Terraform.** `db_bootstrap_enabled` and `db_bootstrap_desired_count`
+are Git-managed regional variables set through a PR, never the HCP UI. The
+function code and tracked Python dependencies are packaged from the checked-out
+source in the regional root. HCP applies need `lambda:InvokeFunction`
+permission; set `hcp_apply_role_arn` to that regional workspace's
+dynamic-credential role. Keep the first PostgreSQL apply gated on bootstrap,
+then disable it in a separate apply after success.
 
 ### Break-glass runbook
 
@@ -658,30 +641,25 @@ For a read-only pod list, send `resource=pods`, `namespace=openshift-monitoring`
    to that same global workspace.
 
 4. For PostgreSQL, set `enable_aurora = true`, a region-supported pinned
-   `db_engine_version`, `db_instance_class`, and an ECR digest in
-   `db_bootstrap_lambda_image` using `@sha256:<digest>` syntax. Set
-   `hcp_apply_role_arn` to the HCP dynamic-credential role for that workspace.
-   Set the bootstrap gate to `true` for its first apply and disable it only in
-   a later PR after the invocation succeeds. For production, also enable
-   deletion protection and require a final snapshot.
+   `db_engine_version`, and `db_instance_class`. The regional root packages
+   the Python handler, pg8000 dependency, and RDS CA bundle automatically;
+   there is no Lambda image variable or ECR digest. Set `hcp_apply_role_arn`
+   to the HCP dynamic-credential role for that workspace. Set the bootstrap gate to `true` for its first apply
+   and disable it only in a later PR after the invocation succeeds. For
+   production, also enable deletion protection and require a final snapshot.
 
-5. Lambda ECR images must be present in the **same account and region** as
-   the function. For a non-source region, set
-   `lambda_ecr_destination_source_region = "us-east-1"` and ensure the
-   account's replication rule includes that destination before releasing the
-   image. The regional root creates or adopts the destination repository;
-   replication is asynchronous and does not backfill, so repeat the release
-   if it ran before the destination was ready. Pin the image from the target
-   Pull-request images expire after five days; do not use an `on-pr-*` image.
-   Coordinate release and apply within five days of image availability; if
-   that window passes, pin a fresh approved ECR image.
+5. The bootstrap Lambda uses the AWS-managed Python runtime and a Terraform
+   ZIP package containing pg8000 and the RDS CA bundle. Confirm its private
+   subnets and security group can reach the cluster on port 5432. On a package
+   rebuild, the apply downloads the current RDS CA bundle from AWS's truststore.
+
 
 6. Review deletion approvals for the target workspace state, check that they
    are unexpired, and inspect the regional plan for the EC2/EBS-to-Fargate/
    Aurora replacement and data-retention impact. Terraform does not migrate
    SQLite records into Aurora. Confirm HCP apply settings with deployment
    owners; production workspaces should retain the manual apply gate until
-   their plan and image are approved.
+   their plan and Python package are approved.
 
 For local testing of the new region, follow the [Local Testing](#local-testing)
 steps with that region's `aws_region`, `vpc_id`, and subnet variables. The

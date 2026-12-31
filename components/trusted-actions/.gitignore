@@ -74,6 +74,8 @@ terraform/global/terraform.tfvars
 
 # Regional workspace local state and overrides
 terraform/regional/.terraform/
+# On-demand db bootstrap Lambda dependencies and package output
+cmd/db-bootstrap-orchestrator/lambda-package/
 terraform/regional/.terraform.lock.hcl
 terraform/regional/terraform.tfstate*
 terraform/regional/terraform.tfvars

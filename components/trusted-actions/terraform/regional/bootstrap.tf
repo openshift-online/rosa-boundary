@@ -1,21 +1,19 @@
 # ── Database bootstrap ────────────────────────────────────────────────────────
 #
 # The db-bootstrap-orchestrator Lambda applies the idempotent bootstrap SQL
-# itself: it fetches the RDS-managed master secret with the AWS SDK, composes
-# the master DSN, and connects to Aurora through the function's VPC
-# attachment, creating the trusted_actions_app role, granting it rds_iam and
-# CREATEDB, and transferring database/schema ownership to it.
+# itself: it fetches the RDS-managed master secret with the AWS SDK, opens a
+# verified TLS connection to Aurora from its VPC attachment, and creates the
+# trusted_actions_app role, grants rds_iam and CREATEDB, and transfers
+# database/schema ownership to the application role.
 #
-# The master password exists only inside the function's runtime memory: it
-# is fetched per invocation by the function's own role (never Terraform
-# state, never the invocation input), used for one connection, and never
-# logged or returned. The function's IAM policy reads exactly this
-# cluster's master-secret ARN and nothing else.
+# The master password exists only in Lambda memory: it is fetched per
+# invocation by the function's own role (never Terraform state or invocation
+# input), used for one connection, and never logged or returned. The function's
+# IAM policy reads exactly this cluster's master-secret ARN and nothing else.
 #
-# Gated off by default (db_bootstrap_enabled, default false). Re-triggers on
-# the cluster resource ID, the username, the database name, and the image —
-# re-enabling on a database that was already bootstrapped is a no-op by design
-# (the SQL is idempotent), which is what makes re-applies safe.
+# Gated off by default. Re-triggers on the cluster resource ID, username,
+# database name, and packaged code hash. Re-enabling is safe because the SQL
+# is idempotent.
 #
 # The driver is a Lambda invoked through aws_lambda_invocation — the one
 # synchronous, error-propagating call Terraform can make from HCP. Terraform
@@ -29,6 +27,37 @@
 # put) prevents retried or interrupted applies from running overlapping
 # bootstraps; an uncertain outcome leaves the lock held and the operator
 # runbook (cmd/db-bootstrap-orchestrator/README.md) covers resolution.
+
+locals {
+  db_bootstrap_package_dir      = "${path.root}/.terraform/db-bootstrap-orchestrator-package"
+  db_bootstrap_package_zip_path = "${path.root}/.terraform/db-bootstrap-orchestrator.zip"
+  db_bootstrap_package_inputs = {
+    function_name = "${var.app_name}-db-bootstrap-orchestrator-${var.aws_region}"
+    package_type  = "Zip"
+    runtime       = "python3.13"
+    handler       = "handler.lambda_handler"
+    source_files = {
+      handler        = filesha256("${path.module}/../../cmd/db-bootstrap-orchestrator/handler.py")
+      requirements   = filesha256("${path.module}/../../cmd/db-bootstrap-orchestrator/requirements.txt")
+      package_script = filesha256("${path.module}/../../cmd/db-bootstrap-orchestrator/package-lambda.sh")
+      bootstrap_sql  = filesha256("${path.module}/../../internal/store/migrations/postgres/bootstrap.sql")
+      bootstrap2_sql = filesha256("${path.module}/../../internal/store/migrations/postgres/bootstrap2.sql")
+    }
+  }
+  db_bootstrap_package_hash = base64sha256(jsonencode(local.db_bootstrap_package_inputs))
+}
+
+# Generate deployment artifacts during apply only when the package inputs
+# change. The source tree contains no third-party dependency files.
+resource "terraform_data" "db_bootstrap_package" {
+  count = var.enable_aurora ? 1 : 0
+
+  triggers_replace = local.db_bootstrap_package_inputs
+
+  provisioner "local-exec" {
+    command = "\"${path.module}/../../cmd/db-bootstrap-orchestrator/package-lambda.sh\" \"${local.db_bootstrap_package_dir}\" \"${local.db_bootstrap_package_zip_path}\""
+  }
+}
 
 data "aws_iam_policy_document" "lambda_assume" {
   count = var.enable_aurora ? 1 : 0
@@ -79,6 +108,14 @@ resource "aws_iam_role_policy" "db_bootstrap_orchestrator_run" {
   })
 }
 
+# VPC-attached functions need the managed EC2 network permissions (ENI
+# create/attach/describe) so Lambda can manage its Hyperplane ENIs.
+resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_vpc" {
+  count      = var.enable_aurora ? 1 : 0
+  role       = aws_iam_role.db_bootstrap_orchestrator[0].name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+}
+
 # Least privilege for the HCP Terraform apply: its dynamic-credential role
 # (named by hcp_apply_role_arn) may invoke this function and nothing else.
 # Resource-based, because the HCP role is external to this root — an
@@ -114,50 +151,33 @@ resource "aws_dynamodb_table" "db_bootstrap_locks" {
 }
 
 resource "aws_lambda_function" "db_bootstrap_orchestrator" {
-  count         = var.enable_aurora ? 1 : 0
-  function_name = "${var.app_name}-db-bootstrap-orchestrator-${var.aws_region}"
-  role          = aws_iam_role.db_bootstrap_orchestrator[0].arn
-  # Immutable artifact referenced by digest — never a mutable tag. The
-  # image is built from cmd/db-bootstrap-orchestrator/Containerfile on a
-  # Hummingbird (Red Hat hardened) base whose ENTRYPOINT is the Go binary
-  # itself: the binary embeds the AWS Runtime Interface Client
-  # (aws-lambda-go), so no AWS provided runtime base is needed. Lambda
-  # pulls container images from ECR only — the image reaches ECR through
-  # the approved Konflux release (us-east-1) and cross-region replication
-  # (us-west-2); see deployment.md. The URI below pins the digest.
-  image_uri    = var.db_bootstrap_lambda_image
-  package_type = "Image"
-  # The Konflux pipeline builds linux/x86_64 only (multi-platform build
-  # nodes build that single platform for this component); a function
-  # defaults to x86_64 anyway, and pinning it keeps an arm64 mispin from
-  # failing at invoke with an image-architecture mismatch.
-  architectures = ["x86_64"]
-  # Matched to the function's own 15-minute bound; 900s is the Lambda
-  # maximum.
-  timeout = 900
-
-  # VPC attachment: the function dials Aurora directly, so it needs an ENI
-  # in the app's private subnets behind the task security group — the same
-  # ingress-allowed source the Aurora security group already admits on 5432.
+  count            = var.enable_aurora ? 1 : 0
+  function_name    = "${var.app_name}-db-bootstrap-orchestrator-${var.aws_region}"
+  role             = aws_iam_role.db_bootstrap_orchestrator[0].arn
+  filename         = local.db_bootstrap_package_zip_path
+  source_code_hash = local.db_bootstrap_package_hash
+  package_type     = "Zip"
+  runtime          = "python3.13"
+  handler          = "handler.lambda_handler"
+  architectures    = ["x86_64"]
+  # The function connects directly to Aurora and uses the application's
+  # existing security group, which Aurora already admits on port 5432.
   vpc_config {
     subnet_ids         = [local.private_subnet_a, local.private_subnet_b]
     security_group_ids = [aws_security_group.ecs_task.id]
   }
 
+  # Matched to the handler's one-shot bound; 900s is the Lambda maximum.
+  timeout = 900
+
   depends_on = [
+    terraform_data.db_bootstrap_package,
     aws_iam_role_policy_attachment.db_bootstrap_orchestrator_logs,
+    aws_iam_role_policy_attachment.db_bootstrap_orchestrator_vpc,
     aws_iam_role_policy.db_bootstrap_orchestrator_run,
   ]
 }
 
-# VPC-attached functions need the managed EC2 network permissions (ENI
-# create/attach/describe) even though the policy above grants none — the
-# role must be able to manage its own hyperplane ENIs.
-resource "aws_iam_role_policy_attachment" "db_bootstrap_orchestrator_vpc" {
-  count      = var.enable_aurora ? 1 : 0
-  role       = aws_iam_role.db_bootstrap_orchestrator[0].name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
-}
 
 # ── Terraform → Lambda invocation ─────────────────────────────────────────────
 #
@@ -182,7 +202,6 @@ locals {
     db_host           = aws_rds_cluster.main[0].endpoint
     db_port           = tostring(aws_rds_cluster.main[0].port)
     db_name           = var.db_name
-    ssl_rootcert_path = "/etc/ssl/certs/rds-global-bundle.pem"
   }) : ""
 }
 
@@ -195,7 +214,7 @@ resource "aws_lambda_invocation" "db_bootstrap" {
     cluster_resource_id = local.db_cluster_resource_id
     master_username     = var.db_username
     db_name             = var.db_name
-    bootstrap_image     = var.db_bootstrap_lambda_image
+    bootstrap_code_hash = local.db_bootstrap_package_hash
   }
 
   input = local.db_bootstrap_invocation_input

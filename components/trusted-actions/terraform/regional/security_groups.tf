@@ -67,7 +67,7 @@ resource "aws_security_group_rule" "alb_egress_tasks" {
   source_security_group_id = aws_security_group.ecs_task.id
 }
 
-# Fargate task SG: inbound from ALB, outbound to Aurora and internet.
+# Shared SG for Fargate tasks and the bootstrap Lambda.
 resource "aws_security_group" "ecs_task" {
   name        = "${var.app_name}-ecs-task"
   description = "Fargate task: inbound from ALB, outbound to Aurora and internet"
@@ -92,7 +92,7 @@ resource "aws_security_group" "ecs_task" {
 resource "aws_security_group" "aurora" {
   count       = var.enable_aurora ? 1 : 0
   name        = "${var.app_name}-aurora"
-  description = "Aurora: inbound Postgres from Fargate tasks only"
+  description = "Aurora: inbound Postgres from the application and bootstrap Lambda"
   vpc_id      = local.vpc_id
 
   ingress {

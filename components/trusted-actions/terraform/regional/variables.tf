@@ -284,18 +284,6 @@ variable "db_name" {
   default     = "trusted_actions"
 }
 
-# ── Lambda ECR replication (regional destination) ─────────────────────────────
-
-variable "lambda_ecr_destination_source_region" {
-  description = "Source region for the ordinary Lambda ECR image repository. When non-empty, creates a matching destination repository in this region; leave empty in the source region (where the global root owns the repository). Does not switch the Lambda image URI."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = var.lambda_ecr_destination_source_region == "" || can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", var.lambda_ecr_destination_source_region))
-    error_message = "Specify an explicit source region or leave empty to disable the destination repository."
-  }
-}
 
 variable "db_instance_class" {
   description = "Instance class for each Aurora cluster instance."
@@ -352,21 +340,11 @@ variable "db_kms_key_id" {
 }
 
 variable "db_bootstrap_enabled" {
-  description = "Gate the database bootstrap on apply: invokes the db-bootstrap-orchestrator Lambda, which fetches the RDS-managed master secret itself, applies the idempotent bootstrap SQL against Aurora, and fails the apply unless it succeeds. Default false; re-enabling is safe — the bootstrap SQL is idempotent. While true, the ECS service's desired count is held at db_bootstrap_desired_count."
+  description = "Gate the database bootstrap on apply: invokes the Python db-bootstrap-orchestrator Lambda, which fetches the RDS-managed master secret at runtime and applies the idempotent SQL over a verified TLS connection. The password is not included in Terraform state or the invocation payload. Default false; re-enabling is safe. While true, the ECS service's desired count is held at db_bootstrap_desired_count."
   type        = bool
   default     = false
 }
 
-variable "db_bootstrap_lambda_image" {
-  description = "Digest-pinned ECR image URI for the db-bootstrap-orchestrator Lambda. The approved Konflux release copies the quay image to this account's ECR; Lambda can pull only from ECR in this account and region. Required in every apply, even when db_bootstrap_enabled = false, because Terraform always manages the function. Use an immutable @sha256 digest, not a tag."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = !var.enable_aurora || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/.+@sha256:[0-9a-f]{64}$", var.db_bootstrap_lambda_image))
-    error_message = "db_bootstrap_lambda_image is required whenever enable_aurora = true (the function is managed even with db_bootstrap_enabled = false) and must be an ECR digest reference (<account>.dkr.ecr.<region>.amazonaws.com/<repo>@sha256:…) — Lambda cannot pull from quay or other registries."
-  }
-}
 
 variable "service_desired_count" {
   description = "Steady-state desired task count for the ECS service (used whenever db_bootstrap_enabled = false, i.e. after the bootstrap gate is lifted)."

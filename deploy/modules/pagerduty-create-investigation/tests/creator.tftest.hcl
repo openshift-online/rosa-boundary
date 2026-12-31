@@ -57,3 +57,20 @@ run "private_investigation_creator" {
     error_message = "Creator permissions must stay scoped to EFS creation, close listings, and logs."
   }
 }
+
+run "dev_creator_uses_the_pinned_layer_in_an_additional_region" {
+  command = plan
+  variables {
+    allow_additional_powertools_regions = true
+    powertools_layer_revision           = 7 # Mock pin only.
+    filesystem_arn                      = "arn:aws:elasticfilesystem:us-west-1:123456789012:file-system/fs-12345678"
+  }
+  override_data {
+    target = data.aws_region.current
+    values = { region = "us-west-1" }
+  }
+  assert {
+    condition     = one(aws_lambda_function.creator.layers) == "arn:aws:lambda:us-west-1:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:7"
+    error_message = "The dev PagerDuty creator must use the pinned layer in its own region."
+  }
+}

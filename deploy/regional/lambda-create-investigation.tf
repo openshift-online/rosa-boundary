@@ -34,9 +34,12 @@ data "archive_file" "create_investigation_lambda" {
   }
 }
 
-# Lambda environment variables
 locals {
   powertools_python314_layers = var.powertools_layer_revision == null ? [] : ["arn:aws:lambda:${var.aws_region}:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:${var.powertools_layer_revision}"]
+  # Development can qualify a pin in another region without expanding the managed rollout.
+  powertools_region_allowed = var.stage == "dev" || contains(["us-east-1", "us-west-2"], var.aws_region)
+  powertools_pin_required   = "Set an approved powertools_layer_revision for Python 3.14 x86_64 in the deployment region. Staging and production are limited to us-east-1 and us-west-2."
+
   lambda_env_vars = {
     KEYCLOAK_URL              = regex("^(.+)/realms/", var.keycloak_issuer_url)[0]
     KEYCLOAK_REALM            = regex("/realms/(.+)$", var.keycloak_issuer_url)[0]
@@ -97,8 +100,8 @@ resource "aws_lambda_function" "create_investigation" {
 
   lifecycle {
     precondition {
-      condition     = var.powertools_layer_revision != null && contains(["us-east-1", "us-west-2"], var.aws_region)
-      error_message = "Create-investigation ZIP requires an explicitly approved Powertools layer revision in us-east-1 or us-west-2."
+      condition     = var.powertools_layer_revision != null && local.powertools_region_allowed
+      error_message = local.powertools_pin_required
     }
   }
 

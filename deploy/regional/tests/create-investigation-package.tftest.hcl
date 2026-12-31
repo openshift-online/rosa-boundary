@@ -23,6 +23,10 @@ run "no_revision_is_not_approval" {
   plan_options {
     target = [aws_lambda_function_url.create_investigation]
   }
+  variables {
+    stage      = "dev"
+    aws_region = "us-west-1"
+  }
   expect_failures = [aws_lambda_function.create_investigation]
 }
 
@@ -53,16 +57,60 @@ run "reject_fractional_revision" {
   expect_failures = [var.powertools_layer_revision]
 }
 
-run "unsupported_zip_region" {
+run "staging_zip_remains_restricted_to_qualified_regions" {
   command = plan
   plan_options {
     target = [aws_lambda_function_url.create_investigation]
   }
   variables {
+    stage                     = "stage"
     aws_region                = "us-east-2"
     powertools_layer_revision = 7
   }
   expect_failures = [aws_lambda_function.create_investigation]
+}
+
+run "dev_uses_pinned_regional_powertools_outside_managed_regions" {
+  command = plan
+  variables {
+    stage                     = "dev"
+    aws_region                = "us-west-1"
+    powertools_layer_revision = 7 # Mock pin only.
+  }
+  override_data {
+    target = data.aws_region.current
+    values = { region = "us-west-1" }
+  }
+  override_data {
+    target = module.pagerduty_investigation_creator.data.aws_region.current
+    values = { region = "us-west-1" }
+  }
+  override_data {
+    target = data.aws_subnet.bedrock_runtime["subnet-00000000000000000"]
+    values = { vpc_id = "vpc-00000000000000000", availability_zone_id = "usw1-az1" }
+  }
+  override_data {
+    target = data.aws_subnet.bedrock_runtime["subnet-11111111111111111"]
+    values = { vpc_id = "vpc-00000000000000000", availability_zone_id = "usw1-az2" }
+  }
+  override_data {
+    target = data.aws_route_table.subnet[0]
+    values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "", nat_gateway_id = "nat-test" }] }
+  }
+  override_data {
+    target = data.aws_route_table.subnet[1]
+    values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "", nat_gateway_id = "nat-test" }] }
+  }
+  assert {
+    condition = alltrue([
+      for layers in [
+        aws_lambda_function.create_investigation.layers,
+        aws_lambda_function.reap_tasks.layers,
+        aws_lambda_function.reap_investigations.layers,
+      ] : one(layers) == "arn:aws:lambda:us-west-1:017000801446:layer:AWSLambdaPowertoolsPythonV3-python314-x86_64:7"
+    ])
+    error_message = "All core ZIP functions must use the approved version of the layer in the dev deployment region."
+  }
 }
 
 run "zip" {

@@ -4,6 +4,12 @@ variable "powertools_layer_revision" {
   default     = 44
 }
 
+variable "allow_additional_powertools_regions" {
+  description = "Allow a caller-qualified Powertools revision outside the default regions for development only."
+  type        = bool
+  default     = false
+}
+
 variable "name" {
   description = "Name of the private regional PagerDuty investigation Lambda."
   type        = string

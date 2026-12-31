@@ -266,8 +266,8 @@ resource "aws_lambda_function" "reap_investigations" {
 
   lifecycle {
     precondition {
-      condition     = var.powertools_layer_revision != null && contains(["us-east-1", "us-west-2"], var.aws_region)
-      error_message = "The reaper requires a qualified Python 3.14 Powertools layer."
+      condition     = var.powertools_layer_revision != null && local.powertools_region_allowed
+      error_message = local.powertools_pin_required
     }
   }
 

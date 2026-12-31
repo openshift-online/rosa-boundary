@@ -8,6 +8,7 @@ This is a routing guide, not a snapshot of the implementation. Start with the re
 |------|------------|----------------|
 | Boundary architecture, identity, investigations, audit | [Boundary docs index](docs/README.md) | Boundary code in root `internal/`, `lambda/`, `deploy/`, and the entrypoint |
 | Boundary CLI and user workflows | [CLI authentication](docs/architecture/cli-authentication.md), [runbooks](docs/runbooks/investigation-workflow.md) | Root `internal/` and CLI tests |
+| Post-investigation analysis | [Component README](components/post-investigation-analysis/README.md), [agent instructions](components/post-investigation-analysis/runtime/instructions.md) | `components/post-investigation-analysis/`, `deploy/regional/post-investigation-analysis*.tf` |
 | Boundary container and shell | [development standards](docs/development-standards.md) | Root `Containerfile`, `entrypoint.sh`, `skel/`, `build/`, shell tests |
 | Boundary tests and CI | [testing guide](docs/testing.md); use [change verification skill](.agents/skills/boundary-change-verification/SKILL.md) for diff-scoped checks | Root Makefile, test suites, and CI configuration |
 | Boundary infrastructure and deployments | [regional README](deploy/regional/README.md), [staging guide](docs/staging-deployment.md) | Terraform roots under `deploy/`, Boundary workspace definitions under `hcp-terraform/rosa-boundary/` |
@@ -44,6 +45,7 @@ For CLI installation and deployment-specific configuration, use the [user access
 
 ## Rules to apply before editing
 
+- Keep agent instructions in dedicated, version-controlled files, preferably Markdown, never inline in application code. Link each file from the component documentation, package it with its runtime and test that the agent receives it. Keep untrusted input separate from instructions.
 - Follow [Boundary development standards](docs/development-standards.md) for Boundary changes and [TA contributor guidance](components/trusted-actions/AGENTS.md) for TA changes; verify current implementation and affected tests rather than copying dated details from either guide.
 - Use each component's Makefile for supported builds and tests, and Boundary's regional Makefile for local Boundary Terraform; inspect current recipes before choosing targets. TA Terraform roots have no Makefile. Use the [staging delivery path](docs/staging-deployment.md), not local dev commands, for Boundary HCP deployments.
 - For Boundary local dev, consult Terraform variable definitions and the regional Makefile for required inputs and precedence. For TA, check its own Terraform variables and [deployment guide](components/trusted-actions/docs/deployment.md). Ask for missing configuration; never hardcode environment-specific values, print secrets, or commit credentials.

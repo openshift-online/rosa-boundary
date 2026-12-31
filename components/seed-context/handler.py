@@ -58,18 +58,17 @@ def seed(cluster_id, investigation_id):
     with (directory(MOUNT) as root,
           directory(cluster_id, root) as cluster,
           directory(investigation_id, cluster, owner=SRE_OWNER) as home,
-          directory('context', home, exclusive=True) as context):
+          directory('context', home, owner=SRE_OWNER, exclusive=True) as context):
         snapshot = {'cluster_id': cluster_id, 'captured_at': datetime.now(timezone.utc).isoformat()}
         write_file(context, 'cluster.json', json.dumps(snapshot) + '\n')
         write_file(context, 'INDEX.md', '# Investigation context\n\n'
                    '- `cluster.json`: Cluster ID supplied at creation and UTC capture time.\n')
-        os.fchown(context, *SRE_OWNER)
 
 
 def active_workspace(cluster_id, investigation_id, access_point_id):
     """Do not recreate a retired workspace on delayed delivery."""
     # IAM scopes DescribeAccessPoints to the filesystem, not individual APs.
-    filesystem = os.environ['EFS_FILE_SYSTEM_ID']
+    filesystem = os.environ['EFS_FILESYSTEM_ID']
     pages = boto3.client('efs').get_paginator('describe_access_points')
     ap = next((point for page in pages.paginate(FileSystemId=filesystem)
                for point in page['AccessPoints'] if point['AccessPointId'] == access_point_id), None)

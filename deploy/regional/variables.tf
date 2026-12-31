@@ -409,7 +409,7 @@ variable "investigation_grace_period_hours" {
 }
 
 variable "investigation_close_quiet_seconds" {
-  description = "Seconds between the two task observations a close must see quiet before the workspace is measured and copied. Longer narrows the window in which a task that already passed its launch check appears after the first scan; it does not eliminate that window, and no receipt claims otherwise. Review this value before rollout."
+  description = "Requested seconds between quiet observations before copying the workspace. The effective minimum is the context seeder timeout. Longer narrows the window in which a task that already passed its launch check appears after the first scan; it does not eliminate that window, and no receipt claims otherwise. Review this value before rollout."
   type        = number
   default     = 15
 

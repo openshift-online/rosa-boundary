@@ -101,6 +101,7 @@ resource "aws_iam_role_policy" "seed_context" {
         Resource = "${aws_cloudwatch_log_group.seed_context.arn}:log-stream:*"
       },
       {
+        # Lambda needs these actions on all network interfaces to attach to the VPC.
         Effect   = "Allow"
         Action   = local.seed_context_eni_actions
         Resource = "*"
@@ -121,7 +122,7 @@ data "archive_file" "seed_context" {
   output_path = "${path.module}/.terraform/lambda/seed-context.zip"
   source {
     filename = "handler.py"
-    content  = file("${path.module}/../../lambda/seed-context/handler.py")
+    content  = file("${path.module}/../../components/seed-context/handler.py")
   }
   source {
     filename = "boundary_observability.py"
@@ -143,7 +144,7 @@ resource "aws_lambda_function" "seed_context" {
   tags             = local.common_tags
 
   environment {
-    variables = { EFS_FILE_SYSTEM_ID = aws_efs_file_system.sre_home.id }
+    variables = { EFS_FILESYSTEM_ID = aws_efs_file_system.sre_home.id }
   }
   vpc_config {
     subnet_ids         = var.subnet_ids

@@ -138,7 +138,7 @@ run "legacy_policy_names_ownership_and_original_scopes" {
   }
   assert {
     condition = (
-      aws_lambda_function.seed_context.environment[0].variables.EFS_FILE_SYSTEM_ID == aws_efs_file_system.sre_home.id &&
+      aws_lambda_function.seed_context.environment[0].variables.EFS_FILESYSTEM_ID == aws_efs_file_system.sre_home.id &&
       aws_lambda_function.seed_context.role == aws_iam_role.seed_context.arn &&
       endswith(aws_iam_role.seed_context.name, "-${var.aws_region}") &&
       aws_lambda_function.seed_context.file_system_config[0].arn == aws_efs_access_point.seed_context.arn &&
@@ -413,6 +413,10 @@ run "legacy_policy_names_ownership_and_original_scopes" {
   assert {
     condition     = aws_lambda_function.reap_investigations.reserved_concurrent_executions == 1
     error_message = "Finalization must be serialized to one invocation per deployment."
+  }
+  assert {
+    condition     = tonumber(aws_lambda_function.reap_investigations.environment[0].variables.CLOSE_QUIET_SECONDS) >= aws_lambda_function.seed_context.timeout
+    error_message = "A worker admitted before the seal must time out before the reaper measures the workspace."
   }
 }
 

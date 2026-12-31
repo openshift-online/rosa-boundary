@@ -10,6 +10,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 REGIONAL = Path('deploy/regional')
 SOURCE = Path('lambda/create-investigation')
+SEED_HANDLER = Path('components/seed-context/handler.py')
 MEMBERS = {
     'boundary_observability.py': Path('lambda/common/boundary_observability.py'),
     'close_requests.py': SOURCE / 'close_requests.py',
@@ -33,6 +34,8 @@ def test_archive_is_byte_exact_and_changes_only_with_application_source(tmp_path
         for config in (ROOT / module).glob('*.tf'):
             shutil.copy(config, tmp_path / module)
     # Terraform evaluates file() in sibling ZIP definitions even in targeted plans.
+    (tmp_path / SEED_HANDLER.parent).mkdir(parents=True)
+    shutil.copy(ROOT / SEED_HANDLER, tmp_path / SEED_HANDLER)
     for directory in ('common', 'create-investigation', 'reap-tasks', 'reap-investigations',
                       'pagerduty-create-investigation', 'pagerduty-intake'):
         relative = Path('lambda') / directory
@@ -57,6 +60,10 @@ def test_archive_is_byte_exact_and_changes_only_with_application_source(tmp_path
         return hashlib.sha256(artifact.read_bytes()).digest()
 
     baseline = archive_digest()
+    with ZipFile(regional / '.terraform/lambda/seed-context.zip') as archive:
+        assert sorted(archive.namelist()) == ['boundary_observability.py', 'handler.py']
+        assert archive.read('handler.py') == (ROOT / SEED_HANDLER).read_bytes()
+        assert archive.read('boundary_observability.py') == (ROOT / MEMBERS['boundary_observability.py']).read_bytes()
     (source / 'unrelated.py').write_text('# must not ship\n')
     assert archive_digest() == baseline
     for member in MEMBERS.values():

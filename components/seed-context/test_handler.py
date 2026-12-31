@@ -17,7 +17,7 @@ def seed(tmp_path, monkeypatch):
     import handler
 
     monkeypatch.setattr(handler, 'MOUNT', tmp_path)
-    monkeypatch.setenv('EFS_FILE_SYSTEM_ID', 'fs-123')
+    monkeypatch.setenv('EFS_FILESYSTEM_ID', 'fs-123')
     monkeypatch.setattr(handler, 'SRE_OWNER', (os.getuid(), os.getgid()))
     ap = {
         'FileSystemId': 'fs-123', 'AccessPointId': EVENT['access_point_id'],
@@ -93,10 +93,13 @@ def test_reject_path_components(seed):
     assert not context.parent.parent.exists()
 
 
-def test_failure_identifies_stage_without_raw_error(seed, monkeypatch):
+def test_failure_leaves_context_writable_without_logging_raw_error(seed, monkeypatch):
     import handler
 
-    invoke, _, _ = seed
-    monkeypatch.setattr(handler, 'seed', Mock(side_effect=PermissionError('private detail')))
+    invoke, _, context = seed
+    owners = {}
+    monkeypatch.setattr(os, 'fchown', lambda fd, uid, gid: owners.update({os.fstat(fd).st_ino: (uid, gid)}))
+    monkeypatch.setattr(handler, 'write_file', Mock(side_effect=PermissionError('private detail')))
     with pytest.raises(RuntimeError, match=r'^Investigation context seeding failed: write PermissionError$'):
         invoke(EVENT, None)
+    assert owners[context.stat().st_ino] == handler.SRE_OWNER

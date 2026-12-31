@@ -60,7 +60,7 @@ instead. Report checks not run separately from skips reported by a suite.
 | Run from the root | What it checks |
 | --- | --- |
 | `make test-cli` | Root Go tests; CLI tests are alongside the code in [`internal/`](../internal/). |
-| `make test-lambda` | Type checking and all five Lambda unit suites (3.11 for PagerDuty intake, 3.14 for the rest). Use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one unit suite. |
+| `make test-lambda` | Type checking and all Lambda unit suites (3.11 for PagerDuty intake, 3.14 for the rest). Use the individual `test-lambda-*` targets in the [Makefile](../Makefile) for one unit suite. |
 | `make typecheck-lambda` | Runs uv-locked ty 1.x against each Lambda's production source and shared modules, targeting each function's deployed Python version. `make test-lambda` and the pre-commit hook both call this target. |
 | `make test-shell` | [Bats runtime tests](../tests/shell/) and LocalStack [Compose](../tests/localstack/compose.bats) and [CI startup](../tests/localstack/ci-run.bats) regressions; no running containers, license, AWS credentials, or AWS region needed. |
 | `make test-github-dl` | Build-helper unit and contract tests under [`build/`](../build/); creates a temporary Python venv and downloads test dependencies. |

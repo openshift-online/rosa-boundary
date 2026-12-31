@@ -27,7 +27,7 @@ locals {
     Resource = var.seed_context_function_arn
   }]
   seed_context_environment = var.seed_context_function_arn == null ? {} : {
-    SEED_CONTEXT_FUNCTION_NAME = split(":", var.seed_context_function_arn)[6]
+    SEED_CONTEXT_FUNCTION_NAME = var.seed_context_function_arn
   }
   investigation_tags = {
     "aws:RequestTag/BoundaryResource" = "investigation"

@@ -278,6 +278,7 @@ resource "aws_lambda_function" "reap_investigations" {
   # the handler treats it as one.
   reserved_concurrent_executions = 1
 
+  # Allow an already-admitted seeder its full timeout after sealing.
   environment {
     variables = {
       ECS_CLUSTER                = aws_ecs_cluster.main.name
@@ -286,7 +287,7 @@ resource "aws_lambda_function" "reap_investigations" {
       S3_AUDIT_BUCKET            = aws_s3_bucket.audit.id
       AWS_ACCOUNT_ID             = data.aws_caller_identity.current.account_id
       TASK_DEFINITION_FAMILY     = aws_ecs_task_definition.rosa_boundary.family
-      CLOSE_QUIET_SECONDS        = tostring(var.investigation_close_quiet_seconds)
+      CLOSE_QUIET_SECONDS        = tostring(max(var.investigation_close_quiet_seconds, aws_lambda_function.seed_context.timeout))
       CLOSE_REQUESTS_PER_RUN     = tostring(var.investigation_close_requests_per_run)
       CLOSE_STALE_RECLAIM        = tostring(var.investigation_stale_reclaim_directories)
     }

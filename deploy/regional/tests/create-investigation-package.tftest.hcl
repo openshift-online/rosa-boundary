@@ -88,7 +88,7 @@ run "zip" {
       aws_lambda_function.seed_context.filename == data.archive_file.seed_context.output_path &&
       aws_lambda_function.seed_context.source_code_hash == data.archive_file.seed_context.output_base64sha256 &&
       { for member in data.archive_file.seed_context.source : member.filename => member.content } == {
-        "handler.py"                = file("${path.module}/../../lambda/seed-context/handler.py")
+        "handler.py"                = file("${path.module}/../../components/seed-context/handler.py")
         "boundary_observability.py" = file("${path.module}/../../lambda/common/boundary_observability.py")
       }
     )

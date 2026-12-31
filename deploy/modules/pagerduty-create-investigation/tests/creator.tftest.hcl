@@ -26,7 +26,7 @@ run "regional_context_seeding" {
   }
 
   assert {
-    condition     = aws_lambda_function.creator.environment[0].variables["SEED_CONTEXT_FUNCTION_NAME"] == "boundary-dev-seed-context"
+    condition     = aws_lambda_function.creator.environment[0].variables["SEED_CONTEXT_FUNCTION_NAME"] == var.seed_context_function_arn
     error_message = "The creator must dispatch to the configured regional seeder."
   }
 

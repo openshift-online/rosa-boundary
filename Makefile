@@ -211,7 +211,7 @@ TY_CHECK = ty check --ignore deprecated --python-version $(LAMBDA_PY)
 typecheck-lambda: typecheck-lambda-intake ## Type-check Lambda production source against each managed runtime
 	$(LAMBDA_TY) --project lambda/create-investigation $(TY_CHECK) $(LAMBDA_CREATE_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) --extra-search-path lambda/common lambda/pagerduty-create-investigation/handler.py lambda/common
-	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) lambda/seed-context/handler.py
+	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) components/seed-context/handler.py
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_TASKS_SOURCE)
 	$(LAMBDA_TY) --project lambda/typecheck $(TY_CHECK) $(LAMBDA_REAP_INVESTIGATIONS_SOURCE)
 
@@ -221,7 +221,7 @@ typecheck-lambda-intake:
 
 .PHONY: test-lambda-seed-context
 test-lambda-seed-context: ## Run context seeding Lambda unit tests
-	uv run --project lambda/create-investigation --locked --python 3.14 pytest lambda/seed-context
+	uv run --project lambda/create-investigation --locked --python 3.14 pytest components/seed-context
 
 test-lambda-pagerduty-create-investigation: ## Run PagerDuty creator Lambda unit tests
 	uv run --project lambda/create-investigation --locked --python 3.14 pytest lambda/pagerduty-create-investigation

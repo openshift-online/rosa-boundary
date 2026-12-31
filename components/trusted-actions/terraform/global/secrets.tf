@@ -6,9 +6,11 @@ resource "aws_secretsmanager_secret" "app" {
 
 resource "aws_secretsmanager_secret_version" "app" {
   secret_id = aws_secretsmanager_secret.app.id
-  secret_string = jsonencode({
+
+  secret_string_wo = jsonencode({
     ocm_client_secret       = var.ocm_client_secret
     ocm_token               = var.ocm_token
     backplane_client_secret = var.backplane_client_secret
   })
+  secret_string_wo_version = var.credential_revision
 }

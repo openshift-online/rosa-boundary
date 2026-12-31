@@ -68,7 +68,7 @@ package-lock.json
 *.db-wal
 # Global workspace local state and overrides
 terraform/global/.terraform/
-terraform/global/.terraform.lock.hcl
+!terraform/global/.terraform.lock.hcl
 terraform/global/terraform.tfstate*
 terraform/global/terraform.tfvars
 

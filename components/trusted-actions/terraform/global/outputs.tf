@@ -1,5 +1,5 @@
 output "secretsmanager_secret_arn" {
-  description = "Secrets Manager secret ARN — pass to regional workspaces as var.secretsmanager_secret_arn."
+  description = "Secrets Manager secret ARN consumed by regional workspaces through remote state."
   value       = aws_secretsmanager_secret.app.arn
 }
 

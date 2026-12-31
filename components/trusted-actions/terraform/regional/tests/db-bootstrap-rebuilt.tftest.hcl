@@ -71,6 +71,7 @@ mock_provider "terraform" {
     defaults = {
       outputs = {
         secretsmanager_secret_arn        = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rosa-trusted-actions-app-AAAAAA"
+        secretsmanager_secret_version_id = "11111111111111111111111111111111"
         iam_role_task_execution_arn      = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task-execution"
         iam_role_task_arn                = "arn:aws:iam::123456789012:role/rosa-trusted-actions-task"
         iam_instance_profile_name        = "arn:aws:iam::123456789012:instance-profile/rosa-trusted-actions-ec2"

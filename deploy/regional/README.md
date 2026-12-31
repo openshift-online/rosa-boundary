@@ -8,7 +8,9 @@ step-by-step procedures.
 ## State ownership
 
 The regional root owns the investigation runtime and its Region-scoped
-resources, including ECS, EFS, Lambda, S3, KMS, logging, and the inline
+resources, including ECS, EFS, Lambda, S3, KMS, logging, the optional
+ECS-on-EC2 session pool (launch template, autoscaling group, fleet
+controller and AMI canary), and the inline
 permission grants attached to shared account roles. The account root owns shared
 IAM identities and trust, OIDC providers, common policy attachments, and
 account-wide Bedrock settings. Regional Terraform looks up those identities and

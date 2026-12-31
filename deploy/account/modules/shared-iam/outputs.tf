@@ -10,7 +10,17 @@ output "roles" {
     bedrock_invocation_logging = { name = aws_iam_role.bedrock_invocation_logging.name, arn = aws_iam_role.bedrock_invocation_logging.arn }
     s3_replication             = var.enable_s3_replication_role ? { name = aws_iam_role.s3_replication[0].name, arn = aws_iam_role.s3_replication[0].arn } : null
     metrics_read               = var.enable_metrics_read_role ? { name = aws_iam_role.metrics_read[0].name, arn = aws_iam_role.metrics_read[0].arn } : null
+    ec2_node                   = var.enable_ec2_session_pool_roles ? { name = aws_iam_role.ec2_node[0].name, arn = aws_iam_role.ec2_node[0].arn } : null
+    ec2_fleet_lambda           = var.enable_ec2_session_pool_roles ? { name = aws_iam_role.ec2_fleet_lambda[0].name, arn = aws_iam_role.ec2_fleet_lambda[0].arn } : null
+    ec2_canary_task            = var.enable_ec2_session_pool_roles ? { name = aws_iam_role.ec2_canary_task[0].name, arn = aws_iam_role.ec2_canary_task[0].arn } : null
+    ec2_canary_files           = var.enable_ec2_session_pool_roles ? { name = aws_iam_role.ec2_canary_files[0].name, arn = aws_iam_role.ec2_canary_files[0].arn } : null
+    ec2_fleet_scheduler        = var.enable_ec2_session_pool_roles ? { name = aws_iam_role.ec2_fleet_scheduler[0].name, arn = aws_iam_role.ec2_fleet_scheduler[0].arn } : null
   }
+}
+
+output "ec2_node_instance_profile" {
+  description = "Instance profile for the regional ECS-on-EC2 session pool. Null when the pool identities are disabled."
+  value       = var.enable_ec2_session_pool_roles ? { name = aws_iam_instance_profile.ec2_node[0].name, arn = aws_iam_instance_profile.ec2_node[0].arn } : null
 }
 
 # Deliberately separate from roles above: that map's entries are

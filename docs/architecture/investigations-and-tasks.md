@@ -23,7 +23,7 @@ An investigation is created implicitly by `session create <cluster-id>` or expli
 
 ## What Is a Task?
 
-A task is an **ECS Fargate container** that provides an interactive SRE terminal session. CLI-created tasks request 1 hour by default; Terraform configures an 8-hour fallback for requests omitting the timeout. Before eight hours of task age, deadline reaping requires confirmed shell absence; at eight hours, an attached shell no longer exempts the task. A new `session create` can stop and replace a previous task through handover; it is not unconditionally rejected just because a task is running.
+A task is an **ECS Fargate container** that provides an interactive SRE terminal session. (An ECS-on-EC2 session pool exists behind `enable_ec2_session_pool` but is off by default and does not run sessions; see the [session pool runbook](../runbooks/ec2-session-pool.md).) CLI-created tasks request 1 hour by default; Terraform configures an 8-hour fallback for requests omitting the timeout. Before eight hours of task age, deadline reaping requires confirmed shell absence; at eight hours, an attached shell no longer exempts the task. A new `session create` can stop and replace a previous task through handover; it is not unconditionally rejected just because a task is running.
 
 Each task launch:
 

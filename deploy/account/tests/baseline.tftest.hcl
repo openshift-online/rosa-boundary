@@ -43,8 +43,14 @@ run "account_singletons_and_shared_contract_without_regional_resources" {
       output.shared_roles.sre_shared.name == "rosa-boundary-dev-sre-shared" &&
       output.shared_roles.s3_replication == null &&
       output.shared_roles.metrics_read == null &&
+      output.shared_roles.ec2_node == null &&
+      output.shared_roles.ec2_fleet_lambda == null &&
+      output.shared_roles.ec2_canary_task == null &&
+      output.shared_roles.ec2_canary_files == null &&
+      output.shared_roles.ec2_fleet_scheduler == null &&
+      output.ec2_node_instance_profile == null &&
       output.shared_roles.reap_investigations.name == "rosa-boundary-dev-reap-investigations-lambda" &&
-      length(output.shared_roles) == 10 &&
+      length(output.shared_roles) == 15 &&
       output.regional_iam_contract == {
         account_role_name_prefix = "rosa-boundary-dev"
         legacy_policy_region     = "us-east-1"
@@ -193,7 +199,7 @@ run "metrics_read_identity_is_wired_through_the_account_root" {
   assert {
     condition = (
       output.shared_roles.metrics_read.name == "rosa-boundary-dev-metrics-read" &&
-      length(output.shared_roles) == 10 &&
+      length(output.shared_roles) == 15 &&
       output.shared_roles.s3_replication == null
     )
     error_message = "Enabling the metrics reader at the account root must surface the role through shared_roles."
@@ -218,7 +224,7 @@ run "content_identities_exist_by_default" {
       toset(keys(output.content_publisher_role_arns)) == toset(["ops-sop", "managed-notifications", "rosa-claude-plugins"]) &&
       output.content_replication_role_arn != null &&
       output.github_actions_oidc_provider_arn == aws_iam_openid_connect_provider.github_actions[0].arn &&
-      length(output.shared_roles) == 10
+      length(output.shared_roles) == 15
     )
     error_message = "Publishers, provider resolution and the dedicated content replication identity must always exist."
   }
@@ -256,7 +262,7 @@ run "create_mode_owns_one_provider_with_only_the_sts_audience" {
       toset(keys(output.content_publisher_role_arns)) == toset(["ops-sop", "managed-notifications", "rosa-claude-plugins"]) &&
       output.content_publisher_roles["rosa-claude-plugins"].subject == "repo:openshift-online/rosa-claude-plugins:ref:refs/heads/main" &&
       output.content_replication_role_arn != null &&
-      length(output.shared_roles) == 10
+      length(output.shared_roles) == 15
     )
     error_message = "The account root must publish the content contract without changing the shared_roles contract."
   }
@@ -345,7 +351,7 @@ run "replication_identity_is_independent_of_the_publishers" {
       length(output.content_publisher_roles) == 3 &&
       output.content_replication_role_arn != null &&
       output.shared_roles.s3_replication == null &&
-      length(output.shared_roles) == 10
+      length(output.shared_roles) == 15
     )
     error_message = "Content replication can be enabled alongside unconditional publishers without enabling audit replication."
   }

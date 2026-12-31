@@ -154,12 +154,13 @@ CLI path is direct Lambda SDK invocation, not a browser-facing API.
 |-----------|------|-----------|
 | ECS Fargate Cluster | Runs ephemeral investigation tasks; containerInsights enabled; execute command configured with KMS encryption | `ecs.tf` |
 | ECS Task (per-investigation) | Ephemeral Fargate task; family name includes cluster ID, investigation ID, and timestamp; tagged with the configured ABAC key, `oidc_sub`, and optional `deadline` (see [full tag inventory](session-lifecycle.md#actual-resource-tags-creator-versus-actor)) | Created at runtime by Lambda |
-| Container: `rosa-boundary` | Multi-arch (amd64/arm64) container; runs as `sre` (uid=1000); includes the image-pinned `oc`, `aws` CLI, `claude` (Bedrock), `kubectl` | Built from `Containerfile` |
+| Container: `rosa-boundary` | Built for `linux/x86_64` only by the Konflux pipeline (`.tekton/rosa-boundary-push.yaml` pins `build-platforms`), though the Containerfile also supports arm64 locally; runs as `sre` (uid=1000); includes the image-pinned `oc`, `aws` CLI, `claude` (Bedrock), `kubectl` | Built from `Containerfile` |
 | Container: `kube-proxy` (optional) | Sidecar that runs `oc proxy` on localhost; exposes cluster API to the main container; must pass health check before main container starts | `ecs.tf` (`enable_kube_proxy`) |
 | EFS Filesystem | Persistent storage; one access point per investigation; at-rest and in-transit encrypted | `efs.tf` |
 | EFS Access Point | Per-investigation directory `/{cluster_id}/{investigation_id}/`; POSIX uid/gid=1000; mounts to `/home/sre` | Created by Lambda |
 | KMS Key | Encrypts ECS Exec session data | `kms.tf` |
-| Security Group | Applied to Fargate tasks; egress-all, no ingress | `ecs.tf` |
+| Security Group | Applied to session task ENIs on either backend; egress-all, no ingress | `ecs.tf` |
+| EC2 session pool (optional, **off by default**) | Private x86_64 ECS container instances, IMDSv2, encrypted disposable disks, no SSH or public IP, with a fleet controller and an S3 Files AMI canary. Provisioned only when `enable_ec2_session_pool` is set. **Sessions do not run on it**: `create-investigation` refuses the EC2 backend until one-session-per-host admission exists. See the [session pool runbook](../runbooks/ec2-session-pool.md) | `ecs-ec2.tf`, `ec2-capacity.tf`, `ec2-ami-refresh.tf` |
 | VPC endpoints and egress | Network root supplies S3 gateway endpoint and NAT routing; regional root supplies Bedrock Runtime interface endpoint. No blanket SSM/KMS/Logs/ECR/ECS interface endpoint set is provisioned; supplied VPCs must be checked separately | `deploy/network/vpc.tf`, `deploy/regional/bedrock-endpoint.tf`; [network details](session-lifecycle.md#network-endpoints-are-deployment-specific) |
 
 ### AWS Managed Services
@@ -214,7 +215,7 @@ What happens:
 4. Lambda checks that the user is a member of at least one group in `REQUIRED_GROUPS` (e.g., `sre-team`)
 5. Lambda creates (or reuses) an EFS access point at `/{cluster_id}/{investigation_id}/`
 6. Lambda registers a per-investigation task definition with the EFS access point baked in and investigation environment variables (`CLUSTER_ID`, `INVESTIGATION_ID`, `S3_AUDIT_BUCKET`, `TASK_TIMEOUT`)
-7. Lambda calls `RunTask` with `enableExecuteCommand=true`, `launchType=FARGATE`, `startedBy=sha256({cluster_id}:{investigation_id})[:36]`, and task tags including the configured ABAC key, `oidc_sub`, optional `deadline`, `investigation_id`, `cluster_id`
+7. Lambda calls `RunTask` with `enableExecuteCommand=true`, `launchType=FARGATE` (the `session_backend` selector defaults to `FARGATE`; the `EC2` value is refused with a retryable 503), `startedBy=sha256({cluster_id}:{investigation_id})[:36]`, and task tags including the configured ABAC key, `oidc_sub`, optional `deadline`, `investigation_id`, `cluster_id`
 8. Lambda calls `TagResource` explicitly to guarantee tags are visible to IAM before the SRE connects
 9. CLI calls STS `AssumeRoleWithWebIdentity` with the ID token → `sre-shared` credentials carrying the deployment's configured ABAC principal tag (not necessarily `username`)
 

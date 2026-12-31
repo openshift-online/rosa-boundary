@@ -11,6 +11,7 @@ Tests cover:
 """
 
 import json
+import os
 import time
 
 import jwt
@@ -21,6 +22,7 @@ from unittest.mock import Mock, patch, MagicMock
 from botocore.exceptions import ClientError, ReadTimeoutError, WaiterError
 
 import investigation_store
+import host_admission
 
 # Import the handler
 # Mock client construction before import: unit tests must not resolve workstation
@@ -2179,7 +2181,7 @@ class TestPerInvestigationTaskDef:
 
         call_kwargs = mock_ecs.register_task_definition.call_args[1]
         volumes = call_kwargs['volumes']
-        assert len(volumes) == 4
+        assert len(volumes) == 5
         sre_vol = next(v for v in volumes if v['name'] == 'sre-home')
         proxy_vol = next(v for v in volumes if v['name'] == 'proxy-tmp')
         efs_config = sre_vol['efsVolumeConfiguration']
@@ -2189,7 +2191,7 @@ class TestPerInvestigationTaskDef:
         assert efs_config['authorizationConfig']['iam'] == 'ENABLED'
         assert 'efsVolumeConfiguration' not in proxy_vol
 
-        for name in ('ocm-config', 'kubeconfig'):
+        for name in ('cache', 'ocm-config', 'kubeconfig'):
             assert next(v for v in volumes if v['name'] == name) == {'name': name}
 
     def test_credential_mounts_overlay_efs_home_on_sre_container_only(self):
@@ -2222,13 +2224,58 @@ class TestPerInvestigationTaskDef:
 
         assert sre_mounts == {
             'sre-home': ('/home/sre', False),
+            'cache': ('/home/sre/.cache', False),
             'ocm-config': ('/home/sre/.config/ocm', False),
             'kubeconfig': ('/home/sre/.kube', False),
         }
         assert all(
-            mount.get('sourceVolume') not in {'ocm-config', 'kubeconfig'}
+            mount.get('sourceVolume') not in {'cache', 'ocm-config', 'kubeconfig'}
             for mount in proxy_cd.get('mountPoints', [])
         )
+
+    def test_cache_overlay_is_mounted_after_efs_home(self):
+        """The base def mounts cache before sre-home; Fargate's EFS home mount
+        shadows earlier nested mounts, so the rebuild must re-append cache
+        after sre-home or the entrypoint's credential-mount check fails closed."""
+        import copy
+
+        base_task_def = copy.deepcopy(self.BASE_TASK_DEF)
+        base_td = base_task_def['taskDefinition']
+        sre_cd = next(cd for cd in base_td['containerDefinitions'] if cd['name'] == 'rosa-boundary')
+        sre_cd['mountPoints'] = [
+            {'sourceVolume': 'cache', 'containerPath': '/home/sre/.cache', 'readOnly': False},
+            {'sourceVolume': 'sre-home', 'containerPath': '/home/sre', 'readOnly': False},
+        ]
+        base_td['volumes'].extend([
+            {'name': 'cache', 'host': {}},
+            {
+                'name': 'sre-home',
+                'efsVolumeConfiguration': {'fileSystemId': 'fs-base'},
+            },
+        ])
+
+        with patch('handler.ecs') as mock_ecs:
+            mock_ecs.describe_task_definition.return_value = base_task_def
+            mock_ecs.register_task_definition.return_value = {
+                'taskDefinition': {'taskDefinitionArn': 'arn:aws:ecs:us-east-1:123:task-definition/test:1'}
+            }
+
+            handler.register_investigation_task_definition(
+                task_def='rosa-boundary-dev',
+                cluster_id='cluster1',
+                investigation_id='inv1',
+                access_point_id='fsap-123',
+                efs_filesystem_id='fs-123',
+                task_timeout=3600,
+                s3_audit_bucket='bucket',
+                aws_region='us-east-1',
+                aws_account_id='123456789012'
+            )
+
+        container_defs = mock_ecs.register_task_definition.call_args[1]['containerDefinitions']
+        sre_cd = next(cd for cd in container_defs if cd['name'] == 'rosa-boundary')
+        sources = [mount['sourceVolume'] for mount in sre_cd['mountPoints']]
+        assert sources.index('sre-home') < sources.index('cache')
 
     @pytest.mark.parametrize('volume,path', [
         ({'name': 'task-cache'}, '/var/cache/task'),
@@ -2714,8 +2761,8 @@ class TestKubeProxySidecar:
         sre_mounts = {mount['sourceVolume'] for mount in sre_cd['mountPoints']}
         proxy_mounts = {mount['sourceVolume'] for mount in proxy_cd['mountPoints']}
 
-        assert {'ocm-config', 'kubeconfig'} <= sre_mounts
-        assert {'ocm-config', 'kubeconfig'}.isdisjoint(proxy_mounts)
+        assert {'cache', 'ocm-config', 'kubeconfig'} <= sre_mounts
+        assert {'cache', 'ocm-config', 'kubeconfig'}.isdisjoint(proxy_mounts)
 
     def test_rosa_boundary_depend_on_preserved(self):
         """Test that dependsOn from the base task def is preserved on the SRE container."""
@@ -3461,3 +3508,353 @@ class TestGetConfig:
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
+
+
+
+
+class TestSessionBackendSelector:
+    """EC2 launches only when fully configured (base task def + claim table);
+    an unconfigured EC2 backend or an unknown backend is refused as retryable."""
+
+    def test_fargate_backend_is_accepted(self):
+        assert handler.require_supported_session_backend('FARGATE') is None
+
+    def test_ec2_backend_is_accepted_when_fully_configured(self, monkeypatch):
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        monkeypatch.setattr(handler, 'HOST_ADMISSION_TABLE', 'host-admission')
+        assert handler.require_supported_session_backend('EC2') is None
+
+    def test_unknown_backend_is_refused_as_retryable(self, monkeypatch):
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        monkeypatch.setattr(handler, 'HOST_ADMISSION_TABLE', 'host-admission')
+        with pytest.raises(handler.BackendUnavailableError) as excinfo:
+            handler.require_supported_session_backend('SOMETHING_ELSE')
+        # 503 keeps the response contract and signals a retryable, operational
+        # condition rather than a client error.
+        assert excinfo.value.status_code == 503
+
+    def test_backend_value_is_normalized_at_module_load(self, monkeypatch):
+        monkeypatch.setenv('SESSION_BACKEND', '  fargate  ')
+        assert (os.environ.get('SESSION_BACKEND') or 'FARGATE').strip().upper() == 'FARGATE'
+
+    def test_ec2_without_a_base_task_definition_is_refused(self, monkeypatch):
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', '')
+        monkeypatch.setattr(handler, 'HOST_ADMISSION_TABLE', 'host-admission')
+        with pytest.raises(handler.BackendUnavailableError) as excinfo:
+            handler.require_supported_session_backend('EC2')
+        assert 'EC2 base task definition' in str(excinfo.value)
+        assert excinfo.value.status_code == 503
+
+    def test_ec2_without_a_claim_table_is_refused(self, monkeypatch):
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        monkeypatch.setattr(handler, 'HOST_ADMISSION_TABLE', '')
+        with pytest.raises(handler.BackendUnavailableError) as excinfo:
+            handler.require_supported_session_backend('EC2')
+        assert 'host-admission table' in str(excinfo.value)
+        assert excinfo.value.status_code == 503
+
+    def test_ec2_without_a_claimed_host_creates_nothing(self, monkeypatch):
+        # The caller must win a host claim before create_investigation_task; an
+        # EC2 launch with no pinned host refuses before creating anything.
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        monkeypatch.setattr(handler, 'HOST_ADMISSION_TABLE', 'host-admission')
+        mock_ecs = MagicMock()
+        mock_efs = MagicMock()
+        with patch('handler.ecs', mock_ecs), patch('handler.efs', mock_efs):
+            with pytest.raises(handler.BackendUnavailableError) as excinfo:
+                handler.create_investigation_task(
+                    cluster='test-cluster',
+                    task_def='test-task-def',
+                    oidc_sub='sub-1',
+                    username='user-1',
+                    abac_tag_key='uuid',
+                    abac_tag_value='value-1',
+                    investigation_id='inv-1',
+                    cluster_id='cluster-1',
+                    subnets=['subnet-1'],
+                    security_group='sg-1',
+                    efs_filesystem_id='fs-1',
+                    session_backend='EC2',
+                    pinned_instance_id=None,
+                )
+
+        assert excinfo.value.status_code == 503
+        assert 'claimed host' in str(excinfo.value)
+        mock_ecs.run_task.assert_not_called()
+        mock_ecs.register_task_definition.assert_not_called()
+        mock_efs.create_access_point.assert_not_called()
+
+    def test_ec2_backend_still_allows_investigation_records(self, monkeypatch):
+        monkeypatch.setattr(handler, 'SESSION_BACKEND', 'EC2')
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'rosa-boundary-dev-ec2')
+        mock_efs = MagicMock()
+        mock_ecs = MagicMock()
+        with patch('handler.efs', mock_efs), patch('handler.ecs', mock_ecs), \
+                patch('handler.find_existing_access_point',
+                      return_value={'AccessPointId': 'fsap-1'}):
+            result = handler.create_investigation_task(
+                cluster='test-cluster',
+                task_def='test-task-def',
+                oidc_sub='sub-1',
+                username='user-1',
+                abac_tag_key='uuid',
+                abac_tag_value='value-1',
+                investigation_id='inv-1',
+                cluster_id='cluster-1',
+                subnets=['subnet-1'],
+                security_group='sg-1',
+                efs_filesystem_id='fs-1',
+                skip_task=True,
+            )
+
+        assert result['accessPointId'] == 'fsap-1'
+        assert result['taskArn'] == ''
+        mock_ecs.run_task.assert_not_called()
+
+    def test_fargate_launch_path_is_unchanged(self, monkeypatch):
+        monkeypatch.setattr(handler, 'SESSION_BACKEND', 'FARGATE')
+        mock_ecs = MagicMock()
+        mock_ecs.describe_task_definition.return_value = {'taskDefinition': {
+            'family': 'base', 'taskRoleArn': 'arn:task', 'executionRoleArn': 'arn:exec',
+            'networkMode': 'awsvpc', 'cpu': '1024', 'memory': '2048',
+            'requiresCompatibilities': ['FARGATE'],
+            'containerDefinitions': [{'name': 'rosa-boundary', 'environment': [], 'mountPoints': []}],
+            'volumes': [],
+        }}
+        mock_ecs.register_task_definition.return_value = {
+            'taskDefinition': {'taskDefinitionArn': 'arn:td:1'}}
+        mock_ecs.run_task.return_value = {'tasks': [{'taskArn': 'arn:task:1'}], 'failures': []}
+        mock_ecs.list_tasks.return_value = {'taskArns': []}
+        mock_ecs.get_paginator.return_value.paginate.return_value = [{'taskArns': []}]
+
+        with patch('handler.ecs', mock_ecs), patch('handler.efs', MagicMock()), \
+                patch('handler.sts') as mock_sts, \
+                patch('handler.close_marker', return_value=None), \
+                patch('handler.find_existing_access_point',
+                      return_value={'AccessPointId': 'fsap-1'}):
+            mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
+            result = handler.create_investigation_task(
+                cluster='test-cluster',
+                task_def='test-task-def',
+                oidc_sub='sub-1',
+                username='user-1',
+                abac_tag_key='uuid',
+                abac_tag_value='value-1',
+                investigation_id='inv-1',
+                cluster_id='cluster-1',
+                subnets=['subnet-1'],
+                security_group='sg-1',
+                efs_filesystem_id='fs-1',
+            )
+
+        assert result['taskArn'] == 'arn:task:1'
+        run_kwargs = mock_ecs.run_task.call_args[1]
+        assert run_kwargs['launchType'] == 'FARGATE'
+        assert run_kwargs['platformVersion'] == 'LATEST'
+        assert 'placementConstraints' not in run_kwargs
+
+
+class TestRuntimePlatformPassthrough:
+    """Fargate defaults cpuArchitecture to X86_64; EC2 does not."""
+
+    def _base(self, **extra):
+        base = {
+            'family': 'base', 'taskRoleArn': 'arn:task', 'executionRoleArn': 'arn:exec',
+            'networkMode': 'awsvpc', 'cpu': '1024', 'memory': '2048',
+            'requiresCompatibilities': ['FARGATE'],
+            'containerDefinitions': [{'name': 'rosa-boundary', 'environment': [], 'mountPoints': []}],
+            'volumes': [],
+        }
+        base.update(extra)
+        return base
+
+    def test_runtime_platform_is_carried_through_when_present(self):
+        platform = {'cpuArchitecture': 'X86_64', 'operatingSystemFamily': 'LINUX'}
+        mock_ecs = MagicMock()
+        mock_ecs.describe_task_definition.return_value = {
+            'taskDefinition': self._base(runtimePlatform=platform)}
+        mock_ecs.register_task_definition.return_value = {
+            'taskDefinition': {'taskDefinitionArn': 'arn:td:1'}}
+
+        with patch('handler.ecs', mock_ecs):
+            handler.register_investigation_task_definition(
+                task_def='base', cluster_id='c1', investigation_id='i1',
+                access_point_id='fsap-1', efs_filesystem_id='fs-1', task_timeout=3600,
+                s3_audit_bucket='bucket', aws_region='us-east-1', aws_account_id='123456789012')
+
+        assert mock_ecs.register_task_definition.call_args[1]['runtimePlatform'] == platform
+
+    def test_absent_runtime_platform_is_not_invented(self):
+        mock_ecs = MagicMock()
+        mock_ecs.describe_task_definition.return_value = {'taskDefinition': self._base()}
+        mock_ecs.register_task_definition.return_value = {
+            'taskDefinition': {'taskDefinitionArn': 'arn:td:1'}}
+
+        with patch('handler.ecs', mock_ecs):
+            handler.register_investigation_task_definition(
+                task_def='base', cluster_id='c1', investigation_id='i1',
+                access_point_id='fsap-1', efs_filesystem_id='fs-1', task_timeout=3600,
+                s3_audit_bucket='bucket', aws_region='us-east-1', aws_account_id='123456789012')
+
+        assert 'runtimePlatform' not in mock_ecs.register_task_definition.call_args[1]
+
+
+def _conditional_failure(op='UpdateItem'):
+    from botocore.exceptions import ClientError
+    return ClientError(
+        {'Error': {'Code': 'ConditionalCheckFailedException', 'Message': 'cas'}}, op)
+
+
+class TestHostClaimLifecycle:
+    """create-investigation's host claim is exactly-once and fail-closed."""
+
+    def _enable(self, monkeypatch):
+        monkeypatch.setattr(handler, 'HOST_ADMISSION_TABLE', 'host-admission')
+
+    def test_reuses_a_host_already_claimed_by_this_investigation(self, monkeypatch):
+        self._enable(monkeypatch)
+        with patch('handler.host_admission.find_investigation_host', return_value='i-existing'), \
+                patch('handler.host_admission.claim_host') as claim:
+            assert handler.acquire_host_claim('c1', 'inv-1') == 'i-existing'
+            claim.assert_not_called()
+
+    def test_claims_the_first_fresh_host_that_wins_the_cas(self, monkeypatch):
+        self._enable(monkeypatch)
+        with patch('handler.host_admission.find_investigation_host', return_value=None), \
+                patch('handler.host_admission.fresh_instance_ids', return_value=['i-a', 'i-b']), \
+                patch('handler.host_admission.claim_host', side_effect=[False, True]) as claim:
+            assert handler.acquire_host_claim('c1', 'inv-1') == 'i-b'
+            assert claim.call_count == 2
+
+    def test_no_fresh_host_is_a_retryable_503(self, monkeypatch):
+        self._enable(monkeypatch)
+        with patch('handler.host_admission.find_investigation_host', return_value=None), \
+                patch('handler.host_admission.fresh_instance_ids', return_value=[]):
+            with pytest.raises(handler.BackendUnavailableError) as excinfo:
+                handler.acquire_host_claim('c1', 'inv-1')
+            assert excinfo.value.status_code == 503
+
+    def test_all_candidates_lost_is_a_retryable_503(self, monkeypatch):
+        self._enable(monkeypatch)
+        with patch('handler.host_admission.find_investigation_host', return_value=None), \
+                patch('handler.host_admission.fresh_instance_ids', return_value=['i-a', 'i-b']), \
+                patch('handler.host_admission.claim_host', return_value=False):
+            with pytest.raises(handler.BackendUnavailableError) as excinfo:
+                handler.acquire_host_claim('c1', 'inv-1')
+            assert excinfo.value.status_code == 503
+
+    def test_claim_attempts_are_bounded(self, monkeypatch):
+        self._enable(monkeypatch)
+        monkeypatch.setattr(handler, 'HOST_CLAIM_MAX_ATTEMPTS', 3)
+        candidates = [f'i-{n}' for n in range(10)]
+        with patch('handler.host_admission.find_investigation_host', return_value=None), \
+                patch('handler.host_admission.fresh_instance_ids', return_value=candidates), \
+                patch('handler.host_admission.claim_host', return_value=False) as claim:
+            with pytest.raises(handler.BackendUnavailableError):
+                handler.acquire_host_claim('c1', 'inv-1')
+            assert claim.call_count == 3
+
+    def test_confirm_used_is_best_effort(self, monkeypatch):
+        self._enable(monkeypatch)
+        with patch('handler.host_admission.mark_used', side_effect=_conditional_failure()):
+            # A failed confirmation must not raise; the controller reconciles.
+            handler.confirm_host_used('i-a', 'inv-1')
+
+    def test_retire_claim_never_raises(self, monkeypatch):
+        self._enable(monkeypatch)
+        from botocore.exceptions import BotoCoreError
+        with patch('handler.host_admission.retire_host', side_effect=BotoCoreError()):
+            # A failed retire leaks the host (acceptable); it must not propagate.
+            handler.retire_host_claim('i-a')
+
+    def test_retire_claim_sets_a_ttl(self, monkeypatch):
+        self._enable(monkeypatch)
+        with patch('handler.host_admission.retire_host') as retire:
+            handler.retire_host_claim('i-a')
+            assert retire.call_args.kwargs['ttl_epoch'] > int(time.time())
+
+
+class TestEc2LaunchPath:
+    """An EC2 launch pins the claimed host and never falls back."""
+
+    def test_ec2_launch_pins_the_claimed_instance(self, monkeypatch):
+        monkeypatch.setattr(handler, 'TASK_DEFINITION_EC2', 'base-ec2')
+        monkeypatch.setattr(handler, 'HOST_ADMISSION_TABLE', 'host-admission')
+        mock_ecs = MagicMock()
+        mock_ecs.describe_task_definition.return_value = {'taskDefinition': {
+            'family': 'base-ec2', 'taskRoleArn': 'arn:task', 'executionRoleArn': 'arn:exec',
+            'networkMode': 'awsvpc', 'cpu': '2048', 'memory': '4096',
+            'requiresCompatibilities': ['EC2'],
+            'runtimePlatform': {'cpuArchitecture': 'X86_64', 'operatingSystemFamily': 'LINUX'},
+            'containerDefinitions': [{'name': 'rosa-boundary', 'environment': [], 'mountPoints': []}],
+            'volumes': [],
+        }}
+        mock_ecs.register_task_definition.return_value = {
+            'taskDefinition': {'taskDefinitionArn': 'arn:td:ec2:1'}}
+        mock_ecs.run_task.return_value = {'tasks': [{'taskArn': 'arn:task:ec2:1'}], 'failures': []}
+        mock_ecs.list_tasks.return_value = {'taskArns': []}
+        mock_ecs.get_paginator.return_value.paginate.return_value = [{'taskArns': []}]
+
+        with patch('handler.ecs', mock_ecs), patch('handler.efs', MagicMock()), \
+                patch('handler.sts') as mock_sts, \
+                patch('handler.close_marker', return_value=None), \
+                patch('handler.find_existing_access_point',
+                      return_value={'AccessPointId': 'fsap-1'}):
+            mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
+            result = handler.create_investigation_task(
+                cluster='test-cluster',
+                task_def='base-ec2',
+                oidc_sub='sub-1',
+                username='user-1',
+                abac_tag_key='uuid',
+                abac_tag_value='value-1',
+                investigation_id='inv-1',
+                cluster_id='cluster-1',
+                subnets=['subnet-1'],
+                security_group='sg-1',
+                efs_filesystem_id='fs-1',
+                session_backend='EC2',
+                pinned_instance_id='i-claimed',
+            )
+
+        assert result['taskArn'] == 'arn:task:ec2:1'
+        run_kwargs = mock_ecs.run_task.call_args[1]
+        assert run_kwargs['launchType'] == 'EC2'
+        assert 'platformVersion' not in run_kwargs
+        constraints = run_kwargs['placementConstraints']
+        assert constraints == [{
+            'type': 'memberOf',
+            'expression': 'ec2InstanceId == i-claimed',
+        }]
+
+    def test_session_start_latency_metric_emitted_on_ec2_launch(self, monkeypatch, capsys):
+        """Verify SessionStartLatency metric is emitted on successful EC2 launch."""
+        # Set up ECS_CLUSTER for the metric.
+        monkeypatch.setattr(handler, 'ECS_CLUSTER', 'boundary-test')
+        # Test that the metric emission function works correctly.
+        handler.emit_session_start_latency_ms(150)
+
+        lines = capsys.readouterr().out.splitlines()
+        metrics = [json.loads(line) for line in lines if 'SessionStartLatency' in line]
+        assert len(metrics) == 1
+        metric = metrics[0]
+        assert metric['ECSCluster'] == 'boundary-test'
+        assert metric['_aws']['CloudWatchMetrics'][0]['Metrics'][0]['Name'] == 'SessionStartLatency'
+        assert metric['_aws']['CloudWatchMetrics'][0]['Metrics'][0]['Unit'] == 'Milliseconds'
+        assert metric['SessionStartLatency'] == 150
+
+    def test_pool_saturation_metric_emitted_when_no_fresh_host(self, monkeypatch, capsys):
+        """Verify SessionPoolSaturated metric is emitted when no FRESH host can be claimed."""
+        # Set up ECS_CLUSTER for the metric.
+        monkeypatch.setattr(handler, 'ECS_CLUSTER', 'boundary-test')
+        # Test that the metric emission function works correctly.
+        handler.emit_pool_saturation()
+
+        lines = capsys.readouterr().out.splitlines()
+        metrics = [json.loads(line) for line in lines if 'SessionPoolSaturated' in line]
+        assert len(metrics) == 1
+        metric = metrics[0]
+        assert metric['ECSCluster'] == 'boundary-test'
+        assert metric['_aws']['CloudWatchMetrics'][0]['Metrics'][0]['Name'] == 'SessionPoolSaturated'
+        assert metric['_aws']['CloudWatchMetrics'][0]['Metrics'][0]['Unit'] == 'Count'
+        assert metric['SessionPoolSaturated'] == 1

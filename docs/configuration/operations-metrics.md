@@ -202,6 +202,22 @@ selected services to show their contributions at each timestamp. Each bar is a
 month-to-date estimate, not six-hour spend. Explicit null samples remain gaps;
 estimates from different timestamps are neither summed nor filled with zero.
 
+## ECS-on-EC2 session pool
+
+The optional session pool publishes EMF into the same `ROSABoundary`
+namespace: `ReadySlots`, `PromotionBlocked` and `OverdueHosts` from each
+reconcile, and one terminal canary result per run (`CanaryCompleted`,
+`CanaryFailure`, `CanaryDurationSeconds`, `CanaryMountReadSeconds`).
+Dimensions are only `Environment`, `Region` and, for canary metrics,
+`RunType` (`baseline` or `candidate`); run IDs, AMI IDs, launch-template
+versions and container digests are structured log fields rather than
+dimensions. Host memory (`mem_used_percent`) is published separately by the
+CloudWatch agent into `ROSABoundary/SessionPool`. Baseline freshness is
+evaluated on the `baseline` series alone, so a candidate result cannot
+satisfy it. These series exist only where `enable_ec2_session_pool` is set.
+See the [session pool runbook](../runbooks/ec2-session-pool.md) for alarms
+and response steps.
+
 ## Reaper invocation errors
 
 Inspect the native `AWS/Lambda` `Errors` metric (`Sum`)

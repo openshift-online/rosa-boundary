@@ -183,6 +183,8 @@ def test_s3_sync_behavior(s3_client, tmp_path):
         '.config/ocm/cache/account.json': account_response_canary,
         '.kube/config': raw_token_canary,
         '.kube/cache/discovery/response.json': account_response_canary,
+        '.cache/sso/cache/token.json': raw_token_canary,
+        '.cache/cli-core/config.json': base64_token_canary,
     }
     for relative_path, contents in files.items():
         test_file = tmp_path / relative_path
@@ -193,7 +195,7 @@ def test_s3_sync_behavior(s3_client, tmp_path):
     # filtering drifts from the expected complete credential subtrees.
     entrypoint = Path(__file__).parents[3] / 'entrypoint.sh'
     exclude_patterns = re.findall(r'--exclude "([^"]+)"', entrypoint.read_text())
-    assert exclude_patterns == ['.config/ocm/*', '.kube/*']
+    assert exclude_patterns == ['.config/ocm/*', '.kube/*', '.cache/*']
     assert all(not pattern.startswith('/') for pattern in exclude_patterns)
 
     for test_file in tmp_path.rglob('*'):
@@ -216,7 +218,10 @@ def test_s3_sync_behavior(s3_client, tmp_path):
         'investigation-123/.config/rosa-boundary/config.yaml',
         'investigation-123/control.txt',
     ]
-    assert not any('/.config/ocm/' in key or '/.kube/' in key for key in keys)
+    assert not any(
+        '/.config/ocm/' in key or '/.kube/' in key or '/.cache/' in key
+        for key in keys
+    )
 
     uploaded_bodies = ''.join(
         s3_client.get_object(Bucket=bucket_name, Key=key)['Body'].read().decode()

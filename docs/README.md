@@ -50,6 +50,7 @@ The accepted CLI contract is tracked separately in [proposal PR #354](https://gi
 - [**AWS Break-Glass Access and Notifications**](runbooks/break-glass-access-and-notifications.md) - Assume `OrganizationAccountAccessRole` in staging or production, and interpret, verify or troubleshoot the resulting `#rosa-zoa-alerts` notification
 - [**Personal Dev Bootstrap**](runbooks/personal-dev-bootstrap.md) - Deploy and validate a contributor-owned dev environment
 - [**Seed Personal Dev Content**](runbooks/seed-dev-content.md) - Publish and clean up approved synthetic fixtures; verify mounted content and managed skill links, conflicts, and client discovery
+- [**ECS-on-EC2 session pool**](runbooks/ec2-session-pool.md) - Scaling knobs, AMI rotation evidence, canary alarms, drain and rollback; and why EC2 session launches are currently refused
 - [**Troubleshooting**](runbooks/troubleshooting.md) - Common issues and solutions
 - [**Regional create-investigation ZIP rollout**](runbooks/create-investigation-zip-cutover.md) - Gate all four workspaces; verify each replacement and retain prior-revision recovery
 - [**Recover a deleted Lambda image**](runbooks/recover-deleted-lambda-image.md) - Approved break-glass recovery for a legacy Image function only

@@ -425,3 +425,310 @@ resource "aws_iam_role_policy" "bedrock_invocation_logging" {
     }]
   })
 }
+
+resource "aws_iam_role_policy" "ec2_node" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "ec2-session-pool-node${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.ec2_node[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "EcsAgentRegistration"
+        Effect = "Allow"
+        Action = "ecs:RegisterContainerInstance"
+        Resource = [
+          aws_ecs_cluster.main.arn,
+          aws_ecs_cluster.ami_canary[0].arn,
+        ]
+      },
+      {
+        Sid      = "EcsAgentDiscovery"
+        Effect   = "Allow"
+        Action   = "ecs:DiscoverPollEndpoint"
+        Resource = "*"
+      },
+      {
+        # These actions do not support the ecs:cluster condition key; applying it is an implicit deny (verified live: SubmitTaskStateChange denied, awsvpc tasks died on ENI provisioning timeout).
+        Sid    = "EcsAgentClusterOperations"
+        Effect = "Allow"
+        Action = [
+          "ecs:DeregisterContainerInstance",
+          "ecs:Poll",
+          "ecs:StartTelemetrySession",
+          "ecs:SubmitAttachmentStateChanges",
+          "ecs:SubmitContainerStateChange",
+          "ecs:SubmitTaskStateChange",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "EcrPull"
+        Effect = "Allow"
+        Action = [
+          "ecr:GetAuthorizationToken",
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:BatchGetImage",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "AgentLogs"
+        Effect = "Allow"
+        Action = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+        Resource = [
+          "${aws_cloudwatch_log_group.rosa_boundary.arn}:*",
+          "${aws_cloudwatch_log_group.ec2_canary[0].arn}:*",
+        ]
+      },
+      {
+        Sid      = "ResolveAutoScalingDimension"
+        Effect   = "Allow"
+        Action   = "ec2:DescribeTags"
+        Resource = "*"
+      },
+      {
+        Sid      = "HostMemoryTelemetry"
+        Effect   = "Allow"
+        Action   = "cloudwatch:PutMetricData"
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "cloudwatch:namespace" = local.ec2_pool_cwagent_namespace
+          }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "ec2_fleet_lambda" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "ec2-session-pool-fleet${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.ec2_fleet_lambda[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ControllerLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.ec2_fleet[0].arn}:*"
+      },
+      {
+        Sid      = "ReadPublishedAmi"
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters"]
+        Resource = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}::parameter/aws/service/ecs/optimized-ami/*"
+      },
+      {
+        Sid      = "ValidateAmiPublisher"
+        Effect   = "Allow"
+        Action   = ["ec2:DescribeImages", "ec2:DescribeInstances", "ec2:DescribeInstanceStatus"]
+        Resource = "*"
+      },
+      {
+        Sid    = "DescribeLaunchTemplates"
+        Effect = "Allow"
+        Action = [
+          "ec2:DescribeLaunchTemplates",
+          "ec2:DescribeLaunchTemplateVersions",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ManageLaunchTemplateVersions"
+        Effect = "Allow"
+        Action = [
+          "ec2:CreateLaunchTemplateVersion",
+          "ec2:ModifyLaunchTemplate",
+        ]
+        Resource = aws_launch_template.ec2_session_pool[0].arn
+      },
+      {
+        Sid    = "ObservePoolCapacity"
+        Effect = "Allow"
+        Action = [
+          "autoscaling:DescribeAutoScalingGroups",
+          "autoscaling:DescribeAutoScalingInstances",
+          "autoscaling:DescribeLifecycleHooks",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "ManagePoolCapacity"
+        Effect = "Allow"
+        Action = [
+          "autoscaling:SetDesiredCapacity",
+          "autoscaling:SetInstanceProtection",
+          "autoscaling:CompleteLifecycleAction",
+          "autoscaling:RecordLifecycleActionHeartbeat",
+          "autoscaling:TerminateInstanceInAutoScalingGroup",
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "autoscaling:ResourceTag/Project" = var.project
+            "autoscaling:ResourceTag/Stage"   = var.stage
+          }
+        }
+      },
+      {
+        # These actions do not support the ecs:cluster condition key; applying it is an implicit deny (verified live: SubmitTaskStateChange denied, awsvpc tasks died on ENI provisioning timeout).
+        Sid    = "ListClusterState"
+        Effect = "Allow"
+        Action = [
+          "ecs:ListContainerInstances",
+          "ecs:ListTasks",
+        ]
+        Resource = [
+          aws_ecs_cluster.main.arn,
+          aws_ecs_cluster.ami_canary[0].arn,
+        ]
+      },
+      {
+        Sid    = "ObserveClusterState"
+        Effect = "Allow"
+        Action = [
+          "ecs:DescribeContainerInstances",
+          "ecs:DescribeTasks",
+          "ecs:UpdateContainerInstancesState",
+        ]
+        Resource = "*"
+        Condition = {
+          ArnEquals = {
+            "ecs:cluster" = [
+              aws_ecs_cluster.main.arn,
+              aws_ecs_cluster.ami_canary[0].arn,
+            ]
+          }
+        }
+      },
+      {
+        Sid      = "RunCanaryTasks"
+        Effect   = "Allow"
+        Action   = ["ecs:RunTask", "ecs:StopTask"]
+        Resource = "*"
+        Condition = {
+          ArnEquals = { "ecs:cluster" = aws_ecs_cluster.ami_canary[0].arn }
+        }
+      },
+      {
+        Sid    = "ManageCanaryTaskDefinitions"
+        Effect = "Allow"
+        Action = [
+          "ecs:RegisterTaskDefinition",
+          "ecs:DeregisterTaskDefinition",
+          "ecs:DescribeTaskDefinition",
+          "ecs:ListTaskDefinitions",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "PassCanaryRoles"
+        Effect = "Allow"
+        Action = "iam:PassRole"
+        Resource = [
+          data.aws_iam_role.ec2_canary_task[0].arn,
+          data.aws_iam_role.execution.arn,
+        ]
+        Condition = {
+          StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" }
+        }
+      },
+      {
+        Sid      = "LaunchCanaryHosts"
+        Effect   = "Allow"
+        Action   = "ec2:RunInstances"
+        Resource = "*"
+      },
+      {
+        Sid      = "TagCanaryHostsAtLaunch"
+        Effect   = "Allow"
+        Action   = "ec2:CreateTags"
+        Resource = "*"
+        Condition = {
+          StringEquals = { "ec2:CreateAction" = "RunInstances" }
+        }
+      },
+      {
+        Sid      = "TerminateCanaryHosts"
+        Effect   = "Allow"
+        Action   = "ec2:TerminateInstances"
+        Resource = "*"
+        Condition = {
+          StringEquals = { "ec2:ResourceTag/BoundaryCanary" = local.ec2_canary_name }
+        }
+      },
+      {
+        Sid      = "PassNodeProfileToCanaryHosts"
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = data.aws_iam_role.ec2_node[0].arn
+        Condition = {
+          StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" }
+        }
+      },
+      {
+        Sid    = "HostAdmissionLifecycle"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
+          "dynamodb:Scan",
+        ]
+        Resource = aws_dynamodb_table.host_admission[0].arn
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "create_investigation_lambda_host_admission" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "host-admission-claim${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.create_investigation_lambda.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ClaimFreshHost"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem",
+        ]
+        Resource = aws_dynamodb_table.host_admission[0].arn
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "ec2_canary_task" {
+  count = var.enable_ec2_session_pool ? 1 : 0
+  name  = "ec2-canary-task${local.regional_policy_suffix}"
+  role  = data.aws_iam_role.ec2_canary_task[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "MountCanaryFileSystem"
+        Effect   = "Allow"
+        Action   = ["s3files:ClientMount"]
+        Resource = aws_s3files_file_system.ec2_canary[0].arn
+      },
+      {
+        Sid      = "CanaryLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.ec2_canary[0].arn}:*"
+      },
+    ]
+  })
+}

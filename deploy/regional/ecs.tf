@@ -108,6 +108,10 @@ resource "aws_ecs_task_definition" "rosa_boundary" {
     name = "kubeconfig"
   }
 
+  volume {
+    name = "cache"
+  }
+
   # Ephemeral bind mount for kube-proxy working directory (no EFS config)
   dynamic "volume" {
     for_each = var.enable_kube_proxy ? [1] : []
@@ -195,6 +199,11 @@ resource "aws_ecs_task_definition" "rosa_boundary" {
           {
             sourceVolume  = "kubeconfig"
             containerPath = "/home/sre/.kube"
+            readOnly      = false
+          },
+          {
+            sourceVolume  = "cache"
+            containerPath = "/home/sre/.cache"
             readOnly      = false
           }
         ])

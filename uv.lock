@@ -49,30 +49,30 @@ validation = [
 
 [[package]]
 name = "boto3"
-version = "1.45.7"
+version = "1.45.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore" },
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/47/33/f4db50e78eb65a02d97b5188d8931b5eb48cb4ce9db37f78810a8e34fb70/boto3-1.45.7.tar.gz", hash = "sha256:dca529420c690925ab33b4ff2e1e73902800ffd2dc97a2306f9c00685d14b2cd", size = 113986, upload-time = "2026-12-22T20:25:37.606Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/d0/c29821a6eef35c87803e4932df3d7f10865933a15b3abdf1ff1d5aa80209/boto3-1.45.8.tar.gz", hash = "sha256:0e86307c47e7306b8625554d3c611e5a13024864c7bca670dd25211f20977b22", size = 113996, upload-time = "2026-12-23T20:24:36.05Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/cf/71348e66741182d212bf98565e16b1dfdbeb131d37b827a5080ef5dbf087/boto3-1.45.7-py3-none-any.whl", hash = "sha256:b9d0a13ee218f57a56d29d179af3d1f32b44ee60780cab62594648bb99a881eb", size = 140983, upload-time = "2026-12-22T20:25:36.412Z" },
+    { url = "https://files.pythonhosted.org/packages/59/da/6d31c04e98e91797e29415fd1379e68b83f9c2d38ad26ed633af84658507/boto3-1.45.8-py3-none-any.whl", hash = "sha256:a431015e3ceb770c82c8742c43ab0371045576f36931ed9701698602d20dd974", size = 140982, upload-time = "2026-12-23T20:24:34.588Z" },
 ]
 
 [[package]]
 name = "botocore"
-version = "1.45.7"
+version = "1.45.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jmespath" },
     { name = "python-dateutil" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/92/6e/2829f26cecc60d84ccf83b3d2709187792734eeebe1e47ed02794adef93f/botocore-1.45.7.tar.gz", hash = "sha256:792a8b1e0bb8b8468be4f75520410ab484f39d17a735eff4ea3a1c84388da3e6", size = 18048847, upload-time = "2026-12-22T20:25:33.448Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/7a/5d948bf99a02c7a0a0642b8d57c797dbf356c14e5621cba81e66f1b141df/botocore-1.45.8.tar.gz", hash = "sha256:af24fc2f48b7219ebf327d277c0f1be9bced28151f8a3635e98a5c3c8f4f48b6", size = 18059106, upload-time = "2026-12-23T20:24:31.463Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b2/0f/368162ef0a7d09b22901f0b3b2a4038bbf3cc1db3080c5319915be72bf38/botocore-1.45.7-py3-none-any.whl", hash = "sha256:dd1e5b2b43fa5025d6e6ad326cec4abe18b5513e34716a41ae540597afaf6d75", size = 17738660, upload-time = "2026-12-22T20:25:30.712Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/dd/3afb304bf07b478ba4a4219b28214516d63ff5890e8148945a262a397391/botocore-1.45.8-py3-none-any.whl", hash = "sha256:5f17347946d1d13293c2ffba1b8c3ea614adf7a1e55f15190db1325527f05464", size = 17748074, upload-time = "2026-12-23T20:24:28.874Z" },
 ]
 
 [[package]]
@@ -641,14 +641,14 @@ localstack = [
 requires-dist = [
     { name = "podman-compose", specifier = "==1.6.0" },
     { name = "pre-commit", specifier = "==4.7.0" },
-    { name = "skillsaw", specifier = "==0.23.0" },
+    { name = "skillsaw", specifier = "==0.25.0" },
     { name = "tool", specifier = "==0.8.0" },
 ]
 
 [package.metadata.requires-dev]
 localstack = [
     { name = "aws-lambda-powertools", extras = ["jwt", "validation"], specifier = "==3.42.2" },
-    { name = "boto3", specifier = "==1.45.7" },
+    { name = "boto3", specifier = "==1.45.8" },
     { name = "defusedxml", specifier = "==0.7.1" },
     { name = "pyjwt", specifier = "==2.15.1" },
     { name = "pytest", specifier = "==9.2.0" },
@@ -715,7 +715,7 @@ wheels = [
 
 [[package]]
 name = "skillsaw"
-version = "0.23.0"
+version = "0.25.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "json5" },
@@ -726,9 +726,9 @@ dependencies = [
     { name = "ruamel-yaml" },
     { name = "wcmatch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3a/df/2385f52bee63a656d6d87b5dee33c5ba64bdb58dc77f8b7bcf6ba4e94a22/skillsaw-0.23.0.tar.gz", hash = "sha256:2aba429ff644d4f67144fb017f5eac38e78b679cde7b1be4a20cadf0bd40ce26", size = 1499766, upload-time = "2026-11-07T22:40:21.255Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a0/87/901ae47202be1bad3bd1e88445e877c95a770cb1979f334262322d5b6fee/skillsaw-0.25.0.tar.gz", hash = "sha256:b0cded7973673497b37f66c50461cc1601b8f4d149688c7495a8f527205ef748", size = 1579338, upload-time = "2026-12-23T16:25:05.775Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/35/50548861c859e18556e7a5f139baa7d165675429d4260f2ee7e505be737d/skillsaw-0.23.0-py3-none-any.whl", hash = "sha256:d345d7ceb3b8c488917a623bc443b64b9dd3e843ba706352f91fccb11b2ce900", size = 1182242, upload-time = "2026-11-07T22:40:18.69Z" },
+    { url = "https://files.pythonhosted.org/packages/19/bc/e021f6de80a403db9154c43508793be39a9e99d604fcc9e9b2441e99a70c/skillsaw-0.25.0-py3-none-any.whl", hash = "sha256:28df35353e18c15964a570416818eac19767efef64ad8a9c40bcd69ec116b2dd", size = 1241255, upload-time = "2026-12-23T16:25:04.242Z" },
 ]
 
 [[package]]

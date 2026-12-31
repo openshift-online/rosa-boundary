@@ -81,7 +81,7 @@ resource "aws_s3_bucket_policy" "audit" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Sid       = "DenyNonTLS"
       Effect    = "Deny"
       Principal = "*"
@@ -93,7 +93,14 @@ resource "aws_s3_bucket_policy" "audit" {
       Condition = {
         Bool = { "aws:SecureTransport" = "false" }
       }
-    }]
+      }], local.analysis != null ? [{
+      Sid       = "ReserveAnalysisObjects"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = ["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"]
+      Resource  = "${aws_s3_bucket.audit.arn}/_boundary-analysis/*"
+      Condition = { ArnNotEquals = { "aws:PrincipalArn" = [for kind in ["discovery", "runtime"] : "${local.analysis_aws}:iam::${var.aws_account_id}:role/${local.account_role_name_prefix}-pia-${var.aws_region}-${kind}"] } }
+    }] : [])
   })
 }
 

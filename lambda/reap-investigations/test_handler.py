@@ -606,6 +606,16 @@ class TestStaleReapRoute(unittest.TestCase):
         self.assertIsNone(self.reap(expired=True))
         self.finalizer.put_json.assert_called_once()
 
+    def test_stale_request_uses_managed_access_point_incident_tag(self):
+        for tag, sub, expected in [('P123456', '', 'P123456'), ('P123456', 'human', ''),
+                                   ('P000000', '', ''), ('../other', '', ''), ('', '', '')]:
+            handler.reap_investigation('cluster', 'pd-P123456', 'fsap-00000000', self.context,
+                                       created=self.now, now=self.now, expired=True,
+                                       tags={'PagerDutyIncidentID': tag, 'oidc_sub': sub})
+            record = self.finalizer.put_json.call_args.args[1]
+            self.assertEqual(record.get('original_creator_incident_id', ''), expected)
+            self.assertEqual(record.get('original_creator_origin', ''), 'pagerduty' if expected else '')
+
     def test_the_stale_route_carries_no_stop_consent(self):
         self.assertTrue(self.reap())
         request = self.finalizer.finalize.call_args.kwargs['request']
@@ -681,6 +691,17 @@ class TestAutoCloseIntents(unittest.TestCase):
         self.assertEqual(handler.activate_auto_close_intents(self.finalizer, self.context, summary), 1)
         self.assertEqual(summary['close_errors'], 1)
         self.finalizer.observe.assert_called_once_with('cluster', 'inv')
+
+    def test_activation_binds_live_provenance_to_the_intent_access_point(self):
+        investigation = 'pd-P123456'
+        key = self.key.replace('/inv/', '/' + investigation + '/')
+        self.finalizer.get_json.return_value = self.intent(investigation_id=investigation)
+        self.finalizer.observe.return_value = self.observation(records.STATE_IDLE)
+        for ap, expected in [('fsap-00000000', 'P123456'), ('fsap-11111111', '')]:
+            self.finalizer.find_access_point.return_value = {'id': ap, 'tags': {'PagerDutyIncidentID': 'P123456'}}
+            handler.activate_one_intent(self.finalizer, key, 'cluster', investigation)
+            request = self.finalizer.put_json.call_args_list[-2].args[1]
+            self.assertEqual(request.get('original_creator_incident_id', ''), expected)
 
     def test_intent_waits_while_its_own_task_runs(self):
         self.finalizer.get_json.return_value = self.intent()

@@ -244,7 +244,7 @@ def _reap(context: records.RemainingTimeContext) -> dict[str, int]:
                     skipped += 1
                     continue
                 reap_success = reap_investigation(cluster_id, investigation_id, ap_id, context,
-                                                 created=created, now=now, expired=expired)
+                                                 created=created, now=now, expired=expired, tags=tags)
             except (ValueError, TypeError, KeyError, close_finalization.TaskDefinitionCleanupError,
                     ClientError, BotoCoreError):
                 logger.error("Scheduled close failed for %s/%s", cluster_id, investigation_id)
@@ -583,6 +583,17 @@ def activate_auto_close_intents(finalizer, context: records.RemainingTimeContext
     return activated
 
 
+def _incident_provenance(tags, investigation_id):
+    # The PD creator binds this tag and name on the same managed access point.
+    # A PD-looking name alone is not evidence (human-created name collisions exist).
+    incident = (tags or {}).get('PagerDutyIncidentID')
+    if (isinstance(incident, str) and not tags.get('oidc_sub')
+            and re.fullmatch(r'[A-Z0-9]{1,61}', incident)
+            and investigation_id == f'pd-{incident}'):
+        return {'original_creator_origin': 'pagerduty', 'original_creator_incident_id': incident}
+    return {}
+
+
 def activate_one_intent(finalizer, key, cluster_id, investigation_id) -> bool:
     intent = records.validate_intent(finalizer.get_json(key, records.KIND_INTENT) or {})
     if intent.get('cancelled') or intent.get('activated_request_token'):
@@ -615,7 +626,16 @@ def activate_one_intent(finalizer, key, cluster_id, investigation_id) -> bool:
         return False
     request_token = str(uuid.uuid4())
     requested_at = records.now_iso()
+    tags = {}
+    if investigation_id.startswith('pd-'):
+        try:
+            ap = finalizer.find_access_point(cluster_id, investigation_id)
+        except close_finalization.Retained:
+            ap = None  # Preserve ordinary close processing; its own resolution records the reason.
+        if ap and ap['id'] == intent['access_point_id']:
+            tags = ap['tags']
     request = {
+        **_incident_provenance(tags, investigation_id),
         'schema_version': records.REQUEST_SCHEMA_VERSION,
         'kind': records.KIND_REQUEST,
         'request_token': request_token,
@@ -673,7 +693,7 @@ def list_investigation_access_points() -> List[Dict[str, Any]]:
 
 
 def reap_investigation(cluster_id: str, investigation_id: str, access_point_id: str,
-                       context: records.RemainingTimeContext, *, created, now, expired) -> Optional[bool]:
+                       context: records.RemainingTimeContext, *, created, now, expired, tags=None) -> Optional[bool]:
     """Record scheduled closure intent and attempt the shared verified gate.
 
     Stale reaping has no separate, backup-only destructive path. It runs the
@@ -728,6 +748,7 @@ def reap_investigation(cluster_id: str, investigation_id: str, access_point_id: 
         'stop_scope': records.STOP_NONE,
         'stop_task_ids': [],
         'trigger': records.TRIGGER_STALE,
+        **_incident_provenance(tags, investigation_id),
         'requested_at': requested_at,
         'deployment': ECS_CLUSTER,
     }

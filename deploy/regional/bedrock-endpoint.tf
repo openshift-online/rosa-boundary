@@ -40,7 +40,7 @@ resource "aws_vpc_endpoint" "bedrock_runtime" {
   # the regional default project required by OpenAI-compatible Responses.
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
+    Statement = concat([{
       Effect    = "Allow"
       Principal = { AWS = data.aws_iam_role.task.arn }
       Action = [
@@ -59,7 +59,13 @@ resource "aws_vpc_endpoint" "bedrock_runtime" {
       Principal = { AWS = data.aws_iam_role.task.arn }
       Action    = ["bedrock:InvokeModel"]
       Resource  = "arn:${data.aws_partition.current.partition}:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:project/default"
-    }]
+      }], local.analysis_ready ? [{
+      Sid       = "AnalysisProfileOnly"
+      Effect    = "Allow"
+      Principal = { AWS = data.aws_iam_role.analysis["runtime"].arn }
+      Action    = ["bedrock:InvokeModel"]
+      Resource  = local.analysis_model_resources
+    }] : [])
   })
 
   tags = merge(local.common_tags, {

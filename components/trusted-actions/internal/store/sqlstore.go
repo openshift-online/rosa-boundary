@@ -137,7 +137,7 @@ const executionColumns = `id, action, status, reason, approval_state, username, 
 const outputColumns = `id, exec_id, message, resources`
 
 const auditColumns = `id, timestamp, method, path, username, status_code,
-	action, execution_id, jira, approval_state, target_cluster`
+	action, execution_id, jira, approval_state, target_cluster, generic`
 
 type executionRow struct {
 	ID                 string  `db:"id"`
@@ -226,6 +226,7 @@ type auditRow struct {
 	AuditReferenceLink *string `db:"jira"`
 	ApprovalState      *string `db:"approval_state"`
 	TargetCluster      *string `db:"target_cluster"`
+	Generic            bool    `db:"generic"`
 }
 
 func (r auditRow) toModel() (*models.AuditEntry, error) {
@@ -240,6 +241,7 @@ func (r auditRow) toModel() (*models.AuditEntry, error) {
 		Path:               r.Path,
 		Username:           r.Username,
 		StatusCode:         r.StatusCode,
+		Generic:            r.Generic,
 		Action:             r.Action,
 		ExecutionID:        r.ExecutionID,
 		AuditReferenceLink: r.AuditReferenceLink,
@@ -259,6 +261,30 @@ func addEq[T any](w *whereClauses, column string, value *T) {
 	if value != nil {
 		w.clauses = append(w.clauses, column+" = ?")
 		w.args = append(w.args, *value)
+	}
+}
+
+func addAllowedActions(w *whereClauses, actions []string, includeGeneric bool) {
+	if actions == nil {
+		return
+	}
+	if len(actions) == 0 {
+		w.clauses = append(w.clauses, "1 = 0")
+		return
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(actions)), ",")
+	clause := "action IN (" + placeholders + ")"
+	if includeGeneric {
+		// Only handlers for action-independent endpoints mark rows generic.
+		// Migration defaults legacy rows to false, so unclassified reads fail closed.
+		clause = "(" + clause + " OR (action IS NULL AND execution_id IS NULL AND generic = ?))"
+	}
+	w.clauses = append(w.clauses, clause)
+	for _, action := range actions {
+		w.args = append(w.args, action)
+	}
+	if includeGeneric {
+		w.args = append(w.args, true)
 	}
 }
 
@@ -396,6 +422,7 @@ func (s *sqlStore) ListExecutions(ctx context.Context, filter ExecutionFilter) (
 	var w whereClauses
 	addEq(&w, "status", filter.Status)
 	addEq(&w, "action", filter.Action)
+	addAllowedActions(&w, filter.AllowedActions, false)
 	addEq(&w, "target_cluster", filter.Target)
 	addEq(&w, "username", filter.Operator)
 	addEq(&w, "scope", filter.Scope)
@@ -437,11 +464,11 @@ func (s *sqlStore) CountExecutions(ctx context.Context, filter ExecutionCountFil
 }
 
 func (s *sqlStore) CreateAuditEntry(ctx context.Context, entry *models.AuditEntry) error {
-	q := s.dialect.rebind(`INSERT INTO audit_entries (` + auditColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	q := s.dialect.rebind(`INSERT INTO audit_entries (` + auditColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	_, err := s.db.ExecContext(ctx, q,
 		entry.ID.String(), s.dialect.encodeTime(entry.Timestamp),
 		entry.Method, entry.Path, entry.Username, entry.StatusCode,
-		entry.Action, entry.ExecutionID, entry.AuditReferenceLink, entry.ApprovalState, entry.TargetCluster,
+		entry.Action, entry.ExecutionID, entry.AuditReferenceLink, entry.ApprovalState, entry.TargetCluster, entry.Generic,
 	)
 	if err != nil {
 		return fmt.Errorf("inserting audit entry: %w", err)
@@ -452,6 +479,7 @@ func (s *sqlStore) CreateAuditEntry(ctx context.Context, entry *models.AuditEntr
 func (s *sqlStore) ListAuditEntries(ctx context.Context, filter AuditFilter) (*AuditListResult, error) {
 	var w whereClauses
 	addEq(&w, "action", filter.Action)
+	addAllowedActions(&w, filter.AllowedActions, true)
 	addEq(&w, "target_cluster", filter.Target)
 	addEq(&w, "username", filter.Operator)
 	addEq(&w, "method", filter.Method)

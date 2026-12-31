@@ -104,6 +104,25 @@ func TestAuditLogger_CapturesActionFromURL(t *testing.T) {
 	}
 }
 
+func TestAuditLogger_CapturesExecutionReadAction(t *testing.T) {
+	s := newTestStore(t)
+	handler := NewAuditLogger(s, logrus.New())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ac := GetAuditContext(r.Context())
+		ac.Action = "get"
+		w.WriteHeader(http.StatusOK)
+	}))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v0/trusted-actions/runs/some-id", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	result, err := s.ListAuditEntries(t.Context(), store.AuditFilter{})
+	if err != nil || result.Total != 1 {
+		t.Fatalf("audit entries = %+v, error = %v", result, err)
+	}
+	if result.Items[0].Action == nil || *result.Items[0].Action != "get" {
+		t.Fatalf("execution read audit action = %v", result.Items[0].Action)
+	}
+}
+
 func TestAuditLogger_CapturesHandlerEnrichment(t *testing.T) {
 	s := newTestStore(t)
 	logger := logrus.New()

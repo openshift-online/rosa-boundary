@@ -3,8 +3,9 @@ get:
     - Executions
   summary: Retrieve execution details
   description: >-
-    Retrieve an execution's metadata.
-    Output can be fetch using GET /runs/{id}/output endpoint for terminal executions
+    Retrieve an execution's metadata if the caller's role may run its action,
+    regardless of who submitted it. Output can be fetched using
+    GET /runs/{id}/output for terminal executions
     (succeeded, failed, timed_out).
   operationId: getExecution
   parameters:

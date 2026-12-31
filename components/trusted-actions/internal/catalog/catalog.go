@@ -8,6 +8,7 @@ import (
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
 	"github.com/openshift-online/rosa-trusted-actions/internal/auth"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
+	"github.com/openshift-online/rosa-trusted-actions/internal/roles"
 )
 
 type ParamDefinition struct {
@@ -61,7 +62,7 @@ type Catalog struct {
 var _ auth.ActionCatalog = (*Catalog)(nil)
 
 func New() *Catalog {
-	allRoles := []string{"SREP", "ConfigurationAnomalyDetection", "ROSAAiAgent"}
+	allRoles := roles.All()
 
 	c := &Catalog{actions: make(map[string]*ActionDefinition)}
 
@@ -149,7 +150,7 @@ func New() *Catalog {
 		// free-form and can carry whatever an operand chose to print, so it is
 		// opened to automated callers (CAD, the AI agent) only once that has
 		// been reviewed for them.
-		AllowedRoles: []string{"SREP"},
+		AllowedRoles: []string{roles.SREP},
 		// The bounds in these descriptions come from the action, so the
 		// documented limits cannot drift from the enforced ones.
 		Params: []ParamDefinition{
@@ -213,7 +214,7 @@ func New() *Catalog {
 		// Narrower than every other action: terminating an instance destroys it,
 		// and unlike a reboot there is no state to come back to. Limited to SREP
 		// so the irreversible one is not reachable by an automated caller.
-		AllowedRoles: []string{"SREP"},
+		AllowedRoles: []string{roles.SREP},
 		Params: []ParamDefinition{
 			{Name: "id", Description: "EC2 instance ID; the instance must be tagged as owned by this cluster", Required: true},
 		},

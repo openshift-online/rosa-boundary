@@ -673,7 +673,7 @@ type CreateExecutionJSONRequestBody = ExecutionRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// Catalog List all available Trusted Actions
+	// Catalog List permitted Trusted Actions
 	// (GET /)
 	Catalog(w http.ResponseWriter, r *http.Request)
 	// ListAuditEntries List API call audit log entries
@@ -699,7 +699,7 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
 
-// Catalog List all available Trusted Actions
+// Catalog List permitted Trusted Actions
 // (GET /)
 func (_ Unimplemented) Catalog(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)

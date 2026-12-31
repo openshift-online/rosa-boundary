@@ -53,18 +53,26 @@ func NewAPIHandler(logger *logrus.Logger, c *catalog.Catalog, s store.Store, not
 var _ openapi.ServerInterface = (*APIHandler)(nil)
 
 // Catalog implements GET /
-// List all available Trusted Actions
+// List actions permitted by the caller's resolved role.
 func (h *APIHandler) Catalog(w http.ResponseWriter, r *http.Request) {
 	h.logger.Info("Listing trusted actions catalog")
 
+	role := auth.GetRoleFromContext(r.Context())
+	if role == "" {
+		h.respondError(w, r, http.StatusForbidden, "Access denied", nil)
+		return
+	}
+	h.markGenericAudit(r)
 	all := h.catalog.All()
 	items := make([]openapi.TrustedActionSummary, 0, len(all))
 	for _, a := range all {
-		items = append(items, a.ToOpenAPISummary())
+		if auth.CanRunAction(role, a.AllowedRoles) {
+			items = append(items, a.ToOpenAPISummary())
+		}
 	}
 
 	render.JSON(w, r, openapi.TrustedActionCatalog{
-		Total: len(all),
+		Total: len(items),
 		Items: items,
 	})
 }
@@ -151,13 +159,20 @@ func (h *APIHandler) CreateExecution(w http.ResponseWriter, r *http.Request, act
 }
 
 // ListAuditEntries implements GET /audit
-// List API call audit log entries
+// List API call audit log entries visible to this role.
 func (h *APIHandler) ListAuditEntries(w http.ResponseWriter, r *http.Request, params openapi.ListAuditEntriesParams) {
 	h.logger.Info("Listing audit entries")
 
+	role := auth.GetRoleFromContext(r.Context())
+	if role == "" {
+		h.respondError(w, r, http.StatusForbidden, "Access denied", nil)
+		return
+	}
+	h.markGenericAudit(r)
 	filter := store.AuditFilter{
-		Action: params.Action,
-		Target: params.Target,
+		Action:         params.Action,
+		Target:         params.Target,
+		AllowedActions: h.allowedActions(role),
 	}
 
 	filter.Operator = params.Operator
@@ -192,13 +207,20 @@ func (h *APIHandler) ListAuditEntries(w http.ResponseWriter, r *http.Request, pa
 }
 
 // ListExecutions implements GET /runs
-// List executions
+// List executions of actions permitted by the caller's role.
 func (h *APIHandler) ListExecutions(w http.ResponseWriter, r *http.Request, params openapi.ListExecutionsParams) {
 	h.logger.Info("Listing executions")
 
+	role := auth.GetRoleFromContext(r.Context())
+	if role == "" {
+		h.respondError(w, r, http.StatusForbidden, "Access denied", nil)
+		return
+	}
+	h.markGenericAudit(r)
 	filter := store.ExecutionFilter{
-		Action: params.Action,
-		Target: params.Target,
+		Action:         params.Action,
+		Target:         params.Target,
+		AllowedActions: h.allowedActions(role),
 	}
 
 	filter.Operator = params.Operator
@@ -256,6 +278,12 @@ func (h *APIHandler) GetExecution(w http.ResponseWriter, r *http.Request, id typ
 		return
 	}
 
+	h.auditExecution(r, exec)
+	if !h.canRunAction(auth.GetRoleFromContext(r.Context()), exec.Action) {
+		h.respondError(w, r, http.StatusNotFound, "Execution not found", nil)
+		return
+	}
+
 	result := exec.ToOpenAPI()
 
 	result.UnderscoreLinks = &openapi.ExecutionLinks{
@@ -283,7 +311,22 @@ func (h *APIHandler) GetExecution(w http.ResponseWriter, r *http.Request, id typ
 // GetExecutionOutput implements GET /runs/{exec_id}/output
 // Retrieve execution output
 func (h *APIHandler) GetExecutionOutput(w http.ResponseWriter, r *http.Request, execId types.UUID) {
-	h.logger.WithField("execution_id", execId).Info("Getting execution details")
+	h.logger.WithField("execution_id", execId).Info("Getting execution output")
+
+	exec, err := h.store.GetExecution(r.Context(), execId)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			h.respondError(w, r, http.StatusNotFound, "Output not found", nil)
+			return
+		}
+		h.respondError(w, r, http.StatusInternalServerError, "Failed to get execution", err)
+		return
+	}
+	h.auditExecution(r, exec)
+	if !h.canRunAction(auth.GetRoleFromContext(r.Context()), exec.Action) {
+		h.respondError(w, r, http.StatusNotFound, "Output not found", nil)
+		return
+	}
 
 	output, err := h.store.GetExecutionOutput(r.Context(), execId)
 	if err != nil {
@@ -312,6 +355,35 @@ func (h *APIHandler) GetExecutionOutput(w http.ResponseWriter, r *http.Request, 
 }
 
 // Helper functions
+
+func (h *APIHandler) markGenericAudit(r *http.Request) {
+	if ac := middleware.GetAuditContext(r.Context()); ac != nil {
+		ac.Generic = true
+	}
+}
+
+func (h *APIHandler) canRunAction(role, action string) bool {
+	def, ok := h.catalog.Get(action)
+	return ok && auth.CanRunAction(role, def.AllowedRoles)
+}
+
+func (h *APIHandler) allowedActions(role string) []string {
+	all := h.catalog.All()
+	allowed := make([]string, 0, len(all))
+	for _, def := range all {
+		if auth.CanRunAction(role, def.AllowedRoles) {
+			allowed = append(allowed, def.Name)
+		}
+	}
+	return allowed
+}
+
+func (h *APIHandler) auditExecution(r *http.Request, exec *models.Execution) {
+	if ac := middleware.GetAuditContext(r.Context()); ac != nil {
+		ac.Action = exec.Action
+		ac.ExecutionID = exec.ID.String()
+	}
+}
 
 func stringPtr[T ~string](v *T) *string {
 	if v == nil {

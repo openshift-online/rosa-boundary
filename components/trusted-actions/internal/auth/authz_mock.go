@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/sirupsen/logrus"
+
+	"github.com/openshift-online/rosa-trusted-actions/internal/roles"
 )
 
 // MockAuthzMiddleware is used for local development only.
@@ -23,7 +25,7 @@ func NewMockAuthzMiddleware(logger *logrus.Logger) *MockAuthzMiddleware {
 func (m *MockAuthzMiddleware) AuthorizeAPI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		m.logger.Warn("Mock authz active — granting SREP role without AMS check. Do not use in production.")
-		ctx := SetRoleInContext(r.Context(), "SREP")
+		ctx := SetRoleInContext(r.Context(), roles.SREP)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

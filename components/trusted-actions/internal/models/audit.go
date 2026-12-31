@@ -9,12 +9,15 @@ import (
 )
 
 type AuditEntry struct {
-	ID                 uuid.UUID
-	Timestamp          time.Time
-	Method             string
-	Path               string
-	Username           string
-	StatusCode         int
+	ID         uuid.UUID
+	Timestamp  time.Time
+	Method     string
+	Path       string
+	Username   string
+	StatusCode int
+	// Generic marks a request to an action-independent endpoint. Unmarked
+	// actionless records are never returned by role-filtered audit lists.
+	Generic            bool
 	Action             *string
 	ExecutionID        *string
 	AuditReferenceLink *string

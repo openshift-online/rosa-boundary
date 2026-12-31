@@ -7,6 +7,7 @@ import (
 
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
 	"github.com/openshift-online/rosa-trusted-actions/internal/openapi"
+	"github.com/openshift-online/rosa-trusted-actions/internal/roles"
 )
 
 func TestCatalog_New(t *testing.T) {
@@ -24,6 +25,16 @@ func TestCatalog_New(t *testing.T) {
 		}
 		if a.Name != name {
 			t.Errorf("actions[%q].Name = %q, want %q", name, a.Name, name)
+		}
+	}
+}
+
+func TestCatalog_OnlyUsesConfiguredRoleIDs(t *testing.T) {
+	for _, action := range New().All() {
+		for _, id := range action.AllowedRoles {
+			if !roles.IsKnownID(id) {
+				t.Errorf("%s grants unknown role %q", action.Name, id)
+			}
 		}
 	}
 }

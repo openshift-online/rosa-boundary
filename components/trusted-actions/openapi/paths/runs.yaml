@@ -3,8 +3,9 @@ get:
     - Executions
   summary: List executions
   description: >-
-    List executions for the authenticated account with filtering and
-    pagination. Results are sorted by created_at descending (most recent
+    List executions for actions the caller's resolved role may run, regardless
+    of who submitted them, with filtering and pagination.
+    Results are sorted by created_at descending (most recent
     first). List responses include metadata only — use GET /runs/{id}/output
     to fetch the output for each execution.
   operationId: listExecutions

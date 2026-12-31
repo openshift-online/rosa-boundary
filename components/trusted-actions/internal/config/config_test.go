@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openshift-online/rosa-trusted-actions/internal/actions"
+	"github.com/openshift-online/rosa-trusted-actions/internal/roles"
 )
 
 func TestGetEnv(t *testing.T) {
@@ -299,6 +300,104 @@ func clearLoadEnv(t *testing.T) {
 	}
 	for _, v := range vars {
 		t.Setenv(v, "")
+	}
+}
+
+func TestLoad_ValidatesRoleIDs(t *testing.T) {
+	for _, tc := range []struct {
+		name, yaml, authPolicy, wantErr string
+		wantIDs                         []string
+	}{
+		{
+			name: "all roles in configuration order",
+			yaml: "roles:\n" +
+				"  - {id: ROSAAiAgent, amsResource: ai-resource}\n" +
+				"  - {id: SREP, amsResource: srep-resource}\n" +
+				"  - {id: ConfigurationAnomalyDetection, amsResource: cad-resource}\n",
+			wantIDs: []string{roles.ROSAAiAgent, roles.SREP, roles.ConfigurationAnomalyDetection},
+		},
+		{
+			name:    "subset",
+			yaml:    "roles:\n  - {id: SREP, amsResource: srep-resource}\n",
+			wantIDs: []string{roles.SREP},
+		},
+		{
+			name:    "typo",
+			yaml:    "roles:\n  - {id: SREPP, amsResource: srep-resource}\n",
+			wantErr: `unknown role ID "SREPP"`,
+		},
+		{
+			name:    "empty ID",
+			yaml:    "roles:\n  - {id: '', amsResource: srep-resource}\n",
+			wantErr: `unknown role ID ""`,
+		},
+		{
+			name:    "whitespace ID",
+			yaml:    "roles:\n  - {id: ' SREP', amsResource: srep-resource}\n",
+			wantErr: `unknown role ID " SREP"`,
+		},
+		{
+			name:    "missing resource",
+			yaml:    "roles:\n  - {id: SREP}\n",
+			wantErr: "amsResource is required",
+		},
+		{
+			name: "duplicate ID",
+			yaml: "roles:\n" +
+				"  - {id: SREP, amsResource: first}\n" +
+				"  - {id: SREP, amsResource: second}\n",
+			wantErr: `duplicate role ID "SREP"`,
+		},
+		{
+			name:       "invalid even with mock auth",
+			yaml:       "roles:\n  - {id: SREPP, amsResource: srep-resource}\n",
+			authPolicy: "disabled",
+			wantErr:    `unknown role ID "SREPP"`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearLoadEnv(t)
+			if tc.authPolicy != "" {
+				t.Setenv("ROSA_TA_AUTH", tc.authPolicy)
+			}
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(tc.yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Load() error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, 0, len(cfg.Roles))
+			for _, role := range cfg.Roles {
+				got = append(got, role.ID)
+			}
+			if !slices.Equal(got, tc.wantIDs) {
+				t.Fatalf("role IDs = %v, want %v", got, tc.wantIDs)
+			}
+		})
+	}
+}
+
+func TestLoad_ExampleConfigRoles(t *testing.T) {
+	clearLoadEnv(t)
+	cfg, err := Load(filepath.Join("..", "..", "config", "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Roles) != len(roles.All()) {
+		t.Fatalf("example config has %d role mappings, want %d", len(cfg.Roles), len(roles.All()))
+	}
+	for _, mapping := range cfg.Roles {
+		if !roles.IsKnownID(mapping.ID) {
+			t.Fatalf("example config has unknown role %q", mapping.ID)
+		}
 	}
 }
 

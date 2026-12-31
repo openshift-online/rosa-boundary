@@ -3,8 +3,8 @@ get:
     - Executions
   summary: Retrieve execution output
   description: >-
-    Retrieve an execution's output.
-    Only works for terminal executions
+    Retrieve an execution's output if the caller's role may run its action,
+    regardless of who submitted it. Only works for terminal executions
     (succeeded, failed, timed_out).
   operationId: getExecutionOutput
   parameters:

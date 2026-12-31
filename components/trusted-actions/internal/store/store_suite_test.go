@@ -47,6 +47,7 @@ func runStoreTestSuite(t *testing.T, factory func(*testing.T) Store) {
 	t.Run("ListExecutions_NoFilter", func(t *testing.T) { testListExecutionsNoFilter(t, factory(t)) })
 	t.Run("ListExecutions_FilterByStatus", func(t *testing.T) { testListExecutionsFilterByStatus(t, factory(t)) })
 	t.Run("ListExecutions_FilterByAction", func(t *testing.T) { testListExecutionsFilterByAction(t, factory(t)) })
+	t.Run("ListExecutions_AllowedActions", func(t *testing.T) { testListExecutionsAllowedActions(t, factory(t)) })
 	t.Run("ListExecutions_Limit", func(t *testing.T) { testListExecutionsLimit(t, factory(t)) })
 	t.Run("ListExecutions_Since", func(t *testing.T) { testListExecutionsSince(t, factory(t)) })
 	t.Run("CountExecutions", func(t *testing.T) { testCountExecutions(t, factory(t)) })
@@ -58,6 +59,7 @@ func runStoreTestSuite(t *testing.T, factory func(*testing.T) Store) {
 	t.Run("ClaimNextExecution_NotFound", func(t *testing.T) { testClaimNextExecutionNotFound(t, factory(t)) })
 	t.Run("CreateAuditEntry", func(t *testing.T) { testCreateAuditEntry(t, factory(t)) })
 	t.Run("ListAuditEntries_FilterByAction", func(t *testing.T) { testListAuditEntriesFilterByAction(t, factory(t)) })
+	t.Run("ListAuditEntries_AllowedActions", func(t *testing.T) { testListAuditEntriesAllowedActions(t, factory(t)) })
 	t.Run("ListAuditEntries_FilterByMethod", func(t *testing.T) { testListAuditEntriesFilterByMethod(t, factory(t)) })
 	t.Run("AuditEntry_ForeignKeyConstraint", func(t *testing.T) { testAuditEntryForeignKeyConstraint(t, factory(t)) })
 	t.Run("AuditEntry_ValidForeignKey", func(t *testing.T) { testAuditEntryValidForeignKey(t, factory(t)) })
@@ -209,6 +211,42 @@ func testListExecutionsFilterByAction(t *testing.T, s Store) {
 	}
 	if result.Total != 1 {
 		t.Errorf("Total: got %d, want 1", result.Total)
+	}
+}
+
+func testListExecutionsAllowedActions(t *testing.T, s Store) {
+	t.Helper()
+	ctx := t.Context()
+	for i, action := range []string{"get", "logs", "get"} {
+		exec := testExecution(action, "cluster-1")
+		exec.CreatedAt = exec.CreatedAt.Add(time.Duration(i) * time.Second)
+		if err := s.CreateExecution(ctx, exec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := "get"
+	for _, tc := range []struct {
+		filter ExecutionFilter
+		total  int
+		first  string
+	}{
+		{ExecutionFilter{AllowedActions: []string{"get"}, Limit: 1}, 2, "get"},
+		{ExecutionFilter{AllowedActions: []string{"get", "logs"}, Limit: 1}, 3, "get"},
+		{ExecutionFilter{AllowedActions: []string{}, Limit: 1}, 0, ""},
+		{ExecutionFilter{Action: &get, AllowedActions: []string{"logs"}}, 0, ""},
+	} {
+		result, err := s.ListExecutions(ctx, tc.filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Total != tc.total || len(result.Items) != min(tc.total, 1) ||
+			(tc.total != 0 && result.Items[0].Action != tc.first) {
+			t.Fatalf("filter %+v: total %d, items %+v", tc.filter, result.Total, result.Items)
+		}
+	}
+	result, err := s.ListExecutions(ctx, ExecutionFilter{AllowedActions: []string{"get"}, Limit: 1, Offset: 1})
+	if err != nil || result.Total != 2 || len(result.Items) != 1 || result.Items[0].Action != "get" {
+		t.Fatalf("second authorized page: %+v, error = %v", result, err)
 	}
 }
 
@@ -444,6 +482,7 @@ func testCreateAuditEntry(t *testing.T, s Store) {
 		Path:               "/api/v0/trusted-actions/cluster-info/run",
 		Username:           "test-user",
 		StatusCode:         202,
+		Generic:            true,
 		AuditReferenceLink: new("https://example.pagerduty.com/incidents/PABC123"),
 	}
 	if err := s.CreateAuditEntry(ctx, entry); err != nil {
@@ -462,6 +501,9 @@ func testCreateAuditEntry(t *testing.T, s Store) {
 	}
 	if result.Items[0].Method != "POST" {
 		t.Errorf("Method: got %s, want POST", result.Items[0].Method)
+	}
+	if !result.Items[0].Generic {
+		t.Error("Generic audit classification did not round-trip")
 	}
 	if got := result.Items[0].AuditReferenceLink; got == nil || *got != *entry.AuditReferenceLink {
 		t.Errorf("audit reference did not round-trip: %v", got)
@@ -489,6 +531,60 @@ func testListAuditEntriesFilterByAction(t *testing.T, s Store) {
 	}
 	if result.Total != 1 {
 		t.Errorf("Total: got %d, want 1", result.Total)
+	}
+}
+
+func testListAuditEntriesAllowedActions(t *testing.T, s Store) {
+	t.Helper()
+	ctx := t.Context()
+	for _, tc := range []struct {
+		action, path string
+		generic      bool
+	}{
+		{"get", "/get/run", false},
+		{"logs", "/logs/run", false},
+		{"", "/runs/sensitive-id/output", false},
+		{"", "/runs/missing-id", false},
+		{"", "/audit", false}, // Legacy actionless row: fail closed even on a generic path.
+		{"", "/audit", true},  // Explicitly classified action-independent request.
+	} {
+		a := &models.AuditEntry{
+			ID: uuid.New(), Timestamp: time.Now().UTC(), Method: "GET",
+			Path: tc.path, Username: "other-user", StatusCode: 200, Generic: tc.generic,
+		}
+		if tc.action != "" {
+			a.Action = &tc.action
+		}
+		if err := s.CreateAuditEntry(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logs := "logs"
+	for _, tc := range []struct {
+		filter AuditFilter
+		total  int
+	}{
+		{AuditFilter{AllowedActions: []string{"get"}}, 2},
+		{AuditFilter{AllowedActions: []string{"get"}, Limit: 1, Offset: 1}, 2},
+		{AuditFilter{AllowedActions: []string{}}, 0},
+		{AuditFilter{AllowedActions: []string{"get"}, Action: &logs}, 0},
+	} {
+		result, err := s.ListAuditEntries(ctx, tc.filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantItems := tc.total - tc.filter.Offset
+		if tc.filter.Limit > 0 {
+			wantItems = min(wantItems, tc.filter.Limit)
+		}
+		if result.Total != tc.total || len(result.Items) != wantItems {
+			t.Fatalf("filter %+v: result %+v", tc.filter, result)
+		}
+		for _, item := range result.Items {
+			if item.Action == nil && !item.Generic || item.Action != nil && *item.Action == "logs" {
+				t.Fatalf("inaccessible audit entry: %+v", item)
+			}
+		}
 	}
 }
 

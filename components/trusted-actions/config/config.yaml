@@ -1,3 +1,6 @@
+# Role IDs must match the action catalog's SREP, ConfigurationAnomalyDetection,
+# or ROSAAiAgent roles. The order determines which role is resolved first
+# when a caller has more than one.
 roles:
 - id: "SREP"
   amsResource: "BackplaneOsdSrepResource"

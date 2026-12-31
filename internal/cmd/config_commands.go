@@ -160,7 +160,7 @@ func runConfigInit(cmd *cobra.Command, _ []string) error {
 		if _, err := commandOutput(cmd); err != nil {
 			return err
 		}
-		idToken, err := auth.GetTokenWithOptions(cmd.Context(), pkce, true, auth.Options{UseDeviceCode: devicePreference})
+		idToken, err := auth.GetTokenWithOptions(cmd.Context(), pkce, true, auth.Options{UseDeviceCode: devicePreference, OfflineToken: offlineTokenFromEnv()})
 		if err != nil {
 			return fmt.Errorf("OIDC discovery authentication failed; check the issuer/client and complete the selected sign-in flow, or use --auto-discover=false with operator-confirmed settings: %w", err)
 		}
@@ -333,10 +333,14 @@ func runLogin(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	pkce := auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}
+	if flagBool(cmd, "mint-offline-token") {
+		return runMintOfflineToken(cmd, pkce, format)
+	}
 	if format == "text" && term.IsTerminal(int(os.Stderr.Fd())) {
 		output.Status("Signing in to Boundary...")
 	}
-	_, err = auth.GetTokenWithOptions(cmd.Context(), auth.PKCEConfig{KeycloakURL: cfg.KeycloakURL, Realm: cfg.KeycloakRealm, ClientID: cfg.OIDCClientID}, flagBool(cmd, "force"), auth.Options{UseDeviceCode: cfg.OIDCUseDeviceCode})
+	_, err = auth.GetTokenWithOptions(cmd.Context(), pkce, flagBool(cmd, "force"), authOptions(cfg))
 	if err != nil {
 		return fmt.Errorf("authentication failed: %w", err)
 	}
@@ -344,4 +348,29 @@ func runLogin(cmd *cobra.Command) error {
 		return output.JSONTo(cmd.OutOrStdout(), map[string]any{"profile": selectedProfile, "authenticated": true})
 	}
 	return nil
+}
+
+// runMintOfflineToken performs the one interactive approval that produces a
+// long-lived offline token for unattended use. The token is written to
+// stdout alone so it can be piped straight into a secret store; all guidance
+// goes to stderr, and the value is deliberately not cached or saved to the
+// profile.
+func runMintOfflineToken(cmd *cobra.Command, pkce auth.PKCEConfig, format string) error {
+	if err := output.StatusLine("Minting an offline token for unattended use. Approve the request as the account CI will run as."); err != nil {
+		return err
+	}
+	// Device approval rather than the browser flow: this is routinely run over
+	// SSH, and it needs no loopback listener.
+	offline, err := auth.MintOfflineToken(cmd.Context(), pkce, auth.Options{UseDeviceCode: true})
+	if err != nil {
+		return fmt.Errorf("minting an offline token failed: %w", err)
+	}
+	if err := output.StatusLine("Store this value as a secret (for example ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN); it is not cached and cannot be retrieved again."); err != nil {
+		return err
+	}
+	if format == "json" {
+		return output.JSONTo(cmd.OutOrStdout(), map[string]any{"profile": selectedProfile, "offline_token": offline})
+	}
+	_, err = fmt.Fprintln(cmd.OutOrStdout(), offline)
+	return err
 }

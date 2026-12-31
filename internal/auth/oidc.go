@@ -45,6 +45,12 @@ type oidcDependencies struct {
 // Options selects the fresh ID-token flow and the invocation's challenge stream.
 type Options struct {
 	UseDeviceCode bool
+	// OfflineToken selects the refresh_token grant when non-empty, overriding
+	// the browser and device flows: an unattended caller holding an offline
+	// token exchanges it for a fresh ID token instead of waiting for human
+	// approval. Boundary's OIDC client is public, so no client secret is
+	// involved. The token is never logged or written to the token cache.
+	OfflineToken string
 	// challengeWriter is injectable for tests; production writes to stderr.
 	challengeWriter io.Writer
 	// httpClient and wait are injectable only from auth tests; production uses
@@ -82,9 +88,12 @@ func getTokenWithOptionsAndDeps(ctx context.Context, cfg PKCEConfig, force bool,
 	}
 	var token string
 	var err error
-	if opts.UseDeviceCode {
+	switch {
+	case opts.OfflineToken != "":
+		token, err = acquireOfflineToken(ctx, cfg, opts)
+	case opts.UseDeviceCode:
 		token, err = acquireDeviceToken(ctx, cfg, opts)
-	} else {
+	default:
 		token, err = acquireBrowserToken(ctx, cfg, deps)
 	}
 	if err != nil {

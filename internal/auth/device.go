@@ -34,12 +34,35 @@ type deviceAuthorization struct {
 
 type deviceTokenReply struct {
 	IDToken string `json:"id_token"`
-	Error   string `json:"error"`
+	// RefreshToken is populated only when the caller asked for the
+	// offline_access scope; the ordinary sign-in scope leaves it empty.
+	RefreshToken string `json:"refresh_token"`
+	Error        string `json:"error"`
 }
 
+// deviceSignInScope is the scope of an ordinary interactive sign-in. Minting
+// an offline token uses deviceOfflineScope instead.
+const (
+	deviceSignInScope  = "openid profile email"
+	deviceOfflineScope = "openid profile email offline_access"
+)
+
+// acquireDeviceToken runs the device authorization grant for an ordinary
+// sign-in and returns only the ID token.
 func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (string, error) {
+	reply, err := runDeviceFlow(ctx, cfg, opts, deviceSignInScope)
+	if err != nil {
+		return "", err
+	}
+	return reply.IDToken, nil
+}
+
+// runDeviceFlow drives the device authorization grant at the given scope and
+// returns the whole token reply, so an offline-token mint can read the
+// refresh token the same exchange produced.
+func runDeviceFlow(ctx context.Context, cfg PKCEConfig, opts Options, scope string) (deviceTokenReply, error) {
 	if cfg.KeycloakURL == "" || cfg.Realm == "" || cfg.ClientID == "" {
-		return "", &deviceError{"invalid_response", "device authorization requires an OIDC URL, realm and client ID"}
+		return deviceTokenReply{}, &deviceError{"invalid_response", "device authorization requires an OIDC URL, realm and client ID"}
 	}
 	client := opts.httpClient
 	if client == nil {
@@ -48,29 +71,29 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 	base := issuerForConfig(cfg) + "/protocol/openid-connect/"
 	verifier, challenge, err := generatePKCE()
 	if err != nil {
-		return "", &deviceError{"other", "cannot generate device authorization PKCE challenge"}
+		return deviceTokenReply{}, &deviceError{"other", "cannot generate device authorization PKCE challenge"}
 	}
 	form := url.Values{
-		"client_id": {cfg.ClientID}, "scope": {"openid profile email"},
+		"client_id": {cfg.ClientID}, "scope": {scope},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"},
 	}
 	var authorization deviceAuthorization
 	status, err := postDeviceForm(ctx, client, base+"auth/device", form, &authorization)
 	if err != nil {
-		return "", err
+		return deviceTokenReply{}, err
 	}
 	if status != http.StatusOK {
-		return "", &deviceError{"other", fmt.Sprintf("device authorization endpoint returned HTTP %d", status)}
+		return deviceTokenReply{}, &deviceError{"other", fmt.Sprintf("device authorization endpoint returned HTTP %d", status)}
 	}
 	verification, parseErr := url.Parse(authorization.VerificationURI)
 	if authorization.DeviceCode == "" || authorization.UserCode == "" || authorization.ExpiresIn <= 0 || authorization.ExpiresIn > 3600 ||
 		parseErr != nil || (verification.Scheme != "https" && verification.Scheme != "http") || verification.Host == "" ||
 		strings.Contains(authorization.VerificationURI, authorization.DeviceCode) || len(authorization.UserCode) > 128 || len(authorization.VerificationURI) > 2048 {
-		return "", &deviceError{"invalid_response", "device authorization endpoint returned an invalid challenge"}
+		return deviceTokenReply{}, &deviceError{"invalid_response", "device authorization endpoint returned an invalid challenge"}
 	}
 	for _, r := range authorization.UserCode + authorization.VerificationURI {
 		if r < 0x20 || r == 0x7f {
-			return "", &deviceError{"invalid_response", "device authorization endpoint returned an invalid challenge"}
+			return deviceTokenReply{}, &deviceError{"invalid_response", "device authorization endpoint returned an invalid challenge"}
 		}
 	}
 	// Prefill the code via user_code (RFC 8628 verification_uri_complete style),
@@ -80,10 +103,10 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 	query.Set("user_code", authorization.UserCode)
 	prefilled.RawQuery = query.Encode()
 	if err := opts.deviceChallenge("Open %s on another device and enter code: %s", prefilled.String(), authorization.UserCode); err != nil {
-		return "", fmt.Errorf("authentication challenge write failed: %w", err)
+		return deviceTokenReply{}, fmt.Errorf("authentication challenge write failed: %w", err)
 	}
 	if err := opts.deviceChallenge("Waiting for approval..."); err != nil {
-		return "", fmt.Errorf("authentication challenge write failed: %w", err)
+		return deviceTokenReply{}, fmt.Errorf("authentication challenge write failed: %w", err)
 	}
 	interval := time.Duration(authorization.Interval) * time.Second
 	if interval < time.Second {
@@ -91,7 +114,7 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 	}
 	// Refuse an unreasonable interval rather than overflow a timer or exceed expiry.
 	if interval > time.Duration(authorization.ExpiresIn)*time.Second {
-		return "", &deviceError{"invalid_response", "device authorization endpoint returned an invalid polling interval"}
+		return deviceTokenReply{}, &deviceError{"invalid_response", "device authorization endpoint returned an invalid polling interval"}
 	}
 	pollCtx, cancel := context.WithTimeout(ctx, time.Duration(authorization.ExpiresIn)*time.Second)
 	defer cancel()
@@ -101,7 +124,7 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 	}
 	for {
 		if err := wait(pollCtx, interval); err != nil {
-			return "", deviceContextError(ctx, err)
+			return deviceTokenReply{}, deviceContextError(ctx, err)
 		}
 		var reply deviceTokenReply
 		status, err := postDeviceForm(pollCtx, client, base+"token", url.Values{
@@ -109,13 +132,13 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 			"client_id": {cfg.ClientID}, "code_verifier": {verifier},
 		}, &reply)
 		if err != nil {
-			return "", deviceContextError(ctx, err)
+			return deviceTokenReply{}, deviceContextError(ctx, err)
 		}
 		if status == http.StatusOK {
 			if reply.IDToken == "" || reply.Error != "" {
-				return "", &deviceError{"invalid_response", "device token endpoint returned an invalid ID token response"}
+				return deviceTokenReply{}, &deviceError{"invalid_response", "device token endpoint returned an invalid ID token response"}
 			}
-			return reply.IDToken, nil
+			return reply, nil
 		}
 		switch reply.Error {
 		case "authorization_pending":
@@ -123,11 +146,11 @@ func acquireDeviceToken(ctx context.Context, cfg PKCEConfig, opts Options) (stri
 		case "slow_down":
 			interval += 5 * time.Second
 		case "access_denied":
-			return "", &deviceError{"denied", "device authorization denied; run login again to retry"}
+			return deviceTokenReply{}, &deviceError{"denied", "device authorization denied; run login again to retry"}
 		case "expired_token":
-			return "", &deviceError{"expired", "device authorization expired; run login again to retry"}
+			return deviceTokenReply{}, &deviceError{"expired", "device authorization expired; run login again to retry"}
 		default:
-			return "", &deviceError{"invalid_response", fmt.Sprintf("device token endpoint returned invalid status (HTTP %d)", status)}
+			return deviceTokenReply{}, &deviceError{"invalid_response", fmt.Sprintf("device token endpoint returned invalid status (HTTP %d)", status)}
 		}
 	}
 }

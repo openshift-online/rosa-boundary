@@ -54,6 +54,29 @@ AWS documents a fixed 20-minute ECS Exec idle timeout.
 
 For ordinary authenticated commands, explicit `--use-device-code=true|false` (bare flag means true) overrides `ROSA_BOUNDARY_OIDC_USE_DEVICE_CODE`, then the selected profile's saved `oidc_use_device_code`, then default `false`. Invalid booleans fail. The `config init` bootstrap exception is described above. This flag selects a flow, not an issuer or an unattended credential.
 
+`ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN`, when set, takes precedence over all of the
+above: every command exchanges the offline token for a fresh Boundary ID token
+with the RFC 6749 §6 `refresh_token` grant whenever the cache is empty,
+including the automatic fresh-login retry after an STS rejection. This is the
+supported unattended path for CI. Boundary's OIDC client is public, so the
+client ID travels in the form body and **no client secret is involved**.
+
+The offline token is minted once, interactively, by a human:
+`rosa-boundary login --mint-offline-token` runs the device grant with the
+`offline_access` scope and prints the token on stdout. The identity is an
+ordinary realm user, so the resulting ID token carries the same `aud`, group
+and principal-tag claims as an interactive sign-in, and needs no separate
+audience mapper or IAM trust change. The offline token is never written to the
+token cache, never passed to a session container, and is scrubbed from the
+environment of the `session-manager-plugin` subprocess.
+
+Keycloak returns a new refresh token from nearly every offline exchange, so a
+changed value does not indicate a problem and the CLI stays silent about it
+(`--verbose` records it). Only reuse of the *stored* token proves whether it
+survives, which one exchange cannot observe: with Keycloak's *Revoke Refresh
+Token* enabled the next run fails with `invalid_grant`, and that error names
+this cause.
+
 Boundary uses an OIDC **ID token** for STS and Lambda. `session create` configures a **fresh OCM access token** by default (equivalent to `--with-credentials ocm`); `--with-credentials none` opts out. `session credentials configure ocm` retries configuration on a running task. After OCM is configured, `session create` also runs `ocm backplane login <cluster-id>` in the task before connecting; failure warns with retry and cleanup commands (JSON `backplane_login: false`) and is skipped with `--with-credentials none`, `--no-wait`, or an OCM failure. OCM tokens are injected into task-scoped, audit-excluded storage rather than EFS home or the Boundary token cache. OCM follows the same device preference by default; `--ocm-auth-flow auth-code|device` on create and `--auth-flow auth-code|device` on configure override **OCM only**. Explicit `auth-code` requires a browser callback even if Boundary uses device mode. One create command may need two separate human approvals; a cached Boundary ID token cannot replace OCM approval. `session create --no-wait` skips injection and warns with a follow-up command; explicitly combining `--no-wait` and `--with-credentials ocm` is rejected.
 
 An attached `session create` schedules OCM renewal only after a confirmed initial

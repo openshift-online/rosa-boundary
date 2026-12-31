@@ -22,6 +22,7 @@ func TestSessionManagerPluginEnvUsesAssumedCredentials(t *testing.T) {
 	t.Setenv("AWS_DEFAULT_PROFILE", "ambient-default-profile")
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", "/tmp/credentials")
 	t.Setenv("AWS_CONFIG_FILE", "/tmp/config")
+	t.Setenv("ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN", "ambient-offline-token")
 	t.Setenv("ROSA_BOUNDARY_TEST_PRESERVE", "preserved-value")
 
 	env, err := sessionManagerPluginEnv(&TemporaryCredentials{
@@ -51,6 +52,9 @@ func TestSessionManagerPluginEnvUsesAssumedCredentials(t *testing.T) {
 		"AWS_DEFAULT_PROFILE",
 		"AWS_SHARED_CREDENTIALS_FILE",
 		"AWS_CONFIG_FILE",
+		// The plugin has no use for the OIDC offline token, and it is a
+		// long-lived credential; it must not be inherited.
+		"ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN",
 	} {
 		if _, exists := gotEnv[key]; exists {
 			t.Errorf("environment retains credential source %q", key)

@@ -129,6 +129,27 @@ flowchart TD
 
 Refresh the token for the selected profile: `./bin/rosa-boundary login --force`.
 
+#### "offline token rejected; it has expired, been revoked, or already been rotated"
+
+**Symptoms:**
+- `ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN` is set and every command fails with this
+  message; no browser or device prompt appears.
+
+**Solutions:**
+
+1. Mint a replacement: `rosa-boundary --profile <name> login
+   --mint-offline-token`, approving as the account the automation runs as, and
+   update the secret store.
+2. If the first run after minting succeeded and the second failed, the realm or
+   client has **Revoke Refresh Token** enabled, making the stored token
+   single-use. Ask the realm operator to disable it for this client; re-minting
+   before every run defeats the purpose, since minting needs a human.
+3. Check the realm's offline session idle timeout. A token unused for longer
+   than that is expired even though nothing revoked it.
+4. Confirm the profile's `oidc_client_id` and `keycloak_url` match the client
+   and issuer the token was minted against — an offline token is bound to both.
+   An `invalid_client`-derived message naming `oidc_client_id` means they differ.
+
 ### 3. Lambda Function Issues
 
 #### "AccessDenied" when invoking Lambda

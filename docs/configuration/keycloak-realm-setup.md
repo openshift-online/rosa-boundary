@@ -17,6 +17,18 @@ Use the actual realm and client IDs when configuring Boundary.
   browser flow. Do not use a wildcard redirect.
 - Leave implicit flow and direct access grants disabled. Enable the OAuth 2.0
   Device Authorization Grant only if this deployment uses the CLI's device flow.
+- For unattended callers, add `offline_access` to the client's **Optional
+  client scopes** and enable the Device Authorization Grant; `rosa-boundary
+  login --mint-offline-token` uses the device grant to obtain the token. The
+  client stays **public** — the offline-token flow uses no client secret. The
+  identity is an ordinary realm user, so no separate audience, group or
+  principal-tag mapper is needed beyond what interactive sign-in already uses.
+- Check the realm's **Revoke Refresh Token** setting. When it is on, each
+  exchange invalidates the stored offline token and unattended runs break after
+  the first. Keycloak returns a new refresh token either way, so this cannot be
+  detected from a single response; verify it by running `login --force` twice
+  with the same stored token. Note the realm's offline session idle timeout
+  too: a token unused for longer than that must be re-minted.
 
 If your development instance is operator-managed, you can use the equivalent
 settings in a `KeycloakRealmImport` for a new realm. Keep the import manifest

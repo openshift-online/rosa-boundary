@@ -194,6 +194,10 @@ func sessionManagerPluginEnv(creds *TemporaryCredentials) ([]string, error) {
 		"AWS_DEFAULT_PROFILE":         true,
 		"AWS_SHARED_CREDENTIALS_FILE": true,
 		"AWS_CONFIG_FILE":             true,
+		// The OIDC offline token is a long-lived credential the plugin has no
+		// use for. Keep it out of the subprocess environment for the same
+		// reason the AWS keys above are replaced rather than inherited.
+		"ROSA_BOUNDARY_OIDC_OFFLINE_TOKEN": true,
 	}
 
 	env := make([]string, 0, len(os.Environ())+3)

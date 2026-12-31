@@ -1,5 +1,6 @@
 """Exercise the private handler with the actual workspace and admission helpers."""
 
+import json
 from datetime import datetime, timezone
 from unittest.mock import Mock, call, patch
 
@@ -40,6 +41,55 @@ def aws(monkeypatch):
     with patch('boto3.client', side_effect=clients.__getitem__) as client:
         yield efs, s3
     assert all(request.args[0] in clients for request in client.call_args_list)
+
+
+@pytest.fixture
+def seed_client(aws, monkeypatch):
+    monkeypatch.setenv('SEED_CONTEXT_FUNCTION_NAME', 'seed-context')
+    efs, s3 = aws
+    seed = Mock()
+    clients = {'efs': efs, 's3': s3, 'lambda': seed}
+    with patch('boto3.client', side_effect=lambda name, **kwargs: clients[name]) as client:
+        yield seed, client
+
+
+def test_seed_context_when_create_response_omits_tags(aws, seed_client):
+    efs, _ = aws
+    create = efs.create_access_point.side_effect
+
+    def create_without_tags(**params):
+        point = create(**params)
+        return {'AccessPointId': point['AccessPointId']}
+
+    efs.create_access_point.side_effect = create_without_tags
+    assert handler.lambda_handler(EVENT, None)['access_point_id'] == ACCESS_POINT
+    seed_client[0].invoke.assert_called_once()
+
+
+def test_seed_context_only_on_creation(seed_client):
+    seed, client = seed_client
+    for _ in range(2):
+        assert handler.lambda_handler(EVENT, None)['access_point_id'] == ACCESS_POINT
+    seed.invoke.assert_called_once()
+    params = seed.invoke.call_args.kwargs
+    assert params['InvocationType'] == 'Event'
+    assert params['FunctionName'] == 'seed-context'
+    assert json.loads(params['Payload']) == {
+        'cluster_id': EVENT['cluster_id'], 'investigation_id': INVESTIGATION,
+        'access_point_id': ACCESS_POINT,
+    }
+    config, = [req.kwargs['config'] for req in client.call_args_list if req.args == ('lambda',)]
+    assert config.connect_timeout <= 1 and config.read_timeout <= 2
+    assert config.retries['total_max_attempts'] == 1
+
+
+def test_seed_context_failure_is_best_effort(seed_client, caplog, capsys):
+    seed, _ = seed_client
+    seed.invoke.side_effect = RuntimeError('sensitive-value')
+    assert handler.lambda_handler(EVENT, None)['access_point_id'] == ACCESS_POINT
+    seed.invoke.assert_called_once()
+    captured = capsys.readouterr()
+    assert 'sensitive-value' not in captured.out + captured.err + caplog.text
 
 
 def test_create_then_reuse_same_managed_workspace(aws):
@@ -142,7 +192,7 @@ def test_mismatched_access_point_fails_without_provisioning(aws):
 
 
 @pytest.mark.parametrize('already_exists_error', [False, True])
-def test_human_wins_during_create(aws, already_exists_error):
+def test_human_wins_during_create(aws, seed_client, already_exists_error):
     efs, _ = aws
     pager = efs.get_paginator.return_value.paginate
     human = human_access_point(INVESTIGATION)
@@ -158,6 +208,7 @@ def test_human_wins_during_create(aws, already_exists_error):
 
     efs.create_access_point.side_effect = human_wins
     assert handler.lambda_handler(EVENT, None) == COLLISION
+    seed_client[0].invoke.assert_not_called()
     assert handler.lambda_handler(EVENT, None) == COLLISION
     efs.create_access_point.assert_called_once()
     assert efs.create_access_point.call_args.kwargs['RootDirectory']['Path'] == f'/cluster-123/{INVESTIGATION}'
@@ -165,7 +216,7 @@ def test_human_wins_during_create(aws, already_exists_error):
     efs.tag_resource.assert_not_called()
 
 
-def test_ambiguous_creation_fails_closed(aws):
+def test_ambiguous_creation_fails_closed(aws, seed_client):
     efs, _ = aws
     pager = efs.get_paginator.return_value.paginate
     create = efs.create_access_point.side_effect
@@ -179,6 +230,7 @@ def test_ambiguous_creation_fails_closed(aws):
     efs.create_access_point.side_effect = duplicate_points
     with pytest.raises(RuntimeError, match=f'^{ERROR}$'):
         handler.lambda_handler(EVENT, None)
+    seed_client[0].invoke.assert_not_called()
     efs.create_access_point.assert_called_once()
     efs.delete_access_point.assert_not_called()
 

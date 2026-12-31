@@ -8,6 +8,7 @@ module "pagerduty_investigation_creator" {
   account_id                 = data.aws_caller_identity.current.account_id
   log_retention_days         = var.log_retention_days
   investigation_expiry_hours = var.investigation_grace_period_hours
+  seed_context_function_arn  = aws_lambda_function.seed_context.arn
   tags                       = local.common_tags
 }
 

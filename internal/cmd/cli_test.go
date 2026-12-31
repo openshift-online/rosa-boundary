@@ -268,6 +268,38 @@ func TestCLINoLegacyCommandsAndValidatesBeforeAuth(t *testing.T) {
 	}
 }
 
+func TestNoSeedContext(t *testing.T) {
+	for _, path := range [][]string{{"investigation", "create"}, {"session", "create"}, {"session", "start"}} {
+		t.Run(strings.Join(path, " "), func(t *testing.T) {
+			cmd, _, err := buildRootCommand().Find(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload := func() map[string]any {
+				t.Helper()
+				data, err := json.Marshal(investigationRequest(cmd, "cluster", "incident"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var req map[string]any
+				if err := json.Unmarshal(data, &req); err != nil {
+					t.Fatal(err)
+				}
+				return req
+			}
+			if _, present := payload()["no_seed_context"]; present {
+				t.Fatal("no_seed_context must be omitted by default")
+			}
+			if err := cmd.ParseFlags([]string{"--no-seed-context"}); err != nil {
+				t.Fatal(err)
+			}
+			if payload()["no_seed_context"] != true {
+				t.Fatal("expected context seeding opt-out")
+			}
+		})
+	}
+}
+
 func TestSessionTimeoutCap(t *testing.T) {
 	for _, tc := range []struct {
 		value string

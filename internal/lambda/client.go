@@ -47,6 +47,7 @@ type InvestigationRequest struct {
 	// from an omitted timeout (use the deployment's default).
 	TaskTimeoutSet bool `json:"-"`
 	SkipTask       bool `json:"skip_task,omitempty"`
+	NoSeedContext  bool `json:"no_seed_context,omitempty"`
 }
 
 func (r InvestigationRequest) MarshalJSON() ([]byte, error) {

@@ -63,6 +63,7 @@ locals {
     PROD_KEYCLOAK_ISSUER_URL  = var.prod_keycloak_issuer_url
     PROD_OIDC_CLIENT_ID       = var.prod_keycloak_issuer_url != "" ? var.prod_oidc_client_id : ""
 
+    SEED_CONTEXT_FUNCTION_NAME = aws_lambda_function.seed_context.function_name
     INVESTIGATION_EXPIRY_HOURS = tostring(var.investigation_grace_period_hours)
   }
 
@@ -110,6 +111,8 @@ resource "aws_lambda_function" "create_investigation" {
     aws_cloudwatch_log_group.create_investigation_lambda,
     aws_iam_role_policy.create_investigation_lambda_ecs,
     aws_iam_role_policy.create_investigation_lambda_efs,
+    aws_iam_role_policy.create_investigation_seed_context,
+    aws_lambda_function_event_invoke_config.seed_context,
   ]
 
   tags = local.common_tags

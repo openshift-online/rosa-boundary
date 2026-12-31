@@ -19,6 +19,12 @@ variable "audit_bucket_arn" {
   type        = string
 }
 
+variable "seed_context_function_arn" {
+  description = "Unqualified regional context seeder Lambda ARN. Omit for the standalone PagerDuty mock."
+  type        = string
+  default     = null
+}
+
 variable "account_id" {
   description = "ID of the Boundary AWS account that owns the filesystem and bucket."
   type        = string

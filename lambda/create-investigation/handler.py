@@ -162,6 +162,7 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
         investigation_id = body.get('investigation_id')
         cluster_id = body.get('cluster_id')
         skip_task = body.get('skip_task', False)
+        no_seed_context = body.get('no_seed_context', False)
 
         if not investigation_id or not cluster_id:
             logger.warning("Missing required fields: investigation_id or cluster_id")
@@ -170,6 +171,8 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
         # A close/status action does not create a task. Its availability must
         # not depend on the configured default satisfying the launch minimum.
         if 'action' not in body:
+            if not isinstance(no_seed_context, bool):
+                return response(400, {'error': 'no_seed_context must be a boolean'})
             task_timeout = body.get('task_timeout', os.environ.get('TASK_TIMEOUT_DEFAULT', '3600'))
             try:
                 if isinstance(task_timeout, (float, bool)):
@@ -298,7 +301,8 @@ def lambda_handler(event: InvocationEvent, context: "LambdaContext") -> ProxyRes
             security_group=cast(str, SECURITY_GROUP),
             efs_filesystem_id=cast(str, EFS_FILESYSTEM_ID),
             task_timeout=task_timeout,
-            skip_task=skip_task
+            skip_task=skip_task,
+            seed_context=not no_seed_context,
         )
         if not skip_task:
             task_creation_outcome = 'success'
@@ -513,7 +517,7 @@ def find_running_tasks_for_investigation(cluster: str, cluster_id: str, investig
     return matching
 
 
-def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username):
+def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username, *, seed_context=True):
     """Keep human creation telemetry at EFS creation, before readiness checks."""
     def on_created(access_point):
         observability.emit({'ECSCluster': ECS_CLUSTER}, {'InvestigationCreations': 1}, {
@@ -524,7 +528,7 @@ def provision_workspace(efs_filesystem_id, cluster_id, investigation_id, oidc_su
 
     return create_investigation_access_point(
         efs, efs_filesystem_id, cluster_id, investigation_id,
-        {'oidc_sub': oidc_sub, 'username': username}, on_created=on_created)
+        {'oidc_sub': oidc_sub, 'username': username}, on_created=on_created, seed_context=seed_context)
 
 
 def register_investigation_task_definition(
@@ -774,7 +778,8 @@ def create_investigation_task(
     security_group: str,
     efs_filesystem_id: str,
     task_timeout: int = 3600,
-    skip_task: bool = False
+    skip_task: bool = False,
+    seed_context: bool = True,
 ) -> Dict[str, Any]:
     """
     Create EFS access point and launch ECS task for investigation.
@@ -813,7 +818,7 @@ def create_investigation_task(
         check_admission()
         # Creator tags record provenance; the task admission and handover checks authorize the SRE.
         existing_ap = provision_workspace(
-            efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username)
+            efs_filesystem_id, cluster_id, investigation_id, oidc_sub, username, seed_context=seed_context)
         if existing_tasks:
             # A shell may have attached while EFS was provisioning. Check the
             # entire original handover set again before issuing the first stop.

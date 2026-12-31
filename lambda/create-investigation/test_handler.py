@@ -1147,6 +1147,41 @@ class TestSkipTask:
         }
     }
 
+    @pytest.mark.parametrize('options, expected', [
+        ({}, 1), ({'no_seed_context': False}, 1), ({'no_seed_context': True}, 0),
+    ])
+    @patch.dict('os.environ', ENV_VARS, SEED_CONTEXT_FUNCTION_NAME='seed-context')
+    def test_seed_context_on_new_workspace_only(self, options, expected):
+        import importlib
+        importlib.reload(handler)
+        with (patch('handler.validate_oidc_token', return_value=self._mock_claims()),
+              patch('handler.efs') as efs, patch('boto3.client') as client):
+            client.return_value.list_objects_v2.return_value = {'KeyCount': 0, 'IsTruncated': False}
+            mock_ready_create(efs, 'fsap-new')
+            for body in (options, {}):
+                event = self._make_event({'skip_task': True, **body})
+                assert handler.lambda_handler(event, None)['statusCode'] == 200
+            invoke = client.return_value.invoke
+            assert invoke.call_count == expected
+            if expected:
+                assert json.loads(invoke.call_args.kwargs['Payload']) == {
+                    'cluster_id': 'test-cluster', 'investigation_id': 'test-inv',
+                    'access_point_id': 'fsap-new',
+                }
+
+    @pytest.mark.parametrize('invalid', [None, 0, 1, 'false', 'true', [], {}])
+    @patch.dict('os.environ', ENV_VARS)
+    def test_no_seed_context_requires_boolean(self, invalid):
+        import importlib
+        importlib.reload(handler)
+        with (patch('handler.validate_oidc_token', return_value=self._mock_claims()),
+              patch('handler.create_investigation_task') as create):
+            event = self._make_event({'no_seed_context': invalid})
+            result = handler.lambda_handler(event, None)
+            assert result['statusCode'] == 400
+            assert 'no_seed_context' in json.loads(result['body'])['error']
+            create.assert_not_called()
+
     @patch.dict('os.environ', ENV_VARS)
     def test_skip_task_default_false(self):
         """Create a task when skip_task is omitted."""

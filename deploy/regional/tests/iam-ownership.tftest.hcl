@@ -95,15 +95,111 @@ override_data {
 }
 override_data {
   target = data.aws_route_table.subnet[0]
-  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "igw-0", nat_gateway_id = "" }] }
+  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "", nat_gateway_id = "nat-0" }] }
 }
 override_data {
   target = data.aws_route_table.subnet[1]
-  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "igw-0", nat_gateway_id = "" }] }
+  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "", nat_gateway_id = "nat-0" }] }
+}
+
+override_resource {
+  target = aws_efs_access_point.seed_context
+  values = { arn = "arn:aws:elasticfilesystem:us-east-1:123456789012:access-point/fsap-11111111111111111" }
+}
+
+override_resource {
+  target = aws_iam_role.seed_context
+  values = { arn = "arn:aws:iam::123456789012:role/seed-context" }
+}
+
+override_resource {
+  target = aws_lambda_function.seed_context
+  values = { arn = "arn:aws:lambda:us-east-1:123456789012:function:rosa-boundary-dev-seed-context" }
 }
 
 run "legacy_policy_names_ownership_and_original_scopes" {
   command = apply
+  assert {
+    condition = (
+      aws_lambda_function.seed_context.vpc_config[0].subnet_ids == toset(var.subnet_ids) &&
+      one(aws_lambda_function.seed_context.vpc_config[0].security_group_ids) == aws_security_group.seed_context.id &&
+      aws_vpc_security_group_egress_rule.seed_context_nfs.security_group_id == aws_security_group.seed_context.id &&
+      aws_vpc_security_group_egress_rule.seed_context_nfs.referenced_security_group_id == aws_security_group.efs.id &&
+      aws_vpc_security_group_egress_rule.seed_context_nfs.from_port == 2049 &&
+      aws_vpc_security_group_egress_rule.seed_context_nfs.to_port == 2049 &&
+      anytrue([for rule in aws_security_group.efs.ingress :
+        rule.protocol == "tcp" && rule.from_port == 2049 && rule.to_port == 2049 && contains(rule.security_groups, aws_security_group.seed_context.id)
+      ]) &&
+      aws_vpc_security_group_egress_rule.seed_context_https.security_group_id == aws_security_group.seed_context.id &&
+      aws_vpc_security_group_egress_rule.seed_context_https.from_port == 443 &&
+      aws_vpc_security_group_egress_rule.seed_context_https.to_port == 443
+    )
+    error_message = "Seed-context must reach the EFS mount targets over NFS and the regional API over HTTPS."
+  }
+  assert {
+    condition = (
+      aws_lambda_function.seed_context.environment[0].variables.EFS_FILE_SYSTEM_ID == aws_efs_file_system.sre_home.id &&
+      aws_lambda_function.seed_context.role == aws_iam_role.seed_context.arn &&
+      endswith(aws_iam_role.seed_context.name, "-${var.aws_region}") &&
+      aws_lambda_function.seed_context.file_system_config[0].arn == aws_efs_access_point.seed_context.arn &&
+      aws_lambda_function.seed_context.file_system_config[0].local_mount_path == "/mnt/efs" &&
+      aws_efs_access_point.seed_context.file_system_id == aws_efs_file_system.sre_home.id &&
+      aws_efs_access_point.seed_context.posix_user[0].uid == 0 &&
+      aws_efs_access_point.seed_context.posix_user[0].gid == 0 &&
+      aws_efs_access_point.seed_context.root_directory[0].path == "/"
+    )
+    error_message = "The seeder needs its own regional identity and root mount to initialize directories before first AP mount."
+  }
+  assert {
+    condition = (
+      aws_iam_role_policy.seed_context.role == aws_iam_role.seed_context.id &&
+      jsondecode(aws_iam_role_policy.seed_context.policy).Statement[0] == {
+        Effect   = "Allow"
+        Action   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite", "elasticfilesystem:ClientRootAccess"]
+        Resource = aws_efs_file_system.sre_home.arn
+        Condition = {
+          Bool         = { "elasticfilesystem:AccessedViaMountTarget" = "true" }
+          StringEquals = { "elasticfilesystem:AccessPointArn" = aws_efs_access_point.seed_context.arn }
+        }
+      } &&
+      jsondecode(aws_iam_role_policy.seed_context.policy).Statement[1] == {
+        Effect   = "Allow"
+        Action   = "elasticfilesystem:DescribeAccessPoints"
+        Resource = aws_efs_file_system.sre_home.arn
+      } &&
+      jsondecode(aws_efs_file_system_policy.sre_home.policy).Statement[3] == merge(jsondecode(aws_iam_role_policy.seed_context.policy).Statement[0], {
+        Sid       = "AllowSeedContextViaDedicatedAccessPoint"
+        Principal = { AWS = aws_iam_role.seed_context.arn }
+      }) &&
+      jsondecode(aws_efs_file_system_policy.sre_home.policy).Statement[4] == {
+        Sid       = "DenyWorkloadUseOfSeedContextAccessPoint"
+        Principal = { AWS = data.aws_iam_role.task.arn }
+        Effect    = "Deny"
+        Action    = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite", "elasticfilesystem:ClientRootAccess"]
+        Resource  = aws_efs_file_system.sre_home.arn
+        Condition = { StringEquals = { "elasticfilesystem:AccessPointArn" = aws_efs_access_point.seed_context.arn } }
+      }
+    )
+    error_message = "Scope seeding to one filesystem and AP; explicitly deny workload access to the root mount."
+  }
+  assert {
+    condition = (
+      aws_iam_role_policy.create_investigation_seed_context.role == data.aws_iam_role.create_investigation_lambda.id &&
+      jsondecode(aws_iam_role_policy.create_investigation_seed_context.policy).Statement == [{
+        Effect   = "Allow"
+        Action   = "lambda:InvokeFunction"
+        Resource = aws_lambda_function.seed_context.arn
+      }] &&
+      aws_lambda_function_event_invoke_config.seed_context.function_name == aws_lambda_function.seed_context.function_name &&
+      aws_lambda_function_event_invoke_config.seed_context.maximum_retry_attempts == 0 &&
+      aws_lambda_function_event_invoke_config.seed_context.maximum_event_age_in_seconds == 60
+    )
+    error_message = "Allow invoking only the regional seeder; discard stale events and never retry handler errors."
+  }
+  assert {
+    condition     = lookup(aws_lambda_function.create_investigation.environment[0].variables, "SEED_CONTEXT_FUNCTION_NAME", "") == "${var.project}-${var.stage}-seed-context"
+    error_message = "Human creator must invoke its regional context seeder."
+  }
   assert {
     condition = (
       aws_lambda_function.create_investigation.environment[0].variables["ABAC_TAG_KEY"] == "uuid" &&
@@ -132,10 +228,10 @@ run "legacy_policy_names_ownership_and_original_scopes" {
   }
   assert {
     condition = alltrue([for f in fileset(path.module, "*.tf") :
-      length(regexall("resource \\\"aws_iam_role\\\"|resource \\\"aws_iam_openid_connect_provider\\\"|aws_iam_role_policies_exclusive|aws_iam_role_policy_attachments_exclusive", replace(file("${path.module}/${f}"), "resource \"aws_iam_role\" \"content_files\"", ""))) == 0 &&
+      length(regexall("resource \\\"aws_iam_role\\\"|resource \\\"aws_iam_openid_connect_provider\\\"|aws_iam_role_policies_exclusive|aws_iam_role_policy_attachments_exclusive", replace(file("${path.module}/${f}"), "/resource \"aws_iam_role\" \"(content_files|seed_context)\"/", ""))) == 0 &&
       length(regexall("resource \\\"aws_iam_role_policy_attachment\\\"", file("${path.module}/${f}"))) == 0
     ]) && length(regexall("from = aws_iam_role_policy\\.", file("${path.module}/account-handoff.tf"))) == 0
-    error_message = "Only the regional content_files service role may be owned here; shared identities and managed attachments remain in account state."
+    error_message = "Only the regional content_files and seed_context service roles may be owned here; shared identities and managed attachments remain in account state."
   }
   assert {
     condition = (
@@ -243,7 +339,7 @@ run "legacy_policy_names_ownership_and_original_scopes" {
   }
   assert {
     condition = (
-      length(jsondecode(aws_efs_file_system_policy.sre_home.policy).Statement) == 3 &&
+      length(jsondecode(aws_efs_file_system_policy.sre_home.policy).Statement) == 5 &&
       jsondecode(aws_efs_file_system_policy.sre_home.policy).Statement[0].Principal.AWS == data.aws_iam_role.task.arn &&
       jsondecode(aws_efs_file_system_policy.sre_home.policy).Statement[0].Condition.Null["elasticfilesystem:AccessPointArn"] == "false" &&
       jsondecode(aws_efs_file_system_policy.sre_home.policy).Statement[1].Principal.AWS == data.aws_iam_role.reap_investigations_lambda.arn &&
@@ -318,6 +414,15 @@ run "legacy_policy_names_ownership_and_original_scopes" {
     condition     = aws_lambda_function.reap_investigations.reserved_concurrent_executions == 1
     error_message = "Finalization must be serialized to one invocation per deployment."
   }
+}
+
+run "warn_if_lambda_has_only_an_internet_gateway" {
+  command = plan
+  override_data {
+    target = data.aws_route_table.subnet[0]
+    values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "igw-0", nat_gateway_id = "" }] }
+  }
+  expect_failures = [check.seed_context_api_routing]
 }
 
 run "configured_abac_tag_key_reaches_lambda_and_iam" {

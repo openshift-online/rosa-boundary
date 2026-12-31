@@ -83,13 +83,11 @@ func runStartSession(cmd *cobra.Command, args []string) (resultErr error) {
 	lambdaClient := lambda.New(cfg.LambdaFunctionName, cfg.AWSRegion, invokerCredProvider)
 	progress := progressFor(cmd.Context())
 	progress.phase(0, "Launching task")
+	req := investigationRequest(cmd, clusterID, investigationID)
+	req.TaskTimeout = sessionTimeoutSeconds
+	req.TaskTimeoutSet = true
 	invokeStart := time.Now()
-	lambdaResp, err := lambdaClient.CreateInvestigation(cmd.Context(), authRes.IDToken, lambda.InvestigationRequest{
-		ClusterID:       clusterID,
-		InvestigationID: investigationID,
-		TaskTimeout:     sessionTimeoutSeconds,
-		TaskTimeoutSet:  true,
-	})
+	lambdaResp, err := lambdaClient.CreateInvestigation(cmd.Context(), authRes.IDToken, req)
 	if err != nil {
 		return sessionCreateInvokeError(err, selectedProfile, clusterID, investigationID, cfg.AWSRegion, cfg.ClusterName)
 	}

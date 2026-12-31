@@ -85,11 +85,11 @@ override_data {
 }
 override_data {
   target = data.aws_route_table.subnet[0]
-  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "igw-0", nat_gateway_id = "" }] }
+  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "", nat_gateway_id = "nat-0" }] }
 }
 override_data {
   target = data.aws_route_table.subnet[1]
-  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "igw-0", nat_gateway_id = "" }] }
+  values = { routes = [{ cidr_block = "0.0.0.0/0", gateway_id = "", nat_gateway_id = "nat-0" }] }
 }
 
 # A distinct ARN for the content bucket; the shared aws_s3_bucket mock would
